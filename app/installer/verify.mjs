@@ -48,7 +48,7 @@ export async function verifyDatabase(db, { migrations, catalog, firstOwnerEmail,
   const anon = swept.undeclared.filter((u) => (u.grantee === "anon" || u.grantee === "PUBLIC") && u.kind === "function");
   check("anon executes nothing beyond the catalog", anon.length === 0, anon.length ? anon.map((u) => `${u.grantee} ${u.object}`).join("; ") : "none");
 
-  // the private schema is outside the catalog: no role of the API holds a privilege in it (0241)
+  // the private schema is outside the catalog: no role of the API holds a privilege in it (0252)
   const access = await privateSchemaAccess(db);
   check("private schema", access.length === 0, access.length ? access.map((a) => `${a.grantee} ${a.privilege} on ${a.kind} ${a.object}`).join("; ") : `no role of the API has access to ${PRIVATE_SCHEMA}`);
 

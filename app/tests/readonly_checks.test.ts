@@ -54,7 +54,7 @@ describe("readonly-checks: function grants as the privilege catalog declares the
   });
 });
 
-describe("readonly-checks: the private schema (0241, T-CH01-05)", () => {
+describe("readonly-checks: the private schema (0252, T-CH01-05)", () => {
   it("each privilege of a role of the API there, and each table without row-level security, is a problem", () => {
     const script = readFileSync(join(__dirname, "..", "scripts", "readonly-checks.mjs"), "utf8");
     expect(script).toMatch(/const access = await privateSchemaAccess\(client\);/);

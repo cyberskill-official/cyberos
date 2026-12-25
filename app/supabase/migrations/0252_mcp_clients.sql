@@ -263,7 +263,7 @@ begin
     ('paired_credentials_admin_view(uuid)', $a$'device_label', c.device_label,$a$, $a$'device_label', c.device_label, 'name', paired_credential_name(c.source, c.device_label),$a$),
     ('paired_credentials_admin_view(uuid)', $a$order by u.email, c.device_label, $a$, $a$order by u.email, paired_credential_name(c.source, c.device_label), $a$)) x(fn, old, new) loop
     v_def := pg_get_functiondef(p.fn::regprocedure);
-    if (length(v_def) - length(replace(v_def, p.old, ''))) / length(p.old) <> 1 then raise exception '0241: anchor not found exactly once in %', p.fn; end if;
+    if (length(v_def) - length(replace(v_def, p.old, ''))) / length(p.old) <> 1 then raise exception '0252: anchor not found exactly once in %', p.fn; end if;
     execute replace(v_def, p.old, p.new);
   end loop;
 end $patch$;
@@ -284,7 +284,7 @@ begin
     ('propose_god_act(text, jsonb, text, text, text, jsonb, text, text, uuid, uuid, text)', $a$'set_entitlement_fetch', $a$,
      $a$'set_entitlement_fetch', 'set_remote_mcp', $a$)) x(fn, old, new) loop
     v_def := pg_get_functiondef(p.fn::regprocedure);
-    if (length(v_def) - length(replace(v_def, p.old, ''))) / length(p.old) <> 1 then raise exception '0241: anchor not found exactly once in %', p.fn; end if;
+    if (length(v_def) - length(replace(v_def, p.old, ''))) / length(p.old) <> 1 then raise exception '0252: anchor not found exactly once in %', p.fn; end if;
     execute replace(v_def, p.old, p.new);
   end loop;
 end $patch$;

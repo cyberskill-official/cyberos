@@ -137,7 +137,7 @@ describe("the private schema (T-CH01-05): the catalog covers public only, so thi
   });
   it("one name for the schema: the snapshot, the installer's check and the migration", () => {
     expect(SNAPSHOT_SCHEMA).toBe(PRIVATE_SCHEMA);
-    expect(readFileSync(join(__dirname, "..", "supabase", "migrations", "0241_mcp_clients.sql"), "utf8").match(/^create schema (\w+);$/m)?.[1]).toBe(PRIVATE_SCHEMA);
+    expect(readFileSync(join(__dirname, "..", "supabase", "migrations", "0252_mcp_clients.sql"), "utf8").match(/^create schema (\w+);$/m)?.[1]).toBe(PRIVATE_SCHEMA);
   });
   it("the operator's read-only check and the API settings know the schema", () => {
     const read = (f: string) => readFileSync(join(__dirname, "..", f), "utf8");
