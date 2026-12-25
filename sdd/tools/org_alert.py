@@ -9,6 +9,18 @@ log API, because that API needs GitHub Enterprise Cloud.
 The rulesets are the organization rulesets and the own rulesets of each repository of the organization (for example
 29248426 of the `.github` repository), because Q24 and Q27 count on this alert to show a change of each of them.
 
+Only while the repository of the alert is private (revision v0.43, DEC-577). The issues and the last read name members
+and private repositories, so a public repository must not hold them. The first call of a run reads the fields `private`
+and `visibility` of --repo from the API, never from the event payload. When they say public, the run writes one log
+line and ends with exit code 0: it reads, writes and uploads nothing. When the read fails, a field is missing or a
+value is not known, the run ends with exit code 1 and opens no issue. A run can take minutes, so the tool reads the two
+fields again before each issue, each comment and the end. When the repository is not private then, the run stops with
+exit code 1, and Stephen deletes or moves what it opened. It cannot see a change in the moment between a check and the
+write after it. A good run writes `read=true` to GITHUB_OUTPUT, and the workflow uploads the last read only then.
+
+The log. If the repository becomes public again, its logs become public too, so a log line names no other repository, no
+member and no ruleset: it gives the code of an issue and its number. The issue holds the names and the full reason.
+
 Two tokens. ORG_ALERT_READ_TOKEN is the read-only token that Stephen makes and keeps as a secret: the organization read
 uses it and nothing else. GH_TOKEN is the workflow's own token: the tool uses it to find the last read and to open the
 issues in this repository.
@@ -17,12 +29,13 @@ The last read. Each good run writes its read to OUT/last-read.json, and the work
 ARTIFACT of the run. The next run uses the newest artifact of that name whose run is a successful run of this workflow
 file, on the default branch, started by a schedule or by hand. It ignores an artifact of any other run.
 
-Fail closed. When a read, a check of an answer or the opening of an issue fails, the run opens a "read-failed" issue
-and ends with exit code 1, and it writes no last read. When a read-failed issue that BOT opened is open, the run adds a
-comment to it and opens no second one. The next run then compares with the earlier good read, so it
-finds every change again. When there is no earlier read (the first run, or an expired artifact), the run opens one
-"first-read" issue that lists what it read, and this read becomes the last read. The issues and the log never show a
-token: the tool replaces each token value with "[token]".
+Fail closed. After the first check, when a read, a check of an answer or the opening of an issue fails, the run opens a
+"read-failed" issue and ends with exit code 1, and it writes no last read. When a read-failed issue that BOT opened is
+open, the run adds a comment to it and opens no second one. A read token that lacks a right can get a shorter list with
+no error, so a read with no owner, or a read that does not show --repo as private, also fails. The next run then
+compares with the earlier good read, so it finds every change again. When there is no earlier read (the first run, or
+an expired artifact), the run opens one "first-read" issue that lists what it read, and this read becomes the last
+read. The issues and the log never show a token: the tool replaces each token value with "[token]".
 
 Duplicates, never silence. A good run opens one issue for each change that it finds, also when an open issue has the
 same title and detail: a change can be made, undone and made again, and each time is a new change to report. No open
@@ -35,8 +48,9 @@ reads. A person who can change the workflow, the artifacts or the secret can sto
   python3 sdd/tools/org_alert.py --org ORG --repo OWNER/REPO --ref BRANCH --workflow .github/workflows/org-alert.yml \\
       --artifact org-alert-last-read --notify LOGIN --out DIR
 
-Standard library and the gh command only. Exit codes: 0 the read is compared and each issue is open; 1 the run failed
-(a read-failed issue is open when the tool could open it); 2 bad arguments, or the run is not on the default branch.
+Standard library and the gh command only. Exit codes: 0 the read is compared and each issue is open, or the
+repository is public; 1 the run failed (a read-failed issue is open when the tool could open it); 2 bad arguments, or
+the run is not on the default branch.
 """
 import argparse, datetime, io, json, os, re, subprocess, sys, time, zipfile
 from pathlib import Path
@@ -58,11 +72,22 @@ CODES = ("first-read", "read-failed",
 # bypass) change with no change of the rule.
 RULESET_FIELDS = ("id", "name", "target", "source_type", "source", "enforcement", "conditions", "rules", "bypass_actors")
 BOT = "github-actions[bot]"   # the author of the issues that the workflow token opens
+PUBLIC_LINE = "the repository is public: the alert reads nothing"   # the one log line of a public run (T-MERGE01-20)
 LOGIN = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})")
 
 
 class ReadError(Exception):
-    """A read, a check of an answer or a write to GitHub failed. The message holds no token."""
+    """A read, a check of an answer or a write to GitHub failed. The message holds no token. It can hold names, so only an
+    issue shows it. `plain` is the text for the log: it holds no name (see "The log" above)."""
+
+    def __init__(self, message, plain="a read, a check of an answer or a write failed"):
+        super().__init__(message)
+        self.plain = plain
+
+
+def plain(e):
+    """The reason of the error `e` for the log."""
+    return e.plain if isinstance(e, ReadError) else f"an error of the type {type(e).__name__}"
 
 
 def scrub(text, secrets=None):
@@ -88,10 +113,13 @@ class Gh:
         try:
             r = subprocess.run(["gh", "api", *args], input=data, capture_output=True, env=env, timeout=120)
         except (OSError, subprocess.SubprocessError) as e:
-            raise ReadError(scrub(f"gh api {args[-1] if args else ''}: {e}", [self.token])) from None
+            raise ReadError(scrub(f"gh api {args[-1] if args else ''}: {e}", [self.token]),
+                            f"the command gh did not run or did not end ({type(e).__name__})") from None
         if r.returncode:
             msg = r.stderr.decode("utf-8", "replace").strip()[-500:]
-            raise ReadError(scrub(f"gh api {' '.join(a for a in args if not a.startswith('-'))}: {msg}", [self.token]))
+            code = re.search(r"\bHTTP (\d{3})\b", msg)
+            raise ReadError(scrub(f"gh api {' '.join(a for a in args if not a.startswith('-'))}: {msg}", [self.token]),
+                            f"gh api ended with HTTP {code[1]}" if code else "gh api ended with an error")
         return r.stdout
 
     def get(self, path):
@@ -123,9 +151,26 @@ class Gh:
 
 # --- the read ---------------------------------------------------------------------------------------------------------
 
-def _need(cond, what):
+def _need(cond, what, plain=None):
+    """A ReadError with the message `what` when `cond` is false. Give `plain` when a text with no name can say more in
+    the log than the usual one."""
     if not cond:
-        raise ReadError(what)
+        raise ReadError(what, plain) if plain else ReadError(what)
+
+
+def is_public(meta):
+    """True when the answer `meta` of repos/OWNER/REPO says public, False when it says private; else a ReadError."""
+    private, visibility = (meta.get("private"), meta.get("visibility")) if isinstance(meta, dict) else (None, None)
+    if private is True and visibility == "private": return False
+    if private is False and visibility == "public": return True
+    why = "the answer does not say private or public: a field is missing, or a value of `private` and `visibility` is not known"
+    raise ReadError(why, why)
+
+
+def still_private(api, repo):
+    """Nothing when `repo` is private now; a ReadError otherwise. Each write to `repo` comes directly after it."""
+    why = "the repository became public during the run, so the run stopped; delete or move the alert issues that are in it"
+    _need(not is_public(api.get(f"repos/{repo}")), why, why)
 
 
 def _logins(items, what):
@@ -167,6 +212,9 @@ def read_org(api, org, now=None):
         _need(isinstance(r, dict) and isinstance(r.get("name"), str) and r["name"], "repositories: an item has no name")
         _need(isinstance(r.get("visibility"), str) and r["visibility"], f"repository {r['name']}: no visibility")
         repositories[r["name"]] = r["visibility"]
+    owners = _logins(api.get_list(f"orgs/{org}/members?role=admin&per_page=100"), "owners")
+    why = f"the read has no owner: does {READ_TOKEN_ENV} have the Members read permission?"
+    _need(owners, why, why)
     rulesets = _rulesets(api, f"orgs/{org}/rulesets?per_page=100", f"orgs/{org}/rulesets/{{id}}", "org", "organization")
     for name in sorted(repositories, key=str.casefold):
         rulesets.update(_rulesets(api, f"repos/{org}/{name}/rulesets?includes_parents=false&per_page=100",
@@ -174,7 +222,7 @@ def read_org(api, org, now=None):
     return {"version": VERSION, "org": org,
             "read_at": (now or datetime.datetime.now(datetime.timezone.utc)).strftime("%Y-%m-%dT%H:%M:%SZ"),
             "rulesets": rulesets,
-            "owners": _logins(api.get_list(f"orgs/{org}/members?role=admin&per_page=100"), "owners"),
+            "owners": owners,
             "members": _logins(api.get_list(f"orgs/{org}/members?role=all&per_page=100"), "members"),
             "repositories": repositories}
 
@@ -207,13 +255,13 @@ def last_read(api, repo, workflow, artifact, branch, org, log=print):
             log(f"artifact {a.get('id')}: no run id; ignored")
             continue
         r = api.get(f"repos/{repo}/actions/runs/{rid}")
-        why = [f"{k} is {r.get(k)!r}" for k, ok in (("path", r.get("path") == workflow), ("head_branch", r.get("head_branch") == branch),
+        why = [k for k, ok in (("path", r.get("path") == workflow), ("head_branch", r.get("head_branch") == branch),
                                                      ("event", r.get("event") in EVENTS), ("conclusion", r.get("conclusion") == "success"))
                if not ok]
         if (r.get("repository") or {}).get("full_name", "").casefold() != repo.casefold():
-            why.append("the run is of another repository")
+            why.append("repository")
         if why:
-            log(f"artifact {a.get('id')} of run {rid}: not a good run of {workflow} ({'; '.join(why)}); ignored")
+            log(f"artifact {a.get('id')} of run {rid}: not a good run of {workflow} (wrong: {', '.join(why)}); ignored")
             continue
         data = api.get_bytes(f"repos/{repo}/actions/artifacts/{a['id']}/zip")
         _need(len(data) <= MAX_ARTIFACT, f"artifact {a['id']}: larger than {MAX_ARTIFACT} bytes")
@@ -343,12 +391,14 @@ def open_alerts(api, repo):
 
 
 def comment(api, repo, number, text):
+    still_private(api, repo)
     r = api.post(f"repos/{repo}/issues/{number}/comments", {"body": text})
     _need(isinstance(r, dict) and isinstance(r.get("id"), int), f"the new comment on issue #{number} has no id")
     return r["id"]
 
 
 def open_issue(api, repo, title, text):
+    still_private(api, repo)
     r = api.post(f"repos/{repo}/issues", {"title": title, "body": text})
     _need(isinstance(r, dict) and isinstance(r.get("number"), int), f"the new issue {title!r} has no number")
     return r["number"]
@@ -359,18 +409,26 @@ def open_issue(api, repo, title, text):
 def run(args, branch, repo_api, org_api, log=print, now=None):
     """One run on the default branch `branch`. It returns the number of changes it found; a ReadError when anything
     fails. It opens one issue for each change, also when an open issue has the same title and detail (duplicates,
-    never silence). It writes the read only after it opened every issue, so a failed run keeps no read."""
+    never silence). It writes the read only after it opened every issue, so a failed run keeps no read. The caller has read
+    that args.repo is private."""
     last, last_run = last_read(repo_api, args.repo, args.workflow, args.artifact, branch, args.org, log)
     current = read_org(org_api, args.org, now)
+    owner, name = args.repo.casefold().split("/")
+    if owner == args.org.casefold():
+        why = f"the read does not show the repository of the alert as private: can {READ_TOKEN_ENV} read each private repository?"
+        _need({k.casefold(): v for k, v in current["repositories"].items()}.get(name) == "private", why, why)
     found = compare(last, current) if last else first_read(current)
     since = f"the last read {last['read_at']} (run {last_run})" if last else "no earlier read"
-    for _, title, detail in found:
+    for code, title, detail in found:
         text = body(args.notify, detail, f"This read: {current['read_at']}; compared with {since}.", run_url(args.repo))
         n = open_issue(repo_api, args.repo, title, text)
-        log(f"issue #{n}: {title}")
+        log(f"issue #{n}: {code}")
+    still_private(repo_api, args.repo)
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     (out / STATE_FILE).write_text(json.dumps(current, indent=1, sort_keys=True) + "\n", encoding="utf-8")
+    if os.environ.get("GITHUB_OUTPUT"):
+        with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as f: f.write("read=true\n")
     log(f"{len(found)} change(s); {len(current['rulesets'])} rulesets, {len(current['owners'])} owners, "
         f"{len(current['members'])} members, {len(current['repositories'])} repositories; the read is in {out / STATE_FILE}")
     return len(found)
@@ -402,18 +460,32 @@ def main(argv=None, make_api=Gh, log=print):
         log(f"::error::{REPO_TOKEN_ENV} is empty: the run cannot find the last read or open an issue")
         return 1
     repo_api = make_api(repo_token)
-    try:
+    try:   # first, and outside the next try: with no known private repository, no failure opens an issue
         meta = repo_api.get(f"repos/{args.repo}")
-        _need(isinstance(meta, dict) and isinstance(meta.get("default_branch"), str), "the repository has no default branch")
+        public = is_public(meta)
+    except Exception as e:
+        log(f"::error::the visibility of the repository is not known, so the alert reads nothing and opens no issue: {plain(e)}")
+        return 1
+    if public:
+        log(PUBLIC_LINE)
+        return 0
+    try:
+        _need(isinstance(meta.get("default_branch"), str), "the repository has no default branch")
         if meta["default_branch"] != args.ref:
             log(f"::error::the run is on {args.ref!r}, not on the default branch {meta['default_branch']!r}: no read")
             return 2
-        _need(read_token, f"{READ_TOKEN_ENV} is empty: Stephen's read-only token is missing or not given to this job")
+        why = f"{READ_TOKEN_ENV} is empty: Stephen's read-only token is missing or not given to this job"
+        _need(read_token, why, why)
         run(args, meta["default_branch"], repo_api, make_api(read_token), log)
         return 0
     except Exception as e:   # fail closed: any failure opens an issue and fails the run
         why = scrub(str(e) if isinstance(e, ReadError) else f"{type(e).__name__}: {e}")[:1500]
-        log(f"::error::the organization alert failed: {why}")
+        log(f"::error::the organization alert failed: {plain(e)}")
+        try:
+            still_private(repo_api, args.repo)
+        except Exception as e1:
+            log(f"::error::the run opens no read-failed issue: {plain(e1)}")
+            return 1
         title = _title("read-failed", f"the run could not read or compare {args.org}")
         text = body(args.notify, "The run failed, so it compared nothing and kept no read. The next run compares "
                     f"with the last good read. Reason:\n\n{_block(why)}", "This run kept no read.", run_url(args.repo))
@@ -422,20 +494,20 @@ def main(argv=None, make_api=Gh, log=print):
                 n = next((n for n, (t, _, a) in open_alerts(repo_api, args.repo).items() if t == title and a == BOT),
                          None)
             except Exception as e3:
-                log(f"::warning::the run could not list the open issues: {scrub(e3)[:500]}")
+                log(f"::warning::the run could not list the open issues: {plain(e3)}")
                 n = None
             if n is not None:
                 try:
                     comment(repo_api, args.repo, n, text)
                     log(f"issue #{n}: the read failed again (a comment)")
                 except Exception as e4:   # the comment failed: open a new issue (duplicates, never silence)
-                    log(f"::warning::the run could not comment on issue #{n}: {scrub(e4)[:500]}")
+                    log(f"::warning::the run could not comment on issue #{n}: {plain(e4)}")
                     n = None
             if n is None:
                 n = open_issue(repo_api, args.repo, title, text)
                 log(f"issue #{n}: the read failed")
         except Exception as e2:
-            log(f"::error::the run could not open the read-failed issue either: {scrub(e2)[:500]}")
+            log(f"::error::the run could not open the read-failed issue either: {plain(e2)}")
         return 1
 
 

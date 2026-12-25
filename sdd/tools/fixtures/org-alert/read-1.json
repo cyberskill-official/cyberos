@@ -40,6 +40,15 @@
   "orgs/example-org/repos?type=all&per_page=100": [
    {
     "archived": false,
+    "full_name": "example-org/alerts",
+    "id": 10,
+    "name": "alerts",
+    "private": true,
+    "pushed_at": "2026-12-01T00:00:00Z",
+    "visibility": "private"
+   },
+   {
+    "archived": false,
     "full_name": "example-org/.github",
     "id": 11,
     "name": ".github",
@@ -275,7 +284,8 @@
     "target": "branch",
     "updated_at": "2026-12-01T00:00:00Z"
    }
-  ]
+  ],
+  "repos/example-org/alerts/rulesets?includes_parents=false&per_page=100": []
  },
  "org": "example-org"
 }

@@ -32,8 +32,14 @@ class FakeApi:
         self.answers, self.posts, self.fail_on, self.fail_post_after = dict(answers or {}), [], fail_on, fail_post_after
         self.first = 1   # the number of the first issue it opens
         self.fail_comment = False
+        self.calls = []      # each path it was asked for, in order
+        self.later = None    # (n, answer): the repository answers this from its read number n on
 
     def _answer(self, path):
+        self.calls.append(path)
+        if self.later and path == f"repos/{REPO}" and self.calls.count(path) >= self.later[0]:
+            if isinstance(self.later[1], Exception): raise self.later[1]
+            return self.later[1]
         if self.fail_on and self.fail_on in path:
             raise oa.ReadError(f"gh api {path}: HTTP 401: Bad credentials (token {READ_TOKEN})")
         if path not in self.answers:
@@ -47,6 +53,7 @@ class FakeApi:
     def get_bytes(self, path): return self._answer(path)
 
     def post(self, path, body):
+        self.calls.append("POST " + path)
         if self.fail_comment and path.endswith("/comments"):
             raise oa.ReadError(f"gh api {path}: HTTP 403: Resource not accessible by integration")
         if self.fail_post_after is not None and len(self.posts) >= self.fail_post_after:
@@ -66,10 +73,14 @@ def state_zip(state, extra=None):
 OPEN = f"repos/{REPO}/issues?state=open&per_page=100"
 
 
+PRIVATE = {"default_branch": BRANCH, "full_name": REPO, "private": True, "visibility": "private"}
+PUBLIC = {**PRIVATE, "private": False, "visibility": "public"}
+
+
 def repo_answers(artifacts=(), open_issues=()):
     """The repository side: its default branch, the artifacts and their runs, and the open issues. `artifacts` holds (id,
     run, zip bytes)."""
-    a = {f"repos/{REPO}": {"default_branch": BRANCH, "full_name": REPO},
+    a = {f"repos/{REPO}": PRIVATE,
          f"repos/{REPO}/actions/artifacts?name={ART}&per_page=100": {"artifacts": []}, OPEN: list(open_issues)}
     for i, (aid, run, data) in enumerate(artifacts):
         a[f"repos/{REPO}/actions/artifacts?name={ART}&per_page=100"]["artifacts"].append(
@@ -93,7 +104,7 @@ class Read(unittest.TestCase):
         self.assertEqual(sorted(s["rulesets"]), [".github:201", "org:101", "site:301"])
         self.assertEqual(s["owners"], ["owner-one"])
         self.assertEqual(s["members"], ["member-three", "member-two", "owner-one"])
-        self.assertEqual(s["repositories"], {".github": "private", "app": "private", "site": "public"})
+        self.assertEqual(s["repositories"], {".github": "private", "alerts": "private", "app": "private", "site": "public"})
         self.assertEqual(s["read_at"], "2026-12-13T12:00:00Z")
         r = s["rulesets"]["org:101"]
         self.assertEqual(set(r), set(oa.RULESET_FIELDS))   # no times, links, node ids or current_user_can_bypass
@@ -159,7 +170,7 @@ class Compare(unittest.TestCase):
     def test_the_first_read_lists_what_it_read(self):
         [(code, title, detail)] = oa.first_read(self.one)
         self.assertEqual(code, "first-read")
-        for text in ("`owner-one`", "Members: 3", "Repositories: 3 (2 private, 1 public)", "`org:101`", "`baseline-default-branch`"):
+        for text in ("`owner-one`", "Members: 3", "Repositories: 4 (3 private, 1 public)", "`org:101`", "`baseline-default-branch`"):
             self.assertIn(text, detail)
 
     def test_names_cannot_break_out_or_mention(self):
@@ -186,19 +197,134 @@ class Run(unittest.TestCase):
         self.tmp = Path(tempfile.mkdtemp())
         self.addCleanup(lambda: __import__("shutil").rmtree(self.tmp, ignore_errors=True))
         self.env = unittest.mock.patch.dict(os.environ, {oa.READ_TOKEN_ENV: READ_TOKEN, oa.REPO_TOKEN_ENV: REPO_TOKEN,
-                                                         "GITHUB_RUN_ID": "777", "GITHUB_SERVER_URL": "https://github.com"})
+                                                         "GITHUB_RUN_ID": "777", "GITHUB_OUTPUT": str(self.tmp / "output"), "GITHUB_SERVER_URL": "https://github.com"})
         self.env.start(); self.addCleanup(self.env.stop)
 
     def main(self, repo, org, ref=BRANCH):
-        apis = {REPO_TOKEN: repo, READ_TOKEN: org}
+        apis, self.tokens = {REPO_TOKEN: repo, READ_TOKEN: org}, []   # the tokens that the run used, in order
+        def make_api(token):
+            self.tokens.append(token)
+            return apis[token]
         log = []
         code = oa.main(["--org", ORG, "--repo", REPO, "--ref", ref, "--workflow", WF, "--artifact", ART,
-                        "--notify", "zintaen", "--out", str(self.tmp / "out")], make_api=lambda t: apis[t], log=log.append)
+                        "--notify", "zintaen", "--out", str(self.tmp / "out")], make_api=make_api, log=log.append)
         return code, "\n".join(log)
 
     def saved(self):
         p = self.tmp / "out" / oa.STATE_FILE
         return json.loads(p.read_text()) if p.exists() else None
+
+    def output(self):
+        p = self.tmp / "output"
+        return p.read_text() if p.exists() else ""
+
+    def nothing(self, repo, org, calls=(f"repos/{REPO}",)):
+        """The run used the job token only, asked for `calls` only, and left no read and no output."""
+        self.assertEqual(self.tokens, [REPO_TOKEN]); self.assertEqual(org.calls, [])
+        self.assertEqual(repo.calls, list(calls)); self.assertEqual(repo.posts, [])
+        self.assertIsNone(self.saved()); self.assertEqual(self.output(), "")
+
+    # revision v0.43, item M (DEC-577): while the repository of the alert is public, the run reads, writes and uploads nothing
+    def test_a_public_repository_ends_the_run_with_one_log_line(self):
+        for ref, token in ((BRANCH, READ_TOKEN), ("feature", READ_TOKEN), (BRANCH, "")):   # also with no read token yet
+            os.environ[oa.READ_TOKEN_ENV] = token
+            repo, org = FakeApi({**repo_answers(), f"repos/{REPO}": PUBLIC}), FakeApi(recorded("read-1"))
+            with self.subTest(ref=ref, token=bool(token)):
+                self.assertEqual(self.main(repo, org, ref=ref), (0, "the repository is public: the alert reads nothing"))
+                self.nothing(repo, org)
+
+    def test_a_visibility_that_is_not_known_fails_and_does_nothing(self):
+        def meta(**over): return {k: v for k, v in {**PRIVATE, **over}.items() if v != "absent"}
+        cases = [meta(visibility="internal"), meta(private=False, visibility="internal"), meta(private="absent"), meta(visibility="absent"),
+                 meta(private="true"), meta(private=1), meta(private=None), meta(visibility=None), meta(visibility=["private"]), meta(visibility="PRIVATE"),
+                 meta(private=False), meta(visibility="public"), meta(private=0, visibility="public"), [], None, "x"]
+        for m in cases:
+            repo, org = FakeApi({**repo_answers(), f"repos/{REPO}": m}), FakeApi(recorded("read-1"))
+            with self.subTest(meta=m):
+                code, log = self.main(repo, org)
+                self.assertEqual(code, 1, log); self.nothing(repo, org)
+                self.assertTrue(log.startswith("::error::") and "\n" not in log, log)
+                self.assertNotIn(oa.PUBLIC_LINE, log)
+
+    def test_a_failed_read_of_the_repository_opens_nothing(self):
+        for error in (oa.ReadError(f"gh api repos/{REPO}: HTTP 404 {REPO_TOKEN} secret-client"), ValueError("secret-client")):
+            repo, org = FakeApi(repo_answers()), FakeApi(recorded("read-1")); repo.later = (1, error)
+            with self.subTest(error=type(error).__name__):
+                code, log = self.main(repo, org)
+                self.assertEqual(code, 1); self.nothing(repo, org)
+                self.assertEqual(log.count("\n"), 0, log); self.assertNotIn("secret-client", log); self.assertNotIn(REPO_TOKEN, log)
+
+    def test_only_a_good_run_tells_the_workflow_to_upload(self):
+        repo = FakeApi(repo_answers())
+        self.assertEqual(self.main(repo, FakeApi(recorded("read-1")))[0], 0)
+        self.assertEqual(self.output(), "read=true\n"); self.assertIsNotNone(self.saved())
+        self.assertEqual(repo.calls[0], f"repos/{REPO}"); self.assertEqual(repo.calls.count(f"repos/{REPO}"), 3)   # first, before the issue, before the end
+        (self.tmp / "output").unlink(); (self.tmp / "out" / oa.STATE_FILE).unlink()
+        self.assertEqual(self.main(FakeApi(repo_answers()), FakeApi(recorded("read-1"), fail_on="/members"))[0], 1)
+        self.assertEqual(self.output(), "")
+
+    def test_a_repository_that_becomes_public_during_the_run_stops_it(self):
+        one = oa.read_org(FakeApi(recorded("read-1")), ORG)
+        for later, posts in ((2, 0), (4, 2), (2 + len(CHANGES), len(CHANGES))):   # before the first, the third issue; before the read is kept
+            for name, answer in (("public", PUBLIC), ("unknown", {}), ("failed", oa.ReadError("HTTP 502"))):
+                repo = FakeApi(repo_answers([(55, good_run(900), state_zip(one))])); repo.later = (later, answer)
+                with self.subTest(read=later, answer=name):
+                    code, log = self.main(repo, FakeApi(recorded("read-2")))
+                    self.assertEqual(code, 1, log); self.assertEqual(len(repo.posts), posts)   # no read-failed issue either
+                    self.assertIn("::error::", log); self.assertIsNone(self.saved()); self.assertEqual(self.output(), "")
+                    if name == "public": self.assertIn("became public during the run", log); self.assertIn("delete or move", log)
+
+    def test_a_read_that_fails_after_the_repository_became_public_opens_nothing(self):
+        title = oa._title("read-failed", f"the run could not read or compare {ORG}")
+        for issues in ([], [{"number": 7, "title": title, "body": "", "user": {"login": oa.BOT}}]):
+            repo = FakeApi(repo_answers(open_issues=issues)); repo.later = (2, PUBLIC)
+            code, log = self.main(repo, FakeApi(recorded("read-1"), fail_on="/members"))
+            self.assertEqual((code, repo.posts), (1, []), log); self.assertNotIn(OPEN, repo.calls)
+        # it becomes public between that check and the comment or the issue
+        repo = FakeApi(repo_answers(open_issues=issues)); repo.later = (3, PUBLIC)
+        code, log = self.main(repo, FakeApi(recorded("read-1"), fail_on="/members"))
+        self.assertEqual((code, repo.posts), (1, []), log)
+
+    def test_the_first_read_after_the_repository_becomes_private(self):
+        repo, org = FakeApi({**repo_answers(), f"repos/{REPO}": PUBLIC}), FakeApi(recorded("read-1"))
+        self.assertEqual(self.main(repo, org)[0], 0)
+        repo = FakeApi(repo_answers())   # the public runs kept no artifact: the base read
+        self.assertEqual(self.main(repo, org)[0], 0)
+        self.assertEqual([b["title"].split("]")[0] for _, b in repo.posts], ["org alert [first-read"])
+        base = self.saved()   # public again for a time: the run compares with the read of the earlier private time
+        repo = FakeApi(repo_answers([(55, good_run(900), state_zip(base))]))
+        self.assertEqual(self.main(repo, FakeApi(recorded("read-2")))[0], 0); self.assertEqual(len(repo.posts), len(CHANGES))
+
+    def test_no_log_line_names_a_repository_a_member_or_a_ruleset(self):
+        one = oa.read_org(FakeApi(recorded("read-1")), ORG); last = [(55, good_run(900), state_zip(one))]
+        names = ["site", "tools", "member-two", "member-three", "new-member", "owner-one", "baseline", "app", "secret-client"]
+        paths = [f"orgs/{ORG}/repos?type=all&per_page=100", f"repos/{ORG}/site/rulesets?includes_parents=false&per_page=100"]
+        def run(repo, org, want):
+            code, log = self.main(repo, org); self.assertEqual(code, want, log)
+            for n in names: self.assertNotIn(n, log.replace(str(self.tmp), ""))
+            return log
+        run(FakeApi(repo_answers(last)), FakeApi(recorded("read-2")), 0)
+        for p in paths:
+            log = run(FakeApi(repo_answers(last)), FakeApi(recorded("read-1"), fail_on=p), 1); self.assertIn("issue #1: the read failed", log)
+        a = recorded("read-1"); a[paths[0]] += [{"name": "secret-client"}]; run(FakeApi(repo_answers(last)), FakeApi(a), 1)
+        a = recorded("read-1"); del a[f"repos/{ORG}/.github/rulesets/201"]["bypass_actors"]; run(FakeApi(repo_answers(last)), FakeApi(a), 1)
+        for n in (0, 2): run(FakeApi(repo_answers(last), fail_post_after=n), FakeApi(recorded("read-2")), 1)
+        run(FakeApi(repo_answers([(56, good_run(901, head_branch="secret-client"), b"")])), FakeApi(recorded("read-1")), 0)
+        class Odd(FakeApi):
+            def get_list(self, path, key=None): raise ValueError("secret-client")
+        run(FakeApi(repo_answers(last)), Odd(), 1)
+
+    def test_a_read_token_that_lacks_a_right_fails(self):
+        """GitHub gives such a token only the public repositories, with no error: the read would say that each private
+        repository is gone."""
+        listing = f"orgs/{ORG}/repos?type=all&per_page=100"
+        for name, path, items in (("private repositories", listing, [r for r in recorded("read-1")[listing] if not r["private"]]),
+                                  ("owners", f"orgs/{ORG}/members?role=admin&per_page=100", [])):
+            repo = FakeApi(repo_answers()); org = FakeApi({**recorded("read-1"), path: items})
+            with self.subTest(right=name):
+                code, log = self.main(repo, org)
+                self.assertEqual(code, 1, log); self.assertIn("ORG_ALERT_READ_TOKEN", log); self.assertIsNone(self.saved())
+                self.assertEqual([b["title"].split("]")[0] for _, b in repo.posts], ["org alert [read-failed"])
 
     def test_first_run_then_a_run_with_changes(self):
         repo = FakeApi(repo_answers())
@@ -383,6 +509,7 @@ class GhCommand(unittest.TestCase):
         with self.assertRaises(oa.ReadError) as e:
             oa.Gh(REPO_TOKEN, pause=0).get("repos/fail")
         self.assertIn("HTTP 401: Bad credentials [token]", str(e.exception))
+        self.assertEqual(e.exception.plain, "gh api ended with HTTP 401")   # the log text: no path and no text of GitHub
         self.assertNotIn(REPO_TOKEN, str(e.exception))
 
 
