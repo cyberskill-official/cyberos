@@ -75,7 +75,8 @@ export async function trailNames(projectId: string, packageId?: string): Promise
  *  AI keys (member_keys_offered: an enabled profile allows member keys; REQ-KEY-03, T-KEYS01-03). A failed read names the account
  *  plainly ("Your account"), never by its id, and links neither; each page still checks its own reads. */
 /** The person's count of waiting items (REQ-DAY-04; ADR-012 point 1): turnCount over their resume view; 0 for a person not yet
- *  admitted (who has no queue); null when a read fails, which the frame shows as "not known", never zero. Reads only. */
+ *  admitted (who has no queue). An agent account that is current has a count as a person has (REQ-CH-03; audit CH-4): the same two
+ *  functions, is_admitted and agent_account_current, decide who is a member of a project; null when a read fails, which the frame shows as "not known", never zero. Reads only. */
 /** The person's resume view, read once per request: My work, the frame's count and the title share it (plan §19: My work makes no
  *  second call; review M-3). */
 export const resumeViewOf = cache(async (actorId: string) => {
@@ -84,9 +85,12 @@ export const resumeViewOf = cache(async (actorId: string) => {
 });
 export const turnCountOf = cache(async (actorId: string): Promise<number | null> => {
   const db = transitionClient();
-  const { data: me, error: meError } = await db.from("users").select("admitted_at").eq("id", actorId).maybeSingle();
-  if (meError || !me) return null;
-  if (!me.admitted_at) return 0;
+  const [person, agent] = await Promise.all([db.rpc("is_admitted", { p_user: actorId }), db.rpc("agent_account_current", { p_user: actorId })]);
+  // a right that is not read is "not known", never zero
+  if (person.error || agent.error || typeof person.data !== "boolean" || typeof agent.data !== "boolean") {
+    console.error("count: the caller's rights could not be read:", person.error?.message ?? agent.error?.message ?? "no answer"); return null;
+  }
+  if (!person.data && !agent.data) return 0;
   const { data, error } = await resumeViewOf(actorId);
   if (error || !data) { if (error) console.error("count: resume_view failed:", error.message); return null; }
   return turnCount(data as QueueView);
