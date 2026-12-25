@@ -215,6 +215,7 @@ CREATE TABLE public.assumptions (
   created_at timestamp with time zone DEFAULT now() NOT NULL,
   created_by uuid NOT NULL,
   retracted_at timestamp with time zone,
+  CONSTRAINT assumptions_retracted CHECK (((status = 'retracted'::text) = (retracted_at IS NOT NULL))) NOT VALID,
   CONSTRAINT assumptions_source_check CHECK ((source = ANY (ARRAY['manual'::text, 'ai'::text]))),
   CONSTRAINT assumptions_status_check CHECK ((status = ANY (ARRAY['visible'::text, 'confirmed'::text, 'retracted'::text]))),
   CONSTRAINT assumptions_conversation_id_fkey FOREIGN KEY (conversation_id) REFERENCES conversations(id),
@@ -519,6 +520,7 @@ CREATE TABLE public.device_attestations (
   revoked_by uuid,
   request_id uuid NOT NULL,
   CONSTRAINT device_attestations_config_sha256_check CHECK ((config_sha256 ~ '^[0-9a-f]{64}$'::text)),
+  CONSTRAINT device_attestations_revoked CHECK (((revoked_at IS NULL) = (revoked_by IS NULL))),
   CONSTRAINT device_attestations_runtime_check CHECK ((runtime = ANY (ARRAY['lmstudio'::text, 'ollama'::text]))),
   CONSTRAINT device_attestations_attested_by_fkey FOREIGN KEY (attested_by) REFERENCES users(id),
   CONSTRAINT device_attestations_device_id_fkey FOREIGN KEY (device_id) REFERENCES devices(id),
@@ -1138,6 +1140,12 @@ CREATE TABLE public.inference_jobs (
   CONSTRAINT inference_jobs_material_sha256_check CHECK ((material_sha256 ~ '^[0-9a-f]{64}$'::text)),
   CONSTRAINT inference_jobs_one_claimant CHECK (((device_id IS NULL) OR (identity_id IS NULL))),
   CONSTRAINT inference_jobs_refusal_reason_check CHECK ((refusal_reason = ANY (ARRAY['cap'::text, 'paused'::text, 'profile_unavailable'::text, 'requester_not_member'::text, 'key_unavailable'::text, 'key_invalid'::text, 'holding_revoked'::text]))),
+  CONSTRAINT inference_jobs_state_columns CHECK ((((status = 'claimed'::text) = (lease_until IS NOT NULL)) AND ((status <> 'claimed'::text) OR (claim_id IS NOT NULL)) AND ((claim_id IS NULL) OR (status = ANY (ARRAY['claimed'::text, 'completed'::text, 'failed'::text]))) AND ((status = 'refused'::text) = (refusal_reason IS NOT NULL)) AND ((status = 'cancelled'::text) = (cancelled_at IS NOT NULL)) AND ((status = 'failed'::text) = (failure IS NOT NULL)) AND
+CASE
+    WHEN (status = ANY (ARRAY['completed'::text, 'expired'::text, 'failed'::text])) THEN (completed_at IS NOT NULL)
+    WHEN (status = 'refused'::text) THEN true
+    ELSE (completed_at IS NULL)
+END)),
   CONSTRAINT inference_jobs_status_check CHECK ((status = ANY (ARRAY['refused'::text, 'queued'::text, 'claimed'::text, 'completed'::text, 'expired'::text, 'cancelled'::text, 'failed'::text]))),
   CONSTRAINT inference_jobs_conversation_id_fkey FOREIGN KEY (conversation_id) REFERENCES conversations(id),
   CONSTRAINT inference_jobs_created_by_fkey FOREIGN KEY (created_by) REFERENCES users(id),
@@ -1284,6 +1292,7 @@ CREATE TABLE public.lessons (
   adopted_in uuid,
   created_at timestamp with time zone DEFAULT now() NOT NULL,
   created_by uuid NOT NULL,
+  CONSTRAINT lessons_adopted CHECK (((status = 'adopted-in-revision'::text) = (adopted_in IS NOT NULL))),
   CONSTRAINT lessons_status_check CHECK ((status = ANY (ARRAY['proposed'::text, 'adopted-in-revision'::text, 'declined'::text]))),
   CONSTRAINT lessons_adopted_in_fkey FOREIGN KEY (adopted_in) REFERENCES package_revisions(id),
   CONSTRAINT lessons_created_by_fkey FOREIGN KEY (created_by) REFERENCES users(id),
@@ -1533,6 +1542,7 @@ CREATE TABLE public.object_uploads (
   request_id uuid NOT NULL,
   created_at timestamp with time zone DEFAULT now() NOT NULL,
   created_by uuid NOT NULL,
+  CONSTRAINT object_uploads_bound CHECK (((status = 'bound'::text) = (bound_at IS NOT NULL))),
   CONSTRAINT object_uploads_sha256_check CHECK ((sha256 ~ '^[0-9a-f]{64}$'::text)),
   CONSTRAINT object_uploads_size_bytes_check CHECK (((size_bytes >= 1) AND (size_bytes <= 104857600))),
   CONSTRAINT object_uploads_status_check CHECK ((status = ANY (ARRAY['staged'::text, 'bound'::text]))),
@@ -1999,6 +2009,7 @@ CREATE TABLE public.proposals (
   created_by uuid NOT NULL,
   discarded_by uuid,
   discarded_at timestamp with time zone,
+  CONSTRAINT proposals_applied CHECK (((status = 'applied'::text) = (applied_version IS NOT NULL))),
   CONSTRAINT proposals_discard_check CHECK ((((status = 'discarded'::text) = (discarded_by IS NOT NULL)) AND ((discarded_by IS NULL) = (discarded_at IS NULL)))),
   CONSTRAINT proposals_source_check CHECK ((source = ANY (ARRAY['manual'::text, 'ai'::text]))),
   CONSTRAINT proposals_status_check CHECK ((status = ANY (ARRAY['proposed'::text, 'applied'::text, 'conflicted'::text, 'discarded'::text]))),
@@ -2699,6 +2710,7 @@ CREATE TABLE public.work_items (
   updated_at timestamp with time zone DEFAULT now() NOT NULL,
   closed_by uuid,
   CONSTRAINT work_items_base_branch_check CHECK (((length(btrim(base_branch)) >= 1) AND (length(btrim(base_branch)) <= 200))),
+  CONSTRAINT work_items_closed CHECK (((state = ANY (ARRAY['done'::text, 'stopped'::text])) = (closed_by IS NOT NULL))),
   CONSTRAINT work_items_held CHECK (((state = ANY (ARRAY['claimed'::text, 'working'::text, 'waiting_on_request'::text])) = ((claimed_by IS NOT NULL) AND (lease_until IS NOT NULL)))),
   CONSTRAINT work_items_instructions_check CHECK (((length(btrim(instructions)) >= 1) AND (length(btrim(instructions)) <= 16000))),
   CONSTRAINT work_items_progress_check CHECK (((progress IS NULL) OR (length(progress) <= 4000))),
@@ -6426,7 +6438,7 @@ AS $function$
 declare n integer; v_sent uuid[];
 begin
   perform maintenance_guard();
-  update inference_jobs set status = 'expired',
+  update inference_jobs set status = 'expired', completed_at = now(),
          availability = availability || jsonb_build_array(jsonb_build_object('at', now(), 'event', 'expired_waiting',
            'detail', case when exists (select 1 from profiles p where p.id = profile_id and p.route_class = 'cloud')
                             then 'the server did not send the job before it expired'
@@ -6438,7 +6450,7 @@ begin
   -- DEC-323: the server's sends whose lease lapsed or expired: sent, outcome unknown; locked before they are ended or requeued
   select coalesce(array_agg(id), '{}') into v_sent from (select id from inference_jobs
     where status = 'claimed' and device_id is null and identity_id is null and (expires_at < now() or lease_until < now()) order by id for update) s;
-  update inference_jobs set status = 'expired', lease_until = null, claim_id = null,
+  update inference_jobs set status = 'expired', completed_at = now(), lease_until = null, claim_id = null,
          availability = availability || jsonb_build_array(jsonb_build_object('at', now(), 'event', 'expired_running', 'device_id', device_id,
            'detail', case when device_id is not null then 'the job expired while a workstation held it'
                           when identity_id is not null then 'the job expired while the agent identity held it'
@@ -6446,7 +6458,7 @@ begin
            || case when identity_id is not null then jsonb_build_object('identity_id', identity_id) else '{}'::jsonb end)
    where status = 'claimed' and expires_at < now();
   -- the queuing act was used at the claim, so the job is not queued again: its lapsed claim ends it (ADR-016 point 1a; DEC-368)
-  update inference_jobs set status = 'expired', lease_until = null, claim_id = null,
+  update inference_jobs set status = 'expired', completed_at = now(), lease_until = null, claim_id = null,
          availability = availability || jsonb_build_array(jsonb_build_object('at', now(), 'event', 'lease_lapsed_used_act',
            'detail', case when identity_id is not null then 'the agent identity stopped renewing its lease; its GOD act was used at the claim, so the job is not queued again'
                           when device_id is not null then 'the workstation stopped renewing its lease; the GOD act that queued the job was used, so the job is not queued again'

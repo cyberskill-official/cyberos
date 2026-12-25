@@ -189,6 +189,21 @@ describe.skipIf(!REMOTE)("SDD-KEYS-01 races on real Postgres (staging): a member
     (await db.query(`select 1 from provider_keys where profile_id = $1 and owner_kind = 'member' and owner_user = $2`, [k.profile, k.user])).rows.length;
   const ok = (b: Settled) => { if (!b.ok) throw b.e; return b.r; };
 
+  it("a removal that started first and waited behind a replacement is the newest event of the key (state audit L-6)", async () => {
+    const k = await keys(); const first = save(k);
+    expect((await rpc(...first)).status).toBe("saved");
+    await withSessions(db, 2, async ([a, b]) => {
+      await b.query("begin"); await b.query("select now()");   // the start of the removal's transaction, before the replacement
+      const r = await race(a, b, save(k), ["remove_provider_key", [k.profile, "member", k.user, "removed_by_owner", k.user, randomUUID()]]);
+      await b.query("commit");
+      expect(r.a.status).toBe("replaced"); expect(ok(r.b).status).toBe("removed");
+    });
+    const slot = await rpc("provider_key_slot", [k.profile, "member", k.user]);
+    expect(slot).toMatchObject({ state: "removed", cause: "removed_by_owner" });
+    const events = await db.query<{ event: string }>(`select event from provider_key_events where profile_id = $1 order by at`, [k.profile]);
+    expect(events.rows.map((e) => e.event)).toEqual(["saved", "replaced", "removed"]);
+  });
+
   it("a save waiting on an admission end is refused core:not_admitted; nothing is stored", async () => {
     const k = await keys();
     await withSessions(db, 2, async ([a, b]) => {

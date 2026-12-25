@@ -85,6 +85,8 @@ describe("sleep, disconnect, unload (REQ-AI-10)", () => {
     const running = await queue(); await claim();
     await db.query(`update inference_jobs set expires_at = now() - interval '1 second' where id = $1`, [running]);
     expect((await view(running)).status).toBe("expired"); expect((await row(running)).availability.at(-1)).toMatchObject({ event: "expired_running" });
+    // the end has its time, as each other end (state audit L-7)
+    for (const j of [waiting, running]) expect((await db.query(`select 1 from inference_jobs where id = $1 and completed_at >= expires_at`, [j])).rows, j).toHaveLength(1);
   });
 });
 

@@ -130,7 +130,7 @@ beforeAll(async () => {
 });
 // each case ends with no job waiting or claimed, also when it fails, so a failed case cannot change the claims of the next one
 afterEach(async () => {
-  await q(`update inference_jobs set status = 'cancelled', lease_until = null, claim_id = null, expires_at = null where status in ('queued', 'claimed')`);
+  await q(`update inference_jobs set status = 'cancelled', cancelled_at = now(), lease_until = null, claim_id = null, expires_at = null where status in ('queued', 'claimed')`);
 });
 
 describe("queue_inference: declared once, its digest that of its inputs (ADR-016 point 1a)", () => {
@@ -177,7 +177,7 @@ describe("the queuing act stores the material's digest and its own id on a local
     }
     expect(act.statement).toContain(GOD_OPERATIONS.queue_inference.effect);
     expect(act.statement).not.toContain(GOD_STATEMENT_TEXT.queueUnattested);
-    await q(`update inference_jobs set status = 'cancelled', expires_at = null where id = $1`, [jobId]);   // the claims below take their own
+    await q(`update inference_jobs set status = 'cancelled', cancelled_at = now(), lease_until = null, claim_id = null, expires_at = null where id = $1`, [jobId]);   // the claims below take their own
   });
   it("control: a cloud job carries neither a digest nor the act's id; the server sends its content", async () => {
     const conv = await conversation();
@@ -216,7 +216,7 @@ describe("the identity's claim uses the act once and answers material_text only 
     expect(JSON.parse(c.body.material_text)).toEqual(await rpc("connector_material", { p_job: jobId }));
     const [a] = await q<{ used: boolean }>(`select used_at is not null as used from god_acts where id = (select queue_act_id from inference_jobs where id = $1)`, [jobId]);
     expect(a.used).toBe(true);
-    await q(`update inference_jobs set status = 'cancelled', lease_until = null, claim_id = null where id = $1`, [jobId]);
+    await q(`update inference_jobs set status = 'cancelled', cancelled_at = now(), lease_until = null, claim_id = null where id = $1`, [jobId]);
   });
   it("a material that is not the queued one ends the job invalid_request, nothing proposed, and the claim answers none", async () => {
     const conv = await conversation();
@@ -261,7 +261,7 @@ describe("the identity's claim uses the act once and answers material_text only 
       expect(await read(row)).toMatchObject({ kind: "draft_versions", id: row });
       expect(await read(other)).toBeNull();                                    // a row the material does not name
     } finally { await state.db!.exec("rollback"); }
-    await q(`update inference_jobs set status = 'cancelled', expires_at = null where id = $1`, [r.body.result.job_id]);
+    await q(`update inference_jobs set status = 'cancelled', cancelled_at = now(), lease_until = null, claim_id = null, expires_at = null where id = $1`, [r.body.result.job_id]);
   });
 });
 
@@ -274,7 +274,7 @@ describe("create_inference_request refuses an identity a local job that needs an
     const person = await rpc("create_inference_request", { p_conversation: conv, p_profile: attested, p_operation: "discovery.propose", p_prompt_version: "gen-draft-v1",
       p_actor: U.demo, p_request_id: rid() });
     expect(person.status).toBe("queued");
-    await q(`update inference_jobs set status = 'cancelled' where id = $1`, [person.job_id]);
+    await q(`update inference_jobs set status = 'cancelled', cancelled_at = now(), lease_until = null, claim_id = null where id = $1`, [person.job_id]);
   });
   it("set aside by the act, the job is queued, its statement says the agent's connector may claim it, and the claim takes it with its material (T-GOD03-05)", async () => {
     const conv = await conversation();
@@ -305,7 +305,7 @@ describe("create_inference_request refuses an identity a local job that needs an
     expect(without.claim).toMatchObject({ status: 200, body: { status: "none" } });
     expect((await job(without.jobId)).status).toBe("queued");
     expect((await q<{ used: boolean }>(`select used_at is not null as used from god_acts where id = $1`, [without.actId]))[0].used).toBe(false);
-    await q(`update inference_jobs set status = 'cancelled', expires_at = null where id = $1`, [without.jobId]);
+    await q(`update inference_jobs set status = 'cancelled', cancelled_at = now(), lease_until = null, claim_id = null, expires_at = null where id = $1`, [without.jobId]);
     const named = await run(["C-06-membership", "inference:identity_unattested"]);
     expect(named.claim.body).toMatchObject({ status: "claimed", job_id: named.jobId });
   });
@@ -491,7 +491,7 @@ describe("a directed agent act's GOD read, delivered at the identity's next requ
     const queued = await queue(unattended, conv, local);
     expect(await read(unattended, queued.body.act_id)).toMatchObject({ status: 403, body: { reason: "god:act_not_usable" } });
     expect((await q<{ used: boolean }>(`select used_at is not null as used from god_acts where id = $1`, [queued.body.act_id]))[0].used).toBe(false);
-    await q(`update inference_jobs set status = 'cancelled', expires_at = null where id = $1`, [queued.body.result.job_id]);
+    await q(`update inference_jobs set status = 'cancelled', cancelled_at = now(), lease_until = null, claim_id = null, expires_at = null where id = $1`, [queued.body.result.job_id]);
     expect(await read(directed, act)).toMatchObject({ status: 200 });          // the holder's own request still takes it
   });
   it("an unattended identity's read act carries no direction token: the trigger and use_god_act refuse its use", async () => {

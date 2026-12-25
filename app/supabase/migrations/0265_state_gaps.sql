@@ -68,4 +68,32 @@ $a$, $a$    perform drop_provider_keys(array[v_id], p_cause, p_actor, p_request_
     select max(e.at) into v_at from provider_key_events e where e.request_id = p_request_id and e.event = 'removed';   -- 0265
 $a$);
 
+-- L-7: a state and the columns that belong to it agree. One constraint for each table, as work_items_held and god_acts_decided. A row of an
+-- old form gets the value that its own record gives, and no value is made up.
+-- a job that expires has its end time, as each other job that ended after it waited
+select state_gaps_patch('expire_jobs()', $a$set status = 'expired',
+$a$, $a$set status = 'expired', completed_at = now(),
+$a$);
+select state_gaps_patch('expire_jobs()', $a$set status = 'expired', lease_until = null, claim_id = null,
+$a$, $a$set status = 'expired', completed_at = now(), lease_until = null, claim_id = null,
+$a$, 2);
+-- before 0030 an expired job kept its lease; each expiry since 0030 has its time in the last entry of `availability`
+update inference_jobs set lease_until = null, claim_id = null,
+       completed_at = coalesce(completed_at, (availability -> -1 ->> 'at')::timestamptz, expires_at) where status = 'expired';
+alter table inference_jobs add constraint inference_jobs_state_columns check (
+  (status = 'claimed') = (lease_until is not null) and (status <> 'claimed' or claim_id is not null)
+  and (claim_id is null or status in ('claimed', 'completed', 'failed'))
+  and (status = 'refused') = (refusal_reason is not null) and (status = 'cancelled') = (cancelled_at is not null)
+  and (status = 'failed') = (failure is not null)
+  and case when status in ('completed', 'expired', 'failed') then completed_at is not null
+           when status = 'refused' then true   -- empty: refused at its creation, so created_at is the time
+           else completed_at is null end);
+-- NOT VALID: a retraction before 0085 that is in no log keeps an empty time ("not recorded"), and no value is made up for it
+alter table assumptions add constraint assumptions_retracted check ((status = 'retracted') = (retracted_at is not null)) not valid;
+alter table object_uploads add constraint object_uploads_bound check ((status = 'bound') = (bound_at is not null));
+alter table proposals add constraint proposals_applied check ((status = 'applied') = (applied_version is not null));
+alter table lessons add constraint lessons_adopted check ((status = 'adopted-in-revision') = (adopted_in is not null));
+alter table work_items add constraint work_items_closed check ((state in ('done', 'stopped')) = (closed_by is not null));
+alter table device_attestations add constraint device_attestations_revoked check ((revoked_at is null) = (revoked_by is null));
+
 drop function state_gaps_patch(text, text, text, integer);
