@@ -13,7 +13,7 @@ begin
   if (length(v_def) - length(replace(v_def, v_old, ''))) / length(v_old) <> 1 then
     raise exception 'inference_ended_answer: the answer of create_inference_request is not found exactly one time';
   end if;
-  execute replace(v_def, v_old, $a$  -- 0257: expire_jobs, which reserve_allowance calls, can end this job (REQ-AI-13). The answer then gives the job's state and its reason
+  execute replace(v_def, v_old, $a$  -- 0264: expire_jobs, which reserve_allowance calls, can end this job (REQ-AI-13). The answer then gives the job's state and its reason
   if v_status is null then
     select refusal_reason into v_reason from inference_jobs where id = v_job and status = 'refused';
     if found then

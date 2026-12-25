@@ -1,6 +1,6 @@
 -- T-AGT01-05 (revision v0.46, item F; spec REQ-INB-03; ADR-019 points 2 and 3; DEC-248 clause 2): a waiting request for a gate reads
 -- stale while the gate refuses its subject because the subject is no longer the newest. Before, only a newer approved revision made it
--- stale (0250). A later version of the same delivery makes a request for Gate 2 stale now too: no person could grant such a request.
+-- stale (0257). A later version of the same delivery makes a request for Gate 2 stale now too: no person could grant such a request.
 -- 1. gate_superseded_codes gives the refusal codes of this class for a subject of a gate. gate1_approve, gate2_accept and the request
 --    read it, so the request and the gate always agree.
 -- 2. request_json gives stale_code, the reason of a stale request: sdd:revision_superseded, sdd:version_superseded or, for each other
@@ -59,10 +59,10 @@ begin
   for p in select * from (values
     ('gate1_approve(uuid, text, uuid, uuid, uuid, text, text)',
      $a$  if revision_out_of_date(p_revision) then   -- the label's own function, read under the package lock (0109)$a$,
-     $a$  if 'sdd:revision_superseded' = any(gate_superseded_codes(1, p_revision)) then   -- the function of the request's state, read under the package lock (0256)$a$),
+     $a$  if 'sdd:revision_superseded' = any(gate_superseded_codes(1, p_revision)) then   -- the function of the request's state, read under the package lock (0263)$a$),
     ('gate2_accept(uuid, text, uuid, uuid, uuid, jsonb, text, text)',
      $a$  if submission_revision_superseded(p_submission) then$a$,
-     $a$  if 'sdd:revision_superseded' = any(gate_superseded_codes(2, p_submission)) then   -- the function of the request's state (0256)$a$),
+     $a$  if 'sdd:revision_superseded' = any(gate_superseded_codes(2, p_submission)) then   -- the function of the request's state (0263)$a$),
     ('gate2_accept(uuid, text, uuid, uuid, uuid, jsonb, text, text)',
      $a$  select max(version) into v_latest from submissions where delivery_id = s.delivery_id;
   if v_latest <> s.version then

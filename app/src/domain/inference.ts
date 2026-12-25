@@ -46,7 +46,7 @@ export type InferenceRefusalCode = (typeof INFERENCE_REFUSAL_CODES)[RefusalReaso
  *  (migration runners, REQ-RUN-04). It is absent from a response stored before that migration. */
 export type InferenceAllowance = { cap_usd: string; reset_period: string; period: string; reserved_usd: string; settled_usd: string; runner_usd?: string };
 /** The status of the answer to a request. `queued`: the job waits. `refused`: a check refused the request. `ended`: the request was
- *  created, and its job ended as refused in the same call, with the reason (REQ-AI-13; 0257). For example, a GOD act set the pause aside. */
+ *  created, and its job ended as refused in the same call, with the reason (REQ-AI-13; 0264). For example, a GOD act set the pause aside. */
 export const INFERENCE_ANSWERS = ["queued", "refused", "ended"] as const;
 export type InferenceRequestResult = {
   status: (typeof INFERENCE_ANSWERS)[number]; reason: InferenceRefusalCode | null; job_id: string;

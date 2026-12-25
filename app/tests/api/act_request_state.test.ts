@@ -356,7 +356,7 @@ describe("the migration on an installation that already has requests", () => {
       expect(before.map((x) => x.state)).toEqual(["pending", "pending", "declined"]);
     } finally { await old.close(); }
   }, 120_000);
-  it("0256: a waiting request for an old version reads stale at once, and its row does not change (T-AGT01-05)", async () => {
+  it("0263: a waiting request for an old version reads stale at once, and its row does not change (T-AGT01-05)", async () => {
     const dir = join(process.cwd(), "supabase", "migrations");
     const file = readdirSync(dir).find((x) => x.endsWith("_request_newest_subject.sql"))!;
     const old = await openLocalAt(String(Number(file.slice(0, 4)) - 1).padStart(4, "0")); const db = old as unknown as Db;
