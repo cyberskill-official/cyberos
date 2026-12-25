@@ -1,4 +1,5 @@
 // Project-scoped reads and per-retrieval attachment access (architecture §4; spec §7 rule 4; REQ-J01-01; AC-02).
+import { withoutHidden } from "../../installer/unseen.mjs";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { DomainError, fromPostgres, serviceRefusal } from "./errors";
 
@@ -25,10 +26,11 @@ const CREDENTIAL_SIGN = /eyJ|sb_|https?[^\w\s]|:\\*\/\\*\/|%(?:25)*(?:3A|2F)|tok
 const SAFE_MESSAGES = /^(?:invalid key|the specified key does not exist|invalid api key|invalid signature|signature verification failed|no token returned by api)\.?$/i;
 
 /** A message for the server log: one line, cut after 200 characters, or one fixed sentence when the message has a sign of a
- *  credential or an address. A credential with none of these signs stays in the message. */
+ *  credential or an address. A credential with none of these signs stays in the message. A character that draws nothing can stand
+ *  inside a sign, so the sign is also looked for in the message without such characters (unseen-other-scans). */
 export function loggableMessage(text: string): string {
   const line = text.replace(/[\s\p{Cc}]+/gu, " ").trim();
-  if (CREDENTIAL_SIGN.test(line) && !SAFE_MESSAGES.test(line)) return LEFT_OUT;
+  if ((CREDENTIAL_SIGN.test(line) || CREDENTIAL_SIGN.test(withoutHidden(text))) && !SAFE_MESSAGES.test(line)) return LEFT_OUT;
   return line.length > 200 ? `${line.slice(0, 200)}...` : line;
 }
 

@@ -11,6 +11,8 @@ import type { ReactElement } from "react";
 import NewDeliveryPage from "@/app/projects/[projectId]/packages/[packageId]/deliveries/new/page";
 import DeliveryPage from "@/app/projects/[projectId]/packages/[packageId]/deliveries/[deliveryId]/page";
 import { loggableMessage, logStorageError } from "@/domain/readpaths";
+import { HIDING } from "../../installer/unseen.mjs";
+import unseen from "../support/note_unseen_cases.json";
 import { POST as stagePost } from "@/app/api/v1/projects/[projectId]/attachments/route";
 import { POST as bindPost } from "@/app/api/v1/attachments/[uploadId]/bind/route";
 import { POST as deliveriesPost } from "@/app/api/v1/packages/[packageId]/deliveries/route";
@@ -90,6 +92,12 @@ describe("stage → upload → bind → submit → retrieve", () => {
       url, enc(url), enc(enc(url)), url.replaceAll("/", "\\/"), url.replaceAll("/", "\\\\/"), url.replaceAll("/", "\\u002f"), `postgres://u:${v}@h/d`, `Invalid key: ${v}`, `${v} Invalid key`,
     ];
     for (const [i, f] of forms.entries()) for (const text of [f, `x ${f} y`, `${"x ".repeat(300)}${f}`]) expect(loggableMessage(text), `form ${i}`).toBe("message left out: it can contain a credential");
+  });
+  it("a character that draws nothing inside a sign does not hide it: the shared list, and the characters that a note refuses (unseen-other-scans)", () => {
+    const points = [...unseen.ranges.map(([from]) => parseInt(from, 16)), ...HIDING.map(([from]) => from || 1), 0x1b, 0x202e, 0xe0041];
+    for (const n of points) { const c = String.fromCodePoint(n);
+      for (const sign of ["token", "password", "eyJ", "sb_"]) expect([n, loggableMessage(`wrong ${sign[0]}${c}${sign.slice(1)} value`)]).toEqual([n, "message left out: it can contain a credential"]); }
+    expect(loggableMessage("Bucket not\u200b found")).toBe("Bucket not\u200b found");
   });
   it("an ordinary storage message stays readable: one line, cut after 200 characters (review 3 of N2b)", () => {
     for (const plain of ["The resource was not found", "Object not found", "Bucket not found", "fetch failed", "HTTP 502 error", "Bad Gateway", "The resource already exists", "The object exceeded the maximum allowed size",

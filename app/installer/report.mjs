@@ -7,6 +7,7 @@
 import { createHash } from "node:crypto";
 import { writeFileSync } from "node:fs";
 import { FIELDS } from "./config.mjs";
+import { withoutHidden } from "./unseen.mjs";
 
 export const REPORT_FORMAT = "cyberos/sdd-install-report/v1";
 
@@ -29,8 +30,19 @@ const SHAPES = [
   ["a Google OAuth client secret", /\bGOCSPX-[A-Za-z0-9_-]{8,}/],
 ];
 
-/** Why `text` may not be written: a configured secret (named by its variable) or a credential shape. Empty when clean. */
+// a control character as JSON writes it (not the tab and the line feed): the scanned texts are JSON
+const ESCAPED_CONTROL = /\\u00[01][0-9a-f]|\\[bfr]/gi;
+
+/** Why `text` may not be written: a configured secret (named by its variable) or a credential shape. Empty when clean. A person types
+ *  some of the text (the operator and the reason), and a character that draws nothing hides a secret from a rule. So the text is read
+ *  as it is, and again without these characters (unseen-other-scans). */
 export function secretFindings(text, secrets = {}) {
+  const bare = withoutHidden(text.replace(ESCAPED_CONTROL, ""));
+  const out = findingsIn(text, secrets);
+  if (bare !== text) out.push(...findingsIn(bare, Object.fromEntries(Object.entries(secrets).map(([name, value]) => [name, value && withoutHidden(value)]))));
+  return [...new Set(out)];
+}
+function findingsIn(text, secrets) {
   const out = [];
   // each value as it is, and as JSON writes it (a quote or backslash in it comes out escaped)
   for (const [name, value] of Object.entries(secrets))
