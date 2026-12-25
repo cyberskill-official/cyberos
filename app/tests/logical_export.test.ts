@@ -7,7 +7,7 @@
 // schema are each refused before anything is written. The timings are printed and written to
 // tests/reports/logical-export-restore.json (not committed); EXPORT_RESTORE_EVIDENCE=<path> writes the same report there, for a
 // copy kept in custody under sdd/records/evidence/ops/. Real stores and real-size timings are the operator's (runbook section 0).
-import { describe, it, expect, beforeAll } from "vitest";
+import { describe, it, expect, beforeAll, vi } from "vitest";
 import { createHash, randomUUID } from "node:crypto";
 import { mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -542,10 +542,10 @@ describe("PR #357 review: recorded runs (M-1), the snapshot's budget (L-2), dupl
   let db: Db; let client: ReturnType<typeof rpcClient>;
   beforeAll(async () => { db = await open(); await populate(db); client = rpcClient(db); });
   type Client = typeof client;
-  /** The client with one function delayed by `ms` or failing. */
-  const wrapped = (fn: string, o: { delayMs?: number; fail?: string }) => ({ rpc: async (f: string, args: Record<string, unknown>) => {
+  /** The client with one function that takes time or fails. */
+  const wrapped = (fn: string, o: { fail?: string; tookMs?: () => Promise<unknown> }) => ({ rpc: async (f: string, args: Record<string, unknown>) => {
     if (f === fn && o.fail) return { data: null, error: { message: o.fail } };
-    if (f === fn && o.delayMs) await new Promise((r) => setTimeout(r, o.delayMs));
+    if (f === fn && o.tookMs) await o.tookMs();
     return client.rpc(f, args);
   }, from: (t: string) => (client as unknown as { from: (t: string) => unknown }).from(t) }) as unknown as Client;
 
@@ -574,10 +574,18 @@ describe("PR #357 review: recorded runs (M-1), the snapshot's budget (L-2), dupl
     expect(idTime(a.export_id)).toBe(Date.UTC(2026, 9, 22, 13, 0, 0, 0));
   });
 
+  /** Run `fn` with set timers, which only pass(ms) moves, so the load of the machine cannot end a call at its limit
+   *  (export-deadline-test-load). `clockMs` is the clock of the same time. On PGlite only: a connection to a server needs real timers. */
+  const withSetTimers = async <T>(fn: (t: { clockMs: () => number; pass: (ms: number) => Promise<unknown> }) => Promise<T>): Promise<T> => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+    try { return await fn({ clockMs: () => performance.now(), pass: (ms) => vi.advanceTimersByTimeAsync(ms) }); } finally { vi.useRealTimers(); }
+  };
+
   TIMED("the snapshot may use the run's remaining deadline, not the per-call store timeout", async () => {
-    const r = await runExport(wrapped("export_snapshot", { delayMs: 150 }), new MemoryExportStore(),
-      { identity: IDENTITY, now: () => new Date(Date.UTC(2026, 9, 22, 14)), callTimeoutMs: 50, deadlineMs: 10_000 });
-    expect(r.verified).toBe(true);
+    const run = (tookMs: number, minute: number) => withSetTimers(({ clockMs, pass }) => runExport(wrapped("export_snapshot", { tookMs: () => pass(tookMs) }), new MemoryExportStore(),
+      { identity: IDENTITY, now: () => new Date(Date.UTC(2026, 9, 22, 14, minute)), clockMs, callTimeoutMs: 50, deadlineMs: 10_000 }));
+    expect((await run(9_999, 0)).verified).toBe(true);
+    await expect(run(10_000, 1)).rejects.toThrow("logical export: deadline reached during the snapshot");
   });
 
   // a set clock, which only the snapshot moves, so the load of the machine does not change the result (export-deadline-test-load)
@@ -600,9 +608,13 @@ describe("PR #357 review: recorded runs (M-1), the snapshot's budget (L-2), dupl
   });
 
   TIMED("L-5: the read-back gets the same size-scaled timeout as the write, and the store is told the size it reads", async () => {
-    const store = new MemoryExportStore(); const read = store.read.bind(store); const hints: Array<number | undefined> = [];
-    store.read = async (p: string, size?: number) => { hints.push(size); await new Promise((r) => setTimeout(r, 150)); return read(p); };
-    const r = await runExport(client, store, { identity: IDENTITY, now: () => new Date(Date.UTC(2026, 9, 22, 16)), callTimeoutMs: 50, deadlineMs: 60_000 });
+    const store = new MemoryExportStore(); const read = store.read.bind(store); const write = store.write.bind(store); const hints: Array<number | undefined> = [];
+    const r = await withSetTimers(({ clockMs, pass }) => {
+      // each write and each read-back takes more than the per-call timeout and less than the timeout of its size
+      store.write = async (...a: Parameters<typeof write>) => { await pass(150); return write(...a); };
+      store.read = async (p: string, size?: number) => { hints.push(size); await pass(150); return read(p); };
+      return runExport(client, store, { identity: IDENTITY, now: () => new Date(Date.UTC(2026, 9, 22, 16)), clockMs, callTimeoutMs: 50 });
+    });
     expect(r.verified).toBe(true);
     expect(hints.length).toBe(r.tables + 1);
     expect(hints.every((h) => typeof h === "number")).toBe(true);
