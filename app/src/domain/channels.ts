@@ -159,7 +159,7 @@ export const RULE_RECORDS: Record<string, { fields: readonly string[]; cleared?:
   device_attestations: { fields: ["revoked_at", "superseded_at", "attested_at", "expires_at", "device_id", "runtime", "config_sha256"], onDelete: true },
   provider_keys: { fields: ["profile_id", "owner_kind", "owner_user", "provider", "ciphertext", "nonce", "kek_version", "state"], onDelete: true },
   installation_decisions: { fields: ["method", "profile_id", "decided_at", "god_act_id", "holder_id"], onDelete: true },
-  profiles: { fields: ["enabled", "runtime", "route_class", "model_id", "adapter", "endpoint", "paid"], onDelete: true },
+  profiles: { fields: ["enabled", "runtime", "route_class", "model_id", "adapter", "endpoint", "paid", "tier"], onDelete: true },
   installation_settings: { fields: ["owner_recovery_email", "owner_recovery_started_at", "owner_recovery_decision_id", "remote_mcp_on"], onDelete: true },
   update_check_switches: { fields: ["state", "seq"], onDelete: true },
   module_switches: { fields: ["module", "state", "seq"], onDelete: true },
@@ -170,10 +170,12 @@ export const RULE_RECORDS: Record<string, { fields: readonly string[]; cleared?:
   releases: { fields: ["project_id", "version_label", "deployed_ref", "schema_version", "config_sha256"], onDelete: false },
   release_items: { fields: ["release_id", "submission_id"], onDelete: false },
 };
-/** The other columns of those records: a change of one of them has no effect of an act of the rule. `id` is in no list, because no
- *  change moves it. A new column of a record is in one of the lists, or tests/channels_declaration.test.ts fails. */
+/** The other columns of those records: a change of one of them has no effect of an act of the rule. `id` is in no list. A change
+ *  of it has the effect for each record, because it moves the record to another person or key (god_record_has_rule_effect). A new
+ *  column of a record is in one of the lists, or tests/channels_declaration.test.ts fails. */
 export const RULE_COLUMNS_FREE: Record<string, readonly string[]> = {
   // who did it, when it was written, its request, and a reason: they say how the record came, and no check of an access reads them
+  // email: no act of the rule changes the address of a person who has a row, and the sign-in uses the address in auth.users
   users: ["email", "display_name", "admitted_by", "created_at"],
   memberships: ["role", "created_at", "created_by", "ended_by"],   // role has one value
   approver_assignments: ["created_at", "created_by"],
@@ -192,7 +194,7 @@ export const RULE_COLUMNS_FREE: Record<string, readonly string[]> = {
   provider_keys: ["saved_at", "saved_by"],
   installation_decisions: ["actor_id", "email", "request_id", "operator", "reason", "statement_sha256", "subject_user", "no_holding_cause"],
   // its price and what its evaluation said; the enabling reads the evaluation again
-  profiles: ["name", "model_digest", "est_cost_usd", "tier", "created_at", "created_by", "evaluation_ref", "evaluation_sha256", "evaluated_at"],
+  profiles: ["name", "model_digest", "est_cost_usd", "created_at", "created_by", "evaluation_ref", "evaluation_sha256", "evaluated_at"],
   // the first owner's address has no use when an owner exists; no act of the rule sets the mail
   installation_settings: ["first_owner_email", "updated_at", "mail_host", "mail_port", "mail_user", "mail_sender", "mail_digest", "mail_salt", "mail_digest_params",
     "mail_verified_at", "mail_state", "mail_state_at"],

@@ -409,6 +409,9 @@ describe("the records that hold the result of an act of the rule (REQ-CH-06, rev
   it("each column of those records is in one list: it has the effect, only its clear has it, or it is free (review of 850fd2fdb, H-1, M-1)", () => {
     const columns = (t: string) => [...new RegExp(`^CREATE TABLE public\\.${t} \\(\\n([\\s\\S]*?)\\n\\);`, "m").exec(snapshot)![1].matchAll(/^ {2}([a-z_0-9]+) /gm)].map((m) => m[1]).filter((c) => c !== "id");
     expect(Object.keys(RULE_COLUMNS_FREE)).toEqual(Object.keys(RULE_RECORDS));
+    // id is a column of a record and is in no list: the database gives a change of it the effect for each kind
+    expect(Object.values(RULE_RECORDS).flatMap((r) => [...r.fields, ...(r.cleared ?? [])]).concat(Object.values(RULE_COLUMNS_FREE).flat())).not.toContain("id");
+    expect(routines.find((r) => r.fn === "god_record_has_rule_effect")!.body).toMatch(/if not found then return false; end if;\s+(--.*\s+)?if p_fields \? 'id' then return true; end if;/);
     for (const [t, r] of Object.entries(RULE_RECORDS)) expect([...r.fields, ...(r.cleared ?? []), ...RULE_COLUMNS_FREE[t]].sort(), t).toEqual(columns(t).sort());
   });
 });

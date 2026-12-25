@@ -99,6 +99,7 @@ describe("the effect of a GOD act decides if it names the session-only rule (REQ
     const id = (await q<{ id: string }>(`insert into profiles (name, runtime, route_class, model_id) values ($1, 'r', 'local', 'm') returning id`, [`p-${rid()}`]))[0].id;
     await needs((c) => change("profiles", id, { enabled: true }, c));
     await needs((c) => change("profiles", id, { model_id: "other" }, c));
+    await needs((c) => change("profiles", id, { tier: "T1" }, c));   // the tier says if an attestation is necessary
     await free((c) => change("profiles", id, { est_cost_usd: 1 }, c));
     await needs((c) => propose("god_delete", "profiles", id, {}, c));
   });
@@ -144,6 +145,13 @@ describe("the effect of a GOD act decides if it names the session-only rule (REQ
       const credential = (await q<{ id: string }>(`insert into paired_credentials (user_id, device_label, source, hash, expires_at) values ($1, 'x', 'remote_mcp', $2, now() + interval '1 day') returning id`, [U.demo, "c".repeat(64)]))[0].id;
       expect(await outcome(change("paired_credentials", credential, { source: "cli" }, ["C-26", "god:not_owner", "core:range_ended_once", "core:record_immutable"]))).toMatch(NAME_THE_CODE);
     });
+  });
+  it("a change of the id moves the record, so it needs the code for each kind of the list (review of fc8731ec5, H-1)", async () => {
+    await needs((c) => change("users", U.outsider, { id: rid() }, c));
+    const effect = async (kind: string, id: string) => (await q<{ r: boolean }>(`select god_record_has_rule_effect($1, $2, $3::jsonb, $4) as r`, [kind, id, JSON.stringify({ id: rid() }), U.demo]))[0].r;
+    for (const kind of Object.keys(RULE_RECORDS)) expect(await effect(kind, rid()), kind).toBe(true);
+    expect(await effect("memberships", await membership(theirs, U.demo)), "also by the approver").toBe(true);
+    expect(await effect("drafts", rid())).toBe(false);
   });
   it("a delete of a record that takes such a record with it; a stop is free and its clear is not", async () => {
     await needs((c) => propose("god_delete", "projects", theirs, {}, c));

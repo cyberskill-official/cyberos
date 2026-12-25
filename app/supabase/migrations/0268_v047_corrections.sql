@@ -164,7 +164,7 @@ language sql immutable set search_path = public as $$
     ('device_attestations', array['revoked_at', 'superseded_at', 'attested_at', 'expires_at', 'device_id', 'runtime', 'config_sha256'], array[]::text[], true),
     ('provider_keys', array['profile_id', 'owner_kind', 'owner_user', 'provider', 'ciphertext', 'nonce', 'kek_version', 'state'], array[]::text[], true),
     ('installation_decisions', array['method', 'profile_id', 'decided_at', 'god_act_id', 'holder_id'], array[]::text[], true),
-    ('profiles', array['enabled', 'runtime', 'route_class', 'model_id', 'adapter', 'endpoint', 'paid'], array[]::text[], true),
+    ('profiles', array['enabled', 'runtime', 'route_class', 'model_id', 'adapter', 'endpoint', 'paid', 'tier'], array[]::text[], true),
     ('installation_settings', array['owner_recovery_email', 'owner_recovery_started_at', 'owner_recovery_decision_id', 'remote_mcp_on'], array[]::text[], true),
     ('update_check_switches', array['state', 'seq'], array[]::text[], true),
     ('module_switches', array['module', 'state', 'seq'], array[]::text[], true),
@@ -183,6 +183,8 @@ declare r record; v_row jsonb;
 begin
   select * into r from god_rule_records() g where g.kind = p_kind;
   if not found then return false; end if;
+  -- a new id moves the record to another person or key, for each kind of the list
+  if p_fields ? 'id' then return true; end if;
   if p_fields is null then
     if not r.on_delete then return false; end if;
   elsif not (p_fields ?| r.fields) and not exists (select 1 from unnest(r.cleared) f where jsonb_typeof(p_fields->f) = 'null') then
