@@ -22,9 +22,13 @@ app/tests/support/note_line_cases.json holds the cases that both sides are teste
 flagged when it has at least MIN_LINE characters and a project file holds it. A project file holds a line when the line,
 or a cell of a Markdown table row, is in the file. A line that the module's own files also hold is not flagged. The
 project files are all files under the repository root, ignored files included. The rule leaves out .git, node_modules,
-__pycache__, the notes directory, the module's own files and binary files. It also leaves out files larger than FILE_MAX,
-text that is not UTF-8 or marked UTF-16, and files and folders that it cannot open. The preview counts those and names
-them. Text that neither the scan nor the rule recognises leaves only if the person sends it (R-60).
+__pycache__, the notes directory, the module's own files and binary files (a file with a NUL byte, so it can miss UTF-16
+and UTF-32 text with no mark). It also leaves out files larger than FILE_MAX, text that is not UTF-8 or marked UTF-16,
+files and folders that it cannot open, and each link that leads out of the project. The preview counts those and names
+them. A link to a place in the project is not followed: the rule reads that place itself. Only a line feed or a carriage
+return ends a line. Text that neither the scan nor the rule recognises leaves only if the person sends it (R-60).
+
+A note does not hold a character that can hide text in the preview (HIDING): `write` and `send` refuse it.
 
 The network double of test_notes.py covers this Python process only; git and gitleaks run as child processes, and
 neither makes a request for these commands.
@@ -61,6 +65,11 @@ FIELDS = ("module", "version", "place", "written_by", "written_at")
 SECTIONS = ("Problem", "Proposal", "Evidence")
 MODULE_RE = re.compile(r"[a-z][a-z0-9_]*")
 VERSION_RE = re.compile(r"[0-9A-Za-z][0-9A-Za-z.+-]*")
+# The characters that can hide or reorder text in a terminal or on an issue page: the control characters without the tab and the
+# ends of a line, the direction embeddings, overrides and isolates, and the tag characters, which nobody can see. The marks
+# U+200E, U+200F and U+061C are permitted: right-to-left languages need them, and they hide no text. The application has the
+# same list; app/tests/support/note_hiding_cases.json holds the cases for both sides.
+HIDING = re.compile("[\x00-\x08\x0b-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069\U000e0000-\U000e007f]")
 # Refusal codes, declared once: every refusal names one of them in its first line.
 REFUSALS = {
     "malformed": "the note file is not in the form that `write` makes",
@@ -70,9 +79,10 @@ REFUSALS = {
     "no-origin": "no origin repository is known for the module; send it with --export",
     "too-long": "the prefilled-issue address is too long; send it with --export",
     "export-exists": "the export file exists; name a new file",
+    "note-not-written": "the note file cannot be written; make sure that you can write in the notes directory",
     "export-not-written": "the export file cannot be written; name a file in a folder that exists and that you can write",
     "repeated-note": "a note is named more than one time; name each note one time",
-    "bad-value": "a value given to `write` is not valid",
+    "bad-value": "a value given to the command is not valid",
     "path-through-link": "a part of the notes directory is a symbolic link, so the write could leave the repository",
 }
 
@@ -89,6 +99,23 @@ def _kit_version():
     except OSError: return ""
 
 
+def _unix_lines(text):
+    return re.sub("\r\n?", "\n", text)
+
+
+def hiding_characters(text):
+    """[(line, code point)] of the characters in text that can hide text (HIDING), each pair one time, in their order."""
+    return list(dict.fromkeys((n, f"U+{ord(c):04X}") for n, l in enumerate(_unix_lines(text).split("\n"), 1) for c in HIDING.findall(l)))
+
+
+def _refuse_hiding(code, where, text):
+    """Name the line and the code point, never the text."""
+    found = hiding_characters(text)
+    if not found: return
+    more = f", and {len(found) - NAMES_MAX} more" if len(found) > NAMES_MAX else ""
+    raise Refused(code, f"{where}: remove each character that can hide text: " + ", ".join(f"line {n} {c}" for n, c in found[:NAMES_MAX]) + more)
+
+
 # --- the note file ------------------------------------------------------------------------------------------------
 def render_note(n, note):
     """The file text of note number n."""
@@ -101,9 +128,10 @@ def render_note(n, note):
 
 def parse_note(text, where="note"):
     """{module, version, place, written_by, written_at, problem, proposal, evidence} of a note file, or Refused."""
-    lines = text.replace("\r\n", "\n").split("\n")
+    lines = _unix_lines(text).split("\n")
     if not lines or not lines[0].startswith("# Module-improvement note "):
         raise Refused("malformed", f"{where}: the first line is not '# Module-improvement note <module>-<n>'")
+    _refuse_hiding("malformed", where, text)
     note, i = {}, 1
     while i < len(lines) and not lines[i].startswith("## "):
         m = re.fullmatch(r"([a-z_]+): ?(.*)", lines[i])
@@ -121,27 +149,36 @@ def parse_note(text, where="note"):
     if missing: raise Refused("malformed", f"{where}: {', '.join(missing)} missing")
     for s in SECTIONS:
         note[s.lower()] = "\n".join(note[s.lower()]).strip("\n")
-    if not MODULE_RE.fullmatch(note["module"]): raise Refused("malformed", f"{where}: module {note['module']!r} is not a module id")
-    if not VERSION_RE.fullmatch(note["version"]): raise Refused("malformed", f"{where}: version {note['version']!r} is not a version")
+    if not MODULE_RE.fullmatch(note["module"]): raise Refused("malformed", f"{where}: the module is not a module id")   # not the value: no scan has read it
+    if not VERSION_RE.fullmatch(note["version"]): raise Refused("malformed", f"{where}: the version is not a version")
     return note
 
 
 def write(root, place, problem, proposal, evidence, module="sdd", version=None, by="", now=None):
-    """Write a new note under sdd/records/notes/ and return its path. Nothing is sent and nothing is scanned here."""
-    version = version or _kit_version()
-    if not MODULE_RE.fullmatch(module or ""): raise Refused("bad-value", f"module {module!r}: lower-case letters, digits and _")
-    if not VERSION_RE.fullmatch(version or ""): raise Refused("bad-value", f"version {version!r}")
-    one_line = {"place": place, "written_by": by}
-    for k, v in one_line.items():
-        if "\n" in (v or ""): raise Refused("bad-value", f"{k} is one line")
-    if not (place or "").strip(): raise Refused("bad-value", "place is needed (a file or a rule)")
+    """Write a new note under sdd/records/notes/ and return its path. Nothing is sent and nothing is scanned here, so a
+    refusal names the field and not its value."""
+    if version is None: version = _kit_version()
+    place, by, problem, proposal, evidence = (_unix_lines(v or "") for v in (place, by, problem, proposal, evidence))
+    if not MODULE_RE.fullmatch(module or ""): raise Refused("bad-value", "module: lower-case letters, digits and _")
+    if not VERSION_RE.fullmatch(version or ""): raise Refused("bad-value", "version: letters, digits, '.', '+' and '-'")
+    for k, v in (("place", place), ("by", by), ("problem", problem), ("proposal", proposal), ("evidence", evidence)):
+        try: v.encode("utf-8")
+        except UnicodeEncodeError: raise Refused("bad-value", f"{k}: a byte is not UTF-8") from None
+        _refuse_hiding("bad-value", k, v)
+        if k in ("place", "by") and "\n" in v: raise Refused("bad-value", f"{k} is one line")
+    if not place.strip(): raise Refused("bad-value", "place is needed (a file or a rule)")
     for k, v in (("problem", problem), ("proposal", proposal), ("evidence", evidence)):
-        if not (v or "").strip(): raise Refused("bad-value", f"{k} is needed")
+        if not v.strip(): raise Refused("bad-value", f"{k} is needed")
         if re.search(r"(?m)^## ", v): raise Refused("bad-value", f"{k}: a line may not start with '## '")
     now = now or datetime.datetime.now().astimezone()
-    note = {"module": module, "version": version, "place": place.strip(), "written_by": (by or "").strip(),
+    note = {"module": module, "version": version, "place": place.strip(), "written_by": by.strip(),
             "written_at": now.strftime("%Y-%m-%d %H:%M %z"), "problem": problem, "proposal": proposal, "evidence": evidence}
-    d, p = Path(root) / NOTES_DIR, Path(root)
+    try: return _write_file(Path(root), module, note)
+    except OSError as e: raise Refused("note-not-written", f"{NOTES_DIR}: {e.strerror}") from None
+
+
+def _write_file(root, module, note):
+    d, p = root / NOTES_DIR, root
     for part in Path(NOTES_DIR).parts:
         p = p / part
         if p.is_symlink(): raise Refused("path-through-link", p.relative_to(root).as_posix())
@@ -152,7 +189,9 @@ def write(root, place, problem, proposal, evidence, module="sdd", version=None, 
         path = d / f"{module}-{n}.md"
         try: fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o644)
         except FileExistsError: n += 1; continue
-        with os.fdopen(fd, "w", encoding="utf-8") as f: f.write(render_note(n, note))
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as f: f.write(render_note(n, note))
+        except OSError: path.unlink(missing_ok=True); raise   # a full disk: no part of the note stays, and its number is free
         return path
 
 
@@ -160,9 +199,9 @@ def write(root, place, problem, proposal, evidence, module="sdd", version=None, 
 def sent_text(notes):
     """(title, body) of one note or one batch: exactly what the issue or the export file holds. The writer's name and
     the time stay in the repository; the sender shows the identity they choose."""
-    keys = {(n["module"], n["version"]) for n in notes}
-    if len(keys) != 1: raise Refused("mixed-modules", ", ".join(sorted(f"{m} {v}" for m, v in keys)))
-    module, version = next(iter(keys))
+    module, version = notes[0]["module"], notes[0]["version"]
+    for i, n in enumerate(notes, 1):   # not the values: no scan has read them
+        if (n["module"], n["version"]) != (module, version): raise Refused("mixed-modules", f"note {i} does not have the module and the version of note 1")
     parts = []
     for i, n in enumerate(notes, 1):
         head = [f"Note {i} of {len(notes)}"] if len(notes) > 1 else []
@@ -197,22 +236,27 @@ def compared_lines(text):
 
 
 def _repo_files(root):
-    """(files, folders that cannot be opened): every file under root, ignored files included. It leaves out the
-    directories in SKIP_DIRS, every directory that holds its own .git (a worktree or a nested repository) and every notes
-    directory. Links are not followed."""
-    out, shut, root = [], [], Path(root)
+    """(files, folders that cannot be opened, links that lead out of root): every file under root, ignored files included.
+    It leaves out the directories in SKIP_DIRS, every directory that holds its own .git (a worktree or a nested repository)
+    and every notes directory. Links are not followed. A link to a place under root is in no list, because that place is
+    read itself."""
+    out, shut, links, root = [], [], [], Path(root)
+    inside = os.path.join(os.path.realpath(root), "")
     is_notes = lambda rel: rel == NOTES_DIR or rel.endswith("/" + NOTES_DIR)
     for dirpath, dirnames, filenames in os.walk(root, onerror=lambda e: shut.append(Path(e.filename).relative_to(root).as_posix())):
         d = Path(dirpath)
-        dirnames[:] = [x for x in dirnames if x not in SKIP_DIRS and not os.path.lexists(d / x / ".git")]
         if is_notes(d.relative_to(root).as_posix()): dirnames[:] = []; continue
+        named = [x for x in dirnames + filenames if x not in SKIP_DIRS and os.path.islink(d / x)]   # before the test for .git, which reads through a link
+        links += [(d / x).relative_to(root).as_posix() for x in named if not os.path.join(os.path.realpath(d / x), "").startswith(inside)]
+        dirnames[:] = [x for x in dirnames if x not in SKIP_DIRS and not os.path.lexists(d / x / ".git")]
         out += [(d / f).relative_to(root).as_posix() for f in filenames]
-    return sorted(out), sorted(x for x in shut if not is_notes(x))
+    return sorted(out), sorted(x for x in shut if not is_notes(x)), [x for x in links if not is_notes(x)]
 
 
 def _file_text(data):
     """The text of a file: UTF-8, or UTF-16 with its mark at the start, as the application reads it. "" for a binary file
-    (one that holds a NUL byte). UnicodeDecodeError for text in another encoding, UTF-16 without its mark included."""
+    (one that holds a NUL byte). UnicodeDecodeError for text in another encoding. UTF-16 without its mark also gives it when
+    the text is mostly Latin; other text of that form counts as binary."""
     for mark, form in ((b"\xff\xfe", "utf-16-le"), (b"\xfe\xff", "utf-16-be")):
         if data.startswith(mark):
             text = data[2:].decode(form)
@@ -234,7 +278,7 @@ def _line_digests(path):
         text = _file_text(path.read_bytes())
     except FileNotFoundError: return set()   # removed after the list was made
     except (UnicodeDecodeError, OSError): return None
-    return {_digest(l) for l in compared_lines(re.sub("\r\n?", "\n", text))}
+    return {_digest(l) for l in compared_lines(_unix_lines(text))}
 
 
 def _digest(compared):
@@ -242,17 +286,18 @@ def _digest(compared):
 
 
 def own_prefixes(root, module):
-    return [p for p, shows in OWN_FILES.get(module, ()) if shows is None or (Path(root) / shows).is_file()]
+    return [p for p, shows in OWN_FILES.get(module, ()) if shows is None or os.path.isfile(Path(root) / shows)]   # Path.is_file() of Python 3.10 can raise
 
 
 def content_digests(root, module):
     """(project, own, unread): the digests of the compared lines of the project files and of the module's own files, and the
-    project files and folders that the rule did not read."""
+    project files and folders that the rule did not read, a link that leads out of the project with the words "a link"."""
     root = Path(root)
     prefixes = own_prefixes(root, module)
     is_mine = lambda rel: any(rel == p or (p.endswith("/") and rel.startswith(p)) for p in prefixes)
-    files, shut = _repo_files(root)
+    files, shut, links = _repo_files(root)
     project, own, unread = set(), set(), [f"{d}/" for d in shut if not is_mine(f"{d}/")]
+    unread += [f"{x} (a link)" for x in links if not is_mine(x) and not is_mine(f"{x}/")]
     for rel in files:
         got, mine = _line_digests(root / rel), is_mine(rel)
         if got is None: unread += [] if mine else [rel]; continue
@@ -265,6 +310,7 @@ def secret_flags(text):
     the scan cannot run."""
     try: return archive_evidence.scan_bytes(text.encode("utf-8"))
     except archive_evidence.ScanUnavailable as e: raise Refused("scan-unavailable", str(e)) from None
+    except OSError as e: raise Refused("scan-unavailable", f"the scan cannot write its temporary files: {e.strerror}") from None
 
 
 def preview(root, paths):
@@ -304,8 +350,13 @@ def issue_address(module, title, body):
     return url
 
 
+# The way of an export file to the origin (DEC-589). No address is here: it is a value of the installation.
+BY_EMAIL = "send the file by email to the origin of the module. The supplier of your installation gives the email address."
+
+
 def send(root, paths, export=None, out=print):
     """Show the preview; refuse on a flag; else print the prefilled-issue address, or write the export file."""
+    if export is not None and not str(export).strip(): raise Refused("bad-value", "--export: the file name is empty")
     pv = preview(root, paths)
     secret = pv["hidden"]   # the lines of each secret the scan finds, also the lines after the first
     shown = [f"[line {ln} hidden: {secret[ln]}]" if ln in secret else l for ln, l in enumerate(pv["text"].rstrip("\n").split("\n"), 1)]
@@ -314,15 +365,15 @@ def send(root, paths, export=None, out=print):
     out("\n".join(shown))
     out("-----")
     if pv["unread"]:
-        out(f"  note: the project-content rule did not read {len(pv['unread'])} file(s) or folder(s): larger than {FILE_MAX} bytes, not UTF-8 or"
-            " UTF-16 text, or not possible to open. Check yourself that the note holds nothing from them:")
+        out(f"  note: the project-content rule did not read {len(pv['unread'])} file(s) or folder(s). Each one is larger than {FILE_MAX} bytes, is not"
+            " UTF-8 or UTF-16 text, cannot be opened, or is a link that leads out of the project. Check yourself that the note holds nothing from them:")
         for n in pv["unread"][:NAMES_MAX]: out(f"    {n if n.isprintable() else ascii(n)}")
         if len(pv["unread"]) > NAMES_MAX: out(f"    and {len(pv['unread']) - NAMES_MAX} more")
     if pv["flags"]:
         for ln, code, what in pv["flags"]:
             out(f"  flag: line {ln}: {code} ({what})")
         raise Refused("flagged", f"{len(pv['flags'])} flag(s); nothing is sent")
-    if export:
+    if export is not None:
         p = Path(export)
         try:
             fd = os.open(p, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o644)
@@ -334,9 +385,10 @@ def send(root, paths, export=None, out=print):
         except OSError as e:   # a full disk: no part of the text stays
             p.unlink(missing_ok=True); raise Refused("export-not-written", f"{p}: {e.strerror}") from None
         out(f"export file written: {p} (it holds only the text above)")
+        out(f"to send, {BY_EMAIL}")
         return pv
     url = issue_address(pv["module"], pv["title"], pv["body"])
-    out("if the page is not found, your account has no access to that repository: run `send` again with --export FILE, and send the file to your supplier")
+    out(f"If the page is not found, your account has no access to that repository. Then run `send` again with --export FILE, and {BY_EMAIL}")
     out("to send, open this address in your browser and file the issue under the identity you choose:")
     out(url)
     return pv
@@ -359,8 +411,9 @@ def main(argv=None):
     s.add_argument("--export", metavar="FILE", help="write the previewed text to FILE instead of printing the address")
     for p in (w, s): p.add_argument("--root", help="repository root (default: the project of this kit)")
     a = ap.parse_args(argv)
-    root = Path(a.root).resolve() if a.root else sdd_config.ROOT
+    root = sdd_config.ROOT if a.root is None else Path(a.root).resolve()
     try:
+        if a.root is not None and not a.root.strip(): raise Refused("bad-value", "--root: the folder name is empty")
         if a.cmd == "write":
             path = write(root, a.place, a.problem, a.proposal, a.evidence, a.module, a.version, a.by)
             print(f"written: {path.relative_to(root) if path.is_relative_to(root) else path}")
