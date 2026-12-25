@@ -1,20 +1,20 @@
 ---
 id: REV-SDD-045
-title: Revision v0.45 - change manifest (the notes as built, notes by email, the limit of the organization alert)
+title: Revision v0.45 - change manifest (the notes as built, notes by email, the limit of the organization alert, three open items)
 date: 2026-12-25
-status: draft, candidate 1, not reviewed. The DEC and PRG numbers of this branch are provisional until it merges (DEC-178).
-derives_from: the audit of SDD-NOTE-01 (S/audit-note01.md, finding NO-13); Stephen's answer DEC-589; finding H-1 of the review of the organization alert (aaec9d80af95a7dee; S/wt-oa 20a14c224)
+status: draft, candidate 2, not reviewed. The DEC and PRG numbers of this branch are provisional until it merges (DEC-178).
+derives_from: the audit of SDD-NOTE-01 (S/audit-note01.md, finding NO-13); Stephen's answer DEC-589; finding H-1 of the review of the organization alert (aaec9d80af95a7dee; S/wt-oa 20a14c224); open items inbox-constitution-path (PRG-4777), god02-mod01-merge-point (PRG-2688) and god-key-invalid-send (PRG-4219)
 owner: Stephen Cheng (Gate 1); Claude (analyst, draft)
 branch: analyst/revision-v045-2026-12-25
 ---
 
-# Revision v0.45 - the notes as built, notes by email, the limit of the organization alert
+# Revision v0.45 - the notes as built, notes by email, the limit of the organization alert, three open items
 
 ## 0. Id, versions and what governs until Gate 1
 
 Id REV-SDD-045. Proposed versions: spec v0.53, plan v0.55, tasks v0.59. The branch starts from the governing commit of revision v0.44 (DEC-585, aa25ead45), so spec v0.52, plan v0.54, tasks v0.58 and constitution v0.18 govern until this Gate 1. The constitution does not change.
 
-Proposed scope for the Gate 1 verdict, only the parts that section 2 names: SDD-NOTE-01 (items A and B, T-NOTE01-03), SDD-MERGE-01 (item D, T-MERGE01-20).
+Proposed scope for the Gate 1 verdict, only the parts that section 2 names: SDD-NOTE-01 (items A and B, T-NOTE01-03), SDD-MERGE-01 (item D, T-MERGE01-20), SDD-AGT-01 (item C, T-AGT01-02), SDD-GOD-02 (item E, ADR-016 point 3), SDD-KEYS-01 (item F, T-KEYS01-05).
 
 Each "Old" text is quoted from the approved texts at aa25ead45, and occurs once there.
 
@@ -24,7 +24,10 @@ Each "Old" text is quoted from the approved texts at aa25ead45, and occurs once 
 |---|---|---|---|
 | A | Plan section 26 and REQ-NOTE-02 do not agree with the build (audit NO-13) | No | T-NOTE01-01 (Files only) |
 | B | A customer cannot send a note to a private cyberos | DEC-589 | T-NOTE01-03 |
+| C | The inbox knows the constitution by one of two paths only | No | T-AGT01-02 |
 | D | The alert sees less than each change with a read-only token (H-1) | No; the baseline part is a separate question | T-MERGE01-20 |
+| E | Which guard governs the GOD acts' table | No | None (text only) |
+| F | A GOD act sets aside a code that the send reads again | No | T-KEYS01-05 |
 | V | Versions and headers | No | None |
 
 ## 2. The change
@@ -34,7 +37,7 @@ Each "Old" text is quoted from the approved texts at aa25ead45, and occurs once 
 One edit of REQ-NOTE-02 holds both items, because they add two P sentences side by side. Item A is the analyst's text for finding NO-13 of the audit of SDD-NOTE-01 (S/audit-note01.md, at 5b80f50b0 of impl/state02-07-note01-2026-12-24). Item B writes Stephen's answer DEC-589 ("File xuat, gui qua email (Recommended)").
 
 Text:
-- sdd/specs/sdd-first-gui/spec.md. Old: "No GOD act sends a note (REQ-CH-06, DEC-578)." New: "No GOD act sends a note (REQ-CH-06, DEC-578). (P, revision v0.45; audit NO-13) In the application the project-content rule reads only the projects that the note names and that the person may read (REQ-ACC-04), so a line copied from another project is not flagged (R-60); and it treats every file as project content, because the application does not know a module's own files. (P, revision v0.45, DEC-589) While the origin repository of a module is private, a person outside CyberSkill cannot open an issue there. So the release names an origin only while it is public; with no origin, the send gives the export file and the address where CyberSkill receives notes by email. That address is a value of the release and of the installation's configuration, never a text of this repository."
+- sdd/specs/sdd-first-gui/spec.md. Old: "No GOD act sends a note (REQ-CH-06, DEC-578)." New: "No GOD act sends a note (REQ-CH-06, DEC-578). (P, revision v0.45; audit NO-13) In the application the project-content rule reads only the projects that the note names and that the person may read (REQ-ACC-04), so a line copied from another project is not flagged (R-60); and it treats every file as project content, because the application does not know a module's own files. (P, revision v0.45, DEC-589) While the origin repository of a module is private, a person outside CyberSkill cannot open an issue there. So the release names an origin only while it is public; with no origin, the send gives the export file and the address where CyberSkill receives notes by email. (P, revision v0.45, the analyst's proposal that the Gate 1 of revision v0.45 asks Stephen for) That address is a value of the release and of the installation's configuration; this repository does not hold it."
 
 ### A. Plan section 26 and T-NOTE01-01 as built (audit NO-13)
 
@@ -50,7 +53,7 @@ Text:
 
 ### B. Notes by email while the origin is private (DEC-589)
 
-Facts: the kit names cyberos as the origin of sdd, evolve and core (`ORIGINS` in sdd/tools/sdd_note.py); the application reads the optional `MODULE_ORIGIN`, and with none it gives the export file only (app/src/config/installation.ts). Stephen will make cyberos private (DEC-577), so a customer cannot open an issue there. Stephen chose the export file sent by email (DEC-589) and gives the address later; the repository never holds it. REQ-NOTE-02 (B) already allows "an export file", so the baseline does not change. New task T-NOTE01-03.
+Facts: the kit names cyberos as the origin of sdd, evolve and core (`ORIGINS` in sdd/tools/sdd_note.py); the application reads the optional `MODULE_ORIGIN`, and with none it gives the export file only (app/src/config/installation.ts). Stephen will make cyberos private (DEC-577), so a customer cannot open an issue there. Stephen chose the export file sent by email (DEC-589). His option said only that a receiving address is necessary. That the address is a value of the release and of the installation, and that this repository does not hold it, is our proposal: REQ-NOTE-02 marks it so, and the Gate 1 question of v0.45 asks Stephen for it in plain words. REQ-NOTE-02 (B) already allows "an export file", so the baseline does not change. New task T-NOTE01-03.
 
 Text:
 - sdd/tasks/tasks.md. Old: "| T-NOTE01-02 | Notes in a repository: `sdd/tools/sdd_note.py` writing `sdd/records/notes/<module>-<n>.md` and its `send` with the same preview | none | plan §6 row NOTE-01 (kit part) | QA → A | sdd/tools/sdd_note.py, sdd/tools/test_notes.py, docs/guide/kit.md |
@@ -58,6 +61,15 @@ Text:
 | T-NOTE01-03 | Notes by email while the origin is private (revision v0.45 item B, DEC-589; plan §26 "Notes by email"): the kit reads each module's origin and the receiving address from its release configuration in place of `ORIGINS`; with no origin, `send` gives the export file and names the address, or says to ask the operator; the application reads `MODULE_NOTE_ADDRESS` beside `MODULE_ORIGIN` and shows the address with the export file; a test for each with no origin and with no address; the guides say where the address is set and that it is never written in a repository | T-NOTE01-01, T-NOTE01-02 | plan §6 row NOTE-01 | QA → A | sdd/tools/sdd_note.py, sdd/tools/test_notes.py, app/src/config/installation.ts, app/src/domain/notes.ts, app/src/app/notes/**, app/tests/api/notes.test.ts, docs/guide/kit.md, docs/guide/member.md, docs/guide/operator.md |
 "
 - sdd/plan/plan.md. Old: "| NOTE-01 | Notes (tests/api/notes, tests/ui/note_preview, sdd/tools/test_notes.py): AC-NOTE-01 in the application and with the kit; the network test double records no request from the installation during writing, preview and send | SDD-NOTE-01 | - |" New: "| NOTE-01 | Notes (tests/api/notes, tests/ui/note_preview, sdd/tools/test_notes.py): AC-NOTE-01 in the application and with the kit; the network test double records no request from the installation during writing, preview and send; (revision v0.45) with no origin, the export file and the receiving address, and with no address, the sentence to ask the operator; a line of a project that the note does not name is not flagged | SDD-NOTE-01 | - |"
+
+### C. The constitution in the inbox (inbox-constitution-path, PRG-4777)
+
+Facts (aa25ead45): any admitted person or current agent account raises an `approved_text_change` through `POST /api/v1/requests` (route.ts, `raiseRequest`); no tool raises it by itself. `raise_request` (0166, schema snapshot) refuses without `constitution: true` only the one path `sdd/constitution.md`; revision v0.43 added `docs/constitution.md` to ADR-019, and that is not built. The application keeps a project as records and never reads the project's sdd.toml, so the database cannot read the path from there. One rule that both sides can check: the constitution is the first entry of `[approved] paths`, and its file name is `constitution.md`. The kit checks the name where it reads the configuration (`check_values`), and the database checks the file name of the path. This replaces the list of two paths. A path that only has the name, for example a Spec Kit projection's `.specify/memory/constitution.md`, also goes to S: the rule can send more changes to S, never fewer. The item closes with this text; the build is T-AGT01-02's new sentence.
+
+Text:
+- sdd/plan/adr/ADR-019-agent-account-inbox-runner.md. Old: "(`constitution: true`; revision v0.43: `raise_request` refuses a change to `sdd/constitution.md` or `docs/constitution.md` that does not carry `constitution: true`, so a project that keeps the constitution at either path sends the change to S)" New: "(`constitution: true`; revision v0.45, in place of the two paths of revision v0.43: the constitution of a project is the first entry of `[approved] paths` in its sdd.toml, and its file name is `constitution.md`; so `raise_request` refuses a change to a path whose file name is `constitution.md`, in any folder and any case, without `constitution: true`, and the kit refuses a configuration whose first `[approved] paths` entry has another file name)"
+- sdd/tasks/tasks.md. Old: "so it is a dangerous pull request | T-AGT01-01, T-MERGE01-07 |" New: "so it is a dangerous pull request. (tasks v0.59, revision v0.45) A new migration makes `raise_request` refuse an `approved_text_change` whose path has the file name `constitution.md`, in any folder and any case, without `constitution: true` (ADR-019 point 2); `check_values` of `sdd/tools/sdd_config.py` refuses a first `[approved] paths` entry whose file name is not `constitution.md`; a test of each | T-AGT01-01, T-MERGE01-07 |"
+- sdd/tasks/tasks.md. Old: "app/tests/db/request_grants_immutable.test.ts, sdd/tools/governed_paths.py, sdd/tools/test_governed_paths.py |" New: "app/tests/db/request_grants_immutable.test.ts, sdd/tools/governed_paths.py, sdd/tools/test_governed_paths.py, sdd/tools/sdd_config.py, sdd/tools/test_sdd_config.py (tasks v0.59) |"
 
 ### D. The limit of the organization alert's read-only token (finding H-1 of aaec9d80af95a7dee)
 
@@ -67,9 +79,23 @@ Text:
 - sdd/plan/plan.md. Old: "It does not use the organization audit log API, which needs GitHub Enterprise Cloud, so it needs no plan change (the mechanism is a scheduled read: Q24 A, DEC-503)." New: "It does not use the organization audit log API, which needs GitHub Enterprise Cloud, so it needs no plan change (the mechanism is a scheduled read: Q24 A, DEC-503). (P, revision v0.45) The token has organization "Members" read and repository "Metadata" read only. So the workflow reads each ruleset through the repositories (`includes_parents=true`), and it does not see a ruleset that is not active or that applies to no repository that it can read. It cannot read a bypass list, so it reports a ruleset with a new `updated_at` as "changed, detail not visible with this token"; before the grant, Stephen's test of the token shows whether a change of the bypass list alone sets a new `updated_at`."
 - sdd/tasks/tasks.md. Old: "that compares the organization's rulesets, owners, members and repositories with the last read and opens an issue for each change; a test with a recorded read." New: "that compares the organization's rulesets, owners, members and repositories with the last read and opens an issue for each change; a test with a recorded read. (P, revision v0.45) The token has organization "Members" read and repository "Metadata" read only. So the workflow reads each ruleset through the repositories (`includes_parents=true`), and it does not see a ruleset that is not active or that applies to no repository that it can read. It cannot read a bypass list, so it reports a ruleset with a new `updated_at` as "changed, detail not visible with this token"; before the grant, Stephen's test of the token shows whether a change of the bypass list alone sets a new `updated_at`. A test with a recorded read of a ruleset with a new `updated_at`."
 
+### E. The GOD and module guards (god02-mod01-merge-point, PRG-2688)
+
+Facts (aa25ead45): `module_write_allowed` (0144, schema snapshot) accepts an owner-session writer by the session's role alone, and guards only the record kinds of a switchable module (`module_record_kinds`). `god_acts` is a core table (app/src/domain/modules.ts, the core's list), so that check never runs on it. `god_acts_guard` (0148, 0151) accepts the insert of the restore only with the mark `restore`, the owner's role and the declared writer `restore`. So each guard governs its own tables, and neither reads the other. Revision v0.43 found no text needed; this item states the rule in ADR-016 point 3, so the item closes. The code low that some functions select the applying act inline (revision v0.43 section 8) stays in the lows plan.
+
+Text:
+- sdd/plan/adr/ADR-016-god-record.md. Old: "`DELETE` and every other update are refused, so a direct write by `service_role` cannot set `state` or `applying_txid` (review round 2, N6)." New: "`DELETE` and every other update are refused, so a direct write by `service_role` cannot set `state` or `applying_txid` (review round 2, N6). (Revision v0.45) The guard of a table decides alone which writers it accepts: `module_write_allowed` (ADR-014 point 4) guards the record kinds of a switchable module, and `god_acts`, a core table, has only its own trigger. That trigger accepts the insert of the restore only when the transaction carries the mark `restore`, the session's role is a member of the table owner's role and `restore` is a declared core writer."
+
+### F. A set-aside that the send reads again (god-key-invalid-send, PRG-4219)
+
+Decided, with a reason: REQ-KEY-06 states the reservation of a request refused `key_invalid` (revision v0.35) and the effect of a GOD act that sets aside `sdd:key_invalid`, `sdd:ai_paused` or `sdd:profile_unavailable` (revision v0.43, item F): the check before the send (`cloud_job_refusal`, schema snapshot) reads `inference_request_refusal` and the key's state again and refuses. The open part was the build of the statement line, which only a scratch lows plan named. T-KEYS01-05 now names it with one rule in place of the list of three codes: a code that `cloud_job_refusal` reads again. The item closes with this text.
+
+Text:
+- sdd/tasks/tasks.md. Old: "the discovery screen names the reason and keeps manual work | T-KEYS01-02, T-KEYS01-03, T-KEYS01-04 |" New: "the discovery screen names the reason and keeps manual work. (tasks v0.59, revision v0.45) The statement of the risks of a GOD act that sets aside a code that the check before the send (`cloud_job_refusal`) reads again says that the send still refuses the request (REQ-KEY-06, ADR-010 point 4, revision v0.43); `god.ts` marks each such code once, and a test holds the marks equal to the codes that `cloud_job_refusal` returns | T-KEYS01-02, T-KEYS01-03, T-KEYS01-04 |"
+
 ### V. Versions and headers
 
-Spec 0.52 to 0.53 (the version line, a "Decided for SPEC v0.53" paragraph after the one of v0.52, a source table row); tasks 0.58 to 0.59 (the version line, derives_from, a changelog row); plan 0.54 to 0.55 (the version line, derives_from).
+ADR-016 and ADR-019: the status line names revision v0.45. Spec 0.52 to 0.53 (the version line, a "Decided for SPEC v0.53" paragraph after the one of v0.52, a source table row); tasks 0.58 to 0.59 (the version line, derives_from, a changelog row); plan 0.54 to 0.55 (the version line, derives_from).
 
 ## 3. Changes to the approved subject
 
@@ -77,7 +103,9 @@ Spec 0.52 to 0.53 (the version line, a "Decided for SPEC v0.53" paragraph after 
 |---|---|
 | sdd/specs/sdd-first-gui/spec.md | A, B, V |
 | sdd/plan/plan.md | A, B, D, V |
-| sdd/tasks/tasks.md | A, B, D, T-NOTE01-03, V |
+| sdd/tasks/tasks.md | A, B, C, D, F, T-NOTE01-03, V |
+| sdd/plan/adr/ADR-016-god-record.md | E, V |
+| sdd/plan/adr/ADR-019-agent-account-inbox-runner.md | C, V |
 
 ## 4. The state rule (DEC-248)
 
@@ -85,28 +113,30 @@ Spec 0.52 to 0.53 (the version line, a "Decided for SPEC v0.53" paragraph after 
 |---|---|---|
 | A | None: the text follows the build | none |
 | B | The origin and the receiving address | (1) each declared once, in the release configuration and the installation's configuration; (4) with neither, the send says to ask the operator |
+| C | The constitution's path | (1) declared once, the first entry of `[approved] paths`; the kit and the database check the same file name |
 | D | None: the text states what the alert sees | none |
+| E | None: the text states the built guards | none |
+| F | The codes that the send reads again | (1) derived: `god.ts` marks them, and a test holds the marks equal to `cloud_job_refusal` |
 
 ## 5. Questions for Stephen
 
 Asked by the coordinator on 2026-12-25 (AskUserQuestion toolu_01GzDTBcLbMdWSPf69bZTvpY, answered 12:31:01 +07; verbatim in sdd/records/evidence/stephen-questions-2026-12-25.md): "Gửi góp ý" (item B): "File xuất, gửi qua email (Recommended)" - DEC-589.
 
-The Gate 1 question says in plain words: for item A, that the application flags a line of a module's own file and does not flag a line copied from a project that the note does not name; for item B, that the address is set at release and install and never written in the repository; for item D, what the alert does not see.
+The Gate 1 question says in plain words: for item A, that the application flags a line of a module's own file and does not flag a line copied from a project that the note does not name; for item B, our proposal, which Stephen did not decide in DEC-589, that the address is set at release and install and is not written in the repository; for item C, that a change to any file named constitution.md goes to Stephen; for item D, what the alert does not see.
 
 The baseline delta v0.12 (D-065 and D-082 of revision v0.44, and R-74 for item D) is a separate question.
 
-## 6. Items reviewed and not included in candidate 1
+## 6. Items reviewed and not included
 
-- inbox-constitution-path (PRG-4777): revision v0.43 makes `raise_request` refuse a change to `sdd/constitution.md` or `docs/constitution.md` without `constitution: true`. A project that keeps its constitution at a third path (the first path of `[approved] paths` in its sdd.toml) is still not protected. The fix needs a read of who raises an `approved_text_change` and whether the raiser knows the project's paths. Candidate 2 settles it after that read.
-- god02-mod01-merge-point (PRG-2688): which check governs, 0144's owner-session check or 0148's `god_acts_guard`. Candidate 2 settles it after a read of the two migrations against ADR-014 and ADR-016.
-- god-key-invalid-send (PRG-4219): a key in the state `invalid` and its reservation (REQ-KEY-06, T-KEYS01-05). Candidate 2 decides it or closes it with a reason.
+None. Candidate 2 adds items C, E and F for the three open items of candidate 1.
 
 ## 7. Path to governing and the build work (ordered, no dates; DEC-359)
 
-1. Candidate 2 with the items of section 6, then an independent review to 0 high, 0 medium and 0 low.
+1. An independent review of candidate 2 to 0 high, 0 medium and 0 low.
 2. The Gate 1 question to Stephen, naming the package commit.
-3. Build after Gate 1: T-NOTE01-03; the deviation rows of T-NOTE01-01 point to item A; T-MERGE01-20 with the sentence of item D.
+3. Build after Gate 1: T-NOTE01-03; the deviation rows of T-NOTE01-01 point to item A; T-MERGE01-20 with the sentence of item D; T-AGT01-02 with the sentence of item C (a dangerous pull request); T-KEYS01-05 with the sentence of item F. Item E needs no build.
 
 ## 8. Review history
 
 - Candidate 1: items A, B and D written; not reviewed.
+- Candidate 2: items C, E and F after a read of the code; the address sentence of item B marked as the analyst's proposal; not reviewed.
