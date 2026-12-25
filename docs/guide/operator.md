@@ -700,3 +700,38 @@ Use the address of an administrator of your installation in place of admin@examp
 **A restore into a new project.** A restore (section 7) onto a new Supabase project is a new installation: it gets a new installation id of its own. The restore report shows it in the step `installation id`. The entitlement files in the backup name the old id, so they do not verify on the new project, and only the core is on after the restore. Ask the entitlement issuer for a file for the new id, then install it with the `entitlement` command.
 
 **The daily entitlement fetch.** The installation can ask the entitlement issuer once a day for a newer file (`/api/v1/cron/entitlement`). It asks only when two conditions are true: `ENTITLEMENT_ENDPOINT` is set in Vercel (section 2, step 5), and the organization owner switched the fetch on, on the Modules tab. The fetch is off by default. A request sends only the installation id and the serial of the current file. A newer file goes through the same checks as a file that you install.
+
+## 16. After an override act: the lock-out recovery and the restore
+
+A holder of the override right can do almost everything that the product can do. Two results of an override act can need you, the operator: the organization owner is locked out, or a part of the audit trail is deleted. The owner's guide lists the risks (section "The override right is developer mode"). You do not need the override right for the steps below.
+
+**When an override act locked the owner out (REQ-DIST-14, REQ-DIST-15; baseline R-78).** An override act can give the owner's role to another person or to an agent. The owner then no longer has the "Organization" screen and is locked out: do steps 1 to 5 below. Do them also when the owner cannot sign in for another reason.
+
+In these other cases the owner still has the "Organization" screen and needs no recovery. A recovery that is not necessary ends the override right of each other holder.
+
+- **The owner's admission ended.** The home page says that the account waits for admission. The owner opens the "Organization" screen and presses "Admit this person again" on their own row of the People tab.
+- **The owner's override right ended.** When the admission also ended, the owner does that step first. Then the owner presses "Grant override right" on their own row of the People tab. After that they press "Revoke override right" or "Revoke the override right of ..." for the holder who did the act, if that is necessary. The command `recover-owner` refuses this case (`current-owner`).
+- **The owner's address in the records changed.** The owner loses nothing, because the access goes by their account. To correct the address, run `recover-owner` with the address that they sign in with, and ask them to sign in again. That also ends the override right of each other holder. Another way is a new override act.
+- **Recovery mode is on.** It stops most writes (section 7). The owner ends it on the Maintenance tab first, and then does the other steps.
+
+1. Speak with the owner, and make sure that the message comes from them. Agree on the person who becomes the owner and on their exact Google address.
+2. Run `recover-owner` with that address (section 5, "When no owner can sign in"). You can name the owner's own address again: the command refuses it only while that owner is still admitted and their address in the records is the address that they sign in with. The command also ends an open maintenance window, and the report names the window. So do not run it while an upgrade or a restore runs.
+3. Ask the named person to sign in with Google at once. Until that sign-in, each holder still has the override right. No override act cancels, changes or deletes the pending recovery, and a person who got the owner's role by an override act cannot cancel it. Nobody can start recovery mode while the recovery is pending, also not by an override act.
+4. After the sign-in, the named person is the only organization owner, and the override right of each other holder has ended. Nothing else ends: another person stays admitted, and the credential of an agent stays valid.
+5. Ask the new owner to open the override record (`/god`) and read the newest entries. They name the holder, the approver and the rules of each act. The owner then ends the admission of a person ("End admission of ...") or retires an identity ("Retire ...") on the People tab, if that is necessary.
+
+The recovery does not undo the act. When the act also deleted records, read the next part.
+
+**When an override act deleted a part of the audit trail (REQ-GOD-04; baseline R-78).** An override act can delete other override acts, direction tokens and entries of the request log. The override record keeps its entry of each act, with the statement and the fingerprints, but the deleted rows are gone. Only a restore puts them back into the installation, and it loses each change that people made after the export. So decide with the owner first:
+
+- **Only read the deleted rows.** Do step 1 below, and read the files `tables/request_log.ndjson`, `tables/god_acts.ndjson` and `tables/god_direction_tokens.ndjson` of that export. Each line is one row. A restore is not necessary, and the installation does not change. This is usually the better way.
+- **Return the installation to the time before the act.** Do the steps below.
+
+1. Ask the owner for the time of the act: the override record (`/god`) shows the time of each entry in the GMT+7 time zone. The file `manifest.json` of an export gives the time of its content in UTC (`snapshot_at`), which is seven hours less. Choose the newest complete export whose `snapshot_at` is before the act. The store keeps the newest 48 exports, which is about one day, and one export of each day for 30 days. Download the export at once, because the store deletes older ones.
+2. Ask the owner to press "Export the override record" on that screen and to keep the file. The restored database does not hold the entries that came after the export.
+3. Ask the owner to start recovery mode (Organization, Maintenance tab, "Recovery mode", "Start recovery (read-only)"), so that nobody makes changes that the restore loses.
+4. Restore the export into a new Supabase project with the `restore` command (section 7: "Restore", and steps 1 to 3 of "After a failed upgrade"). Keep the old project until the owner has read what they need from it.
+5. The restored database has the state of the time before the act. The person or the agent that did the act can hold the override right again, and a credential that somebody revoked after the export is valid again. Ask the owner to sign in first, to press "Revoke override right" or "Revoke the override right of ..." for that holder, and to revoke each such credential again.
+6. If the owner of that time cannot sign in, run `recover-owner` with the configuration file of the new project.
+
+An override act can also leave records in a state that a later operation does not expect. The database refuses some broken records, but not each one. When an operation fails after an override act, send the error text and the entry number of the act to support (section 8), and do not change the database by hand.

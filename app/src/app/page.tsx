@@ -74,7 +74,9 @@ export default async function Home({ searchParams }: { searchParams?: Promise<{ 
   if (notAdmitted) return (<>{frame}
     <main>
       <h1>My work</h1>
-      <p data-purpose role="status">Your account waits for admission by the organization owner. Nothing else is needed from you; your work appears here once you are admitted.{helpSays}</p>
+      {/* the owner whose admission ended waits for nobody else: the Organization screen stays open to them (REQ-J01-07 (2)) */}
+      <p data-purpose role="status">Your account waits for admission by the organization owner{isS === true
+        ? <>, and you are the organization owner. Admit yourself again on the <Link href="/admin#admission">Organization</Link> screen</> : null}. Nothing else is needed from you; your work appears here once you are admitted.{helpSays}</p>
     </main></>
   );
   // My work (REQ-J01-06, T-UX01-04): every item of the home view in three groups, one sentence each (composed in @/ui/steps from the

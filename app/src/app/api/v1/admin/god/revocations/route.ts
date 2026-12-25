@@ -1,5 +1,5 @@
 // POST /api/v1/admin/god/revocations {userId, requestId} — S revokes GOD from a person or a service identity, one revocation entry;
-// recorded overrides stay (REQ-ACC-05; REQ-GOD-01). S's own holding as S ends only when S changes. 403 `not_owner` unless S.
+// recorded overrides stay (REQ-ACC-05; REQ-GOD-01). S's own holding as S ends when S changes, or when a GOD act revokes it. 403 `not_owner` unless S.
 import { NextResponse } from "next/server";
 import { transitionClient } from "@/db/server";
 import { requireUuid } from "@/domain/membership";
