@@ -5189,6 +5189,7 @@ begin
   end if;
   v_resp := replay(p_request_id, 'create_direction_token', p_actor); if v_resp is not null then return v_resp; end if;
   -- its own refusals carry god: codes never set aside, and it asks no god_set_aside (revision v0.26.7, DEC-399)
+  perform 1 from users where id = p_actor for key share;   -- 0245: before the admission check; waits for an end that runs
   if p_actor is null or not is_admitted(p_actor) then
     raise exception 'ERR_FORBIDDEN: [god:direction_not_admitted] Only an admitted person makes a direction token.' using errcode = 'P0001';
   end if;
@@ -5421,6 +5422,7 @@ begin
   end if;
   perform maintenance_guard();
   v_resp := replay(p_request_id, 'create_pairing_code', p_actor); if v_resp is not null then return v_resp; end if;
+  perform 1 from users where id = p_actor for key share;   -- 0245: before the admission check, as approve_pairing; waits for an end that runs
   if is_service_user(p_actor) and not god_set_aside('connector:pair_person_only', 'users', p_actor) then
     raise exception 'ERR_FORBIDDEN: [connector:pair_person_only] Only a person pairs a workstation; an agent or service identity is its own connector.' using errcode = 'P0001';
   end if;
@@ -6095,6 +6097,8 @@ begin
   update paired_credentials set revoked_at = now(), revoked_by = p_actor where user_id = p_user and revoked_at is null;
   get diagnostics v_credentials = row_count;
   update pairing_authorizations set used_at = now() where user_id = p_user and used_at is null and expires_at > now();
+  update pairing_codes set used_at = now() where user_id = p_user and used_at is null and expires_at > now();
+  update god_direction_tokens set revoked_at = now(), revoked_by = p_actor where person = p_user and revoked_at is null;
   perform 1 from inference_jobs where created_by = p_user and status in ('queued', 'claimed') order by id for update;   -- job rows first, as cloud_fail
   update allowance_reservations r set status = 'settled'   -- DEC-323: the server's sends in flight may be at the provider
     from inference_jobs j where r.job_id = j.id and j.created_by = p_user and j.status = 'claimed' and j.device_id is null
@@ -6141,6 +6145,7 @@ begin
   update service_credentials set ended_at = now() where identity = p_identity and ended_at is null;
   with ended as (update god_holders set effective_to = now(), revoked_by = p_actor where user_id = p_identity and effective_to is null returning id)
     select coalesce(array_agg(id), '{}') into v_ended from ended;
+  update god_direction_tokens set revoked_at = now(), revoked_by = p_actor where identity = p_identity and revoked_at is null;
   -- the identity is no member and holds nothing now, so each waiting AI request of it ends (REQ-GOD-01; T-GOD03-11)
   perform end_revoked_requests(p_identity, v_ended::text[]);
   perform set_config('cyberos.core_write', '', true);   -- the mark ends with the writes it is for (DB2-12)
@@ -8385,11 +8390,12 @@ CREATE OR REPLACE FUNCTION public.god_end_texts()
 AS $function$
   values
     ('admission',
-     'Warning: this act ends the admission of the person. These end with it: the memberships, the approver and evidence reviewer roles, the override right, the paired workstations, the paired CLI and MCP credentials and the open pairing approvals, the waiting AI requests, and the person''s own AI keys. An agent identity that the person answers for keeps that person.',
-     'A later change can admit the person again, but it gives back none of what ended with the admission. Each of these needs a new act of its own. The override record keeps the fingerprint of the row as it was.'),
+     'Warning: this act ends the admission of the person. These end with it: the memberships, the approver and evidence reviewer roles, the override right, the paired workstations and the unused pairing codes, the paired CLI and MCP credentials and the open pairing approvals, the direction tokens, the waiting AI requests, and the person''s own AI keys. An agent identity that the person answers for keeps that person.',
+     'A later change can admit the person again, but it gives back none of what ended with the admission. Each of them must be given again. The override record keeps the fingerprint of the row as it was.'),
     ('identity',
-     'Warning: this act ends the agent identity. These end with it: its credentials, its memberships, its override right and its waiting AI requests.',
-     'A later change can bring the row back, but it gives back none of what ended with the identity. The override record keeps the fingerprint of the row as it was.')
+     'Warning: this act ends the agent identity. These end with it: its credentials, its memberships, its override right, its direction tokens and its waiting AI requests.',
+     'A later change can bring the row back, but it gives back none of what ended with the identity. The override record keeps the fingerprint of the row as it was.'),
+    ('owner', 'This person or identity is the organization owner. The override right that comes with that role does not end.', null)
 $function$;
 -- no EXECUTE beyond the owner: FUNCTION public.god_end_texts()
 
@@ -9318,7 +9324,7 @@ AS $function$
      'Discards the proposal named as the subject, so it is never applied.',
      'The record changes in place: a discarded proposal is not applied again; the GOD record keeps the fingerprint of what was there before.'),
     ('end_admission', 'end_admission', 'users', 'p_user', null, 'change',
-     'Ends the admission of the person named as the subject, with the reason below. These end with it: the memberships, the approver and evidence reviewer roles, the override right, the paired workstations, the paired CLI and MCP credentials and the open pairing approvals, the waiting AI requests, and the person''s own AI keys.',
+     'Ends the admission of the person named as the subject, with the reason below. These end with it: the memberships, the approver and evidence reviewer roles, the override right, the paired workstations and the unused pairing codes, the paired CLI and MCP credentials and the open pairing approvals, the direction tokens, the waiting AI requests, and the person''s own AI keys.',
      'The record changes in place: the organization owner''s admit act admits the person again, but it gives back none of what ended with the admission; the GOD record keeps the fingerprint of what was there before.'),
     ('export_project_archive', 'export_project_archive', 'projects', 'p_project', null, 'none',
      'Exports the complete archive of the project named as the subject.',
@@ -9447,7 +9453,7 @@ AS $function$
      'Records the resolution below of a finding of the review named as the subject.',
      'It cannot be undone in the application: the record it adds is never changed or deleted, and stays.'),
     ('retire_service_identity', 'retire_service_identity', 'service_identities', 'p_identity', null, 'change',
-     'Retires the agent identity named as the subject. These end with it: its credentials, its memberships, its override right and its waiting AI requests.',
+     'Retires the agent identity named as the subject. These end with it: its credentials, its memberships, its override right, its direction tokens and its waiting AI requests.',
      'The record changes in place: a retired identity is not brought back; a new identity is registered; the GOD record keeps the fingerprint of what was there before.'),
     ('revoke_attestation', 'revoke_attestation', 'device_attestations', 'p_attestation', null, 'change',
      'Revokes the workstation confirmation named as the subject.',
@@ -10254,6 +10260,9 @@ begin
   end if;
   v_ends := god_act_ends(p_operation, p_kind, p_id, p_args);   -- 0245: what ends beyond the subject record
   if v_ends is not null then v := v || (select t.effect from god_end_texts() t where t.ends = v_ends) || E'\n'; end if;
+  if (v_ends is not null or p_operation in ('end_admission', 'retire_service_identity')) and god_owner_holds(try_uuid(p_id)) then
+    v := v || (select t.effect from god_end_texts() t where t.ends = 'owner') || E'\n';
+  end if;
   if 'auditLoss' = any(v_risks) then
     v := v || 'Warning: this act deletes a part of the audit trail: override acts, direction tokens or entries of the request log. The override record keeps its own entries, each with its statement and fingerprints, but the deleted rows are gone. The way back is a restore from a backup made before this act.' || E'\n';
   end if;
@@ -12973,6 +12982,7 @@ begin
       v_codes := '{}';   -- an act no longer usable sets nothing aside: the redemption meets every rule
     end;
   end if;
+  perform 1 from users where id = v_user for share;                            -- waits for an admission end in flight (0135), before the code's row (0245)
   select user_id into v_user from pairing_codes where code_sha256 = v_sha and used_at is null and expires_at > now() for update;
   v_found := found;
   if not ('core:maintenance' = any(v_codes)) then perform maintenance_guard(); end if;
@@ -12982,7 +12992,6 @@ begin
     return jsonb_build_object('status', 'refused', 'reason', 'sdd:pairing_invalid');   -- not a code: not looked up as one, not counted
   end if;
   if v_found then                                                               -- a valid code always redeems (review4 M7)
-    perform 1 from users where id = v_user for share;                          -- waits for an admission end in flight (0135)
     if is_service_user(v_user) and not ('connector:pair_person_only' = any(v_codes)) then   -- before the owner's admission (v0.26.2)
       raise exception 'ERR_FORBIDDEN: [connector:pair_person_only] Only a person pairs a workstation; an agent or service identity is its own connector.' using errcode = 'P0001';
     end if;

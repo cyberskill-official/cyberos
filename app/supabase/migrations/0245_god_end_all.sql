@@ -6,7 +6,11 @@
 --    run by a GOD act that named core:person_is_approver left the assignment live, and a new appointment then answered "unchanged".
 -- 3. A GOD change that ends an admission names the three core: codes when they apply, as end_admission does (admission_end_refusal).
 -- 4. The statement of such an act names what ends, and says that a later change gives none of it back (god_end_texts).
+--    When the subject is the organization owner, the statement of each of the four acts says that the override right of that role stays.
 -- 5. god_act_subject_lock takes the locks of end_admission also for a GOD change of a users row (ADR-013 point 1).
+-- 6. The direction tokens and the unused workstation pairing codes end too (a reading of DEC-584: an end ends all). Without this, a new
+--    admission made them valid again. pair_device, create_pairing_code and create_direction_token now lock the users row first, as
+--    approve_pairing and redeem_pairing_code do. So they wait for an end that runs, and then they refuse.
 -- It replaces end_god_holding and god_holder_ended of migration 0240. No table changes, and no stored row changes except the two new rows of
 -- module_core_writers: what an earlier GOD change left live stays as it is.
 
@@ -38,6 +42,8 @@ begin
   update paired_credentials set revoked_at = now(), revoked_by = p_actor where user_id = p_user and revoked_at is null;
   get diagnostics v_credentials = row_count;
   update pairing_authorizations set used_at = now() where user_id = p_user and used_at is null and expires_at > now();
+  update pairing_codes set used_at = now() where user_id = p_user and used_at is null and expires_at > now();
+  update god_direction_tokens set revoked_at = now(), revoked_by = p_actor where person = p_user and revoked_at is null;
   perform 1 from inference_jobs where created_by = p_user and status in ('queued', 'claimed') order by id for update;   -- job rows first, as cloud_fail
   update allowance_reservations r set status = 'settled'   -- DEC-323: the server's sends in flight may be at the provider
     from inference_jobs j where r.job_id = j.id and j.created_by = p_user and j.status = 'claimed' and j.device_id is null
@@ -66,6 +72,7 @@ begin
   update service_credentials set ended_at = now() where identity = p_identity and ended_at is null;
   with ended as (update god_holders set effective_to = now(), revoked_by = p_actor where user_id = p_identity and effective_to is null returning id)
     select coalesce(array_agg(id), '{}') into v_ended from ended;
+  update god_direction_tokens set revoked_at = now(), revoked_by = p_actor where identity = p_identity and revoked_at is null;
   -- the identity is no member and holds nothing now, so each waiting AI request of it ends (REQ-GOD-01; T-GOD03-11)
   perform end_revoked_requests(p_identity, v_ended::text[]);
   perform set_config('cyberos.core_write', '', true);   -- the mark ends with the writes it is for (DB2-12)
@@ -161,16 +168,18 @@ language sql stable security definer set search_path = public as $$
 $$;
 revoke all on function god_act_ends(text, text, text, jsonb) from public, anon, authenticated, service_role;
 
--- The lines of the statement of such an act (god.ts GOD_END_TEXT).
+-- The lines of the statement of such an act (god.ts GOD_END_TEXT). 'owner' is one more line of the second part when the subject is the
+-- organization owner: the holding of that role has no row in god_holders, so no end reaches it (REQ-GOD-01).
 create function god_end_texts() returns table (ends text, effect text, undo text)
 language sql immutable set search_path = public as $$
   values
     ('admission',
-     'Warning: this act ends the admission of the person. These end with it: the memberships, the approver and evidence reviewer roles, the override right, the paired workstations, the paired CLI and MCP credentials and the open pairing approvals, the waiting AI requests, and the person''s own AI keys. An agent identity that the person answers for keeps that person.',
-     'A later change can admit the person again, but it gives back none of what ended with the admission. Each of these needs a new act of its own. The override record keeps the fingerprint of the row as it was.'),
+     'Warning: this act ends the admission of the person. These end with it: the memberships, the approver and evidence reviewer roles, the override right, the paired workstations and the unused pairing codes, the paired CLI and MCP credentials and the open pairing approvals, the direction tokens, the waiting AI requests, and the person''s own AI keys. An agent identity that the person answers for keeps that person.',
+     'A later change can admit the person again, but it gives back none of what ended with the admission. Each of them must be given again. The override record keeps the fingerprint of the row as it was.'),
     ('identity',
-     'Warning: this act ends the agent identity. These end with it: its credentials, its memberships, its override right and its waiting AI requests.',
-     'A later change can bring the row back, but it gives back none of what ended with the identity. The override record keeps the fingerprint of the row as it was.')
+     'Warning: this act ends the agent identity. These end with it: its credentials, its memberships, its override right, its direction tokens and its waiting AI requests.',
+     'A later change can bring the row back, but it gives back none of what ended with the identity. The override record keeps the fingerprint of the row as it was.'),
+    ('owner', 'This person or identity is the organization owner. The override right that comes with that role does not end.', null)
 $$;
 revoke all on function god_end_texts() from public, anon, authenticated, service_role;
 
@@ -279,9 +288,9 @@ begin
 end $$;
 
 -- A GOD change of a users row can end the admission. So it takes the locks of end_admission: the owner's rows, the projects of the person,
--- then the users row FOR UPDATE (ADR-013 point 1, DEC-421). The same for the row of an identity, as retire_service_identity locks it. FOR
--- UPDATE holds back approve_pairing, redeem_pairing_code and other functions that lock the row FOR KEY SHARE. Without it, one of them could
--- write a new right after this act ended the rights.
+-- then the users row FOR UPDATE (ADR-013 point 1, DEC-421). The same for the row of an identity, as retire_service_identity locks it. The
+-- owner lock, which a GOD change and a GOD delete hold alone, keeps the other writers back. These row locks keep one lock order for each
+-- act that ends an admission or an identity.
 CREATE OR REPLACE FUNCTION public.god_act_subject_lock(p_fn text, p_change text, p_kind text, p_id text, p_at_approval boolean)
  RETURNS void
  LANGUAGE plpgsql
@@ -309,6 +318,23 @@ begin
   end if;
 end $function$;
 
+-- The users row before the row of the code, as in redeem_pairing_code: the end locks the users row and then the codes.
+select migration_0245_patch('pair_device(text, text, text)',
+  $a$  select user_id into v_user from pairing_codes where code_sha256 = v_sha and used_at is null and expires_at > now() for update;$a$,
+  $a$  perform 1 from users where id = v_user for share;                            -- waits for an admission end in flight (0135), before the code's row (0245)
+  select user_id into v_user from pairing_codes where code_sha256 = v_sha and used_at is null and expires_at > now() for update;$a$);
+select migration_0245_patch('pair_device(text, text, text)',
+  $a$    perform 1 from users where id = v_user for share;                          -- waits for an admission end in flight (0135)
+$a$, '');
+select migration_0245_patch('create_pairing_code(uuid, uuid, text)',
+  $a$  if is_service_user(p_actor) and not god_set_aside('connector:pair_person_only', 'users', p_actor) then$a$,
+  $a$  perform 1 from users where id = p_actor for key share;   -- 0245: before the admission check, as approve_pairing; waits for an end that runs
+  if is_service_user(p_actor) and not god_set_aside('connector:pair_person_only', 'users', p_actor) then$a$);
+select migration_0245_patch('create_direction_token(uuid, text, timestamptz, text, uuid, uuid, uuid, text)',
+  $a$  if p_actor is null or not is_admitted(p_actor) then$a$,
+  $a$  perform 1 from users where id = p_actor for key share;   -- 0245: before the admission check; waits for an end that runs
+  if p_actor is null or not is_admitted(p_actor) then$a$);
+
 -- the statement: the warning in part 2 and the undo note in part 3 (REQ-GOD-04)
 select migration_0245_patch('god_statement(uuid, text, text[], text, text, text, jsonb, uuid, boolean, jsonb)',
   $a$v_plan jsonb; v_risks text[];$a$, $a$v_plan jsonb; v_risks text[]; v_ends text;$a$);
@@ -316,6 +342,9 @@ select migration_0245_patch('god_statement(uuid, text, text[], text, text, text,
   $a$  if 'auditLoss' = any(v_risks) then$a$,
   $a$  v_ends := god_act_ends(p_operation, p_kind, p_id, p_args);   -- 0245: what ends beyond the subject record
   if v_ends is not null then v := v || (select t.effect from god_end_texts() t where t.ends = v_ends) || E'\n'; end if;
+  if (v_ends is not null or p_operation in ('end_admission', 'retire_service_identity')) and god_owner_holds(try_uuid(p_id)) then
+    v := v || (select t.effect from god_end_texts() t where t.ends = 'owner') || E'\n';
+  end if;
   if 'auditLoss' = any(v_risks) then$a$);
 select migration_0245_patch('god_statement(uuid, text, text[], text, text, text, jsonb, uuid, boolean, jsonb)',
   $a$'3. Can it be undone' || E'\n' || op.undo || E'\n';$a$,
@@ -325,10 +354,10 @@ select migration_0245_patch('god_statement(uuid, text, text[], text, text, text,
 
 -- the two operations name all that ends (god.ts GOD_OPERATIONS)
 select migration_0245_patch('god_operations()',
-  $a$Ends the admission of the person named as the subject, with the reason below, and ends their memberships and roles.$a$, $a$Ends the admission of the person named as the subject, with the reason below. These end with it: the memberships, the approver and evidence reviewer roles, the override right, the paired workstations, the paired CLI and MCP credentials and the open pairing approvals, the waiting AI requests, and the person''s own AI keys.$a$);
+  $a$Ends the admission of the person named as the subject, with the reason below, and ends their memberships and roles.$a$, $a$Ends the admission of the person named as the subject, with the reason below. These end with it: the memberships, the approver and evidence reviewer roles, the override right, the paired workstations and the unused pairing codes, the paired CLI and MCP credentials and the open pairing approvals, the direction tokens, the waiting AI requests, and the person''s own AI keys.$a$);
 select migration_0245_patch('god_operations()',
   $a$The record changes in place: the organization owner''s admit act admits the person again, and the revoked paired credentials stay revoked; the GOD record keeps the fingerprint of what was there before.$a$, $a$The record changes in place: the organization owner''s admit act admits the person again, but it gives back none of what ended with the admission; the GOD record keeps the fingerprint of what was there before.$a$);
 select migration_0245_patch('god_operations()',
-  $a$Retires the agent identity named as the subject, ending its credential and any GOD holding.$a$, $a$Retires the agent identity named as the subject. These end with it: its credentials, its memberships, its override right and its waiting AI requests.$a$);
+  $a$Retires the agent identity named as the subject, ending its credential and any GOD holding.$a$, $a$Retires the agent identity named as the subject. These end with it: its credentials, its memberships, its override right, its direction tokens and its waiting AI requests.$a$);
 
 drop function migration_0245_patch(text, text, text);
