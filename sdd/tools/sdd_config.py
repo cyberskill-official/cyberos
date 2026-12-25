@@ -470,6 +470,13 @@ def working_branches(impl):
     return names
 
 
+def names_constitution(path):
+    """True when the file name of `path` is constitution.md, in any case. This name marks the constitution of a project
+    (ADR-019 point 2, revision v0.45). The approval inbox checks the same name (raise_request), so a change to the
+    constitution goes to the organization owner."""
+    return path.rsplit("/", 1)[-1].lower() == "constitution.md"
+
+
 def check_values(cfg, missing=()):
     """(problems, notes) about the project values themselves: empty names, malformed GitHub logins and ids, and the
     approval rules that could never be met. `missing` lists "section.key" already reported missing by load()."""
@@ -522,6 +529,9 @@ def check_values(cfg, missing=()):
         if not str(f.get("name", "")).strip(): problems.append("roles.former holds an empty name")
         if parse_time(f.get("until")) is None:
             problems.append(f"roles.former: until {f.get('until')!r} is not a valid 'YYYY-MM-DD HH:MM +hh'")
+    if not any(names_constitution(p) for p in cfg["approved"]["paths"]):
+        problems.append("approved.paths has no entry with the file name constitution.md (in any case): name the file of "
+                        "the constitution there, because the approval inbox knows the constitution by that name")
     snap = cfg["implementation"]["schema_snapshot"]
     if snap and cfg["implementation"]["dir"] and not PurePosixPath(snap).is_relative_to(PurePosixPath(cfg["implementation"]["dir"])):
         notes.append(f"implementation.schema_snapshot {snap} lies outside implementation.dir")

@@ -54,6 +54,32 @@ def agent_problems(cfg):
     return [p for p in sdd_config.check_values(cfg)[0] if p.startswith("roles.agent_account")]
 
 
+class ConstitutionPath(unittest.TestCase):
+    """[approved] paths names the constitution by its file name (T-AGT01-02; ADR-019 point 2, revision v0.45)."""
+    def problems(self, paths, fallback=False):
+        line = "paths = [" + ", ".join(f'"{p}"' for p in paths) + "]\n"
+        cfg, _ = load_with(lambda t: re.sub(r"(?ms)^(\[approved\].*?)^paths = \[.*?\]\n", lambda m: m.group(1) + line, t, count=1), fallback)
+        self.assertEqual(cfg["approved"]["paths"], list(paths))
+        return [p for p in sdd_config.check_values(cfg)[0] if p.startswith("approved.paths")]
+
+    def test_an_entry_with_the_file_name_is_right(self):
+        for fallback in (False, True):
+            for paths in (["docs/constitution.md"], ["sdd/specs", "sdd/constitution.md"], ["constitution.md"], ["a/b/Constitution.MD", "x"]):
+                with self.subTest(paths=paths, fallback=fallback): self.assertEqual(self.problems(paths, fallback), [])
+
+    def test_a_list_with_no_such_entry_is_a_problem(self):
+        for paths in ([], ["docs", "sdd/specs"], ["docs/my-constitution.md"], ["docs/constitution.md.bak"], ["constitution.md/notes"],
+                      ["docs/constitution"], ["docs\\constitution.md"]):
+            with self.subTest(paths=paths):
+                cfg = {**copy.deepcopy(sdd_config.CONFIG), "approved": {"paths": paths}}
+                got = [p for p in sdd_config.check_values(cfg)[0] if p.startswith("approved.paths")]
+                self.assertEqual(len(got), 1); self.assertIn("constitution.md", got[0])
+
+    def test_the_default_and_this_repository_are_right(self):
+        for cfg in (sdd_config.CONFIG, {**copy.deepcopy(sdd_config.CONFIG), "approved": sdd_config.KIT_DEFAULTS["approved"]}):
+            self.assertEqual([p for p in sdd_config.check_values(cfg)[0] if p.startswith("approved.paths")], [])
+
+
 class GodKeys(unittest.TestCase):
     def test_defaults_are_off_and_empty(self):
         self.assertEqual(sdd_config.KIT_DEFAULTS["enforcement"]["god_risks_from_dec"], 0)

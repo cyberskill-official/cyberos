@@ -252,9 +252,12 @@ describe("the migration on an installation that already has requests", () => {
       expect([await read(rc), await read(other)]).toEqual(kept);
     } finally { await old.close(); }
   }, 120_000);
-  it("0252: a pending request for the constitution without its mark becomes stale, and each other request stays as it is (ADR-019 point 2)", async () => {
+  it.each([
+    ["_inbox_constitution_path.sql", { plain: "docs/constitution.md", saysNo: "Docs/Constitution.md", other: "docs/other.md", declined: "DOCS/constitution.md" }],
+    ["_inbox_constitution_name.sql", { plain: "a/constitution.md", saysNo: "b/C/Constitution.MD", other: "docs/my-constitution.md", declined: "constitution.md" }],   // revision v0.45, item C
+  ])("%s: a pending request for the constitution without its mark becomes stale, and each other request stays as it is (ADR-019 point 2)", async (name, paths) => {
     const dir = join(process.cwd(), "supabase", "migrations");
-    const file = readdirSync(dir).find((x) => x.endsWith("_inbox_constitution_path.sql"))!;
+    const file = readdirSync(dir).find((x) => x.endsWith(name))!;
     const old = await openLocalAt(String(Number(file.slice(0, 4)) - 1).padStart(4, "0")); const db = old as unknown as Db;
     try {
       await seed(db);
@@ -264,8 +267,8 @@ describe("the migration on an installation that already has requests", () => {
       const digest = createHash("sha256").update("text").digest("hex");
       const ask = async (path: string, mark?: boolean, who = m) => (await g.rpc("raise_request", ["approved_text_change", p,
         JSON.stringify({ path, sha256: digest, ...(mark === undefined ? {} : { constitution: mark }) }), ...words, who, rid()])).request.id as string;
-      const plain = await ask("docs/constitution.md"); const saysNo = await ask("Docs/Constitution.md", false);
-      const kept = [await ask("docs/constitution.md", true, other), await ask("docs/other.md"), await ask("DOCS/constitution.md")];
+      const plain = await ask(paths.plain); const saysNo = await ask(paths.saysNo, false);
+      const kept = [await ask(paths.plain, true, other), await ask(paths.other), await ask(paths.declined)];
       await g.rpc("decline_request", [kept[2], a, rid()]);
       const read = async (id: string) => (await db.query<{ state: string; closed: boolean; granter: string }>(
         `select r.state, r.closed_at is not null as closed, who_grants(r.id) as granter from approval_requests r where id = $1`, [id])).rows[0];
@@ -273,7 +276,7 @@ describe("the migration on an installation that already has requests", () => {
       expect(await read(plain)).toMatchObject({ state: "pending", granter: a });   // the approver could grant it
       const notices: string[] = [];
       await old.exec(readFileSync(join(dir, file), "utf8"), { onNotice: (n) => { notices.push(n.message ?? ""); } });
-      expect(notices).toContain("inbox_constitution_path: 2 pending requests for the constitution without its mark are now stale; their raisers ask again");
+      expect(notices).toContain(`${name.slice(1, -4)}: 2 pending requests for the constitution without its mark are now stale; their raisers ask again`);
       for (const id of [plain, saysNo]) {
         expect(await read(id)).toMatchObject({ state: "stale", closed: true });
         expect(await g.rpc("grant_request", [id, a, rid()]).then((r) => r.status, () => "refused")).not.toBe("granted");
