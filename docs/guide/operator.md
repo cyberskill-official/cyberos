@@ -162,8 +162,9 @@ not echoed).
 | `NOTICE_SMTP_USER` | the SMTP user name |
 | `NOTICE_SMTP_PASSWORD` | the SMTP password or sending key (*secret*), used exactly as written: quote it if it begins or ends with a space |
 | `NOTICE_FROM` | the sender address, on a domain your provider has verified |
+| `ENTITLEMENT_ENDPOINT` | optional: the https address that the entitlement issuer gives for the daily entitlement fetch (section 15) |
 
-The five NOTICE_ values are set together or not at all, and the installer never asks for them in a terminal.
+The five NOTICE_ values are set together or not at all. The installer never asks for them or for `ENTITLEMENT_ENDPOINT` in a terminal.
 
 Before it uses them, the installer checks every value against the world: the application origin answers over HTTPS with a
 verified certificate, the Supabase project accepts both keys and they belong to that project, the database accepts a TLS
@@ -679,3 +680,5 @@ Use the address of an administrator of your installation in place of admin@examp
 **A restore into a new project.** A restore (section 7) onto a new Supabase project is a new installation: it gets a new installation id of its own. The restore report shows it in the step `installation id`. The entitlement files in the backup name the old id, so they do not verify on the new project, and only the core is on after the restore. Ask the entitlement issuer for a file for the new id, then install it with the `entitlement` command.
 
 **The daily entitlement fetch.** The installation can ask the entitlement issuer once a day for a newer file (`/api/v1/cron/entitlement`). It asks only when two conditions are true: `ENTITLEMENT_ENDPOINT` is set in Vercel (section 2, step 5), and the organization owner switched the fetch on, on the Modules tab. The fetch is off by default. A request sends only the installation id and the serial of the current file. A newer file goes through the same checks as a file that you install.
+
+Set the same address in the configuration file (section 3) and in Vercel. The installer checks its form and puts it in the configuration digest of the report; the application reads the value in Vercel. While no address is set, the Modules tab says so, and no request leaves, also when the fetch is on.

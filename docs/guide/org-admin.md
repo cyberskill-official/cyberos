@@ -72,6 +72,8 @@ CyberOS is made of modules, and you switch them on the Modules tab: Home > Organ
 
 **When a state cannot be read.** If the database does not answer a module's state, the Modules tab says, for that module, "its state is unavailable right now; try again shortly." and offers no switch. Every other screen hides that module's parts as if it were off and says "Whether SDD (Spec-Driven Delivery) is on could not be read just now; try again shortly.", without the `module_off` code: the module is not said to be off. Reload once the database answers again; if it stays so, ask your operator (operator guide, section 14).
 
+**The end of the entitlement.** From 30 days before the end of your entitlement file, the Modules tab shows a notice with the date. When email notices are on, one email to you also says that a notice about your entitlement waits, with the address of the tab. The email gives no date and no module. The email notices are part of SDD, so while SDD is off only the tab shows the notice.
+
 ## First day (SDD-DAY-01)
 
 - **Setup steps** — My work's Your roles panel lists, for you, each setup step still open, read from the records: people waiting for

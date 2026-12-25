@@ -1360,7 +1360,7 @@ export const GOD_OUTSIDE_OPERATIONS = {
   // the entitlement (REQ-ENT-04; ADR-018 points 3 to 6; T-ENT01-01 and -03): the vendor's licence term, outside a GOD act. The
   // installer and the fetch job install a file; the Modules tab reads it; S alone turns the fetch on or off, in the session only
   entitlement: ["install_entitlement", "installation_id", "current_entitlement", "entitlement_state", "entitlement_view",
-    "entitlement_fetch_state", "set_entitlement_fetch"],
+    "entitlement_notice", "entitlement_fetch_state", "set_entitlement_fetch"],
 } as const satisfies Record<string, readonly string[]>;
 
 /** The declared exceptions to god_set_aside, by function. tests/god_declaration.test.ts lists them.

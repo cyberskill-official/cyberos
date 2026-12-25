@@ -61,6 +61,19 @@ describe("the Modules tab of the Organization screen (PGlite)", () => {
     expect(listed(await page("modules"))).toEqual([["SDD (Spec-Driven Delivery)", "on"], ["EVOLVE", "off"]]);
   });
 
+  it("the entitlement panel says that the fetch asks nothing while no usable address is set, and only then (DEC-572)", async () => {
+    const before = process.env.ENTITLEMENT_ENDPOINT;
+    const said = async (v?: string) => { if (v === undefined) delete process.env.ENTITLEMENT_ENDPOINT; else process.env.ENTITLEMENT_ENDPOINT = v; return modulesPanel(await page("modules")); };
+    const NOT_SET = "No address of the issuer&#x27;s endpoint is set on this installation. While that is so, the fetch asks nothing and sends nothing, also when it is on.";
+    const MALFORMED = "The address of the issuer&#x27;s endpoint on this installation is not one that the fetch can use.";
+    try {
+      const none = await said(); expect(none).toContain(NOT_SET); expect(none).not.toContain(MALFORMED);
+      const bad = await said("http://entitlement.example.test/"); expect(bad).toContain(MALFORMED); expect(bad).not.toContain(NOT_SET); expect(bad).not.toContain("entitlement.example.test");
+      const good = await said("https://entitlement.example.test/"); expect(good).not.toContain(NOT_SET); expect(good).not.toContain(MALFORMED);
+      for (const html of [none, bad, good]) expect(html).toContain(">Turn the entitlement fetch on</button>");
+    } finally { if (before === undefined) delete process.env.ENTITLEMENT_ENDPOINT; else process.env.ENTITLEMENT_ENDPOINT = before; }
+  });
+
   it("the page computes no state: it reads module_state once through moduleStatesNow, and says so per module when one cannot be read", () => {
     const p = src("app/admin/page.tsx");
     expect(p.match(/moduleStatesNow\(\)/g)).toHaveLength(1);   // one read for the whole page (review round 2, L4)

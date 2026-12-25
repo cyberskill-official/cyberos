@@ -28,6 +28,13 @@ const httpsOrigin = (raw) => {
   if (u.protocol !== "https:" || u.username || u.password || u.pathname !== "/" || u.search || u.hash || raw.includes("?") || raw.includes("#")) return null;
   return u.origin;
 };
+/** An https address that may have a path, with no user, query or fragment; the value stays as configured (as entitlementEndpoint of
+ *  app/src/config/installation.ts). */
+const httpsAddress = (raw) => {
+  let u;
+  try { u = new URL(raw); } catch { return null; }
+  return u.protocol !== "https:" || u.username || u.password || raw.includes("?") || raw.includes("#") ? null : raw;
+};
 /** A loopback, unspecified or numeric-shorthand host (127.1, 0.0.0.0, ::1, localhost): never an installation's database. It also
  *  refuses a trailing dot (localhost.), hexadecimal labels (0x7f.1, 0x7f000001) and the IPv4-compatible form ([::127.0.0.1], which
  *  normalizes to [::7f00:1]) (pr369-review-lows L-4). */
@@ -64,6 +71,7 @@ const NAMED_HOST = {
   SDD_DATABASE_URL: (v) => { const u = new URL(v); return [u.searchParams.get("host") ?? decode(u.hostname) ?? ""]; },
   NOTICE_SMTP_HOST: (v) => [v, { localhost: true }],
   NOTICE_FROM: (v) => [domainOf(v)],
+  ENTITLEMENT_ENDPOINT: (v) => [new URL(v).hostname],
 };
 export const RESERVED_REASON = "is a reserved example name [installer:example_value] (example.com, example.net, example.org and their " +
   "subdomains, and names under .example, .test, .invalid and .localhost belong to no installation): give the installation's own value";
@@ -147,9 +155,12 @@ export const FIELDS = [
     check: (v) => (v.length <= 1000 && !/[\u0000-\u001f\u007f]/.test(v) ? v : null) },
   { name: "NOTICE_FROM", optional: true, expect: "the sender address of email notices, name@domain on your verified sending domain",
     check: (v) => (v.length <= 320 && /^[^@\s<>"]+@[^@\s<>"]+\.[^@\s<>"]+$/.test(v) ? v : null) },
+  // the entitlement fetch (T-ENT01-03; ADR-018 point 6): optional and on its own, no default, never asked for on a terminal
+  { name: "ENTITLEMENT_ENDPOINT", optional: true, expect: "the issuer's entitlement endpoint, an https address with no user, query or fragment",
+    check: httpsAddress },
 ];
-/** The optional values, set together or not at all. */
-export const OPTIONAL_GROUP = FIELDS.filter((f) => f.optional).map((f) => f.name);
+/** The optional values that are set together or not at all: the five of the email notices. */
+export const OPTIONAL_GROUP = FIELDS.filter((f) => f.name.startsWith("NOTICE_")).map((f) => f.name);
 const BY_NAME = new Map(FIELDS.map((f) => [f.name, f]));
 
 // Provider key-encryption keys (T-KEYS01-01; ADR-010 point 2): optional, never asked for on a terminal. When present each is checked

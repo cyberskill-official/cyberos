@@ -569,6 +569,10 @@ export const NO_CLIENT_ACCESS: readonly NoClientEntry[] = [
     reason: "the Modules tab's read of the entitlement, the 30-day notice and the fetch switch, for S only, called as the service role" },
   { kind: "function", object: "public.set_entitlement_fetch(text, uuid, uuid, text)", since: "0175",
     reason: "S's switch of the entitlement fetch, session-only (REQ-UPD-02, REQ-CH-06); called by the route as the service role" },
+  { kind: "function", object: "public.entitlement_ending_soon()", since: "0244",
+    reason: "the one decision of the entitlement's 30-day notice (REQ-ENT-04; DEC-248 clause 2); called only by database functions" },
+  { kind: "function", object: "public.entitlement_notice(uuid)", since: "0244",
+    reason: "whether the person is the organization owner and the 30-day notice is on; read by the notice job as the service role (REQ-ENT-04)" },
   // 0207 (T-RUN01-01; ADR-019 point 4): the runner contract. Only its functions write the five tables.
   { kind: "table", object: "public.runners", since: "0207",
     reason: "the runners, one for each agent account, with their profile, caps and stop switch (ADR-019 point 4); written only by the runner's functions" },

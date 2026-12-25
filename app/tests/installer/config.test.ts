@@ -5,9 +5,9 @@
 import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { installationConfig } from "@/config/installation";
+import { entitlementEndpoint, entitlementEndpointState, installationConfig } from "@/config/installation";
 import { main } from "../../installer/cli.mjs";
-import { ConfigError, FIELDS, isReservedName, loadConfig, parseConfigFile, readConfigFile, secretValues, verifyConfig } from "../../installer/config.mjs";
+import { ConfigError, FIELDS, OPTIONAL_GROUP, isReservedName, loadConfig, parseConfigFile, readConfigFile, secretValues, verifyConfig } from "../../installer/config.mjs";
 import { archiveOf, makeSigner, release, sshsig } from "./_release";
 import { DB_PASSWORD, SECRET_NAMES, configFile, jwt, scanReports, tmp, values, world, FIXTURE_DOMAIN } from "./_world";
 
@@ -26,8 +26,9 @@ describe("every value is required, with no default", () => {
       "APP_ORIGIN", "GOOGLE_WORKSPACE_DOMAIN", "ORGANIZATION_NAME", "FIRST_OWNER_EMAIL", "NEXT_PUBLIC_SUPABASE_URL",
       "NEXT_PUBLIC_SUPABASE_ANON_KEY", "SUPABASE_SERVICE_ROLE_KEY", "SDD_DATABASE_URL", "SDD_DATABASE_CA_FILE",
       "GOOGLE_OAUTH_CLIENT_ID", "GOOGLE_OAUTH_CLIENT_SECRET", "VERCEL_TOKEN", "VERCEL_ORG_ID", "VERCEL_PROJECT_ID",
-      "NOTICE_SMTP_HOST", "NOTICE_SMTP_PORT", "NOTICE_SMTP_USER", "NOTICE_SMTP_PASSWORD", "NOTICE_FROM"]);
-    expect(FIELDS.filter((f) => f.optional).map((f) => f.name)).toEqual(NOTICE);
+      "NOTICE_SMTP_HOST", "NOTICE_SMTP_PORT", "NOTICE_SMTP_USER", "NOTICE_SMTP_PASSWORD", "NOTICE_FROM", "ENTITLEMENT_ENDPOINT"]);
+    expect(FIELDS.filter((f) => f.optional).map((f) => f.name)).toEqual([...NOTICE, "ENTITLEMENT_ENDPOINT"]);
+    expect(OPTIONAL_GROUP).toEqual(NOTICE);   // only these five go together
     expect(FIELDS.filter((f) => f.secret).map((f) => f.name)).toEqual([...SECRET_NAMES, "NOTICE_SMTP_PASSWORD"]);
   });
   it("accepts the full set", async () => {
@@ -54,6 +55,36 @@ describe("every value is required, with no default", () => {
     expect(await problems(loadConfig({ env: values() }))).toEqual([]);
     const p = await problems(loadConfig({ file: values(), env: { APP_ORIGIN: `https://other.${FIXTURE_DOMAIN}` } }));
     expect(p).toEqual(["configuration: APP_ORIGIN is set in both the file and the environment, differently"]);
+  });
+});
+
+describe("the address of the entitlement endpoint (T-ENT01-03; ADR-018 point 6; REQ-UPD-03)", () => {
+  const GOOD = [`https://entitlement.${FIXTURE_DOMAIN}`, `https://entitlement.${FIXTURE_DOMAIN}:8443/issuer/`];
+  const BAD = [`http://entitlement.${FIXTURE_DOMAIN}`, "not an address", `https://user:word@entitlement.${FIXTURE_DOMAIN}`, `https://entitlement.${FIXTURE_DOMAIN}/?a=1`, `https://entitlement.${FIXTURE_DOMAIN}/#a`];
+  it("is optional and on its own: not asked for, no default, and set without the NOTICE_ values", async () => {
+    const asked: string[] = [];
+    expect(await loadConfig({ file: values(), ask: async (f) => { asked.push(f.name); return ""; } })).not.toHaveProperty("ENTITLEMENT_ENDPOINT");
+    expect(asked).toEqual([]);
+    expect((await loadConfig({ file: { ...values(), ENTITLEMENT_ENDPOINT: GOOD[0] } })).ENTITLEMENT_ENDPOINT).toBe(GOOD[0]);
+    expect((await loadConfig({ file: { ...values(), ...MAIL } })).NOTICE_FROM).toBe(MAIL.NOTICE_FROM);
+  });
+  it("the installer and the application accept and refuse the same values, by name and with no echo", async () => {
+    for (const v of GOOD) {
+      expect((await loadConfig({ env: { ...values(), ENTITLEMENT_ENDPOINT: v } })).ENTITLEMENT_ENDPOINT, v).toBe(v);
+      expect(entitlementEndpoint({ ENTITLEMENT_ENDPOINT: v })?.href, v).toBe(new URL(v).href);
+      expect(entitlementEndpointState({ ENTITLEMENT_ENDPOINT: v })).toBe("set");
+    }
+    for (const v of BAD) {
+      const p = await problems(loadConfig({ file: { ...values(), ENTITLEMENT_ENDPOINT: v } }));
+      expect(p, v).toEqual([expect.stringMatching(/ENTITLEMENT_ENDPOINT is malformed \(the issuer's entitlement endpoint, an https address/)]);
+      expect(p[0]).not.toContain(v);
+      expect(() => entitlementEndpoint({ ENTITLEMENT_ENDPOINT: v }), v).toThrow(/ENTITLEMENT_ENDPOINT is malformed/);
+      expect(entitlementEndpointState({ ENTITLEMENT_ENDPOINT: v }), v).toBe("malformed");
+    }
+    for (const env of [{}, { ENTITLEMENT_ENDPOINT: "  " }]) expect(entitlementEndpointState(env)).toBe("not_set");
+  });
+  it("a reserved example name is refused", async () => {
+    expect(await problems(loadConfig({ file: { ...values(), ENTITLEMENT_ENDPOINT: "https://entitlement.example.org/" } }))).toEqual([expect.stringMatching(/ENTITLEMENT_ENDPOINT is a reserved example name/)]);
   });
 });
 

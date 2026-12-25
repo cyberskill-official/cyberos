@@ -150,3 +150,11 @@ export function entitlementEndpoint(env: Env = process.env): URL | null {
   if (u.protocol !== "https:" || u.username || u.password || u.search || u.hash || raw.includes("?") || raw.includes("#")) throw malformed();
   return u;
 }
+/** What the installation's address of the endpoint is (DEC-572; T-ENT01-03): `set`, `not_set`, or `malformed` (an address that
+ *  entitlementEndpoint refuses). The Modules tab says the last two, because the fetch then asks nothing, also while it is on. */
+export const ENDPOINT_STATES = ["set", "not_set", "malformed"] as const;
+export type EndpointState = (typeof ENDPOINT_STATES)[number];
+export function entitlementEndpointState(env: Env = process.env): EndpointState {
+  try { return entitlementEndpoint(env) ? "set" : "not_set"; }
+  catch (e) { if (e instanceof InstallationConfigError) return "malformed"; throw e; }
+}

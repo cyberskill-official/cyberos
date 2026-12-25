@@ -80,6 +80,43 @@ describe("cadence (plan §6 row DAY-04, on a fake clock)", () => {
     expect(mail).toMatch(/1 approval request waits for you in Example Organization\. Open the approval inbox: \S+\/inbox/);
     expect(mail).not.toContain(secret);
   });
+  it("the entitlement's 30-day notice counts one and adds one content-free line, for the organization owner only (REQ-ENT-04; T-ENT01-03)", async () => {
+    const w = await world();
+    const end = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString();
+    const file = (serial: number, notAfter: string, id = "(select id::text from installation)") => w.q(`insert into entitlement_files (serial, body, key_fingerprint, source)
+      select $1::int, jsonb_build_object('format', 'cyberos-entitlement/1', 'installation_id', ${id}, 'modules', '["sdd", "evolve"]'::jsonb, 'serial', $1::int,
+        'issued_at', '2026-01-01T00:00:00Z', 'not_after', $2::text, 'signature', 'test'), (select fingerprint from entitlement_signers order by added_at desc limit 1), 'installer'`, [serial, notAfter]);
+    await w.pending();   // the owner's two waiting people: the notice must not hide in the count of My work
+    await file(901, end(31)); await w.run();
+    expect([w.to(EMAIL.stephen), await w.kept(U.stephen)]).toEqual([1, 2]);   // 31 days before the end: no notice
+    // 29 days before the end: one more email to the owner, and none to the others
+    await file(902, end(29)); w.set("11:00:12");
+    expect(await w.run()).toMatchObject({ sent: 1, complete: true });
+    expect([w.to(EMAIL.stephen), w.to(EMAIL.demo), w.to(EMAIL.outsider), await w.kept(U.stephen), await w.kept(U.demo)]).toEqual([2, 0, 0, 3, 0]);
+    const mail = sink.messages.filter((m) => m.to.includes(EMAIL.stephen)).at(-1)!.data.replace(/=\r\n/g, "").replace(/=3D/g, "=");
+    expect(mail).toContain("Subject: 3 waiting for you in Example Organization");
+    expect(mail).toContain("2 items wait for you in Example Organization.");
+    expect(mail).toContain("1 notice about your entitlement waits for you in Example Organization. Open the Modules tab: https://sdd.example.test/admin?tab=modules");
+    expect(mail).not.toMatch(/902|evolve|not_after/i);
+    expect(mail).not.toContain(end(29).slice(0, 10));   // no end, module or serial
+    // the notice goes one time: no email for it in the next runs
+    w.set("12:30:12"); expect((await w.run()).sent).toBe(0);
+    // a new file takes the notice away: the count goes down and nothing is sent
+    await file(903, end(300)); w.set("14:00:12"); expect((await w.run()).sent).toBe(0);
+    expect(await w.kept(U.stephen)).toBe(2);
+    // the last day has the notice, the time after the end does not; a file of another installation never has it
+    const notice = async (who: string | null) => (await w.q<{ n: boolean }>(`select entitlement_notice($1) as n`, [who]))[0].n;
+    await file(904, end(0.01)); expect(await notice(U.stephen)).toBe(true);
+    for (const who of [U.demo, U.pending, U.outsider, null]) expect(await notice(who), String(who)).toBe(false);
+    await file(905, end(-0.01)); expect(await notice(U.stephen)).toBe(false);
+    await file(906, "not a time"); expect(await notice(U.stephen)).toBe(false);
+    await file(907, end(5), "'00000000-0000-4000-8000-00000000a0a0'"); expect(await notice(U.stephen)).toBe(false);
+  });
+  it("the email of the entitlement's notice alone says nothing about items or requests", () => {
+    const m = noticeMessage("owner@example.test", { organization: "Example Organization", count: 0, origin: "https://sdd.example.test", entitlement: true });
+    expect(m.subject).toBe("1 waiting for you in Example Organization");
+    expect(m.text).toBe("1 notice about your entitlement waits for you in Example Organization. Open the Modules tab: https://sdd.example.test/admin?tab=modules\n\nYou can turn these emails off on My work.\n");
+  });
   it("sent at 10:00:12, grown at 10:05: the next goes at the first run at or after 11:00:12, none earlier", async () => {
     const w = await world();
     await w.run();

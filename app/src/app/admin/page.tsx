@@ -15,6 +15,7 @@ import { DirectionTokenList } from "@/ui/DirectionTokens";
 import { isServiceCredentialState, SERVICE_CREDENTIAL_STATES } from "@/domain/god";
 import { identityName } from "@/domain/agents";
 import { ENTITLEMENT_REASON_TEXT } from "@/domain/entitlement";
+import { entitlementEndpointState, type EndpointState } from "@/config/installation";
 import { AddProfileForm, AdmissionEnd, AdmissionList, AnswerableControl, MemberKeyRemove, AttestationList, CreateProjectForm, GodToggle, IdentityControls, IdentityRegister, MaintenanceControl, MemberKeysControl, EntitlementFetchSwitch, ModuleSwitch, OrganizationKeyControl, OwnerHandover, OwnerRecoveryCancel, ProfileControl, ProjectRoles, RecoveryImportForm, SeparationControl, type AdminIdentity, type AdminUser } from "./AdminActions";
 import { RevokeCredential } from "../connect/ConnectActions";
 import { SOURCE_TEXT, STATE_TEXT } from "../connect/text";
@@ -60,6 +61,10 @@ const outcomes = (i: RecoveryImport): string => OUTCOMES.flatMap(([group, names]
  *  reason come from moduleStatesNow. */
 type EntitlementView = { file: { serial: number; modules: string[]; not_after: string; issued_at: string; key_current: boolean; installed_at: string; source: string } | null;
   file_other_installation: boolean; installation_id: string | null; ending_soon: boolean; fetch: "on" | "off" };
+/** What the panel says of the endpoint's address (DEC-572): nothing when it is set. Without a usable one the fetch asks nothing. */
+const ENDPOINT_TEXT: Record<EndpointState, string | null> = { set: null,
+  not_set: "No address of the issuer's endpoint is set on this installation. While that is so, the fetch asks nothing and sends nothing, also when it is on. Your operator installs each new file with the installer. If the issuer gives you an address, your operator sets it (operator guide, section 15).",
+  malformed: "The address of the issuer's endpoint on this installation is not one that the fetch can use. While that is so, the fetch asks nothing and sends nothing, also when it is on. Your operator corrects the address (operator guide, section 15)." };
 type SeedLoad = { loaded: false } | { loaded: true; bundle_sha256: string; source_commit: string; project: string; rows: Record<string, number>; loaded_at: string; loaded_by: string };
 
 // Organization administration for S (J-01; REQ-J01-02, AC-03, DEC-073; REC-AUDIT-004 F-053). Every control posts to an existing
@@ -103,6 +108,7 @@ export default async function AdminPage(props?: AdminProps) {
   // the entitlement as the server decides it (REQ-ENT-04; DEC-248 clause 2): a read that fails shows that it failed, never a guess
   const ev = await loadView<EntitlementView>("entitlement_view", { p_modules: switchable.map((m) => m.id) });
   const ent = "data" in ev ? ev.data : null;
+  const endpointText = ENDPOINT_TEXT[entitlementEndpointState()];
   // the seed load is a record of SDD's (bootstrap_loads): while its module is off it is neither read nor shown (review round 1, L1)
   const seedModule = MODULES.find((x) => x.recordKinds.includes("bootstrap_loads"));
   const seedOff = !!seedModule && shownState(states, seedModule.id) === "off";
@@ -322,6 +328,7 @@ export default async function AdminPage(props?: AdminProps) {
               : <p>No entitlement file is installed: only the core is on. Ask the issuer of your entitlement for a file for the installation id above.</p>}
             {/* the fetch (REQ-UPD-02, REQ-UPD-03): off by default; once a day it sends only the installation id and the serial of the current file */}
             <p>The entitlement fetch is <strong>{ent.fetch}</strong>. While it is on, once a day this installation asks the issuer's endpoint for a newer file, and sends only the installation id and the serial of the current file. A new file never switches a module on: you do that.</p>
+            {endpointText ? <p>{endpointText}</p> : null}
             <EntitlementFetchSwitch state={ent.fetch} />
           </>}
         </Panel>
