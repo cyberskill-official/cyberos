@@ -247,6 +247,9 @@ const CORE: ModuleEntry = {
   coreWriters: [
     { name: "end_admission", does: "ending a person's admission", by: "function" },
     { name: "hand_over_org_admin", does: "the organization owner's handover", by: "function" },
+    // T-GOD02-12 (DEC-584): called by end_admission and retire_service_identity, and by the triggers of a GOD change or a GOD delete
+    { name: "end_admission_rights", does: "the end of what a person holds, when the admission ends", by: "function" },
+    { name: "end_identity_rights", does: "the end of what an identity holds, when the identity ends", by: "function" },
     // the trigger of 0165 that ends a retired identity's memberships (T-AGT01-01, ADR-019 point 1)
     // T-GOD03-11 (spec REQ-GOD-01): both end the holder's queued and handed-out AI requests, which are SDD's records
     { name: "revoke_god", does: "the end of a revoked holder's waiting AI requests", by: "function" },

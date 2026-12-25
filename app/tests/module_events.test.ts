@@ -350,11 +350,11 @@ describe("memberships.ended_by: who ended a membership (T-MOD01-05)", () => {
       expect((await old.query<{ n: number }>(`select count(*)::int as n from memberships where ended_by is not null`)).rows[0].n).toBe(0);
     } finally { await old.close(); }
   });
-  it("only the four writers set effective_to, and each sets ended_by to the acting user with it", () => {
+  it("only the five writers set effective_to, and each sets ended_by to the acting user with it", () => {
     const writers = [...functionBodies].filter(([, b]) => /update\s+memberships\s+set\b[^;]*\beffective_to\b/i.test(b)).map(([n]) => n).sort();
     // T-AGT01-01 (migration agent_accounts): the retirement trigger of an agent account ends its memberships; its acting user
     // is the retirement's (retire_service_identity writes retired_by = p_actor)
-    expect(writers).toEqual(["end_admission", "remove_member", "remove_member_by_owner", "service_identity_retired_memberships"]);
+    expect(writers).toEqual(["end_admission_rights", "end_identity_rights", "remove_member", "remove_member_by_owner", "service_identity_retired_memberships"]);
     for (const w of writers.filter((x) => x !== "service_identity_retired_memberships"))
       expect(functionBodies.get(w), w).toMatch(/update memberships set effective_to = now\(\), ended_by = p_actor where/);
     expect(functionBodies.get("service_identity_retired_memberships"))

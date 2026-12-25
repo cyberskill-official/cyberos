@@ -324,6 +324,19 @@ export const GOD_RISK_TEXT = {
   approvedAct: "The approval applies the act named as the subject. Each warning below is about that act.",
   standingAdded: "The standing statement of this grant also names the two risks below.",
 } as const;
+/** The lines of the statement of a GOD change or a GOD delete that ends an admission or an identity (REQ-KEY-09, REQ-GOD-04, REQ-GOD-05;
+ *  T-GOD02-12): the database's god_end_texts(). god_act_ends() decides from the act which of the two it ends. `effect` is a line of the
+ *  second part. `undo` is in the third part, in the place of the note of god_change, which says that a later act can change it back. */
+export const GOD_END_TEXT = {
+  admission: {
+    effect: "Warning: this act ends the admission of the person. These end with it: the memberships, the approver and evidence reviewer roles, the override right, the paired workstations, the paired CLI and MCP credentials and the open pairing approvals, the waiting AI requests, and the person's own AI keys. An agent identity that the person answers for keeps that person.",
+    undo: "A later change can admit the person again, but it gives back none of what ended with the admission. Each of them must be given again. The override record keeps the fingerprint of the row as it was." },
+  identity: {
+    effect: "Warning: this act ends the agent identity. These end with it: its credentials, its memberships, its override right and its waiting AI requests.",
+    undo: "A later change can bring the row back, but it gives back none of what ended with the identity. The override record keeps the fingerprint of the row as it was." },
+  // one more line when the subject is the organization owner: no end reaches the holding of that role (REQ-GOD-01)
+  owner: { effect: "This person or identity is the organization owner. The override right that comes with that role does not end.", undo: null },
+} as const;
 /** The two risks that the application adds to each standing statement (REQ-GOD-03; T-GOD03-06): the database's god_standing_risks(). The
  *  screen shows them below the words of the granter, before the approval. */
 export const GOD_STANDING_RISKS = {
@@ -876,9 +889,9 @@ export const GOD_OPERATIONS = {
     effect: "Discards the proposal named as the subject, so it is never applied.",
     undo: "The record changes in place: a discarded proposal is not applied again; the GOD record keeps the fingerprint of what was there before." },
   end_admission: { fn: "end_admission", subjectKind: "users", idArg: "p_user", change: "change",
-    effect: "Ends the admission of the person named as the subject, with the reason below, and ends their memberships and roles.",
+    effect: "Ends the admission of the person named as the subject, with the reason below. These end with it: the memberships, the approver and evidence reviewer roles, the override right, the paired workstations, the paired CLI and MCP credentials and the open pairing approvals, the waiting AI requests, and the person's own AI keys.",
     // revision v0.27.3 (T-CH01-01, review L5): a new admission does not bring back the revoked paired credentials
-    undo: "The record changes in place: the organization owner's admit act admits the person again, and the revoked paired credentials stay revoked; the GOD record keeps the fingerprint of what was there before." },
+    undo: "The record changes in place: the organization owner's admit act admits the person again, but it gives back none of what ended with the admission; the GOD record keeps the fingerprint of what was there before." },
   export_project_archive: { fn: "export_project_archive", subjectKind: "projects", idArg: "p_project", change: "none",
     effect: "Exports the complete archive of the project named as the subject.",
     undo: "It cannot be undone: the archive made leaves the database with whoever receives it, and its export is recorded." },
@@ -1012,7 +1025,7 @@ export const GOD_OPERATIONS = {
     effect: "Records the resolution below of a finding of the review named as the subject.",
     undo: "It cannot be undone in the application: the record it adds is never changed or deleted, and stays." },
   retire_service_identity: { fn: "retire_service_identity", subjectKind: "service_identities", idArg: "p_identity", change: "change",
-    effect: "Retires the agent identity named as the subject, ending its credential and any GOD holding.",
+    effect: "Retires the agent identity named as the subject. These end with it: its credentials, its memberships, its override right and its waiting AI requests.",
     undo: "The record changes in place: a retired identity is not brought back; a new identity is registered; the GOD record keeps the fingerprint of what was there before." },
   revoke_attestation: { fn: "revoke_attestation", subjectKind: "device_attestations", idArg: "p_attestation", change: "change",
     effect: "Revokes the workstation confirmation named as the subject.",
