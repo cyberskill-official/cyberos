@@ -12,3 +12,6 @@ export type AssessmentVerdict = (typeof ASSESSMENT_VERDICTS)[number];
 export const ASSESSMENT_TEXT: Record<AssessmentVerdict, string> = { satisfied: "satisfied", not_satisfied: "not satisfied" };
 /** The shown words of an assessment's verdict; a value outside the declaration is shown as stored. */
 export const assessmentText = (v: string): string => (Object.hasOwn(ASSESSMENT_TEXT, v) ? ASSESSMENT_TEXT[v as AssessmentVerdict] : v);
+
+/** The words for `counts`, of an independent review (DEC-416), the same on the revision page, the delivery page and the trace. */
+export const reviewCounts = (counts: boolean) => counts ? "counts at the gate" : "does not count at the gate";

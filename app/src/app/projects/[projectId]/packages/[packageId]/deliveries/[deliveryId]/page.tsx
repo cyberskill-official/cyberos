@@ -181,7 +181,7 @@ export default async function DeliveryPage({ params }: { params: Promise<{ proje
           {s.overrides.length > 0 && <details><summary>Rule overrides on version {s.version} ({s.overrides.length})</summary><OverrideList overrides={s.overrides} title={`Rule overrides on version ${s.version}`} /></details>}
           {/* the independent review (REQ-TEAM-05): listed wherever recorded; recorded by the approver while the case is one person */}
           {(v.team_case === "one" || s.independent_reviews.length > 0) && <IndependentReviewForm projectId={v.delivery.project_id} kind="delivery" subjectId={s.id}
-            subjectSha={s.content_sha256} reviews={s.independent_reviews} canRecord={v.is_approver && v.team_case === "one"} />}
+            subjectSha={s.content_sha256} reviews={s.independent_reviews} canRecord={v.is_approver && v.team_case === "one"} onePerson={v.team_case === "one"} decided={s.decision !== null} />}
           <h3>Decision</h3>
           {v.for_owner && <p>You act for the organization owner, who is the approver here. You record the acceptance for the owner, and the decision names the owner and you.</p>}
           <ReviewActions deliveryId={deliveryId} submissionId={s.id} submissionSha={s.content_sha256} outputRef={s.output_ref} criteria={s.criteria} findings={s.findings.filter((f) => f.can_resolve).map((f) => ({ id: f.id, code: f.code, status: f.status }))}

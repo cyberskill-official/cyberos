@@ -11,20 +11,24 @@ import { ENDED_FILE_AGAIN, ENDED_TEXT_KEPT, refusal } from "@/ui/refusal";
 import { downloadZip } from "@/ui/zip";
 import { EXAMINED_MAX, IDENTITY_MAX, REVIEWER_KINDS, type IndependentReview, type SubjectKind } from "@/domain/independentReviews";
 import { putStored } from "@/ui/outcomes";
+import { reviewCounts } from "@/ui/verdict";
 
 /** The report as the form holds it: none, uploading, or bound (its upload id and SHA-256). */
 type Report = { state: "none" } | { state: "uploading" } | { state: "bound"; uploadId: string; sha256: string; size: number };
 
-export function IndependentReviewList({ reviews, subjectSha }: { reviews: IndependentReview[]; subjectSha: string }) {
+export function IndependentReviewList({ reviews, subjectSha, decided = false }: { reviews: IndependentReview[]; subjectSha: string; decided?: boolean }) {
   if (reviews.length === 0) return <p>No independent review is recorded on this subject.</p>;
-  return <ul>{reviews.map((r) => <li key={r.id} data-independent-review={r.id}>
+  return <><ul>{reviews.map((r) => <li key={r.id} data-independent-review={r.id}>
     {r.kind === "agent" ? "Agent" : "Person"} <strong>{r.identity}</strong>: examined &quot;{r.examined}&quot; — <details className="app-inline-block"><summary>report fingerprint</summary><code>{r.report_sha256}</code></details>{" "}
     {/* one name for the report's digest, in the list and the form; a details never sits inside a small (e2ebase-review-lows items 3, 4) */}
-    <small>(recorded by {r.recorded_by} at {when(r.recorded_at)}{r.subject_sha256 !== subjectSha ? ", on a different subject" : ""})</small>{r.subject_sha256 !== subjectSha ? <> {sha(r.subject_sha256, "subject fingerprint")}</> : null}</li>)}</ul>;
+    <small>(recorded by {r.recorded_by} at {when(r.recorded_at)}{r.subject_sha256 !== subjectSha ? ", on a different subject" : ""})</small>{r.subject_sha256 !== subjectSha ? <> {sha(r.subject_sha256, "subject fingerprint")}</> : null}
+    {" "}— <strong data-review-counts={String(r.counts)}>{reviewCounts(r.counts)}</strong></li>)}</ul>
+    {!reviews.some((r) => r.counts) && <p>{decided ? "The recorded decision counted none of these reviews."
+      : "The gate counts none of these reviews. It counts the newest review that names exactly this content, has its report in this project and does not name the project approver, and only while one person is counted for this package."}</p>}</>;
 }
 
-export function IndependentReviewForm({ projectId, kind, subjectId, subjectSha, reviews, canRecord }: {
-  projectId: string; kind: SubjectKind; subjectId: string; subjectSha: string; reviews: IndependentReview[]; canRecord: boolean;
+export function IndependentReviewForm({ projectId, kind, subjectId, subjectSha, reviews, canRecord, onePerson = true, decided = false }: {
+  projectId: string; kind: SubjectKind; subjectId: string; subjectSha: string; reviews: IndependentReview[]; canRecord: boolean; onePerson?: boolean; decided?: boolean;
 }) {
   const act = useAction({ lead: "Not recorded: ", ended: ENDED_TEXT_KEPT }); const { busy, s: status } = act;
   const [reviewerKind, setReviewerKind] = useState<(typeof REVIEWER_KINDS)[number]>("agent");
@@ -72,8 +76,9 @@ export function IndependentReviewForm({ projectId, kind, subjectId, subjectSha, 
 
   return (
     <section><h3>Independent review</h3>
-      <p>One person is counted for this package, so an agent or a person other than the approver reviews exactly this content, and the approver records it with the report.</p>
-      <IndependentReviewList reviews={reviews} subjectSha={subjectSha} />
+      {onePerson ? <p>One person is counted for this package, so an agent or a person other than the approver reviews exactly this content, and the approver records it with the report.</p>
+        : <p>More than one person is counted for this package now. The gate then counts the review by another member, and not an independent review.</p>}
+      <IndependentReviewList reviews={reviews} subjectSha={subjectSha} decided={decided} />
       {canRecord && <div>
         <p><button className="cs-button" disabled={busy} onClick={() => void download()}>Download for the independent reviewer</button>{" "}
           <small>only this exact {kind === "revision" ? "revision" : "delivery version"} and its fingerprint</small></p>

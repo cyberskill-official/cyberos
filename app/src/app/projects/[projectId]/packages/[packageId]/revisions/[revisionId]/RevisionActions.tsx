@@ -176,7 +176,7 @@ export function RevisionActions({ projectId, packageId, view: v, actorId, trace 
       </section>
       {/* the independent review (REQ-TEAM-05): listed wherever recorded; recorded by the approver while the case is one person */}
       {(v.team_case === "one" || v.independent_reviews.length > 0) && <IndependentReviewForm projectId={projectId} kind="revision" subjectId={rev.id} subjectSha={subject}
-        reviews={v.independent_reviews} canRecord={v.is_approver && v.team_case === "one"} />}
+        reviews={v.independent_reviews} canRecord={v.is_approver && v.team_case === "one"} onePerson={v.team_case === "one"} decided={v.decisions.some((d) => d.gate === 1)} />}
       </Panel>
       {/* the override list and the override control moved to "More" below */}
       <Panel title="Plan approval">
