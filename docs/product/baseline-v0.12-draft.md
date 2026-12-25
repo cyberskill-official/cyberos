@@ -1,10 +1,10 @@
 ---
 id: BASELINE-SDD-001
 version: 0.12
-status: draft for Stephen's acceptance (candidate 2, after review 0/1/1 of b19adc230); the readable list of the v0.12 deltas. The merged text docs/product/baseline-v0.12.md is built by sdd/records/evidence/baseline/v012-merge-2026-12-25/merge_v012.py from the accepted v0.11 subject and this file.
+status: accepted with the merged text (DEC-591, subject sha256 e32ec6de538d8f305a8ddc376947a843320e62a44d96019d401c6ca3d1a45523, 481846 bytes); the readable list of the v0.12 deltas. The merged text docs/product/baseline-v0.12.md is built by sdd/records/evidence/baseline/v012-merge-2026-12-25/merge_v012.py from the accepted v0.11 subject and this file.
 derives_from: v0.11 accepted subject sha256 a608461626b402cf656a7ff42c2bf9e0484344e4a19499dd827afb913b0f5d65 (docs/product/baseline-v0.11.md, DEC-509)
 revision_scope: D-065 (the outgoing owner at a handover; DEC-584, DEC-585), D-082 (the send of an improvement note, DEC-578; a secret value in the inputs of a GOD act, DEC-585, DEC-586), R-74 (what the organization alert's read-only token sees; revision v0.45 item D)
-open_item: baseline-d065-outgoing-owner, baseline-d082-note-send and baseline-d082-secret-inputs, which acceptance closes
+open_item: none (baseline-d065-outgoing-owner, baseline-d082-note-send and baseline-d082-secret-inputs resolved by DEC-591)
 owner: Stephen Cheng
 prepared: 2026-12-25 (Claude, analyst)
 ---

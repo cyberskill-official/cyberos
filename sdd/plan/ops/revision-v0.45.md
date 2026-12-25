@@ -2,7 +2,7 @@
 id: REV-SDD-045
 title: Revision v0.45 - change manifest (the notes as built, notes by email, the limit of the organization alert, three open items)
 date: 2026-12-25
-status: draft, candidate 3, not reviewed. The DEC and PRG numbers of this branch are provisional until it merges (DEC-178).
+status: approved at Gate 1 (DEC-590, package c8f2be94a, scope as section 0, in one-person mode with the overrides of DEC-283); the texts of candidate 3. Spec v0.53, plan v0.55, tasks v0.59, ADR-016 and ADR-019 govern from DEC-590. Next: the builds of section 7.
 derives_from: the audit of SDD-NOTE-01 (S/audit-note01.md, finding NO-13); Stephen's answer DEC-589; finding H-1 of the review of the organization alert (aaec9d80af95a7dee; S/wt-oa 20a14c224); open items inbox-constitution-path (PRG-4777), god02-mod01-merge-point (PRG-2688) and god-key-invalid-send (PRG-4219)
 owner: Stephen Cheng (Gate 1); Claude (analyst, draft)
 branch: analyst/revision-v045-2026-12-25
@@ -142,3 +142,8 @@ None. Candidate 2 adds items C, E and F for the three open items of candidate 1.
 - Candidate 1: items A, B and D written; not reviewed.
 - Candidate 2 (0f29f5200): items C, E and F after a read of the code; the address sentence of item B marked as the analyst's proposal. Review a45ee3f606dca681e: 0 high, 3 medium, 7 low.
 - Candidate 3: M-1 (F: the codes through `inference_refusal_code`, less the never list), M-2 and L-1 (C: the kit refuses only a list with no entry named constitution.md, in any case; the order keeps no meaning), M-3 and L-4 (D: the code's names `ruleset-removed` and `ruleset-hidden-change`, source S/wt-oa 504137327), L-2 (C: Files cell), L-3 (C: the two cases that stay with the project's approver), L-5 (A: the shared files; `note_preview`), L-6 (B: the proposal tag in plan and T-NOTE01-03), L-7 (E: no `module_record_guard` trigger); not reviewed.
+- The review of candidate 3 at c8f2be94a: 0 high, 0 medium, 0 low. Gate 1 approved it (DEC-590).
+
+## 9. The Gate 1 question (Vietnamese, as Stephen saw it)
+
+Two questions of one AskUserQuestion call in the coordinator session (toolu_01NSbBvVX5tWok5STV4t6xjY), shown 13:39:29 and answered 14:03:20 +07 on 2026-12-25, with two more questions of the same call (the acceptance of baseline v0.12, DEC-591, and the paired devices, DEC-592); each Gate 1 answer: Duyệt (Recommended) (DEC-590). The first question began with a paragraph on pull request 740. The verbatim text, with the options, is in sdd/records/evidence/stephen-questions-2026-12-25.md.
