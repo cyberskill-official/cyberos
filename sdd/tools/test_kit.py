@@ -1243,7 +1243,9 @@ class KitOff(unittest.TestCase):
         self.assertEqual((code, out), (0, "on"))
         self.assertEqual(err, "kit state read in the working file: git cannot read a commit here")
         self.init_repo()   # a folder of another user: git refuses it, and it does have commits
-        with unittest.mock.patch.dict(os.environ, {"GIT_TEST_ASSUME_DIFFERENT_OWNER": "1", "GIT_CONFIG_GLOBAL": os.devnull}):
+        # git reads safe.directory from four places, and a runner of GitHub sets it to * in the system file: each place is off here
+        with unittest.mock.patch.dict(os.environ, {"GIT_TEST_ASSUME_DIFFERENT_OWNER": "1", "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1",
+                                                   "GIT_CONFIG_COUNT": "0", "GIT_CONFIG_PARAMETERS": ""}):
             self.assertIn("git cannot read a commit here", self.state_()[2])
 
     WITH_BRANCH = PIN_TOML.replace("[kit]", '[implementation]\nbranch = "main"\n\n[kit]')
