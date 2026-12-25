@@ -686,6 +686,22 @@ describe("a set-aside that the send reads again (REQ-KEY-06; revision v0.45, ite
         expect(Number((done.result as { allowance: { reserved_usd: number } }).allowance.reserved_usd)).toBe(reserved);
       });
     });
+  it("a pause that starts during the request: the answer is ended, with the reason of that pause", async () => {
+    await withRollback(db, async () => {
+      const draft = (await status(`select create_draft($1, 'Late', $2, $3) as r`, [project, U.stephen, rid()])).draft_id as string;
+      await q(`select save_draft($1, $2, 0, $3, $4, $5)`, [project, draft, JSON.stringify({ intent: "x" }), U.stephen, rid()]);
+      const conv = (await status(`select start_conversation($1, $2, 'ctx', $3, $4) as r`, [project, draft, U.stephen, rid()])).conversation_id as string;
+      const profile = (await one<{ id: string }>(`insert into profiles (name, runtime, route_class, model_id, paid, est_cost_usd, enabled) values ($1, 'cloud:x', 'cloud', 'x-1', false, 0, true) returning id`, [`late-${randomUUID().slice(0, 8)}`])).id;
+      await q(`insert into project_profiles (project_id, profile_id, selected_by) values ($1, $2, $3)`, [project, profile, U.stephen]);
+      await q(`insert into provider_keys (id, profile_id, owner_kind, provider, state, ciphertext, nonce, kek_version, saved_by) values (gen_random_uuid(), $1, 'organization', 'x', 'saved', repeat('A', 40), repeat('B', 16), 1, $2)`, [profile, U.stephen]);
+      // the database has one session here, so a trigger on the new job takes the place of the other session
+      await q(`create function test_late_pause() returns trigger language plpgsql as $f$ begin
+        insert into project_settings (project_id, ai_paused, paused_reason) values (new.project_id, true, 'late') on conflict (project_id) do update set ai_paused = true, paused_reason = 'late'; return null; end $f$`);
+      await q(`create trigger test_late_pause after insert on inference_jobs for each row execute function test_late_pause()`);
+      expect(await status(`select create_inference_request($1, $2, 'discovery.propose', 'gen-draft-v1', $3, $4) as r`, [conv, profile, U.stephen, rid()]))
+        .toMatchObject({ status: "ended", reason: "sdd:ai_paused", paused_reason: "late" });
+    });
+  });
   it("an ended request is a captured answer of the route: 423, as a refusal with the same reason", () => {
     const answer = { reason: "sdd:ai_paused", job_id: "j", request: {}, request_sha256: "0", allowance: { cap_usd: "0", reset_period: "month", period: "p", reserved_usd: "0", settled_usd: "0" } } as const;
     expect(INFERENCE_ANSWERS.map((status) => inferenceHttpStatus({ ...answer, status }))).toEqual([202, 423, 423]);

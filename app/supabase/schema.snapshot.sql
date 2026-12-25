@@ -5364,6 +5364,8 @@ begin
     if found then
       update allowance_reservations set status = 'released', amount_usd = 0 where job_id = v_job and status = 'reserved';
       v_status := 'ended';
+      -- the pause can be newer than the first read of its reason
+      if v_reason = 'paused' then v_paused_reason := (select paused_reason from project_settings where project_id = v_project); end if;
     end if;
   end if;
 
