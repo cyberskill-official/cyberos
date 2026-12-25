@@ -42,7 +42,7 @@ export async function readPages(first: ArchivePage, read: (url: string) => Promi
 }
 
 /** Reads the rest of the archive that `first` starts, and saves it as one zip file. */
-// shortcut: the browser holds the whole archive in memory, so it is at most about 2 GB; write to a file stream when a project comes near that
+// shortcut: the browser holds the whole archive in memory, so it is at most about 2 GB; upgrade when a project comes near that (write to a file stream)
 export async function saveArchive(first: ArchivePage, projectId: string): Promise<SavedArchive> {
   const texts = await readPages(first);
   if (!(texts instanceof Map)) return { ok: false, refused: texts };

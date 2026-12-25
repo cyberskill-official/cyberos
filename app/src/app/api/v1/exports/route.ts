@@ -46,7 +46,7 @@ async function projectArchive(projectId: string, actorId: string, requestId: str
   const configured = mirrorConfigured();
   const godAnchorRead = await godAnchor(db, configured ? vercelBlobExportStore() : null, configured ? installationIdentity(supabaseOrigin()) : null, { cached: true });
   const made = await exportProjectArchive(db, { projectId, actorId, requestId, godAnchor: godAnchorRead, absent: await absentObjects(db, projectId, actorId) });
-  // shortcut: the database gives the whole archive here and then its first page; give the page only when a project makes this slow
+  // shortcut: the database gives the whole archive here and then its first page; upgrade when a project makes this slow (give the page only)
   return archivePage(db, { exportId: made.export_id, actorId, from: 0 });
 }
 /** The review bundle's subject: exactly one of scope.revisionId (a revision in any status) and scope.submissionId (a delivery version). */

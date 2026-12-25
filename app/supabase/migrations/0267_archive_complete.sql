@@ -89,7 +89,7 @@ $$;
 revoke all on function project_archive_path(text, text) from public, anon, authenticated, service_role;
 
 -- `p_absent`: the SHA-256 of each file whose bytes the store does not have any more; the application asks the store before the export.
--- shortcut: one jsonb value holds all the files, so the records of one project are at most about 255 MB; write a row for each file when a project comes near that
+-- shortcut: one jsonb value holds all the files, so the records of one project are at most about 255 MB; upgrade when a project comes near that (a row for each file)
 create function project_archive_content(p_project uuid, p_actor uuid, p_absent text[]) returns jsonb
 language sql stable security definer set search_path = public set timezone = 'UTC' as $$
   with r as materialized (
