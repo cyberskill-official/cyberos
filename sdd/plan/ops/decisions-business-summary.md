@@ -1,10 +1,10 @@
-# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-592)
+# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-593)
 
 Tài liệu này viết lại các quyết định của dự án bằng ngôn ngữ kinh doanh, để bạn đọc và kiểm tra lại. Bản gốc có hiệu lực là sdd/records/decisions.md. Nếu hai bản khác nhau, bản gốc đúng. Bản này viết theo bản gốc ở commit ee23b8011, với DEC-512 đến DEC-525 thêm sau. Các DEC của các nhánh khác sẽ có số mới và có mục khi các nhánh đó được gộp. Mỗi DEC mới có một mục ở đây (DEC-515). Tài liệu này viết cho Stephen; "bạn" trong tài liệu là Stephen.
 
 Cách đọc: "Quy tắc" thay đổi cách người, agent hoặc sản phẩm hoạt động. "Bảo mật" là một quy tắc thay đổi rủi ro về bí mật, quyền hoặc tài khoản. "Ghi nhận" là kết quả review, phán quyết hoặc sự kiện, không có quy tắc mới. "Kỹ thuật nội bộ" không có ảnh hưởng mà người dùng thấy được. Bạn có thể bỏ qua hai loại sau.
 
-Số lượng: 380 quy tắc, 6 bảo mật, 162 ghi nhận, 44 kỹ thuật nội bộ. 253 mục còn hiệu lực, 212 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
+Số lượng: 381 quy tắc, 6 bảo mật, 162 ghi nhận, 44 kỹ thuật nội bộ. 254 mục còn hiệu lực, 212 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
 
 ## Nên xem lại trước (101 mục)
 
@@ -4232,3 +4232,12 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 - Rủi ro: thêm một bước trong trình duyệt; công cụ hoặc AI đang làm các việc này qua thiết bị ghép phải đổi cách làm.
 - Nếu muốn đổi: Giữ như hôm nay. Lợi: ít bước hơn. Hại: thiết bị bị lộ làm được các việc mạnh cho tới khi bạn thu hồi nó.
 - Nên xem lại: không
+
+### DEC-593 - Xuất dữ liệu sau khi giấy phép hết hạn
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực (chờ bản sửa đổi sau và việc xây EN-1)
+- Chuyện gì: Khi giấy phép SDD hết hạn, văn bản hứa S vẫn xuất được dữ liệu, nhưng bảng quyền chỉ cho người duyệt là thành viên dự án xuất.
+- Đã quyết: Ngày 25/12, lúc 14:37, bạn chọn "Mọi dự án" (phương án được đề xuất): S xuất được mọi dự án, kể cả dự án S không thuộc về.
+- Rủi ro: S đọc được nội dung của dự án S không thuộc về, chỉ trong trường hợp này; thành viên dự án không được hỏi trước; C-06 nằm trong hiến chương nên bạn phải chấp nhận lại hiến chương.
+- Nếu muốn đổi: Chỉ dự án S duyệt. Lợi: dự án khác vẫn riêng tư với S. Hại: dự án khác chỉ ra được qua bản sao lưu toàn hệ thống.
+- Nên xem lại: khi có khách hàng đầu tiên hết hạn giấy phép
