@@ -1337,6 +1337,7 @@ export const GOD_JOB_ROUTE_NAME = "a scheduled job";
  *    section 24a).
  *  - the functions that only the job routes call.
  *  - the reads of the approval inbox (T-AGT01-02).
+ *  - the parts of the complete archive (T-ENT01-07). export_project_archive is the operation; these two read for the same people.
  *  tests/god_declaration.test.ts fails on a called function that is in neither GOD_OPERATIONS nor this list (with keys.ts
  *  KEY_FUNCTIONS_WITHOUT_ACTOR). It also fails on a function in both. */
 export const GOD_OUTSIDE_OPERATIONS = {
@@ -1372,6 +1373,8 @@ export const GOD_OUTSIDE_OPERATIONS = {
     "entitlement_notice", "entitlement_fetch_state", "set_entitlement_fetch",
     // the export after the end (T-ENT01-06; REQ-ENT-05): the decision, and the list of the Modules tab
     "owner_export_after_end", "projects_for_final_export"],
+  // the parts of the complete archive (T-ENT01-07): its next pages, and the paths of its files for the check of the store
+  archive: ["archive_object_paths", "export_archive_page"],
 } as const satisfies Record<string, readonly string[]>;
 
 /** The declared exceptions to god_set_aside, by function. tests/god_declaration.test.ts lists them.

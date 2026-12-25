@@ -45,7 +45,7 @@ async function projectArchive(projectId: string, actorId: string, requestId: str
   await requireArchiveRight(db, { projectId, actorId });
   const configured = mirrorConfigured();
   const godAnchorRead = await godAnchor(db, configured ? vercelBlobExportStore() : null, configured ? installationIdentity(supabaseOrigin()) : null, { cached: true });
-  const made = await exportProjectArchive(db, { projectId, actorId, requestId, godAnchor: godAnchorRead, absent: await absentObjects(db, projectId) });
+  const made = await exportProjectArchive(db, { projectId, actorId, requestId, godAnchor: godAnchorRead, absent: await absentObjects(db, projectId, actorId) });
   // shortcut: the database gives the whole archive here and then its first page; give the page only when a project makes this slow
   return archivePage(db, { exportId: made.export_id, actorId, from: 0 });
 }

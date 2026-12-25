@@ -1463,6 +1463,7 @@ CREATE TABLE public.object_access_log (
 );
 ALTER TABLE public.object_access_log ENABLE ROW LEVEL SECURITY;
 CREATE POLICY object_access_log_module_readable ON public.object_access_log AS RESTRICTIVE FOR SELECT TO authenticated USING (( SELECT module_readable('sdd'::text) AS module_readable));
+CREATE TRIGGER exports_entitled_export BEFORE INSERT ON public.object_access_log FOR EACH ROW EXECUTE FUNCTION exports_entitled_export();
 CREATE TRIGGER object_access_log_immutable BEFORE DELETE OR UPDATE ON public.object_access_log FOR EACH ROW EXECUTE FUNCTION forbid_change();
 CREATE TRIGGER object_access_log_module_guard BEFORE INSERT OR DELETE OR UPDATE OR TRUNCATE ON public.object_access_log FOR EACH STATEMENT EXECUTE FUNCTION module_record_guard();
 CREATE TRIGGER object_access_log_no_truncate BEFORE TRUNCATE ON public.object_access_log FOR EACH STATEMENT EXECUTE FUNCTION forbid_truncate();
@@ -3529,17 +3530,18 @@ $function$;
 -- no EXECUTE beyond the owner: FUNCTION public.approver_owner_for(p_project uuid, p_actor uuid, p_via text)
 
 -- archive_object_paths
-CREATE OR REPLACE FUNCTION public.archive_object_paths(p_project uuid)
+CREATE OR REPLACE FUNCTION public.archive_object_paths(p_project uuid, p_actor uuid)
  RETURNS jsonb
  LANGUAGE sql
  STABLE SECURITY DEFINER
  SET search_path TO 'public'
 AS $function$
   select coalesce(jsonb_agg(jsonb_build_object('sha256', o.sha256, 'storage_path', o.storage_path) order by o.sha256), '[]'::jsonb)
-    from objects o where o.sha256 in (select b.sha256 from object_bindings b where b.project_id = p_project and b.tombstoned_at is null
-                                      union select ir.report_sha256 from independent_reviews ir where ir.project_id = p_project)
+    from objects o where (is_current_approver(p_project, p_actor) or owner_export_after_end(p_actor))
+     and o.sha256 in (select b.sha256 from object_bindings b where b.project_id = p_project and b.tombstoned_at is null
+                      union select ir.report_sha256 from independent_reviews ir where ir.project_id = p_project)
 $function$;
-GRANT EXECUTE ON FUNCTION public.archive_object_paths(p_project uuid) TO service_role;
+GRANT EXECUTE ON FUNCTION public.archive_object_paths(p_project uuid, p_actor uuid) TO service_role;
 
 -- ask_question
 CREATE OR REPLACE FUNCTION public.ask_question(p_conversation uuid, p_text text, p_source text, p_actor uuid, p_request_id uuid)
@@ -3666,14 +3668,17 @@ CREATE OR REPLACE FUNCTION public.authorize_object_access(p_sha text, p_project 
  SECURITY DEFINER
  SET search_path TO 'public'
 AS $function$
-declare v_path text; v_mime text; v_size bigint; v_member boolean := is_current_member(p_project, p_actor);
-        -- after the end of the entitlement: only a file that is in an archive of this project that this owner exported (REQ-ENT-05)
-        v_owner boolean := not v_member and owner_export_after_end(p_actor) and exists (
+declare v_path text; v_mime text; v_size bigint; v_ended boolean := owner_export_after_end(p_actor);
+        v_member boolean := is_current_member(p_project, p_actor) and not v_ended;
+        -- after the end of the entitlement: only a file that is in an archive of this project that this owner exported (REQ-ENT-05).
+        -- An owner who is a member has no more than that
+        v_owner boolean := v_ended and exists (
           select 1 from exports e where e.project_id = p_project and e.kind = 'project-archive' and e.created_by = p_actor
              and e.manifest -> 'attachments' @> jsonb_build_array(jsonb_build_object('sha256', p_sha, 'present', true)));
 begin
   if not v_member and not v_owner and not god_set_aside('C-06-membership', 'projects', p_project) then
-    insert into object_access_log (sha256, project_id, actor_id, allowed, reason) values (p_sha, p_project, p_actor, false, 'not a current member');
+    insert into object_access_log (sha256, project_id, actor_id, allowed, reason) values (p_sha, p_project, p_actor, false,
+      case when v_ended then 'no export of the organization owner names the file' else 'not a current member' end);
     return jsonb_build_object('allowed', false, 'reason', 'C-06-membership');
   end if;
   -- the report of an independent review of the project is read too when its binding ended: the archive has it (T-ENT01-07)
@@ -6898,10 +6903,10 @@ CREATE OR REPLACE FUNCTION public.exports_entitled_export()
  SECURITY DEFINER
  SET search_path TO 'public'
 AS $function$
-declare v_module text;
+declare v_module text; v_by uuid := coalesce(to_jsonb(new) ->> 'created_by', to_jsonb(new) ->> 'actor_id')::uuid;
 begin
   select module into v_module from module_record_kinds where record_kind = tg_table_name;   -- the module the declaration names
-  if v_module is not null and not is_entitled(v_module) and not (new.created_by is not null and is_admitted(new.created_by) and is_org_admin(new.created_by)) then
+  if v_module is not null and not is_entitled(v_module) and not (v_by is not null and is_admitted(v_by) and is_org_admin(v_by)) then
     perform entitlement_refuse(v_module);
   end if;
   return new;
@@ -10635,17 +10640,17 @@ begin
   perform 1 from projects where id = p_project;
   if not found then raise exception 'ERR_NOT_FOUND: [sdd:record_missing] The record named does not exist.' using errcode = 'P0002'; end if;
 
-  -- the archive: a project archive, manifest v1, of this project
+  if jsonb_typeof(p_archive -> 'texts') = 'object' then
+    select (p_archive - 'texts') || jsonb_build_object('manifest', coalesce(jsonb_object_agg(key, value::jsonb) -> 'manifest.json', 'null'::jsonb),
+           'files', coalesce(jsonb_object_agg(key, value::jsonb), '{}'::jsonb) - 'manifest.json') into p_archive from jsonb_each_text(p_archive -> 'texts');
+  end if;
+  -- the archive: a project archive, manifest v1 (1.0.0 or 1.1.0), of this project
   if p_archive is null or jsonb_typeof(p_archive) <> 'object' or jsonb_typeof(p_archive -> 'manifest') is distinct from 'object' then
     raise exception 'ERR_UNPROCESSABLE: [sdd:input_shape] An input is not of the shape the operation takes: the archive has no manifest' using errcode = 'P0001';
   end if;
   -- the archive's size: at most c_max_bytes of JSON (PR #363 review 6446387074 finding 7)
   if octet_length(p_archive::text) > c_max_bytes then
     raise exception 'ERR_UNPROCESSABLE: [sdd:input_shape] An input is not of the shape the operation takes: the archive is larger than % bytes of JSON, the most a recovery import takes', c_max_bytes using errcode = 'P0001';
-  end if;
-  if jsonb_typeof(p_archive -> 'texts') = 'object' then
-    select (p_archive - 'texts') || jsonb_build_object('manifest', coalesce(jsonb_object_agg(key, value::jsonb) -> 'manifest.json', 'null'::jsonb),
-           'files', coalesce(jsonb_object_agg(key, value::jsonb), '{}'::jsonb) - 'manifest.json') into p_archive from jsonb_each_text(p_archive -> 'texts');
   end if;
   m := p_archive -> 'manifest';
   v_files := coalesce(p_archive -> 'files', '{}'::jsonb); v_hist := coalesce(p_archive -> 'history', '[]'::jsonb); v_objs := coalesce(p_archive -> 'objects', '{}'::jsonb);
@@ -13130,7 +13135,7 @@ AS $function$
     'two', (select count(*) from decisions where project_id = p_project and team_label ->> 'case' = 'two'),
     'unused_uploads', (select count(*) from object_uploads where project_id = p_project and status <> 'bound'))
 $function$;
-GRANT EXECUTE ON FUNCTION public.project_archive_content(p_project uuid, p_actor uuid, p_absent text[]) TO service_role;
+-- no EXECUTE beyond the owner: FUNCTION public.project_archive_content(p_project uuid, p_actor uuid, p_absent text[])
 
 -- project_archive_excluded
 CREATE OR REPLACE FUNCTION public.project_archive_excluded(p_unused_uploads bigint)
@@ -13148,7 +13153,7 @@ AS $function$
     jsonb_build_object('what', 'the entitlement and the settings of the organization', 'reason', 'They belong to no project.'),
     jsonb_build_object('what', 'improvement_notes', 'reason', 'An improvement note is not a record of the project.'))
 $function$;
-GRANT EXECUTE ON FUNCTION public.project_archive_excluded(p_unused_uploads bigint) TO service_role;
+-- no EXECUTE beyond the owner: FUNCTION public.project_archive_excluded(p_unused_uploads bigint)
 
 -- project_archive_new_types
 CREATE OR REPLACE FUNCTION public.project_archive_new_types()
@@ -13159,7 +13164,7 @@ CREATE OR REPLACE FUNCTION public.project_archive_new_types()
 AS $function$
   select array['adapter_configs', 'adapter_migrations', 'answers', 'approval_requests', 'approver_assignments', 'assessments', 'assumptions', 'authorizations', 'bootstrap_loads', 'bootstrap_provenance', 'capability_reconciliations', 'context_selections', 'contributions', 'conversations', 'coverage_units', 'deliveries', 'drafts', 'evidence_items', 'evidence_reviewer_designations', 'exports', 'finding_resolutions', 'findings', 'generation_contracts', 'handoffs', 'inference_jobs', 'lessons', 'memberships', 'object_bindings', 'object_uploads', 'overrides', 'packages', 'progress_reports', 'project_profiles', 'project_settings', 'projections', 'proofs', 'proposals', 'questions', 'recovery_claims', 'recovery_imports', 'release_items', 'releases', 'review_finding_resolutions', 'run_manifests', 'submission_declarations', 'submission_reviews', 'submission_runs', 'submissions', 'work_items', 'projects', 'request_grants']
 $function$;
-GRANT EXECUTE ON FUNCTION public.project_archive_new_types() TO service_role;
+-- no EXECUTE beyond the owner: FUNCTION public.project_archive_new_types()
 
 -- project_archive_path
 CREATE OR REPLACE FUNCTION public.project_archive_path(p_type text, p_id text)
@@ -13170,7 +13175,7 @@ CREATE OR REPLACE FUNCTION public.project_archive_path(p_type text, p_id text)
 AS $function$
   select 'records/' || p_type || case when p_type in ('package_revision', 'decision', 'review', 'independent_review', 'draft_version') then 's' else '' end || '/' || p_id || '.json'
 $function$;
-GRANT EXECUTE ON FUNCTION public.project_archive_path(p_type text, p_id text) TO service_role;
+-- no EXECUTE beyond the owner: FUNCTION public.project_archive_path(p_type text, p_id text)
 
 -- project_archive_rows
 CREATE OR REPLACE FUNCTION public.project_archive_rows(p_project uuid)
@@ -13236,7 +13241,7 @@ AS $function$
   union all select 'projects', t.id::text, null, to_jsonb(t), null from projects t where t.id = p_project
   union all select 'request_grants', t.id::text, null, to_jsonb(t), null from request_grants t join approval_requests a on a.id = t.request_id where a.project_id = p_project
 $function$;
-GRANT EXECUTE ON FUNCTION public.project_archive_rows(p_project uuid) TO service_role;
+-- no EXECUTE beyond the owner: FUNCTION public.project_archive_rows(p_project uuid)
 
 -- project_capabilities
 CREATE OR REPLACE FUNCTION public.project_capabilities(p_project uuid)

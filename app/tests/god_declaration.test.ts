@@ -994,6 +994,9 @@ describe("the schema scan (DEC-385 S1 and S3; T-GOD02-04a)", () => {
       "discard_proposal#1": "proposals",
       "export_archive_response#1": "exports",
       "export_archive_response#2": "exports",
+      "export_archive_response#3": "exports",   // T-ENT01-07: an archive of 1.1.0 that no longer matches its manifest
+      "export_archive_page#1": "exports",   // T-ENT01-07: the shape of the part number
+      "export_archive_page#2": "exports",   // T-ENT01-07: no such part
       "export_bundle_response#1": "exports",
       "export_bundle_response#2": "exports",
       "export_project_archive#1": "projects",
@@ -1054,6 +1057,8 @@ describe("the schema scan (DEC-385 S1 and S3; T-GOD02-04a)", () => {
       "import_project_archive#39": "recovery_imports",   // 0212 (pr363-review-lows)
       "import_project_archive#40": "recovery_imports",   // 0212 (pr363-review-lows)
       "import_project_archive#41": "recovery_imports",   // 0212 (review 1a L-1 of batch D2)
+      "import_project_archive#42": "recovery_imports",   // T-ENT01-07: the list of persons
+      "import_project_archive#43": "recovery_imports",   // T-ENT01-07: the kind of a history line
       "job_held#1": "inference_jobs",
       "job_held#2": "inference_jobs",
       "job_held#3": "inference_jobs",

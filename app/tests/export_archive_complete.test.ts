@@ -81,6 +81,7 @@ describe("each table of the schema: in the archive, or left out on purpose (C-06
       await q(`set local session_replication_role = 'replica'`);
       for (const k of await q<{ t: string; n: string }>(`select conrelid::regclass::text as t, conname as n from pg_constraint where contype = 'c' and connamespace = 'public'::regnamespace and conrelid <> 0`))
         await q(`alter table ${k.t} drop constraint "${k.n}"`);
+      for (const name of new Set(cols.map((c) => c.t))) await q(`alter table ${name} disable trigger user`);   // some triggers act also for a replica
       const P: Record<string, string> = { AAA: randomUUID(), BBB: randomUUID() }, asked: Record<string, string> = { AAA: randomUUID(), BBB: randomUUID() };
       for (const name of new Set(cols.map((c) => c.t))) {
         const of = cols.filter((c) => c.t === name), scoped = of.some((c) => c.c === "project_id") || THROUGH_ANOTHER.includes(name) || name === "god_record";
@@ -215,7 +216,7 @@ describe("the pages (the 4.5 MB limit of one answer)", () => {
       const big = "ü\"\\\n".repeat(1_500_000);
       const d = (await t.rpc("create_draft", [project, "big", A, rid()])).draft_id;
       await q(`set local session_replication_role = 'replica'`);
-      await q(`insert into draft_versions (draft_id, project_id, version, content, content_sha256, author_id, request_id) values ($1, $2, 1, $3, $4, $5, $6)`, [d, project, JSON.stringify({ big }), "0".repeat(64), A, rid()]);
+      await q(`insert into draft_versions (draft_id, project_id, kind, version, base_version, content, content_sha256, created_by, request_id) values ($1, $2, 'accepted', 1, 0, $3, $4, $5, $6)`, [d, project, JSON.stringify({ big }), "0".repeat(64), A, rid()]);
       await q(`set local session_replication_role = 'origin'`);
       const made = await t.rpc("export_project_archive", [project, A, rid()]);
       let from: number | null = 0, pages = 0; const texts: Record<string, string> = {};
@@ -236,8 +237,10 @@ describe("the pages (the 4.5 MB limit of one answer)", () => {
     expect((await page(A, randomUUID())).status).toBe(404);
     for (const from of ["-1", "x", "1.5", ""]) expect((await page(A, first.export_id, from)).status, from).toBe(422);
   });
-  it("no role of a signed-in person runs the functions of the archive", async () => {
-    for (const fn of ["project_archive_rows(uuid)", "project_archive_content(uuid, uuid, text[])", "archive_object_paths(uuid)", "export_archive_page(uuid, uuid, integer)", "export_project_archive(uuid, uuid, uuid, jsonb, text[])"])
+  it("no role of a signed-in person runs the functions of the archive, and the application runs only the ones that check the person", async () => {
+    for (const fn of ["project_archive_rows(uuid)", "project_archive_content(uuid, uuid, text[])"]) expect((await t.one<{ ok: boolean }>(`select has_function_privilege('service_role', $1, 'EXECUTE') as ok`, [`public.${fn}`])).ok, fn).toBe(false);
+    for (const [who, n] of [[A, 4], [M, 0], [B, 0], [U.stephen, 0]] as const) expect(await t.rpc("archive_object_paths", [project, who]), who).toHaveLength(n);
+    for (const fn of ["project_archive_rows(uuid)", "project_archive_content(uuid, uuid, text[])", "archive_object_paths(uuid, uuid)", "export_archive_page(uuid, uuid, integer)", "export_project_archive(uuid, uuid, uuid, jsonb, text[])"])
       for (const role of ["anon", "authenticated"]) expect((await t.one<{ ok: boolean }>(`select has_function_privilege($1, $2, 'EXECUTE') as ok`, [role, `public.${fn}`])).ok, `${role} ${fn}`).toBe(false);
   });
 });
@@ -258,6 +261,11 @@ describe("the files of an archive after the end of the entitlement (REQ-ENT-05, 
       const log = await q<{ allowed: boolean; reason: string }>(`select allowed, reason from object_access_log where actor_id = $1 and project_id = $2 and sha256 = $3 order by allowed`, [U.stephen, project, BOUND]);
       expect(log.filter((l) => l.allowed)).toEqual([{ allowed: true, reason: "the organization owner, for an export after the end of the entitlement" }]);
       expect(log.filter((l) => !l.allowed)).toHaveLength(2);
+      // an owner who is a member of a project has no more than that after the end
+      await q(`set local session_replication_role = 'replica'`);
+      await q(`insert into memberships (project_id, user_id, created_by) values ($1, $2, $3)`, [other, U.stephen, B]);
+      await q(`set local session_replication_role = 'origin'`);
+      expect((await access(U.stephen, OF_OTHER, other)).status).toBe(404);
     });
   });
   it("a member reads the report of an independent review also when its binding ended, and still no file of another project", async () => {

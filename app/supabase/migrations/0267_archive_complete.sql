@@ -6,7 +6,7 @@
 -- 3. export_project_archive     stores the manifest and the files. The files are kept in export_files, so a repeat gives the same.
 -- 4. export_archive_page        gives the stored archive in parts, so that no answer of the application carries all of it.
 -- 5. authorize_object_access    also lets the owner read a file that is in the owner's own export after the end (REQ-ENT-05), and a member
---                               read the report of an independent review.
+--                               read the report of an independent review. exports_entitled_export also guards the log of these reads.
 -- 6. import_project_archive     accepts 1.0.0 and 1.1.0, and says what it does not restore.
 -- No table changes. An archive that was made before this migration stays as it is and can be read and imported.
 -- No secret goes in: no function here reads the table of the AI keys, and the two columns of an AI request that name a member's key are left out.
@@ -16,8 +16,7 @@ create function project_archive_new_types() returns text[]
 language sql immutable security definer set search_path = public as $$
   select array['adapter_configs', 'adapter_migrations', 'answers', 'approval_requests', 'approver_assignments', 'assessments', 'assumptions', 'authorizations', 'bootstrap_loads', 'bootstrap_provenance', 'capability_reconciliations', 'context_selections', 'contributions', 'conversations', 'coverage_units', 'deliveries', 'drafts', 'evidence_items', 'evidence_reviewer_designations', 'exports', 'finding_resolutions', 'findings', 'generation_contracts', 'handoffs', 'inference_jobs', 'lessons', 'memberships', 'object_bindings', 'object_uploads', 'overrides', 'packages', 'progress_reports', 'project_profiles', 'project_settings', 'projections', 'proofs', 'proposals', 'questions', 'recovery_claims', 'recovery_imports', 'release_items', 'releases', 'review_finding_resolutions', 'run_manifests', 'submission_declarations', 'submission_reviews', 'submission_runs', 'submissions', 'work_items', 'projects', 'request_grants']
 $$;
-revoke all on function project_archive_new_types() from public, anon, authenticated;
-grant execute on function project_archive_new_types() to service_role;
+revoke all on function project_archive_new_types() from public, anon, authenticated, service_role;
 
 -- `body` is the file. The first five types keep the names and the paths of 1.0.0. The files of a package revision and of a draft version
 -- hold the content only, as before, so `row_fields` has the other columns for the manifest (no silent field loss, REQ-EXP-03).
@@ -81,15 +80,13 @@ language sql stable security definer set search_path = public as $$
   union all select 'projects', t.id::text, null, to_jsonb(t), null from projects t where t.id = p_project
   union all select 'request_grants', t.id::text, null, to_jsonb(t), null from request_grants t join approval_requests a on a.id = t.request_id where a.project_id = p_project
 $$;
-revoke all on function project_archive_rows(uuid) from public, anon, authenticated;
-grant execute on function project_archive_rows(uuid) to service_role;
+revoke all on function project_archive_rows(uuid) from public, anon, authenticated, service_role;
 
 create function project_archive_path(p_type text, p_id text) returns text
 language sql immutable security definer set search_path = public as $$
   select 'records/' || p_type || case when p_type in ('package_revision', 'decision', 'review', 'independent_review', 'draft_version') then 's' else '' end || '/' || p_id || '.json'
 $$;
-revoke all on function project_archive_path(text, text) from public, anon, authenticated;
-grant execute on function project_archive_path(text, text) to service_role;
+revoke all on function project_archive_path(text, text) from public, anon, authenticated, service_role;
 
 -- `p_absent`: the SHA-256 of each file whose bytes the store does not have any more; the application asks the store before the export.
 -- shortcut: one jsonb value holds all the files, so the records of one project are at most about 255 MB; write a row for each file when a project comes near that
@@ -142,8 +139,7 @@ language sql stable security definer set search_path = public set timezone = 'UT
     'two', (select count(*) from decisions where project_id = p_project and team_label ->> 'case' = 'two'),
     'unused_uploads', (select count(*) from object_uploads where project_id = p_project and status <> 'bound'))
 $$;
-revoke all on function project_archive_content(uuid, uuid, text[]) from public, anon, authenticated;
-grant execute on function project_archive_content(uuid, uuid, text[]) to service_role;
+revoke all on function project_archive_content(uuid, uuid, text[]) from public, anon, authenticated, service_role;
 
 -- what the archive leaves out, each with its reason (REQ-EXP-03). A test compares the tables with the schema.
 create function project_archive_excluded(p_unused_uploads bigint) returns jsonb
@@ -157,8 +153,7 @@ language sql immutable security definer set search_path = public as $$
     jsonb_build_object('what', 'the entitlement and the settings of the organization', 'reason', 'They belong to no project.'),
     jsonb_build_object('what', 'improvement_notes', 'reason', 'An improvement note is not a record of the project.'))
 $$;
-revoke all on function project_archive_excluded(bigint) from public, anon, authenticated;
-grant execute on function project_archive_excluded(bigint) to service_role;
+revoke all on function project_archive_excluded(bigint) from public, anon, authenticated, service_role;
 
 -- the four-argument form gets the list of absent files: it is replaced, as one more form beside it would be ambiguous
 drop function export_project_archive(uuid, uuid, uuid, jsonb);
@@ -172,15 +167,17 @@ end $$;
 revoke all on function export_project_archive(uuid, uuid, uuid, jsonb, text[]) from public, anon, authenticated;
 grant execute on function export_project_archive(uuid, uuid, uuid, jsonb, text[]) to service_role;
 
--- the paths of the files of a project in the store, for the check of the bytes before the export. The route asks for the right first
-create function archive_object_paths(p_project uuid) returns jsonb
+-- the paths of the files of a project in the store, for the check of the bytes before the export. A person who cannot export the archive gets
+-- an empty list
+create function archive_object_paths(p_project uuid, p_actor uuid) returns jsonb
 language sql stable security definer set search_path = public as $$
   select coalesce(jsonb_agg(jsonb_build_object('sha256', o.sha256, 'storage_path', o.storage_path) order by o.sha256), '[]'::jsonb)
-    from objects o where o.sha256 in (select b.sha256 from object_bindings b where b.project_id = p_project and b.tombstoned_at is null
-                                      union select ir.report_sha256 from independent_reviews ir where ir.project_id = p_project)
+    from objects o where (is_current_approver(p_project, p_actor) or owner_export_after_end(p_actor))
+     and o.sha256 in (select b.sha256 from object_bindings b where b.project_id = p_project and b.tombstoned_at is null
+                      union select ir.report_sha256 from independent_reviews ir where ir.project_id = p_project)
 $$;
-revoke all on function archive_object_paths(uuid) from public, anon, authenticated;
-grant execute on function archive_object_paths(uuid) to service_role;
+revoke all on function archive_object_paths(uuid, uuid) from public, anon, authenticated;
+grant execute on function archive_object_paths(uuid, uuid) to service_role;
 
 create or replace function export_project_archive(p_project uuid, p_actor uuid, p_request_id uuid) returns jsonb
 language plpgsql security definer set search_path = public set timezone = 'UTC' as $$
@@ -277,16 +274,35 @@ end $$;
 revoke all on function export_archive_page(uuid, uuid, integer) from public, anon, authenticated;
 grant execute on function export_archive_page(uuid, uuid, integer) to service_role;
 
+-- the read of a file is logged, and the log is a record of the module. After the end of the entitlement only the rows of the export log
+-- passed (0175, ADR-018 point 5a), so the owner's export got no file. The same declared row trigger now guards the log of the file reads
+-- too: while the module is not entitled it keeps only the rows of the owner. While the module is entitled it changes nothing.
+create or replace function exports_entitled_export() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare v_module text; v_by uuid := coalesce(to_jsonb(new) ->> 'created_by', to_jsonb(new) ->> 'actor_id')::uuid;
+begin
+  select module into v_module from module_record_kinds where record_kind = tg_table_name;   -- the module the declaration names
+  if v_module is not null and not is_entitled(v_module) and not (v_by is not null and is_admitted(v_by) and is_org_admin(v_by)) then
+    perform entitlement_refuse(v_module);
+  end if;
+  return new;
+end $$;
+revoke execute on function exports_entitled_export() from public, anon, authenticated, service_role;
+create trigger exports_entitled_export before insert on object_access_log for each row execute function exports_entitled_export();
+
 create or replace function authorize_object_access(p_sha text, p_project uuid, p_actor uuid) returns jsonb
 language plpgsql security definer set search_path = public as $$
-declare v_path text; v_mime text; v_size bigint; v_member boolean := is_current_member(p_project, p_actor);
-        -- after the end of the entitlement: only a file that is in an archive of this project that this owner exported (REQ-ENT-05)
-        v_owner boolean := not v_member and owner_export_after_end(p_actor) and exists (
+declare v_path text; v_mime text; v_size bigint; v_ended boolean := owner_export_after_end(p_actor);
+        v_member boolean := is_current_member(p_project, p_actor) and not v_ended;
+        -- after the end of the entitlement: only a file that is in an archive of this project that this owner exported (REQ-ENT-05).
+        -- An owner who is a member has no more than that
+        v_owner boolean := v_ended and exists (
           select 1 from exports e where e.project_id = p_project and e.kind = 'project-archive' and e.created_by = p_actor
              and e.manifest -> 'attachments' @> jsonb_build_array(jsonb_build_object('sha256', p_sha, 'present', true)));
 begin
   if not v_member and not v_owner and not god_set_aside('C-06-membership', 'projects', p_project) then
-    insert into object_access_log (sha256, project_id, actor_id, allowed, reason) values (p_sha, p_project, p_actor, false, 'not a current member');
+    insert into object_access_log (sha256, project_id, actor_id, allowed, reason) values (p_sha, p_project, p_actor, false,
+      case when v_ended then 'no export of the organization owner names the file' else 'not a current member' end);
     return jsonb_build_object('allowed', false, 'reason', 'C-06-membership');
   end if;
   -- the report of an independent review of the project is read too when its binding ended: the archive has it (T-ENT01-07)
@@ -310,12 +326,12 @@ declare a record; v_def text;
 begin
   for a in select * from (values
     -- the application gives the files as their exact text: a JavaScript number does not keep 0.050000, so the digest would not match
-    (0, '  m := p_archive -> ''manifest'';
+    (0, '  -- the archive: a project archive, manifest v1, of this project
 ', '  if jsonb_typeof(p_archive -> ''texts'') = ''object'' then
     select (p_archive - ''texts'') || jsonb_build_object(''manifest'', coalesce(jsonb_object_agg(key, value::jsonb) -> ''manifest.json'', ''null''::jsonb),
            ''files'', coalesce(jsonb_object_agg(key, value::jsonb), ''{}''::jsonb) - ''manifest.json'') into p_archive from jsonb_each_text(p_archive -> ''texts'');
   end if;
-  m := p_archive -> ''manifest'';
+  -- the archive: a project archive, manifest v1 (1.0.0 or 1.1.0), of this project
 '),
     (1, '  v_log record; v_prior record;', '  v_new boolean; v_rows jsonb := ''{}''; v_lines jsonb := ''{}'';   -- 1.1.0 (0267)
   v_log record; v_prior record;'),

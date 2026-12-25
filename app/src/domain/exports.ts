@@ -26,9 +26,9 @@ export const exportProjectArchive = (db: SupabaseClient, a: { projectId: string;
 export const archivePage = (db: SupabaseClient, a: { exportId: string; actorId: string; from: number }) =>
   call<{ status: "exported"; export_id: string; manifest_sha256: string; parts: Array<{ path: string; text: string }>; next: number | null; total_parts: number }>(db, "export_archive_page", { p_export: a.exportId, p_actor: a.actorId, p_from: a.from });
 /** The SHA-256 of each attached file of the project whose bytes the store does not have any more. A store that gives no answer is a
- *  refusal: the archive must not say that a file is gone when nobody looked. Ask for the right to the archive first. */
-export async function absentObjects(db: SupabaseClient, projectId: string): Promise<string[]> {
-  const objects = await call<Array<{ sha256: string; storage_path: string }>>(db, "archive_object_paths", { p_project: projectId });
+ *  refusal: the archive must not say that a file is gone when nobody looked. */
+export async function absentObjects(db: SupabaseClient, projectId: string, actorId: string): Promise<string[]> {
+  const objects = await call<Array<{ sha256: string; storage_path: string }>>(db, "archive_object_paths", { p_project: projectId, p_actor: actorId });
   const absent: string[] = [];
   for (let i = 0; i < objects.length; i += 500) {
     const some = objects.slice(i, i + 500);
