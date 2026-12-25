@@ -1874,7 +1874,7 @@ describe("no secret value in the inputs of a GOD act (AC-108)", () => {
       { p_name: `digest ${randomUUID()}`, p_answerable: U.stephen, p_unattended: false, p_expires_at: future, p_credential_sha256: sha(randomUUID()) }, [SESSION])).toMatchObject({ status: "applied" });
     await q(`insert into installation_settings (id) values (1) on conflict (id) do nothing`);
     expect(await act("god_change", "installation_settings", "1", { p_fields: { mail_digest: null } }, ["god:not_owner", "C-26"])).toMatchObject({ status: "proposed" });
-    expect(await run("set_profile_enabled", "profiles", profile, { p_enabled: false, p_conditions_sha256: null }, ["core:not_owner"])).toMatchObject({ status: "applied" });
+    expect(await run("set_profile_enabled", "profiles", profile, { p_enabled: false, p_conditions_sha256: null }, ["core:not_owner", SESSION])).toMatchObject({ status: "applied" });
     expect(await run("god_change", "provider_keys", key, { p_fields: { state: "invalid" } })).toMatchObject({ status: "applied" });
     expect((await q(`select state from provider_keys where id = $1`, [key]))).toEqual([{ state: "invalid" }]);
     expect(await run("god_delete", "provider_keys", key, {})).toMatchObject({ status: "applied" });
@@ -1905,11 +1905,11 @@ describe("no secret value in the inputs of a GOD act (AC-108)", () => {
     god_acts.subject_sha256 god_holders.standing_statement_sha256 god_record.before_sha256 god_record.entry_sha256 god_record.prev_sha256 god_record.statement_sha256 god_record.subject_sha256
     handoffs.manifest_sha256 handoffs.revision_sha256 independent_reviews.report_sha256 independent_reviews.subject_sha256 inference_jobs.material_sha256 inference_jobs.request_sha256
     installation_decisions.statement_sha256 journal.chain_sha256 journal.prev_sha256 journal.row_sha256 mirror_parity_runs.hash_cursor module_events.record_sha256 object_access_log.sha256
-    object_bindings.sha256 object_mirror_log.sha256 object_uploads.sha256 objects.sha256 overrides.subject_sha256 package_revisions.content_sha256 profile_enablements.conditions_sha256
+    object_bindings.sha256 object_line_digests.sha256 object_mirror_log.sha256 object_uploads.sha256 objects.sha256 overrides.subject_sha256 package_revisions.content_sha256 profile_enablements.conditions_sha256
     profiles.evaluation_sha256 projections.manifest_sha256 projections.revision_sha256 projections.template_digest recovery_claims.sha256 recovery_imports.manifest_sha256
     releases.config_sha256 releases.content_sha256 request_log.args_sha256 reviews.subject_sha256 run_manifests.contract_sha256 submission_reviews.subject_sha256 submissions.content_sha256
     submissions.output_sha256 submissions.revision_sha256 add_catalog_profile(p_evaluation_sha256) apply_adapter_migration(p_report_sha256) bind_attachment(p_verified_sha256)
-    create_generation_contract(p_recipe_sha256) gate1_approve(p_subject_sha256) gate2_accept(p_submission_sha256) mark_ready(p_subject_sha256) raise_finding(p_submission_sha256)
+    create_generation_contract(p_recipe_sha256) edit_note(p_expected_sha256) gate1_approve(p_subject_sha256) gate2_accept(p_submission_sha256) mark_ready(p_subject_sha256) raise_finding(p_submission_sha256)
     reconcile_capability(p_state_sha256) record_assessment(p_submission_sha256) record_attestation(p_config_sha256) record_handoff(p_revision_sha256)
     record_independent_review_delivery(p_subject_sha256) record_independent_review_revision(p_subject_sha256) record_override(p_subject_sha256) record_projection(p_revision_sha256)
     record_release(p_config_sha256) record_review(p_subject_sha256) record_run_manifest(p_contract_sha256) record_submission_review(p_submission_sha256) set_member_keys(p_statement_sha256)
