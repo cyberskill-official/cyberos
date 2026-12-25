@@ -2,7 +2,7 @@
 id: REV-SDD-044
 title: Revision v0.44 - change manifest (the audit of SDD-GOD-02 and Stephen's answers DEC-581 to DEC-584)
 date: 2026-12-25
-status: draft, candidate 6; candidate 1 reviewed (0 high, 12 medium, 8 low; Gate 1 question 0 high, 2 medium, 3 low), candidate 2 with items L and M reviewed (1 high, 12 medium, 9 low) candidate 3 reviewed (0 high, 3 medium, 6 low) candidate 4 reviewed (0 high, 3 medium, 4 low) and candidate 5 reviewed (0 high, 2 medium, 1 low), all corrected here; constitution v0.18 drafted for adoption at this Gate 1. The DEC and PRG numbers of this branch are provisional until it merges (DEC-178).
+status: approved at Gate 1 (DEC-585, package b6be986bf, scope as section 0, in one-person mode with the overrides of DEC-283); the texts of candidate 6; constitution v0.18 adopted (DEC-586). Spec v0.52, plan v0.54, tasks v0.58 and the changed ADRs govern from DEC-585. Next: the builds of section 7.
 derives_from: the state audit of SDD-GOD-02 at 133e6f568 (GO-7, GO-8, GO-11, open items 2 and 6, the note on notices); the report of the builder of the audit fixes (impl/god02-audit-2026-12-25: questions 1 and 2); open item keys-reset-serving-interval (PRG-2413); Stephen's answers DEC-581 to DEC-584 (2026-12-25 09:26 +07); the reviews of candidates 1 and 2; the fault of the inputs of a GOD act (a69aef04a58c00762, item L); open row god02-outgoing-owner (item M)
 owner: Stephen Cheng (Gate 1); Claude (analyst, draft)
 branch: analyst/revision-v044-2026-12-25
@@ -293,3 +293,8 @@ No other question before the Gate 1 question. The Gate 1 question says in plain 
 - Candidate 5: the two lists that three rounds did not complete are removed. E (P4-M2, P4-L3, P4-L4, Q4-M1): no `god_notice_parts()`, no 90-minute check and no `god_alert_seq`; the health check counts every unattended GOD act of the 30 minutes before each run. L (P4-M1, P4-L2): the digest rule covers the digests of secrets only, by name, null where the operation takes null; the test, not the product, decides which digest is a secret. P4-L1: the value is replaced by the SHA-256 of the row id and the value, and the migration prints the number of revoked devices.
 - Candidate 5 (9944ca827): 0 high, 2 medium, 1 low in the package; the questions 0/0/0.
 - Candidate 6: P5-M1 (`installation_settings.mail_digest` is a secret digest field; null where the operation or the column takes null); P5-M2 (the business summary of DEC-583); P5-L1 (a failed read raises the alert with "count unknown").
+- The delta review of candidate 6 at b6be986bf: 0 high, 0 medium, 0 low. Gate 1 approved it (DEC-585), and Stephen adopted constitution v0.18 with it (DEC-586).
+
+## 9. The Gate 1 question (Vietnamese, as Stephen saw it)
+
+Four questions of one AskUserQuestion call in the coordinator session (toolu_01Sf4MYWbnpTX7c6gDxwtGsY), shown 12:16:28 and answered 12:29:25 +07 on 2026-12-25; each answer: Duyệt (Recommended) (DEC-585; question 4 also DEC-586). The verbatim text, with the options, is in sdd/records/evidence/stephen-questions-2026-12-25.md.

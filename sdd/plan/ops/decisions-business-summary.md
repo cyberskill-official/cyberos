@@ -1,10 +1,10 @@
-# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-584)
+# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-589)
 
 Tài liệu này viết lại các quyết định của dự án bằng ngôn ngữ kinh doanh, để bạn đọc và kiểm tra lại. Bản gốc có hiệu lực là sdd/records/decisions.md. Nếu hai bản khác nhau, bản gốc đúng. Bản này viết theo bản gốc ở commit ee23b8011, với DEC-512 đến DEC-525 thêm sau. Các DEC của các nhánh khác sẽ có số mới và có mục khi các nhánh đó được gộp. Mỗi DEC mới có một mục ở đây (DEC-515). Tài liệu này viết cho Stephen; "bạn" trong tài liệu là Stephen.
 
 Cách đọc: "Quy tắc" thay đổi cách người, agent hoặc sản phẩm hoạt động. "Bảo mật" là một quy tắc thay đổi rủi ro về bí mật, quyền hoặc tài khoản. "Ghi nhận" là kết quả review, phán quyết hoặc sự kiện, không có quy tắc mới. "Kỹ thuật nội bộ" không có ảnh hưởng mà người dùng thấy được. Bạn có thể bỏ qua hai loại sau.
 
-Số lượng: 376 quy tắc, 6 bảo mật, 158 ghi nhận, 44 kỹ thuật nội bộ. 249 mục còn hiệu lực, 208 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
+Số lượng: 379 quy tắc, 6 bảo mật, 160 ghi nhận, 44 kỹ thuật nội bộ. 252 mục còn hiệu lực, 210 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
 
 ## Nên xem lại trước (101 mục)
 
@@ -3858,7 +3858,7 @@ Mỗi câu có ba phần. "Chuyện gì" nói ai làm gì. "Đã chọn" nói đ
 
 ### DEC-581 - Người chịu trách nhiệm cho việc của một AI giữ quyền GOD
 - Loại: Quy tắc
-- Trạng thái: Còn hiệu lực (chờ Gate 1 của bản sửa đổi v0.44 và việc xây)
+- Trạng thái: Còn hiệu lực (bản sửa đổi v0.44 được duyệt ở DEC-585; chờ việc xây)
 - Chuyện gì: Một AI giữ quyền GOD có thể cấp quyền cho một AI khác, và AI thứ hai tự làm việc khi không có ai theo dõi. Hồ sơ đang ghi tên AI thứ nhất là người chịu trách nhiệm.
 - Đã quyết: Ngày 25/12, lúc 09:26, bạn chọn "Người đã duyệt cấp quyền" (phương án được đề xuất): hồ sơ luôn ghi tên một người thật.
 - Rủi ro: một người có thể chịu trách nhiệm cho một AI mà họ không trực tiếp cấp quyền.
@@ -3867,7 +3867,7 @@ Mỗi câu có ba phần. "Chuyện gì" nói ai làm gì. "Đã chọn" nói đ
 
 ### DEC-582 - Gate 2 của gói GOD-02 sau khi có hai cảnh báo
 - Loại: Quy tắc
-- Trạng thái: Còn hiệu lực (chờ Gate 1 của bản sửa đổi v0.44 và việc xây)
+- Trạng thái: Còn hiệu lực (bản sửa đổi v0.44 được duyệt ở DEC-585; chờ việc xây)
 - Chuyện gì: Gói GOD-02 cần hai lời cảnh báo (việc có thể khóa bạn khỏi hệ thống, việc có thể xóa một phần lịch sử), do một việc của gói GOD-03 làm.
 - Đã quyết: Ngày 25/12, lúc 09:26, bạn chọn "Sau khi có hai cảnh báo" (phương án được đề xuất).
 - Rủi ro: GOD-02 chờ thêm một việc của GOD-03.
@@ -3876,7 +3876,7 @@ Mỗi câu có ba phần. "Chuyện gì" nói ai làm gì. "Đã chọn" nói đ
 
 ### DEC-583 - Email ngắn khi AI tự dùng quyền GOD
 - Loại: Quy tắc
-- Trạng thái: Còn hiệu lực (chờ Gate 1 của bản sửa đổi v0.44 và việc xây)
+- Trạng thái: Còn hiệu lực (bản sửa đổi v0.44 được duyệt ở DEC-585; chờ việc xây)
 - Chuyện gì: Một AI có thể tự dùng quyền GOD lúc không có ai theo dõi; hiện không ai được báo.
 - Đã quyết: Ngày 25/12, lúc 09:26, bạn chọn "Gửi email ngắn" (phương án được đề xuất): người chịu trách nhiệm và bạn nhận số việc và đường dẫn tới trang GOD.
 - Rủi ro: người đã tắt email thông báo không nhận; khi tắt module SDD thì không có email. Phần thêm của chúng tôi: cứ 15 phút, phần kiểm tra sức khỏe báo cho người vận hành số việc AI tự làm bằng quyền GOD, dù email ở trạng thái nào.
@@ -3885,7 +3885,7 @@ Mỗi câu có ba phần. "Chuyện gì" nói ai làm gì. "Đã chọn" nói đ
 
 ### DEC-584 - Ngừng quyền bằng GOD thì kết thúc tất cả
 - Loại: Quy tắc
-- Trạng thái: Còn hiệu lực (chờ Gate 1 của bản sửa đổi v0.44 và việc xây)
+- Trạng thái: Còn hiệu lực (bản sửa đổi v0.44 được duyệt ở DEC-585; chờ việc xây)
 - Chuyện gì: Khi quyền GOD ngừng quyền truy cập của một người hoặc một AI, chỗ trong dự án, thiết bị và khóa AI của họ vẫn còn.
 - Đã quyết: Ngày 25/12, lúc 09:26, bạn chọn "Kết thúc tất cả" (phương án được đề xuất): giống cách ngừng thông thường.
 - Rủi ro: nếu ngừng nhầm, phải thêm lại vào dự án, ghép lại thiết bị và nhập lại khóa AI.
@@ -4157,3 +4157,48 @@ Chuyện gì: task cuối của gói GOD-03 đã làm thêm bốn việc nhỏ m
 Đã chọn: task nêu bốn việc và các tệp của chúng.
 
 Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một vòng duyệt.
+
+### DEC-585 - Gate 1 duyệt bản sửa đổi v0.44
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Bản sửa đổi v0.44 ghi bốn câu trả lời của bạn (DEC-581 đến DEC-584) thành văn bản và sửa văn bản theo lần kiểm tra quyền GOD: người chịu trách nhiệm, email báo việc GOD, ngừng quyền, chuyển chủ sở hữu, kiểm tra cập nhật và khóa AI. Review độc lập chạy sáu lượt, lượt cuối 0 lỗi.
+- Đã quyết: Ngày 25/12, lúc 12:29, bạn duyệt cả bốn phần của Gate 1 trên commit b6be986bf (chế độ một người). Spec v0.52, plan v0.54, tasks v0.58 và năm ADR có hiệu lực.
+- Rủi ro: việc xây sau đó đổi cơ sở dữ liệu; mốc chuẩn sản phẩm (D-065, D-082) chờ lần cập nhật mốc sau.
+- Nếu muốn đổi: Sửa bằng một DEC mới và một bản sửa đổi sau. Lợi: sửa đúng chỗ bạn thấy chưa hợp. Hại: thêm một vòng duyệt.
+- Nên xem lại: không
+
+### DEC-586 - Thông qua hiến chương v0.18
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Hiến chương v0.18 chỉ đổi một câu của C-32: một giá trị bí mật trong dữ liệu nhập của một việc GOD là điều thứ tư nằm ngoài quyền GOD.
+- Đã quyết: Ngày 25/12, lúc 12:29, khi duyệt Gate 1 của bản sửa đổi v0.44, bạn thông qua hiến chương v0.18. Nó có hiệu lực khi PR mang quyết định này được gộp.
+- Rủi ro: quyền GOD không lưu hay sửa khóa AI được nữa; khi bạn không đăng nhập được, không ai thay được khóa của tổ chức cho tới khi khôi phục chủ sở hữu.
+- Nếu muốn đổi: Một bản hiến chương mới. Lợi: đổi đúng câu bạn muốn. Hại: thêm một lần duyệt.
+- Nên xem lại: không
+
+### DEC-587 - Agent chạy test trên staging và báo bạn
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Sau mỗi lần đưa thay đổi cơ sở dữ liệu lên staging, cần chạy toàn bộ test trên staging một lần. Quy tắc cũ ghi là bạn chạy.
+- Đã quyết: Ngày 25/12, lúc 12:31, bạn chọn "Mình chạy, báo bạn" (phương án được đề xuất): agent chạy và báo kết quả cho bạn. Production vẫn hỏi bạn từng lần.
+- Rủi ro: máy của bạn bận khoảng 75 phút mỗi lần chạy.
+- Nếu muốn đổi: Bạn tự chạy. Lợi: bạn thấy kết quả đầu tiên. Hại: mỗi Gate 2 phải chờ bạn.
+- Nên xem lại: không
+
+### DEC-588 - Không sao lưu staging trước lần đưa lên 0174 đến 0239
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực (chỉ cho lần đưa lên này)
+- Chuyện gì: Sau lần đưa 66 thay đổi cơ sở dữ liệu lên staging, staging không quay lại bản cũ được. Staging chỉ có dữ liệu thử.
+- Đã quyết: Ngày 25/12, lúc 12:31, bạn chọn "Không cần sao lưu" (phương án được đề xuất), chỉ cho lần này; không áp dụng cho production và các lần sau.
+- Rủi ro: nếu staging hỏng không sửa được, bạn tạo một cơ sở dữ liệu thử mới trong Supabase và đưa lại địa chỉ.
+- Nếu muốn đổi: Sao lưu trước. Lợi: đọc lại được dữ liệu thử cũ. Hại: cần một công cụ mới và lần đưa lên phải chờ.
+- Nên xem lại: không
+
+### DEC-589 - Ghi chú góp ý gửi bằng file qua email khi cyberos riêng tư
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực (chờ bản sửa đổi v0.45 và địa chỉ email của bạn)
+- Chuyện gì: Khi repo cyberos riêng tư, khách hàng không mở được issue ở đó để gửi ghi chú góp ý.
+- Đã quyết: Ngày 25/12, lúc 12:31, bạn chọn "File xuất, gửi qua email" (phương án được đề xuất). Bạn cho địa chỉ nhận sau; địa chỉ không bao giờ ghi trong repo.
+- Rủi ro: khách phải tự gửi email; CyberSkill tự nhập góp ý vào hồ sơ; khách không thấy góp ý được xử lý tới đâu.
+- Nếu muốn đổi: Một repo công khai chỉ nhận góp ý, hoặc một trang web riêng. Lợi: khách thấy tiến độ. Hại: góp ý công khai, hoặc thêm một dịch vụ phải chạy.
+- Nên xem lại: khi có khách trả phí
