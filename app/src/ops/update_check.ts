@@ -94,7 +94,8 @@ export type CheckDeps = { fetch?: typeof fetch; now?: () => Date; timeoutMs?: nu
 /** One check: the newest release that the feed names, or the reason of the failure. It throws for no answer of the feed. */
 export async function askFeed(feed: ReleaseFeed, d: CheckDeps = {}): Promise<CheckAnswer> {
   const signal = AbortSignal.timeout(d.timeoutMs ?? TIMEOUT_MS);
-  const send = (url: URL, authorization?: string) => (d.fetch ?? fetch)(url, { method: "GET", redirect: "error", signal, cache: "no-store",
+  // a redirect is not followed: it is an answer of the feed that is not a list of releases, so `feed_invalid` and not `feed_unreachable`
+  const send = (url: URL, authorization?: string) => (d.fetch ?? fetch)(url, { method: "GET", redirect: "manual", signal, cache: "no-store",
     headers: { accept: "application/json", ...(authorization ? { authorization } : {}) } });
   /** A URL that the feed names, only when it is on the feed's own origin. */
   const own = (raw: string, base: URL): URL => {

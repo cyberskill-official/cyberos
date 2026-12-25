@@ -1006,7 +1006,7 @@ export const GOD_OPERATIONS = {
     effect: "Turns the email notices of the person or identity named as the subject on or off, as given.",
     undo: "It is not undone by this act: it is turned the other way, as a new record; this one stays." },
   set_update_check: { fn: "set_update_check", subjectKind: "installation", idArg: null, change: "none",
-    effect: "Turns the update check on or off for the installation, as given. While it is on, the installation asks the release feed one time each day for the newest release, and sends the grant token of its release access.",
+    effect: "Turns the update check on or off for the installation, as given. While it is on, the installation asks the release feed one time each day for the newest release, and sends the grant token of its release access. When it goes off, the result of the last check is deleted.",
     undo: "It is not undone by this act: it is turned the other way, as a new record; this one stays." },
   turn_notices_off: { fn: "turn_notices_off", subjectKind: "users", idArg: null, change: "none",
     effect: "Turns off the email notices of the person or identity named as the subject.",

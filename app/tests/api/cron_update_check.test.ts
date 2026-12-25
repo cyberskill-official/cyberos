@@ -60,9 +60,9 @@ describe("the question to the feed: what leaves, and each kind of answer (REQ-CH
   it("asks the list, gives the grant token to the feed's own token address, and asks again; nothing names the installation", async () => {
     expect(await ask()).toEqual({ newest: "2027.1.8", outcome: "ok" });
     expect(calls).toEqual([
-      { url: LIST, method: "GET", headers: { accept: "application/json" }, body: undefined, redirect: "error" },
-      { url: `${ORIGIN}/token?service=registry&scope=repository%3Areleases%2Fcyberos%3Apull`, method: "GET", headers: { accept: "application/json", authorization: `Basic ${Buffer.from(`token:${TOKEN}`).toString("base64")}` }, body: undefined, redirect: "error" },
-      { url: LIST, method: "GET", headers: { accept: "application/json", authorization: "Bearer pull-access" }, body: undefined, redirect: "error" },
+      { url: LIST, method: "GET", headers: { accept: "application/json" }, body: undefined, redirect: "manual" },
+      { url: `${ORIGIN}/token?service=registry&scope=repository%3Areleases%2Fcyberos%3Apull`, method: "GET", headers: { accept: "application/json", authorization: `Basic ${Buffer.from(`token:${TOKEN}`).toString("base64")}` }, body: undefined, redirect: "manual" },
+      { url: LIST, method: "GET", headers: { accept: "application/json", authorization: "Bearer pull-access" }, body: undefined, redirect: "manual" },
     ]);
   });
   it("a token address, or a next page, on another origin gets nothing: no request goes there", async () => {
@@ -113,7 +113,17 @@ describe("the question to the feed: what leaves, and each kind of answer (REQ-CH
     expect(await ask()).toEqual({ newest: "2027.1.8", outcome: "ok" });
     expect(pulled * 8192).toBeLessThanOrEqual(PAGE_MAX_BYTES + 3 * 8192);
   });
-  it("a slow answer ends at the time limit, also in the middle of the body; a failed connection and a redirect are unreachable", async () => {
+  it("a redirect of the list and of the token address is not followed, and it is not a list of releases (feed_invalid)", async () => {
+    for (const status of [301, 307]) {
+      const to = () => new Response(null, { status, headers: { location: "https://other.example.test/v2/x" } });
+      const seen: string[] = [];
+      const via = (answers: Array<() => Response>) => ask({ fetch: (async (u: URL, init: RequestInit) => { seen.push(String(u)); expect(init.redirect).toBe("manual"); return answers.shift()!(); }) as unknown as typeof fetch });
+      expect(await via([to])).toEqual({ newest: null, outcome: "feed_invalid" }); expect(seen).toHaveLength(1);
+      expect(await via([challenge, to])).toEqual({ newest: null, outcome: "feed_invalid" }); expect(seen).toHaveLength(3);
+      expect(seen.every((u) => u.startsWith(ORIGIN))).toBe(true);
+    }
+  });
+  it("a slow answer ends at the time limit, also in the middle of the body; a failed connection is unreachable", async () => {
     const slow = (part?: string) => (async (_u: URL, init: RequestInit) => {
       const stop = (fail: (e: unknown) => void) => init.signal!.addEventListener("abort", () => fail(init.signal!.reason));
       if (part === undefined) return new Promise<Response>((_, no) => stop(no));

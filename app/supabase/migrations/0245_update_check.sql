@@ -131,7 +131,7 @@ begin
   for p in select * from (values
     ('god_operations()', $a$    ('turn_notices_off', 'turn_notices_off',$a$,
      $a$    ('set_update_check', 'set_update_check', 'installation', null, null, 'none',
-     'Turns the update check on or off for the installation, as given. While it is on, the installation asks the release feed one time each day for the newest release, and sends the grant token of its release access.',
+     'Turns the update check on or off for the installation, as given. While it is on, the installation asks the release feed one time each day for the newest release, and sends the grant token of its release access. When it goes off, the result of the last check is deleted.',
      'It is not undone by this act: it is turned the other way, as a new record; this one stays.'),
     ('turn_notices_off', 'turn_notices_off',$a$),
     ('god_job_routes()', $a$    ('/api/v1/ops/health-check', false,$a$,
