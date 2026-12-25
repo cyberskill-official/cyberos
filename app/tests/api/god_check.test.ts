@@ -1708,10 +1708,18 @@ describe("review round 5: a restore excuses only what it explains; copies verifi
   it("a copy without the column subject_project is a verified chain; without the column, a copy that held a value is not, and no other column can be missing", async () => {
     const without = (g: GodRows, c: string): GodRows => { const at = g.columns.indexOf(c); return { ...g, columns: g.columns.filter((x) => x !== c), rows: g.rows.map((r) => r.filter((_, i) => i !== at)) }; };
     const breaks = (g: GodRows) => { const rows = copyRows(g.columns, g.rows)!; const last = rows[rows.length - 1]; return copyChainBreak(rows, { seq: last.seq, entry_sha256: last.entry_sha256 }); };
-    expect(HONEST_ROWS.rows.every((r) => r[HONEST_ROWS.columns.indexOf("subject_project")] === null)).toBe(true);
-    expect(breaks(HONEST_ROWS)).toBeNull(); expect(breaks(without(HONEST_ROWS, "subject_project"))).toBeNull();
-    expect(breaks(without(HONEST_ROWS, "granter_id"))).toBe(1);
+    // a record of its own, rolled back: the database can hold entries of other test files, and some of those have a project
+    const fresh = async () => {
+      await state.db!.exec(`${OFF} delete from god_record where seq > 0; ${ON}`);
+      for (const x of ["first", "second"]) await q(`select append_god_entry('grant', jsonb_build_object('holder_id', $1::text, 'holder_kind', 'person', 'subject_kind', 'users', 'subject_id', $1::text, 'statement', $2::text))`, [U.stephen, x]);
+      return godRows();
+    };
+    const plain = await inTx(fresh);
+    expect(plain.rows.map((r) => r[plain.columns.indexOf("subject_project")])).toEqual([null, null]);
+    expect(breaks(plain)).toBeNull(); expect(breaks(without(plain, "subject_project"))).toBeNull();
+    expect(breaks(without(plain, "granter_id"))).toBe(1);
     const out = await inTx(async () => {
+      await fresh();
       await q(`select append_god_entry('grant', jsonb_build_object('holder_id', $1::text, 'holder_kind', 'person', 'subject_kind', 'projects', 'subject_id', $2::text))`,
         [U.stephen, (await q<{ id: string }>(`insert into projects (name, created_by) values ('copy', $1) returning id`, [U.stephen])).rows[0].id]);
       return { g: await godRows(), rows: await readRecordRows(installerDb), head: await headNow() };
