@@ -5,7 +5,9 @@
 --    granter, who can be an agent.
 -- 2. The organization owner also cancels a proposed act whose holding changed after the proposal. god_act_owner_cancels is the one
 --    function that says which acts the owner cancels. Before, no person could cancel such an act when its holder could not sign in.
--- 3. The GOD page gets the list of these acts for the owner (god_record_view).
+-- 3. The GOD page gets the list of these acts for the owner (god_record_view). The owner reads the record also when a GOD act revoked
+--    the owner's own holding: god_reads_record says who reads the whole record (REQ-GOD-08), for the view, the export and the entries
+--    of a project. Before, these three asked only for a holding, and the owner did not get the list when it was needed.
 -- No table and no stored row changes, and no entry changes. The text of each statement changes, so an act that waits for its approval
 -- when this migration runs is stale at its approval: its holder proposes it again.
 
@@ -32,6 +34,9 @@ revoke all on function god_holding_grant(uuid, bigint) from public, anon, authen
 -- The approver of record that the entry of a grant gives (REQ-GOD-09): its approver when that is a person. When it is an agent, the
 -- approver of record of the grant under which that agent held GOD when it made the grant, and so on back. Each step goes to an
 -- earlier entry, so the search ends. Null when the record does not lead to a person who has an account.
+-- One limit, for entries of before this migration only: a GOD change that started an ended holding again made an entry that keeps the
+-- first granter. When the approver of that entry is an agent with two grants, the time of the first granter can give the approver of
+-- the earlier grant. An entry of after this migration names a person.
 create function god_approver_of_record(p_grant bigint) returns uuid
 language plpgsql stable security definer set search_path = public as $$
 declare g god_record; v_made bigint;
@@ -90,6 +95,15 @@ language sql stable security definer set search_path = public as $$
     else 'waits' end
 $$;
 
+-- Who reads the whole GOD record (REQ-GOD-08): a current holder, and the organization owner in the signed-in session, also when a GOD
+-- act revoked the holding that the owner has as the owner.
+create function god_reads_record(p_actor uuid, p_channel text default 'session') returns boolean
+language sql stable security definer set search_path = public as $$
+  select coalesce(is_current_god(p_actor, p_channel) or (p_channel = 'session' and is_org_admin(p_actor)), false)
+$$;
+revoke all on function god_reads_record(uuid, text) from public, anon, authenticated;
+grant execute on function god_reads_record(uuid, text) to service_role;
+
 -- Each change below replaces a part of a function in its present text. The part must be there exactly one time.
 do $do$
 declare x record; v_def text;
@@ -112,7 +126,7 @@ $b$    -- applied at once under the standing statement. god_unattended_grant giv
 $a$  v_statement := god_statement(p_actor, $a$,
 $b$  -- no person of the record approves this act: the grant's approver, or a person before them, has no account now (revision v0.44)
   if v_unattended and (select u.approver from god_unattended_grant(p_actor) u) is null then
-    raise exception 'ERR_UNPROCESSABLE: [core:record_missing] The record named does not exist: the person who approved the override right of this agent has no account now; the organization owner revokes the right of this agent and grants it again' using errcode = 'P0001';
+    raise exception 'ERR_UNPROCESSABLE: [god:approver_missing] The person who approved this agent''s grant of GOD has no account now, so nobody answers for the act.' using errcode = 'P0001';
   end if;
   v_statement := god_statement(p_actor, $b$),
     -- the statement names the approver of record
@@ -149,7 +163,17 @@ $b$    -- the proposed acts whose holding changed, for the organization owner, w
     'changed_acts', case when is_org_admin(p_actor) then coalesce((select jsonb_agg(jsonb_build_object('act_id', a.id, 'operation', a.operation,
         'subject_kind', a.subject_kind, 'holder', god_actor_name(a.holder), 'created_at', a.created_at) order by a.created_at, a.id)
       from god_acts a where a.state = 'proposed' and god_act_approval_state(a, p_actor) = 'holding_changed'), '[]'::jsonb) else '[]'::jsonb end,
-    'entries', coalesce($b$)
+    'entries', coalesce($b$),
+    -- who reads the record
+    (9, 'god_record_view(uuid, text)'::regprocedure, 'p_actor is null or not is_current_god(p_actor, p_channel)', 'not god_reads_record(p_actor, p_channel)'),
+    (10, 'export_god_record(uuid, jsonb)'::regprocedure, 'p_actor is null or not is_current_god(p_actor)', 'not god_reads_record(p_actor, p_channel => ''session'')'),
+    (11, 'god_entries_for_project(uuid, uuid, text)'::regprocedure, 'is_current_god(p_actor, p_channel)', 'god_reads_record(p_actor, p_channel)'),
+    -- the code of the refusal of an act that no person answers for
+    (12, 'god_never_set_aside()'::regprocedure, $a$    ('god:owner_identity_unattended'),
+$a$, $b$    ('god:owner_identity_unattended'),
+    -- T-GOD02-10 (revision v0.44): the approver of record of the agent has no account
+    ('god:approver_missing'),
+$b$)
   ) v(n, fn, was, now) order by n loop
     v_def := pg_get_functiondef(x.fn);
     if (length(v_def) - length(replace(v_def, x.was, ''))) / length(x.was) <> 1 then

@@ -116,9 +116,9 @@ export async function requireArchiveRight(db: SupabaseClient, a: { projectId: st
     throw new DomainError("FORBIDDEN", "complete archive is exported only by the current approver (U-04)");
 }
 /** The caller's right to the GOD record export, checked before any anchor is read (S2): the owner and the current holders
- *  (is_current_god), else `[god:not_god_holder]` as export_god_record answers. */
+ *  (god_reads_record), else `[god:not_god_holder]` as export_god_record answers. */
 export async function requireGodRecordExportRight(db: SupabaseClient, actorId: string): Promise<void> {
-  if (!(await call<boolean>(db, "is_current_god", { p_user: actorId })))
+  if (!(await call<boolean>(db, "god_reads_record", { p_actor: actorId })))
     throw new DomainError("FORBIDDEN", "[god:not_god_holder] Only the organization owner and a current GOD holder export the GOD record.");
 }
 /** The database's check against that input (the exports' derivation, kept on purpose: DEC-248 clause 2). */

@@ -12,9 +12,10 @@
 // tests/module_events.test.ts is the reader's.
 import { describe, it, expect, beforeAll } from "vitest";
 import { createHash, randomUUID } from "node:crypto";
-import { authStandIn, open, seed, U, withRollback, type Db } from "./db";
+import { readFileSync } from "node:fs";
+import { authStandIn, open, openLocalAt, seed, U, withRollback, type Db } from "./db";
 import { rid } from "./team-fixtures";
-import { GOD_STANDING_RISKS, GOD_STATEMENT_TEXT } from "@/domain/god";
+import { GOD_CODES, GOD_STANDING_RISKS, GOD_STATEMENT_TEXT } from "@/domain/god";
 import { DomainError, fromPostgres } from "@/domain/errors";
 
 let db: Db;
@@ -433,11 +434,46 @@ describe("AC-105: the approver of record of a chain of grants is a person", () =
     await oldGrant(c, a, gone);
     expect(await rpc("god_approver_of_record", [(await lastGrant(c)).seq])).toBeNull();
     await declareProbe(); const n = await acts(), seq = await head();
-    expect(await refused(() => propose(c))).toMatch(/^ERR_UNPROCESSABLE: \[core:record_missing\] .*has no account now; the organization owner revokes the right of this agent and grants it again$/);
+    expect(await refused(() => propose(c))).toMatch(`ERR_UNPROCESSABLE: [god:approver_missing] ${GOD_CODES.approver_missing.sentence}`);
     expect(await acts()).toBe(n); expect(await head()).toBe(seq);
     await rpc("revoke_god", [c, U.stephen, rid()]); await rpc("grant_god", [c, "Words.", U.stephen, rid(), "session"]);
     expect(await propose(c)).toMatchObject({ approved_by: U.stephen });
+    // a deleted person who held a grant: the search does not go on to the person who granted them
+    const holder = randomUUID();
+    await rpc("append_god_entry", ["grant", JSON.stringify({ operation: "grant_god", holder_id: holder, holder_kind: "person", granter_id: U.stephen, approver_id: U.stephen, subject_kind: "god_holders", subject_id: randomUUID() })]);
+    expect(await rpc("god_approver_of_record", [(await oldGrant(await register("Agent D", true), a, holder)).seq])).toBeNull();
   }));
+  it("an entry of the owner role counts only when it comes before the grant; an entry that a GOD change of org_admins made counts too", () => withRollback(db, async () => {
+    const maker = randomUUID(); await q(`insert into users (id, email, display_name, admitted_at) values ($1, 'maker.synthetic@example.test', 'Owner Maker', now())`, [maker]);
+    const s = await register("Owner Agent", true); await rpc("grant_god", [s, "Words.", U.stephen, rid(), "session"]);
+    const before = await oldGrant(await register("Agent C", true), s, s);
+    await rpc("god_holding_entry", ["grant", "change_org_admins", s, null, maker, "org_admins", randomUUID()]);
+    expect(await rpc("god_approver_of_record", [before.seq])).toBe(U.stephen);
+    expect(await rpc("god_approver_of_record", [(await oldGrant(await register("Agent D", true), s, s)).seq])).toBe(maker);
+  }));
+  it("a holding with no entry whose granter is an agent: no approver, and the act is refused", () => withRollback(db, async () => {
+    const e = await register("Agent E", true);
+    await q(`insert into god_holders (user_id, granted_by, standing_statement, standing_statement_sha256) values ($1, $2, 'w', $3)`, [e, unattended, sha("w")]);
+    expect((await q(`select * from god_unattended_grant($1)`, [e]))[0]).toEqual({ grant_seq: null, approver: null });
+    await declareProbe(); expect(await refused(() => propose(e))).toMatch(/\[god:approver_missing\]/);
+  }));
+  it("a chain of three agents made at migration 0241: 0242 changes no entry and no digest, and each act names the person after it", async () => {
+    const old = await openLocalAt("0241"); await seed(old as unknown as Db);
+    const oq = async <T = Record<string, unknown>>(sql: string, p: unknown[] = []) => (await old.query<T>(sql, p)).rows;
+    const reg = async (n: string) => (await oq<{ i: string }>(`select register_service_identity($1, $2, true, now() + interval '1 day', $3, $2, gen_random_uuid()) ->> 'identity_id' as i`, [n, U.stephen, sha(n)]))[0].i;
+    const [a, b, c, d] = [await reg("A"), await reg("B"), await reg("C"), await reg("D")];
+    await oq(`select grant_god($1, 'Words.', $2, gen_random_uuid(), 'session')`, [a, U.stephen]);
+    const act = async (by: string, to: string) => { const args = JSON.stringify({ p_standing_statement: "W" });
+      const [{ s }] = await oq<{ s: string }>(`select god_act_subject_sha256('grant_god', 'users', $1, god_operation_input('grant_god', $2::jsonb, $1)) as s`, [to, args]);
+      return (await oq<{ r: { approved_by: string } }>(`select propose_god_act('grant_god', $1::jsonb, 'users', $2, $3, $4::jsonb, null, null, $5, gen_random_uuid()) as r`, [JSON.stringify(GRANT), to, s, args, by]))[0].r.approved_by; };
+    expect(await act(a, b)).toBe(U.stephen); expect(await act(b, c)).toBe(a);   // before: an agent is the approver
+    const record = () => oq(`select * from god_record order by seq`); const was = await record();
+    await old.exec(readFileSync(new URL("../supabase/migrations/0242_god_approver_chain.sql", import.meta.url), "utf8"));
+    expect(await record()).toEqual(was);
+    expect(await act(c, d)).toBe(U.stephen);
+    expect((await oq(`select approver_id from god_record where entry_kind = 'act' order by seq`)).map((r) => r.approver_id)).toEqual([U.stephen, a, U.stephen]);
+    await old.close();
+  });
   it("an agent in the chain whose account a GOD act deleted is still an agent; a holding with no entry gives its granter, a person", () => withRollback(db, async () => {
     const c = await register("Agent C", true); const deleted = randomUUID();
     await rpc("append_god_entry", ["grant", JSON.stringify({ operation: "grant_god", holder_id: deleted, holder_kind: "service", granter_id: U.stephen, approver_id: U.stephen, subject_kind: "god_holders", subject_id: randomUUID() })]);
@@ -475,6 +511,20 @@ describe("AC-105: the organization owner cancels a proposed act whose holding ch
     expect(first).toMatchObject({ status: "cancelled" }); expect(await rpc("cancel_god_act", [p.act_id, U.stephen, request])).toEqual(first);
     expect(await head()).toBe(before); expect(await listed(U.stephen)).toEqual([]);
     expect(await refused(() => rpc("cancel_god_act", [p.act_id, U.stephen, rid()]))).toMatch(/^ERR_CONFLICT: \[god:act_not_proposed\]/);
+  }));
+  it("the owner whose own holding a GOD act revoked still reads the record, its export and the list, in the signed-in session only; another person does not (REQ-GOD-08)", () => withRollback(db, async () => {
+    await declareProbe(); const mine = await propose(U.stephen);
+    const project = (await q<{ id: string }>(`insert into projects (name, created_by) values ('Another project', $1) returning id`, [person]))[0].id;
+    // the state that a GOD act leaves when it revokes the owner (tests/god_act_entries.test.ts runs the act); the seed gives a grant too
+    await rpc("revoke_god", [U.stephen, U.stephen, rid()]); await q(`update org_admins set god_revoked_at = now() where user_id = $1`, [U.stephen]);
+    expect((await q<{ g: boolean }>(`select is_current_god($1) as g`, [U.stephen]))[0].g).toBe(false);
+    expect(await listed(U.stephen)).toContain(mine.act_id); expect((await rpc("god_record_view", [U.stephen])).entries.length).toBeGreaterThan(0);
+    expect(await rpc("export_god_record", [U.stephen, null])).toMatchObject({ status: "exported" });
+    expect(await rpc("god_entries_for_project", [project, U.stephen])).toMatchObject({ project_id: project });
+    expect(await refused(() => rpc("god_record_view", [U.stephen, "cli"]))).toMatch(/\[god:not_god_holder\]/);
+    expect(await refused(() => rpc("god_record_view", [person]))).toMatch(/\[god:not_god_holder\]/);
+    expect(await refused(() => rpc("export_god_record", [person, null]))).toMatch(/\[god:not_god_holder\]/);
+    expect(await rpc("cancel_god_act", [mine.act_id, U.stephen, rid()])).toMatchObject({ status: "cancelled" });
   }));
   it("a holding that is revoked and granted again is another holding; an agent's act with a valid token too; its person reads the state and cancels it as before", () => withRollback(db, async () => {
     await declareProbe(); const h = await holderPerson(); const t = await token(directed, "held-1");

@@ -2726,7 +2726,7 @@ CREATE SEQUENCE public.projections_seq_seq AS bigint START 1 INCREMENT 1 MINVALU
 CREATE SEQUENCE public.proofs_seq_seq AS bigint START 1 INCREMENT 1 MINVALUE 1 MAXVALUE 9223372036854775807 OWNED BY proofs.seq;
 
 -- ==============================================================================================================
--- Functions (571 names, 585 signatures): final definitions after all migrations
+-- Functions (572 names, 586 signatures): final definitions after all migrations
 -- ==============================================================================================================
 
 -- acceptance_blockers
@@ -6521,7 +6521,7 @@ CREATE OR REPLACE FUNCTION public.export_god_record(p_actor uuid, p_god_anchor j
 AS $function$
 declare v_id uuid := gen_random_uuid(); v_check jsonb; v_entries jsonb; v_manifest jsonb;
 begin
-  if p_actor is null or not is_current_god(p_actor) then
+  if not god_reads_record(p_actor, p_channel => 'session') then
     raise exception 'ERR_FORBIDDEN: [god:not_god_holder] Only the organization owner and a current GOD holder export the GOD record.' using errcode = 'P0001';
   end if;
   v_check := god_record_check(p_god_anchor);
@@ -8336,7 +8336,7 @@ CREATE OR REPLACE FUNCTION public.god_entries_for_project(p_project uuid, p_acto
  SET search_path TO 'public'
 AS $function$
 begin
-  if p_actor is null or p_project is null or not (is_current_member(p_project, p_actor) or is_current_god(p_actor, p_channel)) then
+  if p_actor is null or p_project is null or not (is_current_member(p_project, p_actor) or god_reads_record(p_actor, p_channel)) then
     if not god_set_aside('core:not_project_reader', 'projects', p_project) then raise exception 'ERR_NOT_FOUND: [core:not_project_reader] This is refused because only a current member of the project or a GOD holder reads the project''s entries in the GOD record. Ask the organization owner to add you to the project.' using errcode = 'P0002'; end if;   -- no existence probe (DEC-160), as every project read
   end if;
   -- an entry and each correction that cites it are read together, in the project of the entry and in the project of each subject a
@@ -8969,6 +8969,8 @@ AS $function$
     ('god:recovery_cancel_not_owner'),
     -- the audit of SDD-GOD-02, GO-6 (0240): no standing statement covers the role of an unattended owner
     ('god:owner_identity_unattended'),
+    -- T-GOD02-10 (revision v0.44): the approver of record of the agent has no account
+    ('god:approver_missing'),
     -- T-GOD02-04c: status-form codes that no declared operation answers, directly or through a function it calls (DEC-403)
     ('core:handover_used'),
     ('core:handover_expired'),
@@ -9585,6 +9587,17 @@ begin
 end $function$;
 GRANT EXECUTE ON FUNCTION public.god_read(p_kind text, p_id text, p_actor uuid) TO service_role;
 
+-- god_reads_record
+CREATE OR REPLACE FUNCTION public.god_reads_record(p_actor uuid, p_channel text DEFAULT 'session'::text)
+ RETURNS boolean
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  select coalesce(is_current_god(p_actor, p_channel) or (p_channel = 'session' and is_org_admin(p_actor)), false)
+$function$;
+GRANT EXECUTE ON FUNCTION public.god_reads_record(p_actor uuid, p_channel text) TO service_role;
+
 -- god_record_append_only
 CREATE OR REPLACE FUNCTION public.god_record_append_only()
  RETURNS trigger
@@ -9710,7 +9723,7 @@ CREATE OR REPLACE FUNCTION public.god_record_view(p_actor uuid, p_channel text D
 AS $function$
 declare h record;
 begin
-  if p_actor is null or not is_current_god(p_actor, p_channel) then
+  if not god_reads_record(p_actor, p_channel) then
     raise exception 'ERR_FORBIDDEN: [god:not_god_holder] Only the organization owner and a current GOD holder read the whole GOD record.' using errcode = 'P0001';
   end if;
   select * into h from god_record_head();
@@ -13702,7 +13715,7 @@ begin
   end if;
   -- no person of the record approves this act: the grant's approver, or a person before them, has no account now (revision v0.44)
   if v_unattended and (select u.approver from god_unattended_grant(p_actor) u) is null then
-    raise exception 'ERR_UNPROCESSABLE: [core:record_missing] The record named does not exist: the person who approved the override right of this agent has no account now; the organization owner revokes the right of this agent and grants it again' using errcode = 'P0001';
+    raise exception 'ERR_UNPROCESSABLE: [god:approver_missing] The person who approved this agent''s grant of GOD has no account now, so nobody answers for the act.' using errcode = 'P0001';
   end if;
   v_statement := god_statement(p_actor, p_operation, v_codes, p_subject_kind, p_subject_id, v_sha, v_args, t.person, v_unattended, v_input);
   insert into god_acts (holder, holder_ref, operation, args, rule_codes, subject_kind, subject_id, subject_sha256, statement, statement_sha256,

@@ -268,6 +268,10 @@ export const GOD_CODES = {
   // identity that runs unattended proposes as the owner. propose_god_act raises it; no GOD act sets it aside
   owner_identity_unattended: { sentence: "An agent or service identity that runs unattended proposes no GOD act while it is the organization owner: no person approved a standing statement for that.",
     clears: "The installation's operator starts the owner recovery. Or another current GOD holder first grants GOD to this identity with a standing statement, by a GOD act, and then hands the owner's role over to an admitted person, by a GOD act." },
+  // revision v0.44 (T-GOD02-10; migration 0242): the entries of the grants lead to a person who has no account. An act cannot name that
+  // person as its approver, so propose_god_act refuses it. No GOD act sets it aside
+  approver_missing: { sentence: "The person who approved this agent's grant of GOD has no account now, so nobody answers for the act.",
+    clears: "The organization owner revokes the right of this agent and grants it again." },
 } as const satisfies Record<string, { sentence: string; clears: string; also?: readonly { sentence: string; clears: string }[] }>;
 export type GodCode = keyof typeof GOD_CODES;
 export const isGodCode = (c: unknown): c is GodCode => typeof c === "string" && Object.hasOwn(GOD_CODES, c);
@@ -297,7 +301,7 @@ export const GOD_ACT_PATH_FUNCTIONS = ["propose_god_act", "approve_god_act", "ca
 /** The codes no GOD act ever sets aside (REQ-GOD-05, REQ-GOD-11; revision v0.29, DEC-427, DEC-429; T-GOD03-01). Only these stay:
  *  the codes of the act's own mechanism (who proposes and who approves, the statement and the standing statement, the act's state,
  *  its staleness and once-only use, the direction token); god_record_append_only (D-066); credential_expired, a fact that only the
- *  credential lookup raises (identities.ts resolveCredential); token_created_fixed; owner_identity_unattended; and the cancel's own code. Qualified, so
+ *  credential lookup raises (identities.ts resolveCredential); token_created_fixed; owner_identity_unattended; approver_missing; and the cancel's own code. Qualified, so
  *  team:not_owner and module:not_owner are not among them. god_set_aside never answers yes for these (migration god_core_guards).
  *  queue_holder_not_identity went with T-GOD03-05: a person may hold a queuing act (DEC-422 option 2, under DEC-427). The
  *  entitlement's code joins this list when SDD-ENT-01 declares it. Every other god: code is a rule code of GOD_SETTABLE_CODES. */
@@ -309,7 +313,9 @@ export const GOD_NEVER_SET_ASIDE = ["god:statement_not_approved", "god:god_recor
   // revision v0.29 (DEC-429; T-GOD03-01)
   "god:token_created_fixed", "god:recovery_cancel_not_owner",
   // the audit of SDD-GOD-02, GO-6 (migration 0240)
-  "god:owner_identity_unattended"] as const satisfies readonly ReturnType<typeof godCode>[];
+  "god:owner_identity_unattended",
+  // T-GOD02-10 (revision v0.44, migration 0242)
+  "god:approver_missing"] as const satisfies readonly ReturnType<typeof godCode>[];
 
 /** The undo note of every rule code today: setting a rule aside lets one act through, and the act's result is a record like any
  *  other, which the statement says before approval (REQ-GOD-04). A later code with a fuller note declares its own. */
@@ -1420,7 +1426,7 @@ export const GOD_OUTSIDE_OPERATIONS = {
   owner: ["cancel_owner_recovery"],
   read: ["adapter_config", "allowance_sum", "attestation_listing", "bootstrap_load_view", "bootstrap_provenance_of", "bootstrap_provenances_of", "canonical_sha256", "capability_view",
     "cloud_queued_jobs", "coverage_inventory", "current_attestation", "current_question", "delivery_view", "device_token_valid",
-    "evidence_reviewer_history", "export_god_record", "export_snapshot", "god_act_view", "god_entries_for_project", "god_record_check",
+    "evidence_reviewer_history", "export_god_record", "export_snapshot", "god_act_view", "god_entries_for_project", "god_reads_record", "god_record_check",
     "god_record_view", "god_subject_digest", "handoff_files", "handoff_source", "inference_job_view", "is_current_approver",
     "is_current_evidence_reviewer", "is_admitted", "is_current_god", "is_current_member", "is_org_admin", "maintenance_guard", "maintenance_view",
     "member_keys_offered", "mirror_objects", "mirror_parity_last", "module_state", "module_status", "my_direction_tokens", "my_paired_credentials", "my_projects", "my_provider_keys_view",

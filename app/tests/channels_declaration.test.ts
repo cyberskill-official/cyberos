@@ -197,7 +197,7 @@ describe("a route never asks about the actor's GOD holding without the channel (
     expect([...new Set(oneArgument)]).toEqual([]);
     for (const fn of ACTOR_GOD_FUNCTIONS) {
       const body = routines.filter((r) => r.fn === fn).map((r) => r.body).join("\n");
-      expect(body, fn).toMatch(/is_current_god\(\s*p_actor\s*,\s*p_channel\s*\)/);
+      expect(body, fn).toMatch(/(is_current_god|god_reads_record)\(\s*p_actor\s*,\s*p_channel\s*\)/);
     }
   });
 });

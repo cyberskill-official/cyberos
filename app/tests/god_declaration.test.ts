@@ -125,7 +125,7 @@ describe("the declaration equals the database (AC-89 declaration part; DEC-248 c
     expect(await checkValues("god_record_holder_kind_check")).toEqual([...GOD_HOLDER_KINDS].sort());
   });
   it("the GOD refusal codes are the nine of REQ-GOD-11 (act_not_usable with revision v0.26.2), the act path's own (revision v0.26.7) and the five of revision v0.26.8 (T-GOD02-09), each with its plain sentence and who clears it", () => {
-    expect(Object.keys(GOD_CODES).sort()).toEqual(["act_not_proposed", "act_not_usable", "credential_expired", "direction_expiry_too_far", "direction_missing",
+    expect(Object.keys(GOD_CODES).sort()).toEqual(["act_not_proposed", "act_not_usable", "approver_missing", "credential_expired", "direction_expiry_too_far", "direction_missing",
       "direction_not_admitted", "god_record_append_only", "holder_not_admitted", "identity_retired", "identity_unattended",
       "not_act_party", "not_answerable_changer", "not_corrector", "not_direction_maker", "not_god_holder", "not_owner", "not_token_revoker",
       "owner_identity_unattended", "recovery_cancel_not_owner", "session_only", "standing_statement_missing", "statement_not_approved", "statement_not_for_person",
@@ -189,7 +189,7 @@ describe("the declaration equals the database (AC-89 declaration part; DEC-248 c
     expect(isGodCoreCode("not_god_holder")).toBe(false);
   });
   it("the codes never set aside are the act's own mechanism, the record's own, credential_expired, token_created_fixed and the cancel's code, qualified as god: codes (revision v0.29, DEC-427, DEC-429; T-GOD03-01)", () => {
-    expect([...GOD_NEVER_SET_ASIDE].sort()).toEqual(["god:act_not_proposed", "god:act_not_usable", "god:credential_expired", "god:direction_missing",
+    expect([...GOD_NEVER_SET_ASIDE].sort()).toEqual(["god:act_not_proposed", "god:act_not_usable", "god:approver_missing", "god:credential_expired", "god:direction_missing",
       "god:direction_not_admitted", "god:god_record_append_only", "god:holder_not_admitted", "god:identity_retired", "god:identity_unattended",
       "god:not_act_party", "god:not_direction_maker", "god:not_god_holder",
       "god:owner_identity_unattended",   // the audit of SDD-GOD-02, GO-6
@@ -887,7 +887,6 @@ describe("the schema scan (DEC-385 S1 and S3; T-GOD02-04a)", () => {
       "propose_god_act#17": "god_acts",
       "propose_god_act#18": "service_identities",   // core:owner_lock_busy: the identity runs unattended only since the locks were chosen (T-OWNER01-03, revision v0.38)
       "propose_god_act#19": "god_acts",
-      "propose_god_act#20": "users",   // core:record_missing: the approver of record has no account (T-GOD02-10, revision v0.44)
       "recover_owner#1": "org_admins",   // the owner recovery moved the address but not the role (revision v0.30, R22)
       "approve_god_act#1": "god_acts",
       "cancel_god_act#1": "god_acts",                     // revision v0.26.7: the act does not exist, split from who may cancel it

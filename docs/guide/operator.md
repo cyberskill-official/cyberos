@@ -328,6 +328,8 @@ node installer/cli.mjs upgrade --archive sdd-YEAR.MONTH.BUILD.tar.gz --signature
    deploy");
 7. the recovery flag off, and the report, with the backup's manifest SHA-256.
 
+**A GOD act that waits for its approval.** This release changes the text of the statement of each GOD act. An act that waits when the upgrade runs becomes stale. The application then refuses its approval, and nothing runs. Its holder proposes the act again and reads the new statement. Before the upgrade, tell the organization owner and each person with an act that waits to approve it or cancel it.
+
 A failure **before apply** clears the flag and changes nothing. A failure **after apply** leaves the flag on, so the old
 application keeps serving read-only, never deploys the new one over a failed check, prints the restore procedure (also in the
 report) and stops with exit code 1. When every migration was applied (verify, the deploy or a later step failed), you may fix

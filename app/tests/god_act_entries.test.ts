@@ -72,7 +72,7 @@ describe.skipIf(REMOTE)("an entry that a GOD act makes names the act's approver 
   let i: Awaited<ReturnType<typeof installation>> | undefined;
   afterEach(async () => { await i?.close(); i = undefined; });
 
-  it("grant_god, revoke_god, rotate_service_credential and retire_service_identity: an unattended agent's act names the person who granted it", async () => {
+  it("grant_god, revoke_god, rotate_service_credential and retire_service_identity: an unattended agent's act names its approver of record", async () => {
     i = await installation();
     const { first, unattended } = i;
     const other = await i.signedIn("other");
@@ -172,6 +172,7 @@ describe.skipIf(REMOTE)("a handover by a GOD act (revision v0.30, R23; REQ-GOD-0
     i = await installation();
     const { first, person } = i;
     expect(await i.act(person.id, "revoke_god", ["god:not_owner", "god:session_only"], "users", first.id)).toMatchObject({ status: "applied", result: { status: "revoked" } });
+    expect(await i.xr("god_record_view", [first.id])).toMatchObject({ can_correct: true });   // the owner still reads the record (REQ-GOD-08, T-GOD02-10)
     const next = await i.signedIn("next");
     const seq = await i.head();
     await i.act(person.id, "hand_over_org_admin", HANDOVER, "users", next.id);
