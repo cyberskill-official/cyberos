@@ -221,7 +221,7 @@ export class FakeAuth {
 
 /** The answer of an archive export (T-ENT01-07) with the parts of all its pages joined: manifest, files and history, as the browser reads
  *  them. The next pages come from the route, for the person who is signed in. Another answer stays as it is. */
-export async function whole<T extends { status: number; body: any }>(answer: Promise<T> | T): Promise<T> {   // eslint-disable-line @typescript-eslint/no-explicit-any -- a route's JSON body
+export async function whole<T extends { status: number; body: any }>(answer: Promise<T> | T): Promise<T> {   // a route's JSON body
   const r = await answer; if (r.status !== 201) return r;
   const { GET } = await import("@/app/api/v1/exports/route"); const { readPages } = await import("@/ui/archive");
   const texts = await readPages(r.body, async (url) => { const p = await res(GET(new Request(`http://test.local${url}`))); return { ok: p.status === 200, status: p.status, data: p.body }; });

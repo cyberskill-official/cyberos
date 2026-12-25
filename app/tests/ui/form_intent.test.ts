@@ -430,6 +430,8 @@ describe("a success whose body cannot be read, in one place for each screen (rev
       "app/projects/[projectId]/packages/[packageId]/deliveries/new/SubmitForm.tsx fetch",   // the PUT of the bytes to storage
       "ui/IndependentReviewForm.tsx fetch",   // the same
       "ui/TurnCount.tsx fetch",            // a read
+      "ui/archive.ts api",                 // a read: the short link of a file of the archive, in readAnswer
+      "ui/archive.ts fetch",               // a read: the bytes of that file, checked against their SHA-256
     ]);
     for (const rel of ["app/admin/AdminActions.tsx", "app/keys/KeyActions.tsx"]) expect(readFileSync(join(SRC, rel), "utf8")).toMatch(/void run\(api\(/);
   });

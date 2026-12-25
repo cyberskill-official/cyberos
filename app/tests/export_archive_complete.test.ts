@@ -257,7 +257,11 @@ describe("the files of an archive after the end of the entitlement (REQ-ENT-05, 
       expect((await access(U.stephen, OF_OTHER, other)).status).toBe(404);  // no archive of that project
       expect((await access(U.stephen, OF_OTHER, project)).status).toBe(404); expect((await access(U.stephen, BOUND, other)).status).toBe(404);
       expect((await access(U.stephen, GONE, project)).status).toBe(404);    // not present in the archive
-      for (const who of [A, M, B, U.outsider]) expect((await access(who, BOUND, project)).body.reason, who).toBe("entitlement:entitlement_missing");
+      for (const who of [A, M, B, U.outsider]) {
+        await q(`savepoint refused`);   // a refusal ends the transaction of this test, so each one is taken back
+        expect((await access(who, BOUND, project)).body.reason, who).toBe("entitlement:entitlement_missing");
+        await q(`rollback to savepoint refused`);
+      }
       const log = await q<{ allowed: boolean; reason: string }>(`select allowed, reason from object_access_log where actor_id = $1 and project_id = $2 and sha256 = $3 order by allowed`, [U.stephen, project, BOUND]);
       expect(log.filter((l) => l.allowed)).toEqual([{ allowed: true, reason: "the organization owner, for an export after the end of the entitlement" }]);
       expect(log.filter((l) => !l.allowed)).toHaveLength(2);
@@ -324,6 +328,11 @@ describe("the browser writes one zip (REQ-HND-04)", () => {
     expect(await saveArchive(p, project)).toMatchObject({ ok: false, refused: { status: 404 } });
     expect(await saveArchive({ ...p, next: 1 }, project)).toMatchObject({ ok: false, refused: { status: 403 } });
     expect(saved).toEqual([]);
+  });
+  it("a page whose body did not arrive in full is read again, and then it is no answer: no file is saved and nothing fails in silence", async () => {
+    const p = await made(); browser(() => new Response(BYTES)); const cut = vi.fn(async () => new Response("{\"parts\": [", { status: 200 })); vi.stubGlobal("fetch", cut);
+    expect(await saveArchive({ ...p, next: 1 }, project)).toMatchObject({ ok: false, refused: { ok: false, data: null } });
+    expect(cut).toHaveBeenCalledTimes(3); expect(saved).toEqual([]);
   });
   it("a zip that its format cannot count is an error, never a damaged file", () => {
     expect(() => zip(Array.from({ length: 65_536 }, (_, i) => ({ path: `f${i}`, data: "" })))).toThrow(/too many files/);

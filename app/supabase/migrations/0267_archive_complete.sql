@@ -292,14 +292,16 @@ create trigger exports_entitled_export before insert on object_access_log for ea
 
 create or replace function authorize_object_access(p_sha text, p_project uuid, p_actor uuid) returns jsonb
 language plpgsql security definer set search_path = public as $$
-declare v_path text; v_mime text; v_size bigint; v_ended boolean := owner_export_after_end(p_actor);
-        v_member boolean := is_current_member(p_project, p_actor) and not v_ended;
-        -- after the end of the entitlement: only a file that is in an archive of this project that this owner exported (REQ-ENT-05).
-        -- An owner who is a member has no more than that
-        v_owner boolean := v_ended and exists (
-          select 1 from exports e where e.project_id = p_project and e.kind = 'project-archive' and e.created_by = p_actor
-             and e.manifest -> 'attachments' @> jsonb_build_array(jsonb_build_object('sha256', p_sha, 'present', true)));
+declare v_path text; v_mime text; v_size bigint; v_ended boolean; v_member boolean; v_owner boolean;
 begin
+  perform owner_lock();   -- it now reads who the owner is, so the owner lock comes first (ADR-015 point 2); a read is not refused in maintenance
+  v_ended := owner_export_after_end(p_actor);
+  v_member := is_current_member(p_project, p_actor) and not v_ended;
+  -- after the end of the entitlement: only a file that is in an archive of this project that this owner exported (REQ-ENT-05).
+  -- An owner who is a member has no more than that
+  v_owner := v_ended and exists (
+    select 1 from exports e where e.project_id = p_project and e.kind = 'project-archive' and e.created_by = p_actor
+       and e.manifest -> 'attachments' @> jsonb_build_array(jsonb_build_object('sha256', p_sha, 'present', true)));
   if not v_member and not v_owner and not god_set_aside('C-06-membership', 'projects', p_project) then
     insert into object_access_log (sha256, project_id, actor_id, allowed, reason) values (p_sha, p_project, p_actor, false,
       case when v_ended then 'no export of the organization owner names the file' else 'not a current member' end);

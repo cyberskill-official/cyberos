@@ -3,6 +3,7 @@
 // against its SHA-256, and writes one zip. When one part does not arrive, no file is saved: an archive that lacks a part in
 // silence must not exist (REQ-EXP-03).
 import { api, type ApiResult } from "@/ui/api";
+import { noAnswer, readAnswer } from "@/ui/outcomes";
 import { saveZip, zip, type ZipEntry } from "@/ui/zip";
 import type { ExportManifest } from "@/ui/ExportSummary";
 
@@ -14,18 +15,18 @@ export const ARCHIVE_PERSONS = "The file holds the names and the work emails of 
 export type ArchivePage = { status: "exported"; export_id: string; manifest_sha256: string; parts: Array<{ path: string; text: string }>; next: number | null; total_parts: number };
 export type SavedArchive = { ok: true; id: string; manifest: ExportManifest } | { ok: false; refused: ApiResult } | { ok: false; lost: string };
 
-/** Tries a read again two times when no answer came, or when the service failed. A refusal is final. */
-async function tryRead<T extends { ok: boolean; status: number }>(read: () => Promise<T>): Promise<T> {
+/** Tries a read again two times when no full answer came, or when the service failed (noAnswer). A refusal is final. */
+async function tryRead<T extends { ok: boolean; status: number; data?: unknown }>(read: () => Promise<T>): Promise<T> {
   let r = await read();
-  for (let n = 0; n < 2 && !r.ok && (r.status === 0 || r.status >= 500); n++) r = await read();
+  for (let n = 0; n < 2 && noAnswer(r); n++) r = await read();
   return r;
 }
 const hex = (b: ArrayBuffer) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join("");
-async function readBytes(url: string): Promise<{ ok: boolean; status: number; bytes: Uint8Array | null }> {
+async function readBytes(url: string): Promise<{ ok: boolean; status: number; data: Uint8Array | null }> {
   try {
-    const r = await fetch(url, { cache: "no-store", credentials: "omit", referrerPolicy: "no-referrer" });
-    return { ok: r.ok, status: r.status, bytes: r.ok ? new Uint8Array(await r.arrayBuffer()) : null };
-  } catch { return { ok: false, status: 0, bytes: null }; }
+    const r = await fetch(url, { method: "GET", cache: "no-store", credentials: "omit", referrerPolicy: "no-referrer" });
+    return { ok: r.ok, status: r.status, data: r.ok ? new Uint8Array(await r.arrayBuffer()) : null };
+  } catch { return { ok: false, status: 0, data: null }; }
 }
 
 /** The text of each file, from the pages of the archive that starts with `first`; or the refusal of a page. */
@@ -34,7 +35,7 @@ export async function readPages(first: ArchivePage, read: (url: string) => Promi
   for (;;) {
     for (const p of page.parts) texts.set(p.path, (texts.get(p.path) ?? "") + p.text);
     if (page.next === null) return texts;
-    const from = page.next, r = await tryRead(() => read(`/api/v1/exports?exportId=${first.export_id}&from=${from}`));
+    const from = page.next, r = readAnswer(await tryRead(() => read(`/api/v1/exports?exportId=${first.export_id}&from=${from}`)));
     if (!r.ok) return r;
     page = r.data as ArchivePage;
   }
@@ -52,15 +53,15 @@ export async function saveArchive(first: ArchivePage, projectId: string): Promis
       // each try asks for a new link, because a link is valid for 60 seconds only
       let refused: ApiResult | null = null;
       const got = await tryRead(async () => {
-        const link = await api(`/api/v1/objects/${a.sha256}/access`, { projectId });
+        const link = readAnswer(await api(`/api/v1/objects/${a.sha256}/access`, { projectId }));   // it changes nothing, so it has no request id
         refused = link.ok ? null : link;
-        return link.ok ? readBytes(link.data.url as string) : { ok: false, status: link.status, bytes: null };
+        return link.ok ? readBytes(link.data.url as string) : { ...link, data: null };
       });
       if (refused) return { ok: false, refused };
-      if (!got.bytes) return { ok: false, lost: `The content of the attached file ${a.sha256.slice(0, 12)} did not arrive.` };
-      if (hex(await crypto.subtle.digest("SHA-256", got.bytes as Uint8Array<ArrayBuffer>)) !== a.sha256)
+      if (!got.data) return { ok: false, lost: `The content of the attached file ${a.sha256.slice(0, 12)} did not arrive.` };
+      if (hex(await crypto.subtle.digest("SHA-256", got.data as Uint8Array<ArrayBuffer>)) !== a.sha256)
         return { ok: false, lost: `The content of the attached file ${a.sha256.slice(0, 12)} does not match its fingerprint.` };
-      entries.push({ path: `objects/${a.sha256}`, data: got.bytes });
+      entries.push({ path: `objects/${a.sha256}`, data: got.data });
     }
     saveZip(`project-archive-${first.export_id}`, zip(entries));
     return { ok: true, id: first.export_id, manifest };
