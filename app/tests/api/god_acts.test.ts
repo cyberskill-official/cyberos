@@ -266,7 +266,8 @@ describe.skipIf(REMOTE)("a whole provider key in an input of an act (AC-108)", (
     const calls: string[] = []; const db = state.db!, query = db.query.bind(db);
     db.query = ((sql: string, p?: unknown[]) => { calls.push(sql); return query(sql, p); }) as typeof db.query;
     try {
-      for (const [args, field] of [[{ p_on: KEY }, "p_on"], [{ p_fields: { model_id: KEY } }, "model_id"], [{ p_list: [["x", KEY]] }, "p_list"], [{ [KEY]: "x" }, "an input"]] as const) {
+      for (const [args, field] of [[{ p_on: KEY }, "p_on"], [{ p_fields: { model_id: KEY } }, "model_id"], [{ p_list: [["x", KEY]] }, "p_list"], [{ [KEY]: "x" }, "an input"],
+        [{ p_fields: { [`the key ${KEY}`]: KEY } }, "p_fields"]] as const) {
         const r = await propose({ operation: "set_notice_setting", subjectKind: "users", subjectId: U.stephen, subjectSha256: "0".repeat(64), args });
         expect(r, field).toMatchObject({ status: 422, body: { reason: "god:secret_in_input" } });
         expect(JSON.stringify(r.body)).toContain(`Detail: ${field}`); expect(JSON.stringify(r.body)).not.toContain(KEY);
