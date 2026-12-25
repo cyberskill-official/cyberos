@@ -197,7 +197,7 @@ describe("the file name of the constitution with Unicode case folding (REQ-INB-0
       if (/^[a-z.]+$/.test(f) && name.includes(f) && c !== 0x131) folds.push([ch, f]);   // U+0131 (dotless i) folds to itself
     }
     expect(folds.map(([ch]) => ch.codePointAt(0)!.toString(16))).toEqual(["17f", "fb05", "fb06"]);
-    const raise = (path: string, more = {}) => rpc("raise_request", ["approved_text_change", project, JSON.stringify({ path, sha256: "a".repeat(64), ...more }), "why", "It changes.", "It stays.", U.stephen, rid()]);
+    const raise = (path: string, more = {}) => rpc("raise_request", ["approved_text_change", project, JSON.stringify({ path, sha256: "a".repeat(64), ...more }), "why", "It changes.", "It stays.", U.demo, rid()]);
     for (const [ch, f] of folds) for (const path of [name.replace(f, ch), `docs/${name.toUpperCase().replace(f.toUpperCase(), ch)}`]) await undone(async () => {
       await q("savepoint s"); expect(await outcome(raise(path))).toMatch(/core:input_shape/); await q("rollback to savepoint s");
       expect(await outcome(raise(path, { constitution: true }))).toBe("ran");

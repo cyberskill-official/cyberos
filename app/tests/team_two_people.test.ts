@@ -152,7 +152,7 @@ describe("Assessments, proofs and Gate 2, two people (AC-TEAM-02)", () => {
     const { B, sub, run } = await delivered({ designate: false });
     await expect(t.assess(sub, B)).rejects.toThrow(/^ERR_UNPROCESSABLE: \[team:no_evidence_reviewer\] No evidence reviewer is designated for this project\.$/);
     await expect(t.prove(run, B)).rejects.toThrow(/\[team:no_evidence_reviewer\]/);
-    await expect(t.accept(sub, A)).rejects.toThrow(/not acceptable: criterion AC-1 not yet assessed; \[team:no_evidence_reviewer\] No evidence reviewer is designated for this project\. The organization owner designates a current member other than the approver as the evidence reviewer\.$/);
+    await expect(t.accept(sub, A)).rejects.toThrow(/not acceptable: \[sdd:criterion_not_assessed\] criterion AC-1 not yet assessed; \[team:no_evidence_reviewer\] No evidence reviewer is designated for this project\. The organization owner designates a current member other than the approver as the evidence reviewer\.$/);
     expect(await t.count(`decisions where submission_id = $1`, [sub.id])).toBe(0);
   });
   it("the approver contributed and the other person was removed before reviewing: other_person_not_member naming the approver", async () => {

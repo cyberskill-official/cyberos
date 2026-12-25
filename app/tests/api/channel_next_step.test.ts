@@ -2,10 +2,9 @@
 // declared next step in the API, in the CLI and in the two MCP forms. The reader's two refusals that had no code have one. A tool
 // of a module that is off, or not entitled, gives the refusal of its route in the CLI and in the two MCP forms.
 // Security-sensitive (sign-in): reviewed at high effort.
+import { testDir } from "../support/test_dir";
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { randomUUID } from "node:crypto";
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { NextResponse } from "next/server";
 import { boot, as, res, serverMock, state } from "./_harness";
@@ -42,7 +41,7 @@ async function stored(person: string, source = "cli") {
 const revoke = (credential: string) => q(`update paired_credentials set revoked_at = now(), revoked_by = user_id where hash = $1`, [secretDigest(credential)]);
 /** The CLI with this credential in its keychain. */
 async function cli(credential: string, argv: string[], fetchImpl: typeof fetch = installationFetch) {
-  const keychain = memoryKeychain(), file = join(mkdtempSync(join(tmpdir(), "cyberos-step-")), "cli.json"), out: string[] = [], err: string[] = [];
+  const keychain = memoryKeychain(), file = join(testDir("cyberos-step-"), "cli.json"), out: string[] = [], err: string[] = [];
   keychain.items.set(ORIGIN, credential); writeSettings({ installation: ORIGIN, credentialId: randomUUID(), device: "d" }, file);
   const code = await main(argv, { keychain, fetch: fetchImpl, settingsFile: file, stdout: { write: (s) => out.push(s) }, stderr: { write: (s) => err.push(s) } });
   return { code, out: out.join(""), err: err.join("") };

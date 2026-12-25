@@ -14,10 +14,10 @@
 // The events of the stream are rows of the database, so the scan of the tables holds them. /auth reads no bearer:
 // tests/api/connect_return.test.ts checks its log. The grant token for the release feed is T-UPD01's. The platform's own request
 // log is outside the application. Security-sensitive (key handling): reviewed at high effort.
+import { testDir } from "../support/test_dir";
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { mkdtempSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { PassThrough } from "node:stream";
 import { inspect } from "node:util";
@@ -189,7 +189,7 @@ beforeAll(async () => {
     input.end(messages.map((m) => `${JSON.stringify(m)}\n`).join("") + "no json\n");
     await serveStdio(api, input, { write: (s: string) => said.push(s) });
     outputs.push([`local MCP, ${name}`, said.join("")]);
-    const file = join(mkdtempSync(join(tmpdir(), "cyberos-scan-")), "cli.json"), keychain = memoryKeychain(), out: string[] = [];
+    const file = join(testDir("cyberos-scan-"), "cli.json"), keychain = memoryKeychain(), out: string[] = [];
     keychain.items.set(ORIGIN, bearer); writeSettings({ installation: ORIGIN, credentialId: rid(), device: "d" }, file);
     for (const argv of [["tools"], ...tools.map((t) => ["call", t.name, JSON.stringify(t.arguments)]), ["call", "no_tool"], ["logout"]])
       await main(argv, { keychain, fetch: installationFetch, settingsFile: file, stdout: { write: (s) => out.push(s) }, stderr: { write: (s) => out.push(s) } });
@@ -245,7 +245,7 @@ beforeAll(async () => {
   const store = new MemoryExportStore();
   outputs.push(["recovery export report", JSON.stringify(await runExport(db(), store, { identity: "0123456789abcdef" }))]);
   for (const [path, f] of store.files) outputs.push([`recovery export ${path}`, f.bytes]);
-  const dir = join(mkdtempSync(join(tmpdir(), "cyberos-scan-")), "backup");
+  const dir = join(testDir("cyberos-scan-"), "backup");
   await takeBackup(state.db!, { dir, migration: SCHEMA_MIGRATION });
   const files = (d: string): string[] => readdirSync(d).flatMap((f) => (statSync(join(d, f)).isDirectory() ? files(join(d, f)) : [join(d, f)]));
   for (const f of files(dir)) outputs.push([`installer backup ${relative(dir, f)}`, readFileSync(f)]);

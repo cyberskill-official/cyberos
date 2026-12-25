@@ -331,7 +331,7 @@ export const GOD_UNDO_RECORDED = "What the act lets through stays recorded; this
 export const GOD_UNDO_SEND_REFUSES = `${GOD_UNDO_RECORDED} The act lets the request be created, and the check before the send refuses it. Send a new request when the rule no longer applies.`;
 
 /** The sentence after the note of C-06-membership in the statement of a GOD act for an AI request (create_inference_request; REQ-KEY-06,
- *  revision v0.47, T-V047-01): the check before the send reads the membership again. god_statement() writes it (migration 0266). */
+ *  revision v0.47, T-V047-01): the check before the send reads the membership again. god_statement() writes it (migration 0268). */
 export const GOD_MEMBERSHIP_SEND_REFUSES = "The act lets the request be created. The check before the send reads the membership again. If the holder is not a member of the project then, it refuses the request with sdd:requester_not_member, and no GOD act sets that code aside.";
 
 /** The warnings of a GOD act's statement (REQ-GOD-04; baseline v0.11 R-78; T-GOD03-01, T-GOD03-06), each one line of its second part, with

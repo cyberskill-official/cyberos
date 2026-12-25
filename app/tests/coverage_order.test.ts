@@ -1,6 +1,6 @@
 // Defect coverage-version-order (PRG-449, migration 0032): a unit's current version is the last one written, also when two of
-// its versions share a created_at. The ties here are made on purpose: two versions written in one transaction (now() is the
-// transaction's start time), and two rows inserted with the same created_at and ids chosen so that the old order
+// its versions share a created_at. Since 0266 each version of record_coverage_unit has
+// its own time, so the tie here is made on purpose: two rows inserted with the same created_at and ids chosen so that the old order
 // (created_at desc, id desc) picks the older row.
 import { describe, it, expect, beforeAll } from "vitest";
 import { randomUUID } from "node:crypto";
@@ -27,7 +27,7 @@ const tiedInsert = async (unit: string, cls = "generated") => {
 beforeAll(async () => { db = await open(); ({ project } = await seed(db)); });
 
 describe("coverage unit current version is deterministic under a created_at tie (PRG-449, 0032)", () => {
-  it("two versions written in one transaction: the second is current", async () => {
+  it("two versions written in one transaction: the second is current, and its time is not earlier", async () => {
     const unit = "app/src/tx";
     await db.exec(`begin;
       select record_coverage_unit('${project}', '${unit}', 'generated', 'first', '{}', 'eligible', '${U.stephen}', '${randomUUID()}');
@@ -35,7 +35,7 @@ describe("coverage unit current version is deterministic under a created_at tie 
       commit;`);
     const v = await versions(unit);
     expect(v).toHaveLength(2);
-    expect(new Date(v[0].created_at).getTime()).toBe(new Date(v[1].created_at).getTime());   // the tie is real
+    expect(new Date(v[0].created_at).getTime()).toBeLessThanOrEqual(new Date(v[1].created_at).getTime());   // since 0266 each has its own time
     expect(await current(unit)).toEqual([expect.objectContaining({ classification: "transitional", rationale: "second" })]);
   });
 

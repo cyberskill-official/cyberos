@@ -91,9 +91,10 @@ test("walk-queue: My work groups, sentences, primary item, in progress", async (
   await expect(page.getByRole("heading", { level: 1, name: "Queue package" })).toBeVisible();
 
   // a delivery on that revision ends the item; it names a run (recorded by the developer) awaiting the evidence reviewer's proof
-  const contract = await harness.rpc<{ contract_id: string; contract_sha256: string }>("create_generation_contract", { p_project: project, p_revision: null, p_name: "queue-gen",
+  // the approver froze the contract for this revision: only then can the proof count (T-STATE02-04)
+  const contract = await harness.rpc<{ contract_id: string; contract_sha256: string }>("create_generation_contract", { p_project: project, p_revision: rev.revision_id, p_name: "queue-gen",
     p_recipe_sha256: "e".repeat(64), p_allowed_inputs: [{ ref: "spec.md", sha256: "a".repeat(64) }], p_dependency_pins: {}, p_profile_bounds: {}, p_declared_network: [],
-    p_deciding_checks: [{ check: "c", criterion: "AC-1" }], p_actor: dev, p_request_id: rid() });
+    p_deciding_checks: [{ check: "c", criterion: "AC-1" }], p_actor: s, p_request_id: rid() });
   const run = await harness.rpc<{ run_manifest_id: string }>("record_run_manifest", { p_contract: contract.contract_id, p_contract_sha256: contract.contract_sha256, p_kind: "clean-regeneration",
     p_source_hashes: {}, p_task_scope: {}, p_actual_inputs: [{ ref: "spec.md", sha256: "a".repeat(64) }], p_toolchain: {}, p_recipe_command: "agent", p_environment_ref: "env",
     p_agent_observed: {}, p_output_commit: "queue01", p_output_hashes: { "x.ts": "d".repeat(64) }, p_results: [{ check: "c", criterion: "AC-1", outcome: "pass", evidence: "r" }],

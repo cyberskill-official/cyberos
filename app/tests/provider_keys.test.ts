@@ -265,7 +265,7 @@ describe("custody: no client reads a key, one function returns a ciphertext (ADR
     expect(r).toEqual([{ role: "public", ok: false }, { role: "anon", ok: false }, { role: "authenticated", ok: false }, { role: "service_role", ok: true }]);
     const readers = (await db.query<{ f: string }>(`select p.proname as f from pg_proc p join pg_namespace n on n.oid = p.pronamespace
       where n.nspname = 'public' and p.prosrc ~ '\\mciphertext\\M' order by 1`)).rows.map((x) => x.f);
-    // one reads; two write; god_secret_fields (0247) and god_rule_records (0266) are lists of names: they are immutable and read no table
+    // one reads; two write; god_secret_fields (0247) and god_rule_records (0268) are lists of names: they are immutable and read no table
     expect(readers).toEqual(["god_rule_records", "god_secret_fields", "provider_key_secret", "rotate_provider_key", "save_provider_key"]);
     expect((await db.query(`select provolatile as v, prosrc ~* '\\mfrom\\M\\s+provider_keys' as reads from pg_proc where proname in ('god_secret_fields', 'god_rule_records')`)).rows).toEqual([{ v: "i", reads: false }, { v: "i", reads: false }]);
     expect((await db.query(`select viewname from pg_views where schemaname = 'public' and definition ~ 'provider_key'`)).rows).toEqual([]);

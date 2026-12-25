@@ -1,4 +1,4 @@
--- CyberOS SDD - schema v0, part 266: the corrections of revision v0.47, items A, D and G (T-V047-01; spec section 27 REQ-CH-06, REQ-AI-14,
+-- CyberOS SDD - schema v0, part 268: the corrections of revision v0.47, items A, D and G (T-V047-01; spec section 27 REQ-CH-06, REQ-AI-14,
 -- REQ-KEY-06, REQ-GOD-04; REQ-INB-01; ADR-010 point 4; ADR-017 point 4; plan section 6 rows KEY-02 and CH-01; DEC-248 clauses 1 to 4). It depends on
 -- 0253, 0261 and 0262. The number is provisional: it is taken as the next free one at merge. Security-sensitive (access rules): reviewed at
 -- high effort.
@@ -26,7 +26,7 @@ language plpgsql set search_path = public as $$
 declare v_def text := pg_get_functiondef(p_fn::regprocedure);
 begin
   if (length(v_def) - length(replace(v_def, p_old, ''))) / length(p_old) <> 1 then
-    raise exception '0266: the anchor "%" is not found exactly one time in %', left(p_old, 120), p_fn;
+    raise exception '0268: the anchor "%" is not found exactly one time in %', left(p_old, 120), p_fn;
   end if;
   execute replace(v_def, p_old, p_new);
 end $$;
@@ -72,8 +72,8 @@ begin
     ('remove_member(uuid, uuid, uuid, uuid)', $a$jsonb_build_object('p_user', p_user)$a$),
     ('revoke_attestation(uuid, uuid, uuid)', $a$jsonb_build_object('p_attestation', p_attestation)$a$)) x(fn, args) loop
     v_def := pg_get_functiondef(p.fn::regprocedure);
-    if (length(v_def) - length(replace(v_def, v_head, ''))) / length(v_head) <> 1 then raise exception '0266: the parameters of % are not in the form expected', p.fn; end if;
-    if (length(v_def) - length(replace(v_def, v_anchor, ''))) / length(v_anchor) <> 1 then raise exception '0266: anchor not found exactly once in %', p.fn; end if;
+    if (length(v_def) - length(replace(v_def, v_head, ''))) / length(v_head) <> 1 then raise exception '0268: the parameters of % are not in the form expected', p.fn; end if;
+    if (length(v_def) - length(replace(v_def, v_anchor, ''))) / length(v_anchor) <> 1 then raise exception '0268: anchor not found exactly once in %', p.fn; end if;
     v_def := replace(v_def, v_head, E'p_request_id uuid, p_channel text DEFAULT ''session''::text)\n RETURNS ');
     v_def := replace(v_def, v_anchor, v_anchor || format($a$  if p_channel is distinct from 'session' and owner_act_of_shared(%L, p_actor, %s) then
     raise exception 'ERR_FORBIDDEN: [channel:approval_needs_session] An approval is given only in the person''s signed-in browser session, never with a credential.' using errcode = 'P0001';
@@ -184,7 +184,7 @@ select v047_patch('propose_god_act(text, jsonb, text, text, text, jsonb, text, t
 -- can change after the proposal, and an act can wait since before this migration. The statement page, My work and approve_god_act read this
 select v047_patch('god_act_stale_reason(god_acts, uuid)',
   $a$     or god_statement(a.holder, a.operation,$a$,
-  $a$     or (array_position(a.rule_codes, 'channel:approval_needs_session') is null and god_act_has_rule_effect(a.operation, a.subject_kind, a.subject_id, a.args, a.holder))   -- 0266
+  $a$     or (array_position(a.rule_codes, 'channel:approval_needs_session') is null and god_act_has_rule_effect(a.operation, a.subject_kind, a.subject_id, a.args, a.holder))   -- 0268
      or god_statement(a.holder, a.operation,$a$);
 
 drop function v047_patch(text, text, text);

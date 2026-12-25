@@ -58,7 +58,7 @@ describe("AC-15 result form", () => {
 
   it("unresolved attribution and missing or failing evidence are listed as blockers (they block acceptance, not recording)", async () => {
     const r = await submit({ title: "No attribution", declarations: [], evidence: [ev("AC-15", "fail")] });
-    expect(r.blockers).toEqual(["no accountable contributor declared (U-06, C-09)", "criterion AC-15 has no passing evidence", "criterion AC-08 has no evidence"]);
+    expect(r.blockers).toEqual(["[sdd:attribution_missing] no accountable contributor declared (U-06, C-09)", "[sdd:evidence_not_passing] criterion AC-15 has no passing evidence", "[sdd:evidence_missing] criterion AC-08 has no evidence"]);
   });
 
   it("contradictory or invalid declarations are refused", async () => {
@@ -120,7 +120,7 @@ describe("AC-15 result form", () => {
     const replacement = await approvedRevision(content({ plan: { text: "replacement" } }), rev.revision_id);
     const v = await rpc("delivery_view", [first.delivery_id, U.stephen]);
     expect(v.submissions.map((s: any) => [s.version, s.output_ref, s.is_current_revision])).toEqual([[2, "commit 89abcde", false], [1, "commit 1234567", false]]);
-    expect(v.submissions[0].blockers[0]).toMatch(/^out of date/);
+    expect(v.submissions[0].blockers[0]).toMatch(/^\[sdd:revision_superseded\] out of date/);
     const third = await submit({ delivery: first.delivery_id, title: null, revision: replacement.revision_id, sha: replacement.content_sha256, output: "commit fedcba9" });
     expect(third.version).toBe(3); expect(third.blockers).toEqual([]);
     const list = await rpc("package_deliveries", [pkg, U.demo]);

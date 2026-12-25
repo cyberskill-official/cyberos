@@ -20,8 +20,8 @@ describe("scope blockers are told apart from the ones a C-12 override stands in 
   });
   it("the split uses the field, not the wording: a quoted scope message in a finding stays an evidence blocker", () => {
     const scope = "run 1 worked on task T-X, outside the approved revision's tasks: out-of-scope work cannot satisfy acceptance (AC-29)";
-    const quoted = "blocking finding F-1 open: out-of-scope work cannot satisfy acceptance (AC-29)";
-    expect(splitBlockers(["criterion AC-02 not yet assessed", quoted, scope], [scope])).toEqual({ scope: [scope], evidence: ["criterion AC-02 not yet assessed", quoted] });
+    const quoted = "[sdd:finding_open] blocking finding F-1 open: out-of-scope work cannot satisfy acceptance (AC-29)";
+    expect(splitBlockers(["[sdd:criterion_not_assessed] criterion AC-02 not yet assessed", quoted, scope], [scope])).toEqual({ scope: [scope], evidence: ["[sdd:criterion_not_assessed] criterion AC-02 not yet assessed", quoted] });
     expect(splitBlockers([], [])).toEqual({ scope: [], evidence: [] });
   });
   it("the Gate 2 panel requires no scope blocker before it enables acceptance, and offers C-12 for the other blockers only", () => {
