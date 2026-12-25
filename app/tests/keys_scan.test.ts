@@ -25,6 +25,7 @@
 // of it (keys01-review-lows L8). sdd/tools/test_sdd_release.py tests its deny-list form by form.
 // Not covered here: the scheduled routes' own wrappers (cron/export needs the Blob store: runExport is run
 // directly; cron/inference sends to the profile's real endpoint: the sender is run with the stub as its endpoint).
+import { withSessionCode } from "./_session_code";
 import { describe, it, expect, vi, beforeAll, afterAll } from "vitest";
 import { createHash, randomUUID } from "node:crypto";
 import { execFileSync, spawnSync } from "node:child_process";
@@ -293,8 +294,8 @@ afterAll(async () => { for (const k of Object.keys(KEK_ENV)) delete process.env[
 /** A GOD act of the signed-in holder on the organization's key row, proposed and approved: both answers are outputs. */
 async function godAct(label: string, operation: string, args: Record<string, unknown>) {
   const [{ s: subjectSha256 }] = await q<{ s: string }>(`select god_subject_sha256('provider_keys', $1) as s`, [orgRow.id]);
-  const p = await answer(`${label}, proposed`, GodActs.POST(req("POST", { operation, ruleCodes: ["C-26"], subjectKind: "provider_keys", subjectId: orgRow.id,
-    subjectSha256, args, requestId: rid() })));
+  const p = await answer(`${label}, proposed`, GodActs.POST(req("POST", { operation, ruleCodes: await withSessionCode(q, operation, ["C-26"], "provider_keys", orgRow.id, args, GOD_HOLDER),
+    subjectKind: "provider_keys", subjectId: orgRow.id, subjectSha256, args, requestId: rid() })));
   expect(p, label).toMatchObject({ status: 201, body: { status: "proposed" } });
   const a = await answer(label, GodApproval.POST(req("POST", { statementSha256: p.body.statement_sha256, requestId: rid() }), ctx({ actId: p.body.act_id })));
   (a.status === 200 ? actIds : refusedActs).push(p.body.act_id);
