@@ -723,6 +723,12 @@ class Kit(unittest.TestCase):
         shallow = self.tmp / "shallow"; git(self.tmp, "clone", "-q", "--depth", "1", self.root.as_uri(), str(shallow))
         code, out = tool("sdd_init.py", shallow, "verify", str(shallow))
         self.assertNotIn("kit off since", out); self.assertRegex(out, r"(?m)^  note: kit: .*\(the clone is shallow")
+        clone = self.tmp / "clone"; git(self.tmp, "clone", "-q", self.root.as_uri(), str(clone))   # the working branch decides, not this one
+        git(clone, "checkout", "-q", "-b", "topic")
+        cfg = clone / "sdd/sdd.toml"; cfg.write_text(cfg.read_text(encoding="utf-8").replace(OFF_LINE, ""), encoding="utf-8")
+        git(clone, *IDENTITY, "commit", "-q", "-a", "-m", "kit: on here")
+        code, out = tool("sdd_init.py", clone, "verify", str(clone))
+        self.assertRegex(out, rf"(?m)^  kit off since {off} \(read at refs/remotes/origin/main\)$")
 
     def test_view_renders_markup_edges_and_fails_when_status_crashes(self):   # L6 and nit 2, review 6051592185
         import sdd_view
@@ -1267,7 +1273,8 @@ class KitOff(unittest.TestCase):
                 self.assertEqual(self.state_()[:2], (0, f"off since {off}"))
                 # the same choice as status.py: SDD_KIT_REF, then the base of a pull-request run, then HEAD in CI
                 for env, want in (({"SDD_KIT_REF": "HEAD"}, "on"), ({"GITHUB_BASE_REF": "main"}, f"off since {off}"),
-                                  ({"GITHUB_ACTIONS": "true"}, "on"), ({"GITHUB_ACTIONS": "false"}, f"off since {off}")):
+                                  ({"GITHUB_ACTIONS": "true"}, "on"), ({"GITHUB_ACTIONS": "false"}, f"off since {off}"),
+                                  ({"GITHUB_ACTIONS": "true", "GITHUB_BASE_REF": "main"}, f"off since {off}")):   # a real pull-request run sets both
                     with self.subTest(env), unittest.mock.patch.dict(os.environ, env):
                         self.assertEqual(self.state_()[:2], (0, want))
                 git(self.root, "checkout", "-q", "turn-off")
@@ -1276,6 +1283,15 @@ class KitOff(unittest.TestCase):
         git(self.root, *IDENTITY, "commit", "-q", "--allow-empty", "-m", "no kit")
         git(self.root, "update-ref", remote, "HEAD")
         self.assertEqual(self.state_()[:2], (0, "on"))
+
+    def test_state_refuses_a_file_whose_object_is_missing(self):   # "on" here would hide an off line that git cannot read
+        self.init_repo()
+        oid = git(self.root, "rev-parse", "HEAD:sdd/sdd.toml")
+        (self.root / ".git/objects" / oid[:2] / oid[2:]).unlink()
+        for ref in ([], ["--ref", "HEAD"]):
+            with self.subTest(ref=ref):
+                code, out, err = self.state_(*ref)
+                self.assertEqual((code, out), (1, "")); self.assertIn("cannot read sdd/sdd.toml at HEAD", err)
 
     def test_kit_reads_the_working_branch_names_as_sdd_config_does(self):   # audit KO-3: kit.py stands alone
         for body in ('branch = "main"', 'branch = "a/b"  # why "x"\nbranch_aliases = ["main", "main", "", "a/b", "c"]', 'dir = "app"',
@@ -1294,11 +1310,12 @@ class KitOff(unittest.TestCase):
                          '[implementation]\nbranch = "a"\nbranch_aliases = ["b"\n', '[a]\nx = """\n[implementation]\n"""\n',
                          '["implementation"]\nbranch = "a"\n', "[a, b]\nx = 1\n", '[implementation]\nbranch = "a"\n[b]\n[implementation]\nbranch = "c"\n',
                          '[implementation]\nbranch = "a"\nbranch = "b"\n', '[implementation]\nbranch = "a"\nbranch_aliases = []\nbranch_aliases = ["b"]\n',
-                         '[implementation]\nx = [\n  [1]\n]\nbranch = "a"\n', '[implementation]\nx = [\n  ["a"]\n]\nbranch = "a"\n', '[[implementation]\nbranch = "a"\n'):
+                         '[implementation]\nx = [\n  [1]\n]\nbranch = "a"\n', '[implementation]\nx = [\n  ["a"]\n]\nbranch = "a"\n', '[[implementation]\nbranch = "a"\n',
+                         '[implementation]\nbranch = "a"\n[b]\n[implementation]\ny = 1\n', '[[implementation]]\nbranch = "a"\n'):
                 with self.subTest(text=text):
                     self.write(text)
                     with self.assertRaisesRegex(kit.KitError, "--ref"): kit.working_names(self.toml)
-                    if '"b", 1' not in text:   # the reader of the installed kit refuses it too
+                    if '"b", 1' not in text and "[[implementation]]" not in text:   # the reader of the installed kit refuses it too
                         with self.assertRaises(sdd_config.TomlSubsetError): sdd_config.loads(text)
         self.write("[implementation\n")
         with self.assertRaisesRegex(kit.KitError, "sdd.toml"): kit.working_names(self.toml)
