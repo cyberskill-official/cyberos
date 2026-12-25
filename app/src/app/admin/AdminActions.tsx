@@ -52,7 +52,7 @@ export function AttestationList({ rows }: { rows: Array<{ id: string; device: st
 }
 
 /** A service identity as org_admin_view lists it (migration 0147; REQ-GOD-01, REQ-GOD-02). Its kind is always `agent`. Its purpose
- *  says what it is: an agent account or a job identity (migration 0241). */
+ *  says what it is: an agent account or a job identity (migration 0239). */
 export type AdminIdentity = { user_id: string; name: string; kind: "agent"; purpose?: string | null; answerable_email: string; unattended: boolean; created_at: string;
   retired_at: string | null; credential_expires_at: string | null; is_god: boolean; standing_statement_sha256: string | null;
   /** The current credential's state from the function the sign-in reads (service_credential_state; null without a current one), and
