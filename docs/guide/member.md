@@ -60,7 +60,7 @@ The CLI keeps the credential in the keychain of your system, never in a file. It
 
 **What a credential can do.** It reads and writes what you can read and write, and each request gets the same checks as in the browser. `cyberos tools` lists the tools that are open to you now.
 
-**What a credential can never do.** It never gives an approval: no plan approval (Gate 1), no acceptance (Gate 2), no grant of a request, no pairing of another device. It never acts as a GOD holding. For these acts, sign in in the browser.
+**What a credential can never do.** It never gives an approval: no plan approval (Gate 1), no acceptance (Gate 2), no grant of a request, no pairing of another device. It never acts as a GOD holding. It also does not do the strong acts of the organization owner, for example starting recovery or saving the organization's AI key ([org-admin.md](org-admin.md)). For these acts, sign in in the browser. Your own AI key is different: a credential saves and removes it for you. If you are the approver of a project, your credential also adds members to it and removes members of it.
 
 **How long it lasts.** A credential lasts at most 90 days. Then pair the device again.
 
@@ -73,7 +73,7 @@ The CLI keeps the credential in the keychain of your system, never in a file. It
 | Code | What it means | What to do |
 |---|---|---|
 | `channel:credential_invalid` | The credential is unknown, expired or revoked, or your admission ended. | Pair the device again: `cyberos login` with your address. |
-| `channel:approval_needs_session` | The act is an approval. | Sign in in the browser and do it there. |
+| `channel:approval_needs_session` | The act is an approval, or a strong act of the organization owner. | Sign in in the browser and do it there. |
 | `channel:remote_mcp_off` | Remote MCP is off on this installation. | Ask the organization owner. The CLI and `cyberos mcp` still work. |
 | `channel:session_and_credential` | The request had a credential and also the cookies of your browser session. | Send the credential without the cookies. |
 | `channel:credential_wrong_route` | The address is for workstation connectors or scheduled jobs only. | Use the tools that `cyberos tools` lists. |

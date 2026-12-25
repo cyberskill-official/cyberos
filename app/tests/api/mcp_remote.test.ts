@@ -654,12 +654,19 @@ describe("S's switch (REQ-CH-04, REQ-CH-06; ADR-017 point 4)", () => {
     for (const ch of ["paired", "agent", null]) await expect(q(`select set_remote_mcp('off', $1, $2, $3)`, [U.stephen, randomUUID(), ch])).rejects.toThrow("[channel:approval_needs_session]");
     expect((await q<{ s: string }>(`select remote_mcp_state() as s`))[0].s).toBe("on");
   });
-  it("a maintenance window refuses the switch and a registration", async () => {
+  it("during a maintenance window S turns it off, and the client's next request is refused; on and a registration are refused (DEC-592)", async () => {
+    const c = new McpClient(); await c.connect(U.stephen);
     await q(`select set_maintenance(true, 'test', $1, $2)`, [U.stephen, randomUUID()]);
     try {
-      expect((await turnSwitch("off")).status).toBe(503);
       expect((await outside("POST", `${ORIGIN}/connect/mcp/register`, { headers: JSON_TYPE, body: JSON.stringify({ client_name: "x", redirect_uris: [CALLBACK] }) })).status).toBe(503);
+      expect(await turnSwitch("off")).toMatchObject({ status: 200, body: { status: "set", state: "off" } });
+      const next = await outside("GET", `${ORIGIN}/api/v1/me/turn`, { headers: { authorization: `Bearer ${c.credential!}` } });
+      expect([next.status, (await body(next)).reason]).toEqual([403, "channel:remote_mcp_off"]);
+      const on = await turnSwitch("on");
+      expect([on.status, on.body.reason]).toEqual([503, "core:maintenance"]);
+      expect((await q<{ s: string }>(`select remote_mcp_state() as s`))[0].s).toBe("off");
     } finally { await q(`select set_maintenance(false, 'done', $1, $2)`, [U.stephen, randomUUID()]); }
+    await turnSwitch("on");
   });
   it("each code of the endpoint has a sentence and what clears it", () => {
     for (const c of ["remote_mcp_off", "foreign_origin"] as const) expect(CHANNEL_CODES[c].clears).toMatch(/\.$/);

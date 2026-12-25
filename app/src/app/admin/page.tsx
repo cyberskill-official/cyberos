@@ -5,7 +5,7 @@ import type { ReactElement, ReactNode } from "react";
 import { Tabs } from "@/ui/Tabs";
 import { Gate, Panel, Shell, sha } from "@/ui/Shell";
 import type { ProfileCatalog } from "@/domain/inference";
-import type { MaintenanceState } from "@/domain/maintenance";
+import { OPEN_DURING_WINDOW, type MaintenanceState } from "@/domain/maintenance";
 import type { AttestationRow, AttestationState } from "@/domain/connector";
 import type { RecoveryImport as Imported } from "@/domain/recovery";
 import { admissionEnds, type OwnerRecoveryView } from "@/domain/membership";
@@ -262,7 +262,7 @@ export default async function AdminPage(props?: AdminProps) {
           <p>Recovery in progress (maintenance) makes every page read-only.</p>
           {!maint ? <p>The maintenance state is unavailable right now.</p> : <>
             <p>{maint.active
-              ? <>Recovery is in progress since {when(maint.started_at)} ({maint.started_by}): {maint.reason}. Every page is read-only and every write is refused until you end it.</>
+              ? <>Recovery is in progress since {when(maint.started_at)} ({maint.started_by}): {maint.reason}. Every page is read-only and every write is refused until you end it. {OPEN_DURING_WINDOW}</>
               : <>Not in progress. Starting it makes every page read-only and refuses every write, for every user, until you end it (runbook section 1).</>}</p>
             <MaintenanceControl active={maint.active} />
             {maint.history && maint.history.length > 0 && <details><summary>History ({maint.history.length})</summary><ul>{maint.history.map((h) => (

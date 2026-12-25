@@ -100,7 +100,10 @@ export const APPROVAL_FUNCTIONS = ["gate1_approve", "gate2_accept", "approve_god
   // T-CH01-05: S's switch of remote MCP (REQ-CH-04, REQ-CH-06)
   "set_remote_mcp",
   // T-RUN01-01: S sets a runner and its caps, and clears its stop switch (REQ-CH-06)
-  "set_runner", "clear_runner_stop"] as const;
+  "set_runner", "clear_runner_stop",
+  // T-CH01-07 (DEC-592): the rule of REQ-CH-06, the functions that serve only S
+  "set_maintenance", "set_member_keys", "add_catalog_profile", "set_profile_enabled", "import_project_archive",
+  "remove_member_by_owner", "record_release"] as const;
 /** The functions that refuse with the `god:` code `session_only` in place of approval_needs_session: these acts are session-only
  *  by the specification (REQ-CH-06, REQ-GOD-05; revision v0.26.8). Each is an operation of a GOD act, and its channel guard asks
  *  god_set_aside for god:session_only, so an applied act that names the code runs it (revision v0.29, Q32 A, DEC-507;
@@ -117,13 +120,48 @@ export const SESSION_SEND_FUNCTIONS = ["send_notes"] as const;
  *  with the function that the send asks (note_sender), so it does not offer a send to a credential. */
 export const CHANNEL_READ_FUNCTIONS = ["notes_view"] as const;
 
+/** The functions that serve S and another role (REQ-CH-06; T-CH01-07, DEC-592). Each takes `p_channel`. Only the act of S refuses
+ *  another channel, with `[channel:approval_needs_session]`; the other role keeps the present way. The database function
+ *  owner_act_of_shared() decides which act that is. `ownerRoutes` names the routes that serve only the act of S: each is an approval
+ *  route (modules.ts `approvals`). A route that serves both is none, and the function refuses there. */
+export const SHARED_OWNER_FUNCTIONS = {
+  save_provider_key: { ownerAct: "S saves the organization's key. A member still saves their own key.",
+    ownerRoutes: ["POST /api/v1/admin/profiles/[profileId]/organization-key"] },
+  remove_provider_key: { ownerAct: "S removes the organization's key, or a member's key. A member still removes their own key.",
+    ownerRoutes: ["DELETE /api/v1/admin/profiles/[profileId]/organization-key", "DELETE /api/v1/admin/profiles/[profileId]/member-keys/[userId]"] },
+  add_member: { ownerAct: "S adds an agent account to a project. The approver still adds a person or an agent account.", ownerRoutes: [] },
+} as const satisfies Record<string, { ownerAct: string; ownerRoutes: readonly `${string} /${string}`[] }>;
+/** The writing functions that ask who S is, but whose act of S is outside the rule of REQ-CH-06, each with its reason (T-CH01-07).
+ *  tests/api/approval_routes.test.ts reads each writing function of S from the schema. It fails when one is in none of these lists:
+ *  this one, APPROVAL_FUNCTIONS and SHARED_OWNER_FUNCTIONS. So a new act of S gets a decision in its first build. */
+export const OWNER_ACTS_OUTSIDE_RULE = {
+  bootstrap_load: "No route calls it. The load script writes the seed into the database one time, at the handover of an installation.",
+  cancel_god_act: "It stops an act that waits. It gives nobody access and sends nothing.",
+  claim_work_item: "It is the act of a runner's agent account. S has no act in it.",
+  create_work_item: "S or an approver writes a task for a runner. A runner takes only the tasks that its own settings permit.",
+  first_owner: "The first sign-in to an installation that has no owner. No S exists yet.",
+  heartbeat_runner: "It is the act of a runner's agent account. S has no act in it.",
+  propose_god_act: "It proposes a GOD act. An act for an act of the rule names the session-only rule, and a person approves it in the browser.",
+  raise_request: "It asks S for a decision. The decision itself is session-only (grant_request, decline_request).",
+  recover_owner: "The sign-in that completes an owner recovery. The database operator started the recovery.",
+  report_runner_spend: "It is the act of a runner's agent account. S has no act in it.",
+  revoke_attestation: "It withdraws a confirmation of a workstation. It gives nobody access.",
+  revoke_paired_credential: "REQ-CH-03 gives its own rule: a revocation in the browser, or by the credential itself.",
+  set_first_owner_email: "The installer runs it as the operator, before the installation has an owner.",
+  set_runner_stop: "It stops a runner, and stopping stays open on every channel. The clear of the stop is session-only (clear_runner_stop).",
+  start_owner_recovery: "The database operator runs it, with no sign-in.",
+  stop_work_item: "It stops one task of a runner. The installation runs on.",
+  withdraw_request: "A person takes back their own request. S has no act in it.",
+} as const satisfies Record<string, string>;
+
 /** The functions a route reaches that ask whether the caller holds GOD (ADR-017 point 2): each takes `p_channel` and asks the
  *  two-argument is_current_god with it, so a paired credential is never a GOD holding (`paired_not_god`). god_reads_record asks it for
  *  the reads of the GOD record (T-GOD02-10). */
 export const ACTOR_GOD_FUNCTIONS = ["delivery_view", "god_entries_for_project", "god_reads_record", "god_record_view", "god_subject_digest", "package_view",
   "project_view", "propose_god_act", "revision_view",
-  // T-GOD03-10 (D-083): a current GOD holder reads the requests that S grants and decides on member keys for S
-  "request_view", "requests_view", "set_member_keys"] as const;
+  // T-GOD03-10 (D-083): a current GOD holder reads the requests that S grants. set_member_keys also asks it, and is session-only
+  // since T-CH01-07, so it is in APPROVAL_FUNCTIONS
+  "request_view", "requests_view"] as const;
 /** Every database function that takes `p_channel` (ADR-017 point 2). tests/channels_declaration.test.ts checks this list
  *  against the schema.
  *
@@ -137,7 +175,8 @@ export const ACTOR_GOD_FUNCTIONS = ["delivery_view", "god_entries_for_project", 
  *  The function raises its own
  *  refusal. propose_god_act refuses at the proposal, with `core:input_shape`, an act whose operation would refuse its channel: a
  *  session-only function when the act does not name god:session_only, an approval function when it does not name
- *  channel:approval_needs_session. tests/channels_declaration.test.ts keeps the SQL lists of both equal to these lists. The
+ *  channel:approval_needs_session, and the act of S of a shared function (owner_act_of_shared) when it does not name that code.
+ *  tests/channels_declaration.test.ts keeps the SQL lists of both equal to these lists. The
  *  owner's handover is an operation. The act's channel sets aside its approval_needs_session. approve_god_act and
  *  create_direction_token are no operations: the call names a used GOD act (`p_god_act`), and the function uses it once and asks
  *  god_set_aside (revision v0.30, R7; spec REQ-GOD-11). The reader lets a bearer reach these two only when the request names the
@@ -146,7 +185,8 @@ export const ACTOR_GOD_FUNCTIONS = ["delivery_view", "god_entries_for_project", 
  *  Some functions ask is_current_god about another person: the subject of an act, the holder of an act, or a listed person.
  *  They pass the channel `session`, because they read that person's holding as it is. The connector's identity claim passes
  *  `agent`, because only the credential of an agent or a service identity reaches it. */
-export const CHANNEL_FUNCTIONS = [...APPROVAL_FUNCTIONS, ...SESSION_SEND_FUNCTIONS, ...CHANNEL_READ_FUNCTIONS, ...ACTOR_GOD_FUNCTIONS] as const;
+export const CHANNEL_FUNCTIONS = [...APPROVAL_FUNCTIONS, ...SESSION_SEND_FUNCTIONS, ...CHANNEL_READ_FUNCTIONS, ...ACTOR_GOD_FUNCTIONS, "save_provider_key", "remove_provider_key", "add_member"] as const satisfies
+  readonly ((typeof APPROVAL_FUNCTIONS)[number] | (typeof ACTOR_GOD_FUNCTIONS)[number] | keyof typeof SHARED_OWNER_FUNCTIONS)[];
 export const takesChannel = (fn: string): boolean => (CHANNEL_FUNCTIONS as readonly string[]).includes(fn);
 
 /** The parameters of the pairing flows that are never logged (REQ-CH-08): the reader removes them from what it logs. */

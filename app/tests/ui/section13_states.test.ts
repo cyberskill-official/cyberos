@@ -203,7 +203,7 @@ describe("spec section 13 UI states, rendered (audit4-F024)", () => {
     expect(admin0).toMatch(/<button aria-expanded="false" aria-controls="recovery-confirm" disabled=""[^>]*>Start recovery \(read-only\)<\/button>/);
     expect(admin0).not.toContain("Confirm: start recovery");
     const confirm = renderToStaticMarkup(createElement(RecoveryConfirm, { reason: "restoring", busy: false, onConfirm: () => {}, onCancel: () => {} }));
-    expect(confirm).toContain('<p id="recovery-confirm-text" tabindex="-1">Recovery makes the system read-only for every person. The system refuses each write until you end recovery. Every page shows your reason: restoring</p>');
+    expect(confirm).toContain('<p id="recovery-confirm-text" tabindex="-1">Recovery makes the system read-only for every person. The system refuses each write until you end recovery. You can still turn remote MCP off, turn the entitlement fetch off, and revoke a paired credential. Every page shows your reason: restoring</p>');
     expect(confirm).toMatch(/<button aria-describedby="recovery-confirm-text">Confirm: start recovery<\/button> <button>Cancel<\/button>/);
     // only Confirm sends (N2 review L-2): Start opens or closes the step; Cancel, a changed reason, or Confirm with no step open send nothing
     expect(recoveryStep(false, "start")).toEqual({ asking: true, send: false });

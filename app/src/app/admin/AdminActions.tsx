@@ -10,6 +10,7 @@ import { ENDED_KEY_AGAIN, ENDED_TEXT_KEPT } from "@/ui/refusal";
 import { ADAPTER_NAMES, ADAPTERS, type AdapterName } from "@/domain/providers/registry";
 import { SEPARATION_STATEMENT, reviewerNeed } from "@/domain/team";
 import type { ModuleState } from "@/domain/modules";
+import { OPEN_DURING_WINDOW } from "@/domain/maintenance";
 import type { DirectionTokenView } from "@/domain/godActs";
 import { IDENTITY_PURPOSES, accountChoiceText, agentMemberText, identityName, isAgentMember, memberName, type AgentAccountChoice, type IdentityPurpose, type ProjectMember } from "@/domain/agents";
 import { PRIMARY } from "@/ui/primary";
@@ -490,14 +491,14 @@ export function RecoveryConfirm({ reason, busy, onConfirm, onCancel }: { reason:
   const text = useRef<HTMLParagraphElement>(null);
   useEffect(() => { text.current?.focus(); }, []);
   return <div role="group" aria-label="Confirm the start of recovery" id="recovery-confirm">
-    <p id="recovery-confirm-text" tabIndex={-1} ref={text}>Recovery makes the system read-only for every person. The system refuses each write until you end recovery. Every page shows your reason: {reason}</p>
+    <p id="recovery-confirm-text" tabIndex={-1} ref={text}>Recovery makes the system read-only for every person. The system refuses each write until you end recovery. {OPEN_DURING_WINDOW} Every page shows your reason: {reason}</p>
     <button aria-describedby="recovery-confirm-text" disabled={busy} onClick={onConfirm}>Confirm: start recovery</button>{" "}
     <button disabled={busy} onClick={onCancel}>Cancel</button>
   </div>;
 }
 
 /** S starts or ends recovery (spec section 13 "Recovery in progress", DEC-126): while it runs every write is refused and every
- *  page shows the read-only banner with the reason given here. Ending it is the one write that still works. Starting it has a
+ *  page shows the read-only banner with the reason given here. S can still end it and do what OPEN_DURING_WINDOW says. Starting it has a
  *  confirmation step (dist01-ev7-02). */
 export function MaintenanceControl({ active }: { active: boolean }) {
   const { run, region, busy } = useAdminForm(); const [reason, setReason] = useState(""); const [asking, setAsking] = useState(false);

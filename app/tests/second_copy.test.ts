@@ -487,7 +487,6 @@ const CASES: Case[] = [
 const LATER: Case[] = [
   ["turn_notices_off", async () => ["turn_notices_off", { p_actor: await F.person(), ...F.id() }]],   // migration 0238, T-STATE02-05
 ];
-];
 /** The writes of a module-improvement note that lock the note first (T-NOTE01-01), so a second copy waits and gets the first answer. */
 const aNote = async () => {
   const { p, user } = await F.place(); const text = { p_module: "sdd", p_module_version: "1.0", p_place: "the screen", p_problem: "a", p_proposal: "b", p_evidence: "c" };
