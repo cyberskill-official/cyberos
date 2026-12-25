@@ -126,12 +126,29 @@ export function probeChecks(client: () => SupabaseClient, env: Record<string, st
   };
 }
 
-async function within(fn: () => Promise<void | "skip">, ms: number): Promise<CheckState | "skip"> {
+/** `fn`'s answer, or an error after `ms`. */
+async function inTime<T>(fn: () => PromiseLike<T>, ms: number): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
+  try { return await Promise.race([fn(), new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error(`timed out after ${ms} ms`)), ms); })]); }
+  finally { clearTimeout(timer); }
+}
+const within = async (fn: () => Promise<void | "skip">, ms: number): Promise<CheckState | "skip"> => (await inTime(fn, ms)) === "skip" ? "skip" : "ok";
+
+/** The alert of the unattended GOD acts (REQ-GOD-09; ADR-012 point 8; revision v0.44, T-GOD02-11): the count of the 30 minutes before
+ *  the quarter hour of the run, from the GOD record, which no act changes. Null when the count is zero. When the read fails or does
+ *  not answer in time, the alert says "count unknown". It names no act, no agent and no person. It needs no email, no SDD, no
+ *  person's address and no open write path, so no act stops it. */
+export async function godUnattendedAlert(client: () => SupabaseClient, now: () => Date = () => new Date(), timeoutMs = 5000): Promise<Alert | null> {
+  let count: number | null = null;
   try {
-    const r = await Promise.race([fn(), new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error(`timed out after ${ms} ms`)), ms); })]);
-    return r === "skip" ? "skip" : "ok";
-  } finally { clearTimeout(timer); }
+    const { data, error } = await inTime(() => client().rpc("ops_god_unattended", {}), timeoutMs);
+    if (error) throw new Error(error.message);
+    if (typeof data !== "number" || !Number.isInteger(data) || data < 0) throw new Error("the answer is not a count");
+    count = data;
+  } catch (e) { console.error(`god-unattended: the count was not read: ${(e as Error)?.message ?? e}`); }
+  if (count === 0) return null;
+  return { source: "god-unattended", severity: "warning", at: now().toISOString(), details: { count: count ?? "unknown" },
+    summary: `${count === null ? "count unknown: GOD acts of agents that run unattended" : `${count} GOD act${count === 1 ? "" : "s"} of agents that run unattended`}, applied in the 30 minutes before this quarter hour (operator guide, section 13)` };
 }
 
 export async function runProbe(checks: ProbeChecks, opts: { timeoutMs?: number; now?: () => Date } = {}): Promise<ProbeResult> {

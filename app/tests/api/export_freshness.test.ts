@@ -43,7 +43,10 @@ const recordRun = async (minutesAgo: number) => {
 const clearRuns = () => state.db!.exec(`set session_replication_role = replica; delete from export_runs; set session_replication_role = origin;`);
 const TOKEN = () => ["blob", "placeholder"].join("-");
 
-beforeAll(async () => { await boot(); });
+beforeAll(async () => {
+  await boot();
+  state.godCountAt = "2020-01-01T00:00:00Z";   // this file tests the other alerts
+});
 beforeEach(() => {
   authEnv(); process.env.CRON_SECRET = SECRET; process.env.ALERT_WEBHOOK_URL = WEBHOOK; posted = [];
   vi.stubGlobal("fetch", fakeFetch); vi.spyOn(console, "error").mockImplementation(() => undefined);

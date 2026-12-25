@@ -9,7 +9,7 @@ import { randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { decryptForSend, markKeyInvalid, removeKey, saveKey } from "@/domain/keys";
 import type { ProviderKeks } from "@/config/installation";
-import { asRole, open, seed, U, withRollback, type Db } from "./db";
+import { asRole, open, openLocal, seed, U, withRollback, type Db } from "./db";
 
 let db: Db;
 const KEKS: ProviderKeks = { current: 1, keys: new Map([[1, Buffer.alloc(32, 1)]]) };
@@ -223,6 +223,27 @@ describe("the operator's reset (ADR-010 point 2, REQ-KEY-08)", () => {
       await refused(() => db.query(`select reset_provider_keys('withdrawn', $1)`, [randomUUID()]), /reset cause is kek_unavailable or restored/);
     });
   });
+  it("in a maintenance window (AC-107; T-KEYS01-10): the cause restored runs and leaves the window open; the other causes and the end of an admission are refused", async () => {
+    await withRollback(db, async () => {
+      await seed(db); const p1 = await cloud(); await save(p1);
+      await db.query(`select set_maintenance(true, 'A copy of a window.', $1, $2)`, [U.stephen, randomUUID()]);
+      const refusals: [string, unknown[]][] = [[`select reset_provider_keys('kek_unavailable', $1)`, [randomUUID()]], [`select reset_provider_keys('withdrawn', $1)`, [randomUUID()]], [`select reset_provider_keys(null, $1)`, [randomUUID()]],
+        [`select drop_provider_keys(array(select id from provider_keys), 'admission_ended', $1, $2)`, [U.stephen, randomUUID()]],
+        [`select end_admission($1, 'They left.', $2, $3)`, [U.demo, U.stephen, randomUUID()]]];
+      for (const [sql, args] of refusals) await refused(() => db.query(sql, args), /ERR_MAINTENANCE/);
+      expect(await count("provider_keys")).toBe(1);
+      expect((await db.query<{ r: unknown }>(`select reset_provider_keys('restored', $1) as r`, [randomUUID()])).rows[0].r).toEqual({ status: "reset", cause: "restored", removed: 1 });
+      expect(await count("provider_keys")).toBe(0);
+      expect(await count("maintenance_windows where ended_at is null")).toBe(1);
+    });
+  });
+  it("with the cause restored the reset still takes the table lock and the owner lock, so a start of a window and an owner change wait for it (ADR-015 point 2)", async () => {
+    const own = await openLocal(); const n = async (from: string) => (await own.query<{ n: number }>(`select count(*)::int as n from ${from}`)).rows[0].n;
+    await own.exec("begin"); await own.query(`select reset_provider_keys('restored', $1)`, [randomUUID()]);
+    expect(await n(`pg_locks where relation = 'maintenance_windows'::regclass and mode = 'RowShareLock' and granted`)).toBe(1);
+    expect(await n(`pg_locks where locktype = 'advisory' and mode = 'ShareLock' and granted and ((classid::bigint << 32) | objid::bigint) = hashtextextended('owner', 0)`)).toBe(1);
+    await own.exec("rollback"); await own.close();
+  });
 });
 
 describe("custody: no client reads a key, one function returns a ciphertext (ADR-010 point 3; AC-KEY-03 storage part)", () => {
@@ -244,7 +265,9 @@ describe("custody: no client reads a key, one function returns a ciphertext (ADR
     expect(r).toEqual([{ role: "public", ok: false }, { role: "anon", ok: false }, { role: "authenticated", ok: false }, { role: "service_role", ok: true }]);
     const readers = (await db.query<{ f: string }>(`select p.proname as f from pg_proc p join pg_namespace n on n.oid = p.pronamespace
       where n.nspname = 'public' and p.prosrc ~ '\\mciphertext\\M' order by 1`)).rows.map((x) => x.f);
-    expect(readers).toEqual(["provider_key_secret", "rotate_provider_key", "save_provider_key"]);   // one reads; two write
+    // one reads; two write; god_secret_fields (0247) is the list of the names of the secret fields: it is immutable and reads no table
+    expect(readers).toEqual(["god_secret_fields", "provider_key_secret", "rotate_provider_key", "save_provider_key"]);
+    expect((await db.query(`select provolatile as v, prosrc ~* '\\mfrom\\M\\s+provider_keys' as reads from pg_proc where proname = 'god_secret_fields'`)).rows).toEqual([{ v: "i", reads: false }]);
     expect((await db.query(`select viewname from pg_views where schemaname = 'public' and definition ~ 'provider_key'`)).rows).toEqual([]);
   });
   it("the history cannot be changed or truncated, whatever the role", async () => {

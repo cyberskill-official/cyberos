@@ -27,7 +27,7 @@ vi.mock("@/ui/load", async (orig) => {
 import GodActPage from "@/app/god/acts/[actId]/page";
 import { actStateMoved, approvedText, cancelledText } from "@/app/god/acts/[actId]/StatementActions";
 import { ACT_STATE_TEXT, isActState, nameSegments, shownLines, statementSections, unboundedNames } from "@/app/god/statement";
-import { GOD_ACT_STATES, GOD_STATEMENT_PARTS, GOD_STATEMENT_TEXT } from "@/domain/god";
+import { GOD_ACT_STATES, GOD_RISK_TEXT, GOD_STATEMENT_PARTS, GOD_STATEMENT_TEXT } from "@/domain/god";
 import { SHOWN_VALUE_ATTR, TERMS, termId, termUses } from "@/ui/terms";
 import { NOT_A_USE, wordingProblems } from "../../e2e/support/wording";
 
@@ -262,6 +262,40 @@ describe("the statement screen (PGlite)", () => {
     expect(html).toContain(`data-act-state="cancelled"`);
     expect(html).toContain(ACT_STATE_TEXT.cancelled);
     expect(html).not.toContain("data-statement-actions");
+  });
+
+  // T-GOD03-06 (REQ-GOD-04; AC-GOD-06, the statement part)
+  it("the warnings of an act show in strong text in the part on what will change, before the control that approves; an act with no risk shows none", async () => {
+    const row = (await state.db!.query<{ id: string }>(`select request_id as id from request_log order by created_at limit 1`)).rows[0].id;
+    const sub = (await state.db!.query<{ s: string }>(`select god_subject_sha256('request_log', $1) as s`, [row])).rows[0].s;
+    const d = await rpc("propose_god_act", ["god_delete", JSON.stringify(["god:not_owner", "core:record_immutable"]), "request_log", row, sub, "{}", null, null, U.stephen, randomUUID()]);
+    const html = unescape(await page(d.act_id));
+    const at = [GOD_RISK_TEXT.lockOut, GOD_RISK_TEXT.auditLoss].map((t) => html.indexOf(`<strong data-statement-risk="true">${t}</strong>`));
+    expect(at[0]).toBeGreaterThan(html.indexOf(`data-statement-part="${GOD_STATEMENT_PARTS[1]}"`));
+    expect(at[1]).toBeGreaterThan(at[0]);
+    expect(html.indexOf(`data-statement-part="${GOD_STATEMENT_PARTS[2]}"`)).toBeGreaterThan(at[1]);
+    expect(html.indexOf("data-statement-actions")).toBeGreaterThan(at[1]);
+    expect(onScreen(html)).toContain(GOD_RISK_TEXT.auditLoss);   // not inside closed detail
+    await rpc("cancel_god_act", [d.act_id, U.stephen, randomUUID()]);
+    expect(await page(act.act_id)).not.toContain("data-statement-risk");
+  });
+
+  // T-GOD03-06 (REQ-GOD-03): the person who approves a grant to an agent reads the words that the right stands on
+  it("a grant to an agent shows the granter's words, bounded and outside closed detail, before the two risks", async () => {
+    const agent = (await rpc("register_service_identity", ["Words agent", U.stephen, true, new Date(Date.now() + 864e5).toISOString(), "a".repeat(64), U.stephen, randomUUID()])).identity_id as string;
+    const args = JSON.stringify({ p_standing_statement: 'It may set aside "any" rule.\nAt night too.' });
+    const sub = (await state.db!.query<{ s: string }>(`select god_act_subject_sha256('grant_god', 'users', $1, god_operation_input('grant_god', $2::jsonb, $1)) as s`, [agent, args])).rows[0].s;
+    const d = await rpc("propose_god_act", ["grant_god", JSON.stringify(["god:session_only"]), "users", agent, sub, args, null, null, U.stephen, randomUUID()]);
+    const html = unescape(await page(d.act_id)); const seen = onScreen(html);
+    expect(seen).toContain('<span data-statement-name="true">"<bdi>It may set aside ""any"" rule. At night too.</bdi>"</span>');
+    expect(seen.indexOf("It may set aside")).toBeGreaterThan(seen.indexOf(`data-statement-part="${GOD_STATEMENT_PARTS[1]}"`));
+    expect(seen.indexOf(GOD_RISK_TEXT.standingAdded)).toBeGreaterThan(seen.indexOf("It may set aside"));
+    expect(seen.indexOf("data-statement-actions")).toBeGreaterThan(seen.indexOf(GOD_RISK_TEXT.standingAdded));
+    // a line of words whose quoting does not parse offers no approval
+    const text = (await state.db!.query<{ s: string }>(`select statement as s from god_acts where id = $1`, [d.act_id])).rows[0].s;
+    expect(statementSections(text).missing).toEqual([]);
+    expect(statementSections(text.replace("At night too.", 'At "night too.')).missing).toEqual(["words the screen can bound on the standing statement's line"]);
+    await rpc("cancel_god_act", [d.act_id, U.stephen, randomUUID()]);
   });
 
   it("a reader not concerned gets not found; signed out, the sign-in gate", async () => {

@@ -1,5 +1,5 @@
 // The GOD holding ends in each way in which its holder ends (the audit of SDD-GOD-02, findings GO-1, GO-2, GO-5 and GO-6;
-// REQ-GOD-01, REQ-GOD-06, REQ-GOD-08, REQ-GOD-09; migration 0240). A GOD act that ends an admission or an agent account, by a change
+// REQ-GOD-01, REQ-GOD-06, REQ-GOD-08, REQ-GOD-09; migrations 0240 and 0245). A GOD act that ends an admission or an agent account, by a change
 // or a delete of the row, ends the holding with one revocation entry, so a new admission gives no GOD back. Security-sensitive.
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { createHash, randomUUID } from "node:crypto";
@@ -102,7 +102,7 @@ describe("a GOD act that ends a holder ends the holding, with its entry (REQ-GOD
   it("a change that ends nobody writes no revocation: another field, or the holding of the owner as owner", () => withRollback(db, async () => {
     const x = await f.person("Person X"); await rpc("grant_god", [x, U.stephen, rid()]); const before = await head();
     await act("god_change", ["god:not_owner"], "users", x, { p_fields: { display_name: "New Name" } });
-    await act("god_change", ["god:not_owner"], "users", U.stephen, { p_fields: { admitted_at: null } });   // S holds as S (REQ-GOD-01)
+    await act("god_change", ["god:not_owner", "core:person_is_approver"], "users", U.stephen, { p_fields: { admitted_at: null } });   // S holds as S (REQ-GOD-01)
     expect(await entries(before, "revocation")).toEqual([]); expect(await isGod(x)).toBe(true); expect(await isGod(U.stephen)).toBe(true);
   }));
   it("a change of the admission time that keeps the person admitted ends nothing", () => withRollback(db, async () => {
@@ -128,7 +128,7 @@ describe("a GOD act that ends a holder ends the holding, with its entry (REQ-GOD
     expect((await entries(before, "revocation")).map((e) => [e.holder_id, e.approver_id])).toEqual([[x, U.stephen]]);
   }));
   it("each function that writes the end of an admission or of an agent account is known here", () => {
-    // a new writer must end the holding too: with its own entry, or inside a GOD act by the triggers of 0240
+    // a new writer must end the holding too: with its own entry, or inside a GOD act by the triggers of 0245
     const text = readFileSync(join(__dirname, "../supabase/schema.snapshot.sql"), "utf8"); const names = new Set<string>();
     for (const m of text.matchAll(/CREATE OR REPLACE FUNCTION public\.(\w+)\([\s\S]*?\n(?:AS )?\$function\$([\s\S]*?)\$function\$/g))
       if (/admitted_at\s*=\s*null/i.test(m[2].replace(/--.*$/gm, "")) || /update\s+(?:public\.)?service_identities\s+set[^;]*retired_at/i.test(m[2])) names.add(m[1]);
@@ -234,6 +234,32 @@ describe("a member reads the entry of an act whose own row is deleted (REQ-GOD-0
       expect(await read(project, member), kind).toContainEqual([a.entry_seq, project]);
       expect((await read(other.project, approver)).map((x) => x[0])).not.toContain(a.entry_seq);
     }
+  }));
+  // AC-107 (T-GOD02-13, migration 0246): the entry keeps the project, so the entry stays when the subject and the act's row are both gone
+  it("a member reads the entry after an act deleted its subject and another act deleted the row of the act", () => withRollback(db, async () => {
+    const approver = await f.person("Approver Person"); const member = await f.person("Member Person");
+    const { project } = await f.project(approver, [member]); const other = await f.project(approver);
+    const d = (await q<{ id: string }>(`insert into drafts (project_id, title, created_by) values ($1, 'Draft', $2) returning id`, [project, approver]))[0].id;
+    const changed = await act("god_change", ["C-26"], "drafts", d, { p_fields: { title: "Titled by an act" } });
+    const gone = await act("god_delete", ["C-26"], "drafts", d);
+    const read = async (p: string, who: string) => ((await rpc("god_entries_for_project", [p, who])).entries as { seq: number; project_id: string }[]).map((e) => [Number(e.seq), e.project_id]);
+    for (const a of [changed, gone]) await act("god_delete", ["core:record_immutable"], "god_acts", a.act_id);
+    expect(await read(project, member)).toEqual(expect.arrayContaining([[changed.entry_seq, project], [gone.entry_seq, project]]));
+    const seqs = (await read(other.project, approver)).map((x) => x[0]);
+    expect(seqs).not.toContain(changed.entry_seq); expect(seqs).not.toContain(gone.entry_seq);
+    expect(await rpc("verify_god_chain", [null, null])).toBeNull();
+  }));
+  it("a correction keeps the project of the subject that it names, also when it names only the id and the subject is deleted later", () => withRollback(db, async () => {
+    const approver = await f.person("Approver Person"); const one = (await f.project(approver)).project; const two = (await f.project(approver)).project;
+    const draft = async (p: string) => (await q<{ id: string }>(`insert into drafts (project_id, title, created_by) values ($1, 'Draft', $2) returning id`, [p, approver]))[0].id;
+    const a = await act("god_change", ["C-26"], "drafts", await draft(one), { p_fields: { title: "T" } });
+    const right = await draft(two);
+    const c = await rpc("correct_god_entry", [a.entry_seq, "The act names the wrong draft.", JSON.stringify({ subject_id: right }), U.stephen, rid()]);
+    const plain = await rpc("correct_god_entry", [a.entry_seq, "A note only.", "{}", U.stephen, rid()]);
+    expect(await q(`select subject_project as p from god_record where seq = any($1) order by seq`, [[a.entry_seq, c.entry_seq, plain.entry_seq]])).toEqual([{ p: one }, { p: two }, { p: null }]);
+    await act("god_delete", ["C-26"], "drafts", right);
+    const seqs = async (p: string) => ((await rpc("god_entries_for_project", [p, approver])).entries as { seq: number }[]).map((e) => Number(e.seq));
+    for (const p of [one, two]) expect(await seqs(p)).toEqual(expect.arrayContaining([a.entry_seq, c.entry_seq, plain.entry_seq]));
   }));
   it("while the act's row is there, the project is the project at the proposal, also when the act moved the record to another project", () => withRollback(db, async () => {
     const approver = await f.person("Approver Person"); const one = (await f.project(approver)).project; const two = (await f.project(approver)).project;

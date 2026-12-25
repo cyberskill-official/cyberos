@@ -1704,6 +1704,23 @@ describe("review round 5: a restore excuses only what it explains; copies verifi
     expect(copyChainBreak([], { seq: 0, entry_sha256: ZERO_SHA256 })).toBeNull();   // the empty record
     expect(Object.keys(rows[0].text!).sort()).toEqual([...GOD_RECORD_COLUMNS].sort());
   });
+  // AC-107 (T-GOD02-13): a backup from before migration 0246 has no column subject_project
+  it("a copy without the column subject_project is a verified chain; without the column, a copy that held a value is not, and no other column can be missing", async () => {
+    const without = (g: GodRows, c: string): GodRows => { const at = g.columns.indexOf(c); return { ...g, columns: g.columns.filter((x) => x !== c), rows: g.rows.map((r) => r.filter((_, i) => i !== at)) }; };
+    const breaks = (g: GodRows) => { const rows = copyRows(g.columns, g.rows)!; const last = rows[rows.length - 1]; return copyChainBreak(rows, { seq: last.seq, entry_sha256: last.entry_sha256 }); };
+    expect(HONEST_ROWS.rows.every((r) => r[HONEST_ROWS.columns.indexOf("subject_project")] === null)).toBe(true);
+    expect(breaks(HONEST_ROWS)).toBeNull(); expect(breaks(without(HONEST_ROWS, "subject_project"))).toBeNull();
+    expect(breaks(without(HONEST_ROWS, "granter_id"))).toBe(1);
+    const out = await inTx(async () => {
+      await q(`select append_god_entry('grant', jsonb_build_object('holder_id', $1::text, 'holder_kind', 'person', 'subject_kind', 'projects', 'subject_id', $2::text))`,
+        [U.stephen, (await q<{ id: string }>(`insert into projects (name, created_by) values ('copy', $1) returning id`, [U.stephen])).rows[0].id]);
+      return { g: await godRows(), rows: await readRecordRows(installerDb), head: await headNow() };
+    });
+    expect(verifyChain(out.rows, null)).toBeNull(); expect(out.rows[out.rows.length - 1].text.subject_project).not.toBeNull();
+    expect(breaks(out.g)).toBeNull(); expect(breaks(without(out.g, "subject_project"))).toBe(out.head.seq);
+    const at = out.g.columns.indexOf("subject_project");
+    expect(breaks({ ...out.g, rows: out.g.rows.map((r) => (r[0] === "1" ? r.map((v, i) => (i === at ? randomUUID() : v)) : r)) })).toBe(1);   // a value that somebody added
+  });
   it("the column carried is read as jsonb's own text form, as jsonb_build_object nests it (not as a JSON string, as jsonb_populate_record would)", async () => {
     const out = await inTx(async () => {
       await state.db!.exec(`${OFF} delete from god_record where seq > 0; ${ON}`);

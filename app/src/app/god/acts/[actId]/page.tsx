@@ -4,7 +4,7 @@ import { when } from "@/ui/ItemList";
 import { offScreen } from "@/ui/ModuleOff";
 import type { GodActView } from "@/domain/godActs";
 import { tokenStateText } from "@/domain/god";
-import { ACT_APPROVAL_STATE_TEXT, ACT_STATE_TEXT, ACT_USE_STATE_TEXT, isActState, isNameLine, nameSegments, shownLines, statementSections, valueSegments, type StatementSection } from "../../statement";
+import { ACT_APPROVAL_STATE_TEXT, ACT_STATE_TEXT, ACT_USE_STATE_TEXT, isActState, isNameLine, isRiskLine, nameSegments, shownLines, statementSections, valueSegments, type StatementSection } from "../../statement";
 import { StatementActions } from "./StatementActions";
 export const dynamic = "force-dynamic";
 
@@ -41,8 +41,8 @@ export default async function GodActPage({ params }: { params: Promise<{ actId: 
       <ul aria-labelledby="who-acts">
         {/* each name in the same bounded span as the statement's, so a name cannot pass as the fallback or the agent wording (review round 12, L4) */}
         <li>Holder: <Name text={a.holder} />{a.holder_kind === "service" ? ", an agent" : ""}</li>
-        {/* an unattended act's approver of record is the person who granted the right (revision v0.26.8, REQ-GOD-09) */}
-        <li>Approver: {a.approver === null ? "the person who granted this agent the override right, through the standing statement" : <Name text={a.approver} />}</li>
+        {/* an unattended act's approver of record is a person, by name (REQ-GOD-09; revision v0.44, T-GOD02-10); no name when that account is gone */}
+        <li>Approver: {a.approver === null ? "the approver of record of this agent's override right, through the standing statement" : <Name text={a.approver} />}</li>
         {/* a directed act's direction token, by its state from the server: only a valid token lets the act be approved (revision v0.26.8) */}
         {a.direction_token_state !== null && <li data-direction-token-state={a.direction_token_state}>Direction token: {tokenStateText(a.direction_token_state)}
           {a.direction_token_state !== "valid" && a.state === "proposed" ? ". The act cannot be approved; it can be cancelled." : ""}</li>}
@@ -54,7 +54,7 @@ export default async function GodActPage({ params }: { params: Promise<{ actId: 
         const l = shownLines(p.title, p.lines);
         return (
           <Panel key={p.title} title={p.title}>
-            <ul data-statement-part={p.title}>{l.shown.map((t, i) => <li key={i}><Line title={p.title} text={t} /></li>)}</ul>
+            <ul data-statement-part={p.title}>{l.shown.map((t, i) => <li key={i}>{isRiskLine(t) ? <strong data-statement-risk>{t}</strong> : <Line title={p.title} text={t} />}</li>)}</ul>
             <Detail title={p.title} lines={l.detail} />
           </Panel>
         );

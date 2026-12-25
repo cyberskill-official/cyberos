@@ -10,6 +10,7 @@ import { DirectionTokenList } from "@/ui/DirectionTokens";
 import { CREDENTIAL_LOST, IdentityControls, ShownOnce, credentialShown } from "@/app/admin/AdminActions";
 import { primaryAction } from "@/ui/steps";
 import type { DirectionTokenView } from "@/domain/godActs";
+import { GOD_STANDING_RISKS, GOD_STANDING_WORDS_MAX } from "@/domain/god";
 
 const { renderToStaticMarkup } = createRequire(import.meta.url)("react-dom/server") as { renderToStaticMarkup: (el: ReactElement) => string };
 const token = (id: string, state: DirectionTokenView["state"]): DirectionTokenView => ({ token_id: id, identity_id: "i", identity_name: "Agent", person_id: "p",
@@ -42,5 +43,11 @@ describe("a register or rotate answer with no credential (M-3)", () => {
     expect(renderToStaticMarkup(createElement(ShownOnce, { credential: null }))).toBe("");
     const row = renderToStaticMarkup(createElement(IdentityControls, { identity: { user_id: "i", name: "Agent", retired_at: null, is_god: false } as never }));
     expect(row).toContain("Rotate the credential of Agent");
+  });
+  it("the grant to an agent shows the two risks that the application adds, between the box for the owner's words and the approval (T-GOD03-06, REQ-GOD-03)", () => {
+    const html = (more = {}) => renderToStaticMarkup(createElement(IdentityControls, { identity: { user_id: "i", name: "Agent", retired_at: null, is_god: false, ...more } as never })).replace(/&#x27;/g, "'");
+    const at = [`maxLength="${GOD_STANDING_WORDS_MAX}"`, ...Object.values(GOD_STANDING_RISKS), "Approve the statement and grant the override right to Agent"].map((t) => html().indexOf(t));
+    expect(at.every((x) => x > 0)).toBe(true); expect([...at].sort((a, b) => a - b)).toEqual(at);
+    expect(html({ is_god: true })).not.toContain("data-standing-risks");   // nothing to approve for a holder
   });
 });

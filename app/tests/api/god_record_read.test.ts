@@ -11,6 +11,7 @@
 import { describe, it, expect, beforeAll, vi } from "vitest";
 import { randomUUID } from "node:crypto";
 import { boot, as, ctx, res, state, serverMock } from "./_harness";
+import { GOD_RISK_TEXT } from "@/domain/god";
 import { U } from "../db";
 vi.mock("@/db/server", () => serverMock());
 /** The backup store the export routes read their anchor from: none (no Blob token) unless a test sets one, which counts its reads. */
@@ -109,6 +110,20 @@ describe.skipIf(REMOTE)("who reads the whole GOD record (AC-GOD-03 readers part;
     expect(r.status).toBe(200);
     expect((r.body.entries as GodEntry[]).map((e) => e.seq)).toContain(secondSeq);
   });
+  // T-GOD03-06 (REQ-GOD-04, REQ-GOD-06): the entry keeps what the approver read, also when the row that the act deleted is gone
+  it("the entry of an act that deletes a row of the audit trail has the warning in its statement, and stays after the row is gone", async () => {
+    const [{ id }] = (await state.db!.query<{ id: string }>(`select request_id as id from request_log order by created_at limit 1`)).rows;
+    const [{ s }] = (await state.db!.query<{ s: string }>(`select god_subject_sha256('request_log', $1) as s`, [id])).rows;
+    const [{ p }] = (await state.db!.query<{ p: { act_id: string; statement_sha256: string } }>(
+      `select propose_god_act('god_delete', '["core:record_immutable"]', 'request_log', $1, $2, '{}', null, null, $3, $4) as p`, [id, s, U.stephen, randomUUID()])).rows;
+    const [{ a }] = (await state.db!.query<{ a: { state: string; entry_seq: number } }>(`select approve_god_act($1, $2, $3, $4) as a`, [p.act_id, p.statement_sha256, U.stephen, randomUUID()])).rows;
+    expect(a.state).toBe("applied");
+    expect((await state.db!.query(`select 1 from request_log where request_id = $1`, [id])).rows).toEqual([]);
+    as(U.stephen);
+    const e = ((await record()).body.entries as GodEntry[]).find((x) => x.seq === Number(a.entry_seq))!;
+    expect(e).toMatchObject({ operation: "god_delete", subject_kind: "request_log", subject_id: id, content_gone: true, statement_sha256: p.statement_sha256 });
+    expect(e.statement!.split("\n")).toContain(GOD_RISK_TEXT.auditLoss);
+  });
   it("refused 403 [god:not_god_holder] with the rule's sentence: a member, an outsider, an agent without GOD, a person not admitted", async () => {
     for (const who of [U.demo, U.outsider, U.pending]) {
       as(who);
@@ -179,7 +194,9 @@ describe.skipIf(REMOTE)("the GOD record export (REQ-GOD-07, REQ-GOD-08)", () => 
       expect(raw.status).toBe(200);
       expect(raw.headers.get("content-disposition")).toMatch(/^attachment; filename="god-record-[0-9a-f-]{36}\.json"$/);
       const b = await raw.json();
-      const rows = (await state.db!.query<{ j: unknown[] }>(`select jsonb_agg(to_jsonb(g) order by g.seq) as j from god_record g`)).rows[0].j;
+      // an entry with no project of its subject has no key subject_project, as its digest does not cover it (0246)
+      const rows = (await state.db!.query<{ j: Array<Record<string, unknown>> }>(`select jsonb_agg(to_jsonb(g) order by g.seq) as j from god_record g`)).rows[0].j
+        .map(({ subject_project, ...r }) => (subject_project === null ? r : { ...r, subject_project }));
       expect(b.files["records/god_record.json"]).toEqual(rows);
       expect(b.manifest).toMatchObject({ kind: "god-record", god_record: { ok: true, anchor_source: "none", anchor: null, first_bad_seq: null,
         head: { seq: rows.length } } });

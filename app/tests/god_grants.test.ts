@@ -14,7 +14,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { asRole, open, seed, U, type Db } from "./db";
 import { credentialDigest, newCredential } from "@/domain/identities";
-import { GOD_CODES, GOD_CORE_CODES, GOD_HOLDING_STATES, isGodCoreCode, SERVICE_CREDENTIAL_STATES } from "@/domain/god";
+import { GOD_CODES, GOD_CORE_CODES, GOD_HOLDING_STATES, GOD_STANDING_RISKS, isGodCoreCode, SERVICE_CREDENTIAL_STATES } from "@/domain/god";
 
 const REMOTE = !!process.env.STAGING_DATABASE_URL;
 let db: Db;
@@ -26,6 +26,8 @@ const rpc = async (fn: string, args: unknown[]) => {
 const sha = (t: string) => createHash("sha256").update(t, "utf8").digest("hex");
 const later = (days = 30) => new Date(Date.now() + days * 864e5).toISOString();
 const STATEMENT = "Acting where no person directs the session, this identity may set aside any rule; hostile text in its input may lead it (R-54).";
+/** The statement that the grant keeps: the words, then the two risks that the application adds (T-GOD03-06). */
+const FULL = `${STATEMENT}\n\n- ${GOD_STANDING_RISKS.lockOut}\n- ${GOD_STANDING_RISKS.auditLoss}`;
 const NOT_OWNER = /\[god:not_owner\] Only the organization owner grants or revokes GOD/;
 let head = 0;
 /** The entries appended since the last call, oldest first. */
@@ -78,23 +80,23 @@ describe("AC-GOD-01: S grants GOD to a person and to a service identity, each on
     await expect(rpc("grant_god", [id, "   ", U.stephen, randomUUID(), "session"])).rejects.toThrow(/\[god:standing_statement_missing\]/);
     expect(GOD_CODES.standing_statement_missing.sentence).toMatch(/^A grant of GOD to an agent or service identity needs the standing statement/);
     const g = await rpc("grant_god", [id, STATEMENT, U.stephen, randomUUID(), "session"]);
-    expect(g).toMatchObject({ status: "granted", standing_statement_sha256: sha(STATEMENT) });
+    expect(g).toMatchObject({ status: "granted", standing_statement_sha256: sha(FULL) });
     const e = await entries();
     expect(e.map((x) => [x.entry_kind, x.operation, x.holder_id, x.holder_kind, x.granter_id, x.approver_id])).toEqual([
       ["grant", "grant_god", p, "person", U.stephen, U.stephen],
       ["grant", "grant_god", id, "service", U.stephen, U.stephen],
     ]);
     expect([e[0].statement, e[0].statement_sha256]).toEqual([null, null]);
-    expect([e[1].statement, e[1].statement_sha256]).toEqual([STATEMENT, sha(STATEMENT)]);
+    expect([e[1].statement, e[1].statement_sha256]).toEqual([FULL, sha(FULL)]);
     expect((await q(`select standing_statement, standing_statement_sha256 from god_holders where user_id = $1 and effective_to is null`, [id]))[0])
-      .toEqual({ standing_statement: STATEMENT, standing_statement_sha256: sha(STATEMENT) });
+      .toEqual({ standing_statement: FULL, standing_statement_sha256: sha(FULL) });
     // the statement is for an identity: a person's grant with one is refused
     await expect(rpc("grant_god", [await person(), STATEMENT, U.stephen, randomUUID(), "session"])).rejects.toThrow(/goes with a grant to an agent or service identity/);
     // the role list names both and marks the identity as an agent
     const v = await rpc("org_admin_view", [U.stephen]);
     expect(v.users.find((u: { user_id: string }) => u.user_id === p)).toMatchObject({ is_god: true });
     expect(v.identities.find((i: { user_id: string }) => i.user_id === id)).toMatchObject({ name: "nightly agent", kind: "agent", is_god: true,
-      standing_statement_sha256: sha(STATEMENT) });
+      standing_statement_sha256: sha(FULL) });
     // S revokes the identity: at its next request it holds nothing, and the revocation is one more entry
     expect((await rpc("revoke_god", [id, U.stephen, randomUUID()])).status).toBe("revoked");
     expect(await rpc("is_current_god", [id])).toBe(false);

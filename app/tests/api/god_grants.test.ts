@@ -7,6 +7,7 @@ import { describe, it, expect, beforeAll, vi } from "vitest";
 import { createHash, randomUUID } from "node:crypto";
 import { boot, as, res, state, serverMock } from "./_harness";
 import { U } from "../db";
+import { GOD_STANDING_RISKS } from "@/domain/god";
 import { admitted, endMembership, handedOut, member, outcome, q, queuedAsMember, queuedInAct, REMOVED, rpc, sentByServer, switchSdd, TAKEN_BACK, unattended, WAITS, waitingSetup, type Waiting } from "./_waiting_requests";
 vi.mock("@/db/server", () => serverMock());
 import { POST as register } from "@/app/api/v1/admin/identities/route";
@@ -18,6 +19,8 @@ const post = (url: string, body: unknown, headers: Record<string, string> = {}) 
 const grant = (body: Record<string, unknown>, headers: Record<string, string> = {}) => res(grants(post("/api/v1/admin/god/grants", { requestId: randomUUID(), ...body }, headers)));
 const revoke = (userId: string, headers: Record<string, string> = {}) => res(revocations(post("/api/v1/admin/god/revocations", { userId, requestId: randomUUID() }, headers)));
 const STATEMENT = "This identity runs where no person directs the session; it may set aside any rule, and text it reads may mislead it (R-54).";
+/** The statement that the grant keeps: the words, then the two risks that the application adds (T-GOD03-06). */
+const FULL = `${STATEMENT}\n\n- ${GOD_STANDING_RISKS.lockOut}\n- ${GOD_STANDING_RISKS.auditLoss}`;
 const sha = (t: string) => createHash("sha256").update(t, "utf8").digest("hex");
 let identity: string; let credential: string;
 const newest = async () => (await state.db!.query<{ entry_kind: string; holder_id: string; statement_sha256: string | null }>(
@@ -39,8 +42,8 @@ describe("AC-GOD-01 through the routes", () => {
     expect(await grant({ userId: identity, standingStatement: "" })).toMatchObject({ status: 422, body: { reason: "god:standing_statement_missing" } });
     expect(await grant({ userId: identity, standingStatement: 42 })).toMatchObject({ status: 422 });
     const g = await grant({ userId: identity, standingStatement: STATEMENT });
-    expect(g).toMatchObject({ status: 201, body: { status: "granted", user_id: identity, standing_statement_sha256: sha(STATEMENT) } });
-    expect(await newest()).toMatchObject({ entry_kind: "grant", holder_id: identity, statement_sha256: sha(STATEMENT) });
+    expect(g).toMatchObject({ status: 201, body: { status: "granted", user_id: identity, standing_statement: FULL, standing_statement_sha256: sha(FULL) } });
+    expect(await newest()).toMatchObject({ entry_kind: "grant", holder_id: identity, statement_sha256: sha(FULL) });
   });
   it("a holder who is not S is refused 403 not_owner: the person by session, the identity by its credential", async () => {
     as(U.demo);
