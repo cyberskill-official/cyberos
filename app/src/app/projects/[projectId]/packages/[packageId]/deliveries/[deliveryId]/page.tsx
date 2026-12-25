@@ -168,7 +168,7 @@ export default async function DeliveryPage({ params }: { params: Promise<{ proje
                 : r.uncounted_proof ? <>proof <strong>{r.uncounted_proof.verdict}</strong> by {prover} {r.uncounted_proof.assessor} ({when(r.uncounted_proof.at)}) <em>{UNCOUNTED_PROOF_TEXT.lead}{r.uncounted_proof.reason ? `: ${UNCOUNTED_PROOF_TEXT.reasons[r.uncounted_proof.reason]}` : ""}.</em></>
                 : <em>no proof by {prover} yet</em>}
               {/* the reason stands on a version that Gate 2 can still decide; a proof by direct request is stored and does not count */}
-              {decidable && r.contract_refusal && <p>A proof of this run does not count at delivery acceptance (Gate 2): {PROOF_CONTRACT_REFUSALS[r.contract_refusal]}. If this version changes generated units, the project approver records a generation contract for this revision, and the submitter submits a new version that names a run of that contract.</p>}
+              {decidable && r.contract_refusal && <p>A proof of this run does not count at delivery acceptance (Gate 2): {PROOF_CONTRACT_REFUSALS[r.contract_refusal]}. A version that changes generated units needs such a proof. For it, the project approver records a generation contract for this revision. Then the submitter submits a new version that names a run of that contract.</p>}
               {r.can_prove && <ProofActions run={r} place={i} generatedUnits={s.generated_scope.generated_units} primary={primaryProof(s) === r.id} />}</li>); })}</ul></>}
           {/* review_present: the review Gate 2 counts, by someone other than the current approver (C-11; 0109 own_review_present). It
               decides only an undecided version; a decided one lists its reviews, since its reviewer may be appointed approver later */}

@@ -13,8 +13,9 @@ export type SubmitInput = { packageId: string; deliveryId: string | null; title:
   /** The run manifests that produced the delivered version (DEC-133); the transition checks project and output commit. */
   runs: string[] };
 
-/** Whose turn a blocker is on the stage of a package (StageFacts): the submitter's, with a new version, or the person's who assesses. */
-export type BlockerTurn = "submitter" | "evidence reviewer";
+/** Whose turn a blocker is on the stage of a package (StageFacts): the submitter's, with a new version; the person's who assesses;
+ *  or, for a blocking finding, the project approver's or the raiser's, who resolve it (REQ-J05-02). */
+export type BlockerTurn = "submitter" | "evidence reviewer" | "finding resolver";
 /** Every code that acceptance_blockers returns (migration 0255, tested equal; REQ-J05-02, AC-101), with whose turn it is. A blocker is
  *  `[<code>] <sentence>`. A screen decides by the code, never by the sentence: the sentence holds text that people write, and its words
  *  can change. `assess`: the blocker asks for an assessment of a criterion, so the delivery stays in review (REQ-DAY-10).
@@ -34,7 +35,7 @@ export const ACCEPTANCE_BLOCKERS: Partial<Record<string, { turn: BlockerTurn; as
   "sdd:assessed_by_approver": { turn: "evidence reviewer", assess: true },
   "team:assessor_not_allowed": { turn: "evidence reviewer", assess: true },
   "team:no_evidence_reviewer": { turn: "evidence reviewer" },
-  "sdd:finding_open": { turn: "evidence reviewer" },
+  "sdd:finding_open": { turn: "finding resolver" },
 };
 /** The declaration of a blocker, read from the code at its start. A text with no declared code is the evidence reviewer's: a screen
  *  never says "decide" while Gate 2 still refuses. */

@@ -261,6 +261,26 @@ describe.skipIf(!REMOTE)("audit: no grant outlives an admission end (0135, REQ-K
     });
     expect(await currentMember(p, x)).toBe(0);
   });
+  // review of bd75992e4, L-1 (REQ-SRC-08): the approver of the time after the wait for the coverage lock decides, not of the start
+  it("a unit version that waits for the coverage lock while S appoints a new approver: the old approver takes nothing out, the new one does", async () => {
+    const p = await project(); const unit = "app/src/race";
+    const inScope = async () => (await db.query<{ u: string }>(`select generated_scope_units($1) as u`, [p])).rows.length;
+    for (const [cls, by] of [["generated", U.demo], ["transitional", U.demo]])
+      await db.query(`insert into coverage_units (project_id, unit, classification, rationale, created_by) values ($1, $2, $3, 'written directly', $4)`, [p, unit, cls, by]);
+    expect(await inScope()).toBe(1);
+    const version = (actor: string) => [p, unit, "excluded", "race", "{}", "eligible", actor, randomUUID()];
+    await withSessions(db, 2, async ([a, b]) => {
+      for (const [from, to, sender, left] of [[U.stephen, U.demo, U.stephen, 1], [U.demo, U.stephen, U.stephen, 0]] as const) {
+        expect(await currentApprover(p)).toEqual([from]);
+        await a.query("begin"); await a.query(`select pg_advisory_xact_lock(hashtextextended('coverage:' || $1::text, 0))`, [p]);
+        const args = version(sender); const wait = b.query(call("record_coverage_unit", args), args);
+        for (let i = 0; i < 300; i++) { if ((await db.query<{ w: boolean }>(`select $1::int = any(pg_blocking_pids($2::int)) as w`, [a.pid, b.pid])).rows[0].w) break; await sleep(50); if (i === 299) throw new Error("the version did not wait"); }
+        await rpc("appoint_approver", [p, to, U.stephen, randomUUID()]);
+        await sleep(20); await a.query("commit"); await wait;
+        expect(await inScope()).toBe(left);
+      }
+    });
+  });
   it("appoint_approver waiting on an end is refused; the project keeps its approver", async () => {
     const p = await project(); const x = await person();
     await withSessions(db, 2, async ([a, b]) => {

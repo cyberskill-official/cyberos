@@ -83,3 +83,53 @@ describe("a proof is offered only where Gate 2 can count it (AC-95)", () => {
     expect([...def.matchAll(/then '([a-z_]+)'/g)].map((m) => m[1]).sort()).toEqual(Object.keys(PROOF_CONTRACT_REFUSALS).sort());
   });
 });
+
+// Review of bd75992e4, H-1 (REQ-SRC-08, AC-59, AC-42): record_proof writes a new version of each unit of the proof and copies its
+// classification. The approver did not choose that classification, so the version takes no unit out of generated scope.
+describe("a proof takes no unit out of generated scope (REQ-SRC-08)", () => {
+  const UNIT = "app/src/gen";
+  const inScope = async (project: string) => (await t.rpc("generated_units_changed", [project, [`${UNIT}/a.ts`]])) as unknown as string[];
+  const without = async (project: string, sub: { id: string; sha: string }, actor: string) => t.rpc("gate2_accept", [sub.id, sub.sha, actor, rid(), null,
+    JSON.stringify({ applies: false, changed_units: [`${UNIT}/a.ts`], coverage_version: await t.rpc("coverage_inventory_version", [project]) })]);
+  const latest = (project: string) => t.one<{ classification: string; last_proof_id: string | null; created_by: string }>(
+    `select classification, last_proof_id, created_by from coverage_units where project_id = $1 and unit = $2 order by seq desc limit 1`, [project, UNIT]);
+  const taken = (project: string, by: string) => t.one(`insert into coverage_units (project_id, unit, classification, rationale, created_by) values ($1, $2, 'transitional', 'written directly', $3) returning id`, [project, UNIT, by]);
+  for (const verdict of ["pass", "fail"]) for (const units of [[UNIT], [UNIT, UNIT]]) {
+    it(`one person: the approver's proof (${verdict}, the unit named ${units.length} time(s)) keeps the unit in scope, and Gate 2 refuses; the approver's own version takes it out`, async () => {
+      const A = await t.person(); const { project, pkg } = await t.project(A); const rev = await t.revision(pkg, A);
+      await t.independentReview(project, rev, A); await t.approve(rev, A);
+      const k = await t.generated(project, rev, A); const run = await t.run(k, rev, A);
+      const sub = await t.submit(pkg, rev, A, { runs: [run] }); await t.assess(sub, A); await t.independentReview(project, sub, A, "Reviewer Bot 2.1", "delivery");
+      await taken(project, U.demo); expect(await inScope(project)).toEqual([UNIT]);
+      await t.rpc("record_proof", [run, verdict, "checked", JSON.stringify(units), A, rid()]);
+      expect(await latest(project)).toMatchObject({ classification: "transitional", created_by: A, last_proof_id: expect.any(String) });
+      expect(await inScope(project)).toEqual([UNIT]);
+      await expect(without(project, sub, A)).rejects.toThrow(/ERR_/);
+      expect(await t.count("decisions where submission_id = $1", [sub.id])).toBe(0);
+      // the approver's own version keeps the link to the proof, and it takes the unit out
+      await new Promise((r) => setTimeout(r, 2));
+      await t.rpc("record_coverage_unit", [project, UNIT, "transitional", "taken out by the approver", "{}", "eligible", A, rid()]);
+      expect((await latest(project)).last_proof_id).not.toBeNull();
+      expect(await inScope(project)).toEqual([]);
+      expect(await without(project, sub, A)).toMatchObject({ status: "accepted" });
+    });
+  }
+  for (const verdict of ["pass", "fail"]) it(`separate people: the evidence reviewer's proof (${verdict}) keeps the unit in scope, also when the evidence reviewer becomes the approver`, async () => {
+    const x = await team(); const k = await contract(x.project, x.rev.id, x.A); const run = await t.run(k, x.rev, x.D);
+    await taken(x.project, x.C); expect(await inScope(x.project)).toEqual([UNIT]);
+    await t.rpc("record_proof", [run, verdict, "checked", JSON.stringify([UNIT]), x.R, rid()]);
+    expect(await inScope(x.project)).toEqual([UNIT]);
+    // the approver's proof, as a GOD act can record it: the row that record_proof writes, in one transaction
+    await t.one(`with p as (insert into proofs (project_id, run_manifest_id, kind, verdict, assessed_by) values ($1, $2, 'clean-regeneration', $3, $4) returning id)
+      insert into coverage_units (project_id, unit, classification, rationale, last_proof_id, created_by) select $1, $5, 'transitional', 'copied', p.id, $4 from p returning id`, [x.project, run, verdict, x.A, UNIT]);
+    expect(await inScope(x.project)).toEqual([UNIT]);
+    await new Promise((r) => setTimeout(r, 2));
+    await t.rpc("record_coverage_unit", [x.project, UNIT, "excluded", "taken out by the approver", "{}", "eligible", x.A, rid()]);
+    expect(await inScope(x.project)).toEqual([]);
+  });
+  // each writer of a unit version is known: a new one must say here if it is the approver's own choice
+  it("only record_coverage_unit and record_proof write a version of a unit", async () => {
+    const { rows } = await db.query<{ f: string }>(`select p.proname as f from pg_proc p join pg_namespace s on s.oid = p.pronamespace where s.nspname = 'public' and p.prosrc ~* '(insert\\s+into|update|merge\\s+into)\\s+(public\\.)?coverage_units\\M' order by 1`);
+    expect(rows.map((r) => r.f)).toEqual(["record_coverage_unit", "record_proof"]);
+  });
+});

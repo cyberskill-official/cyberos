@@ -167,7 +167,7 @@ describe("a run whose generation contract is not approved for the delivered revi
       ["commit u2", { revision: other, by: U.stephen }, "is not for the revision that this version implements"],
       ["commit u3", { revision: "own", by: U.demo }, "was not approved by the project approver of that time"]] as const) {
       const x = await deliver(title, contract); as(R);
-      const said = `${lead}its generation contract ${words}. If this version changes generated units, the project approver records a generation contract for this revision, and the submitter submits a new version that names a run of that contract.`;
+      const said = `${lead}its generation contract ${words}. A version that changes generated units needs such a proof. For it, the project approver records a generation contract for this revision. Then the submitter submits a new version that names a run of that contract.`;
       let html = await x.html(); expect(html, title).toContain(said); expect(html).not.toContain("Proof verdict for ");
       expect((await proofItems(R)).filter((w) => w.href.endsWith(x.d))).toEqual([]);
       expect((await post(x.run, "pass", "by direct request", [])).status).toBe(201);
