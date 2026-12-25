@@ -50,7 +50,7 @@ describe("god_change: the named fields of the subject, inside the act that names
       expect((await q<{ b: string; g: boolean }>(`select before_sha256 as b, content_gone as g from god_record where act_id = $1`, [a.act_id]))[0]).toEqual({ b: before, g: false });
     });
   });
-  it("outside an applying act it is refused, whatever the caller; with no fields or an unknown field the act is refused at approval", async () => {
+  it("outside an applying act it is refused, whatever the caller; with no fields the act is refused at approval, with an unknown field at the proposal", async () => {
     await withRollback(db, async () => {
       await expect(rpc("god_change", ["projects", project, JSON.stringify({ name: "x" }), U.stephen, rid()])).rejects.toThrow(invariant);
     });
@@ -59,9 +59,7 @@ describe("god_change: the named fields of the subject, inside the act that names
       await expect(approve(a)).rejects.toThrow(/\[core:input_shape\] An input is not of the shape the operation takes: name the fields to change/);
     });
     await withRollback(db, async () => {
-      const a = await propose("god_change", ["C-26"], "projects", project, { p_fields: { no_such_field: 1 } });
-      await refused(() => approve(a), /a field named is not one of the record/);
-      expect((await q<{ state: string }>(`select state from god_acts where id = $1`, [a.act_id]))[0].state).toBe("proposed");
+      await refused(() => propose("god_change", ["C-26"], "projects", project, { p_fields: { no_such_field: 1 } }), /\[core:input_shape\] .*each name is a field of the record/);
     });
   });
   it("during a maintenance window it is refused without core:maintenance and applied with it (DEC-386)", async () => {

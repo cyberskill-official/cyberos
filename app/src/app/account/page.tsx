@@ -1,3 +1,4 @@
+import { UNATTENDED_NOTICE } from "@/ui/noticeText";
 import { frameData, hiddenWhy, loadView, moduleStatesNow, offered } from "@/ui/load";
 import { Gate, Panel, Shell } from "@/ui/Shell";
 import { offScreen } from "@/ui/ModuleOff";
@@ -65,7 +66,7 @@ function OwnNotices({ view, states }: { states: ModuleStates; view: { email_on: 
   return <div data-notices={view.email_on ? "on" : "off"}>
     {!view.mail_verified && <p>Email is not set up for this organization.</p>}
     {view.email_on ? <><p>Email notices are on. {said ? <>{said} If you turn your notices off here, none is sent to you.</>
-      : "While SDD is off, no notice is sent. If you turn them off now, none is sent when SDD is on again."}</p><TurnNoticesOff /></>
-      : <p>Email notices are off. You can turn them on again on <Term states={states}>My work</Term> when SDD is on.</p>}
+      : "While SDD is off, no notice is sent. If you turn them off now, none is sent when SDD is on again."} {UNATTENDED_NOTICE}</p><TurnNoticesOff /></>
+      : <p>Email notices are off. {UNATTENDED_NOTICE} You can turn them on again on <Term states={states}>My work</Term> when SDD is on.</p>}
   </div>;
 }

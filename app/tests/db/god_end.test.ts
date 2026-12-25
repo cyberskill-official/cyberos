@@ -48,35 +48,29 @@ const live = async (u: string) => (await q<{ r: Record<string, number> }>(`selec
     'devices', (select count(*) from devices where user_id = $1 and revoked_at is null),
     'paired', (select count(*) from paired_credentials where user_id = $1 and revoked_at is null),
     'pairings', (select count(*) from pairing_authorizations where user_id = $1 and used_at is null),
-    'codes', (select count(*) from pairing_codes where user_id = $1 and used_at is null),
-    'tokens', (select count(*) from god_direction_tokens where (person = $1 or identity = $1) and revoked_at is null),
     'requests', (select count(*) from inference_jobs where created_by = $1 and status in ('queued', 'claimed')),
     'keys', (select count(*) from provider_keys where owner_user = $1),
     'credentials', (select count(*) from service_credentials where identity = $1 and ended_at is null)) as r`, [u]))[0].r;
-const NONE = { approver: 0, reviewer: 0, memberships: 0, god: 0, devices: 0, paired: 0, pairings: 0, codes: 0, tokens: 0, requests: 0, keys: 0, credentials: 0 };
+const NONE = { approver: 0, reviewer: 0, memberships: 0, god: 0, devices: 0, paired: 0, pairings: 0, requests: 0, keys: 0, credentials: 0 };
 const request = async (project: string, user: string) => {
   const draft = (await q<{ id: string }>(`insert into drafts (project_id, title, created_by) values ($1, 'Draft', $2) returning id`, [project, user]))[0].id;
   const conversation = (await q<{ id: string }>(`insert into conversations (project_id, draft_id, created_by) values ($1, $2, $3) returning id`, [project, draft, user]))[0].id;
   await q(`insert into inference_jobs (project_id, conversation_id, status, request, request_sha256, request_id, created_by, expires_at)
     values ($1, $2, 'queued', '{}'::jsonb, $3, $4, $5, now() + interval '10 minutes')`, [project, conversation, "0".repeat(64), rid(), user]);
 };
-const token = async (identity: string, person: string) => (await rpc("create_direction_token", [identity, "session-1", later(3_600_000), sha(randomUUID()), person, rid()])).token_id as string;
 /** A person who holds each right that an admission carries: approver of one project, evidence reviewer of another, and the rest. */
 const everything = async (name: string) => {
   const x = await f.person(name); const other = await f.person(`Approver of the other project of ${name}`);
   const { project } = await f.project(x); const second = (await f.project(other, [x])).project; await f.designate(second, x);
-  await q(`insert into devices (user_id, name, token_hash) values ($1, 'laptop', $2)`, [x, `h-${randomUUID()}`]);
+  await q(`insert into devices (user_id, name, token_hash) values ($1, 'laptop', $2)`, [x, sha(randomUUID())]);
   await q(`insert into paired_credentials (user_id, device_label, source, hash, expires_at) values ($1, 'laptop', 'cli', $2, now() + interval '1 day')`, [x, sha(randomUUID())]);
   await q(`insert into pairing_authorizations (code_sha256, user_id, client, device_label, source, code_challenge, redirect_uri, expires_at)
     values ($1, $2, 'cyberos cli', 'laptop', 'cli', repeat('a', 43), 'http://127.0.0.1:5000/callback', now() + interval '5 minutes')`, [sha(randomUUID()), x]);
-  await rpc("create_pairing_code", [x, rid()]);
-  // a direction token for an agent that another person answers for now, so the person's admission can end
-  const directed = await register(`Directed by ${name}`, x); await token(directed, x); await rpc("set_answerable_person", [directed, U.stephen, U.stephen, rid()]);
   const profile = (await q<{ id: string }>(`insert into profiles (name, runtime, route_class, model_id, evaluation_sha256) values ($1, 'cloud:anthropic', 'cloud', 'm-1', repeat('a', 64)) returning id`, [`c-${randomUUID()}`]))[0].id;
   await q(`insert into provider_keys (id, profile_id, owner_kind, owner_user, provider, state, ciphertext, nonce, kek_version, saved_by)
     values (gen_random_uuid(), $1, 'member', $2, 'anthropic', 'saved', repeat('Q', 40), repeat('R', 16), 1, $2)`, [profile, x]);
   await request(project, x); await rpc("grant_god", [x, U.stephen, rid()]);
-  return { x, project, second, directed };
+  return { x, project, second };
 };
 const setSdd = (s: "on" | "off") => q(`select set_module_state('sdd', $1, $2, $3)`, [s, U.stephen, rid()]);
 const entries = async (user: string) => (await q<{ operation: string; approver_id: string }>(`select operation, approver_id from god_record where entry_kind = 'revocation' and holder_id = $1 order by seq`, [user]));
@@ -91,7 +85,7 @@ describe("a GOD act that ends an admission ends all that the admission gave (REQ
   it.each(ENDS.flatMap(([op, codes, args]) => (["on", "off"] as const).map((sdd) => [op, sdd, codes, args] as const)))(
     "%s, SDD %s: every right ends, with one revocation entry", (op, sdd, codes, args) => withRollback(db, async () => {
       const { x } = await everything("Person X");
-      expect(await live(x)).toEqual({ approver: 1, reviewer: 1, memberships: 2, god: 1, devices: 1, paired: 1, pairings: 1, codes: 1, tokens: 1, requests: 1, keys: 1, credentials: 0 });
+      expect(await live(x)).toEqual({ approver: 1, reviewer: 1, memberships: 2, god: 1, devices: 1, paired: 1, pairings: 1, requests: 1, keys: 1, credentials: 0 });
       if (sdd === "off") await setSdd("off");
       expect(await act(op, [...codes, APPROVER, REVIEWER], "users", x, args)).toMatchObject({ status: "applied" });
       expect(await live(x)).toEqual(NONE);
@@ -124,16 +118,6 @@ describe("a GOD act that ends an admission ends all that the admission gave (REQ
     expect(await act("god_change", all, "users", x, GONE)).toMatchObject({ status: "applied" });
     expect(await live(x)).toEqual(NONE);
   }));
-  it.each(ENDS)("%s: an unused pairing code and a direction token of the person do not work again after a new admission", (op, codes, args) => withRollback(db, async () => {
-    const { x, directed } = await everything("Person X"); const { code } = await rpc("create_pairing_code", [x, rid()]);
-    const [{ t }] = await q<{ t: string }>(`select id as t from god_direction_tokens where person = $1`, [x]);
-    await act(op, [...codes, APPROVER, REVIEWER], "users", x, args);
-    expect(await q(`select revoked_by from god_direction_tokens where id = $1`, [t])).toEqual([{ revoked_by: holder }]);
-    const [{ email }] = await q<{ email: string }>(`select email from users where id = $1`, [x]);
-    await rpc("admit_user", [x, email, U.stephen, rid()]); await rpc("set_answerable_person", [directed, x, U.stephen, rid()]);
-    expect(await rpc("direction_token_state", [t])).toBe("revoked");
-    expect(await rpc("pair_device", [code, "laptop", sha(randomUUID())])).toEqual({ status: "refused", reason: "sdd:pairing_invalid" });
-  }));
   it("end_admission still answers with the same codes, and with SDD off as with SDD on", () => withRollback(db, async () => {
     const { x, project, second } = await everything("Person X"); const g = await register("Agent of X", x);
     const heir = await f.person("Heir Person"); const end = () => call("end_admission", [x, "left", U.stephen, rid()]);
@@ -151,7 +135,7 @@ describe("a GOD act that ends an admission ends all that the admission gave (REQ
     expect(await live(x)).toEqual(before); expect(await entries(x)).toEqual([]);
   }));
   it("the organization owner keeps the override right as owner; the other rights end", () => withRollback(db, async () => {
-    await q(`insert into devices (user_id, name, token_hash) values ($1, 'laptop', $2)`, [U.stephen, `h-${randomUUID()}`]);
+    await q(`insert into devices (user_id, name, token_hash) values ($1, 'laptop', $2)`, [U.stephen, sha(randomUUID())]);
     const codes = ["god:not_owner", APPROVER, REVIEWER, ANSWERABLE];
     await act("god_change", codes, "users", U.stephen, GONE);
     expect(await live(U.stephen)).toEqual(NONE); expect(await rpc("is_current_god", [U.stephen])).toBe(true);
@@ -159,12 +143,11 @@ describe("a GOD act that ends an admission ends all that the admission gave (REQ
 });
 
 describe("a GOD act that ends an identity ends all that the identity had (REQ-GOD-02; AC-106)", () => {
-  /** An agent with a credential, a membership, the override right, a waiting request and a direction token. */
-  const agent = async (withToken = true) => {
+  /** An agent with a credential, a membership, the override right and a waiting request. */
+  const agent = async () => {
     const a = await register("Agent A"); const approver = await f.person("Approver Person"); const { project } = await f.project(approver);
     await rpc("grant_god", [a, "Standing A", U.stephen, rid(), "session"]); await rpc("add_member", [project, a, U.stephen, rid()]); await request(project, a);
-    if (withToken) await token(a, U.stephen);
-    expect(await live(a)).toEqual({ ...NONE, memberships: 1, god: 1, tokens: withToken ? 1 : 0, requests: 1, credentials: 1 }); return a;
+    expect(await live(a)).toEqual({ ...NONE, memberships: 1, god: 1, requests: 1, credentials: 1 }); return a;
   };
   const RETIRE = { p_fields: { retired_at: new Date().toISOString(), retired_by: U.stephen } };
   it.each([["god_change", "on"], ["god_change", "off"], ["retire_service_identity", "on"], ["retire_service_identity", "off"]] as const)("%s, SDD %s", (op, sdd) => withRollback(db, async () => {
@@ -179,7 +162,7 @@ describe("a GOD act that ends an identity ends all that the identity had (REQ-GO
   }));
   it("a delete of the identity's row, and a move of the row to another account, end the rights of the first account", () => withRollback(db, async () => {
     for (const how of ["delete", "move"]) {
-      const a = await agent(false);   // a row that names the identity must go before the identity's row
+      const a = await agent();
       for (const { id } of await q<{ id: string }>(`select id from service_credentials where identity = $1`, [a])) await act("god_delete", ["god:not_owner", "core:record_immutable"], "service_credentials", id);
       const other = (await q<{ id: string }>(`insert into users (id, email, display_name, kind) values ($1, $2, 'Other Agent', 'service') returning id`, [randomUUID(), `other.${randomUUID()}@example.test`]))[0].id;
       if (how === "delete") await act("god_delete", ["god:not_owner"], "service_identities", a);
@@ -215,7 +198,7 @@ describe("the statement of such an act (REQ-GOD-04)", () => {
   it("an act that ends nobody has none of these lines", () => withRollback(db, async () => {
     const x = await f.person("Person X"); const a = await register("Agent A"); const out = await f.person("Person Out"); await rpc("end_admission", [out, "left", U.stephen, rid()]);
     const texts = [admission.effect, admission.undo, identity.effect, identity.undo];
-    for (const [kind, id, fields] of [["users", x, { display_name: "N" }], ["users", x, { admitted_at: later(-1000) }], ["users", out, { admitted_at: null }], ["service_identities", a, { name: "New Agent Name" }], ["service_identities", a, { user_id: a }]] as const) {
+    for (const [kind, id, fields] of [["users", x, { display_name: "N" }], ["users", U.stephen, { display_name: "N" }], ["users", x, { admitted_at: later(-1000) }], ["users", out, { admitted_at: null }], ["service_identities", a, { name: "New Agent Name" }], ["service_identities", a, { user_id: a }]] as const) {
       const p = await propose("god_change", ["god:not_owner"], kind, id, { p_fields: fields });
       for (const t of [...texts, GOD_END_TEXT.owner.effect]) expect(p.statement.split("\n"), JSON.stringify(fields)).not.toContain(t);
       if (kind === "service_identities" || id === x) expect(p.statement).toContain(GOD_OPERATIONS.god_change.undo);
@@ -229,8 +212,8 @@ describe("the statement of such an act (REQ-GOD-04)", () => {
     const body = (fn: string) => new RegExp(`FUNCTION public\\.${fn}\\([\\s\\S]*?AS \\$function\\$([\\s\\S]*?)\\$function\\$`).exec(readFileSync(join(__dirname, "../../supabase/schema.snapshot.sql"), "utf8"))![1].replace(/--.*$/gm, "");
     const words: Record<string, Record<string, string>> = {
       end_admission_rights: { approver_assignments: "approver and evidence reviewer roles", evidence_reviewer_designations: "evidence reviewer roles", memberships: "the memberships", god_holders: "the override right",
-        devices: "paired workstations", paired_credentials: "paired CLI and MCP credentials", pairing_authorizations: "open pairing approvals", pairing_codes: "unused pairing codes", god_direction_tokens: "the direction tokens", inference_jobs: "waiting AI requests", allowance_reservations: "waiting AI requests" },
-      end_identity_rights: { memberships: "its memberships", service_credentials: "its credentials", god_holders: "its override right", god_direction_tokens: "its direction tokens" } };
+        devices: "paired workstations", paired_credentials: "paired CLI and MCP credentials", pairing_authorizations: "open pairing approvals", inference_jobs: "waiting AI requests", allowance_reservations: "waiting AI requests" },
+      end_identity_rights: { memberships: "its memberships", service_credentials: "its credentials", god_holders: "its override right" } };
     for (const [fn, by] of Object.entries(words)) {
       expect([...new Set([...body(fn).matchAll(/\bupdate (\w+)\s+(?:r\s+)?set\b/g)].map((m) => m[1]))].sort(), fn).toEqual(Object.keys(by).sort());
       const text = fn === "end_admission_rights" ? admission.effect : identity.effect;

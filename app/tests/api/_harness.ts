@@ -9,7 +9,9 @@ import { withRequestHash } from "../../src/db/requestHash";
 
 export const state: { db: Db | null; actor: string | null; project: string; blobs: Map<string, Uint8Array<ArrayBuffer>>;
   signedUploads: Map<string, { upsert?: boolean } | undefined>; blobTypes: Map<string, string>;
-  /** The storage gives no answer to any call (an outage), as storage-js reports it. */ storageDown: boolean } = { db: null, actor: null, project: "", blobs: new Map(), signedUploads: new Map(), blobTypes: new Map(), storageDown: false };
+  /** The storage gives no answer to any call (an outage), as storage-js reports it. */ storageDown: boolean;
+  /** The time that the health check's count of the unattended GOD acts reads. A shared database keeps the GOD entries of other
+   *  tests, so a test of another alert sets a time before them (T-GOD02-11). */ godCountAt?: string } = { db: null, actor: null, project: "", blobs: new Map(), signedUploads: new Map(), blobTypes: new Map(), storageDown: false };
 const NO_ANSWER = { data: null, error: { name: "StorageUnknownError", message: "fetch failed" } };
 
 /** The browser's PUT to a signed upload URL (key bucket/path), modelled on storage-api: a path that was never signed is
@@ -91,7 +93,8 @@ function fakeClient(rls = false) {
   const asCaller = <T>(f: () => Promise<T>) => callAs(rls, f);
   return {
     from: fromTable(rls),
-    rpc: async (fn: string, args: Record<string, unknown>) => {
+    rpc: async (fn: string, given: Record<string, unknown>) => {
+      const args = fn === "ops_god_unattended" && state.godCountAt ? { ...given, p_now: state.godCountAt } : given;
       rpcCalls.push({ fn, args: { ...args } });
       const keys = Object.keys(args);
       const call = `${fn}(${keys.map((k, i) => `${k} => $${i + 1}`).join(", ")})`;

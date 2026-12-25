@@ -114,6 +114,9 @@ describe("the installer's upgrade carries the GOD history into the record (AC-88
       expect(added).toEqual(["end_admission_rights", "end_identity_rights", "exports_entitled_export", "retire_service_identity", "revoke_god", "service_identity_retired_memberships", "turn_notices_off"]);
       after.module_core_writers = (after.module_core_writers as Record<string, unknown>[]).filter((r) => !added.includes(r.name));
     }
+    // 0243 (T-GOD02-11): each present reader of the record starts the email of the unattended acts at the last entry
+    expect(after.notice_observations).toEqual([{ user_id: U.stephen, last_count: 0, observed_at: null, god_seq: 5 }]);
+    after.notice_observations = [];
     for (const [t, rows] of Object.entries(before)) {
       const old = rows as Record<string, unknown>[]; const cols = old.length ? Object.keys(old[0]) : [];
       const now = (after[t] as Record<string, unknown>[]).map((r) => {

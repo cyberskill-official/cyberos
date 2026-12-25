@@ -90,8 +90,9 @@ export const APPROVAL_FUNCTIONS = ["gate1_approve", "gate2_accept", "approve_god
 export const SESSION_ONLY_GOD_FUNCTIONS = ["grant_god", "revoke_god", "correct_god_entry", "set_answerable_person"] as const satisfies readonly (typeof APPROVAL_FUNCTIONS)[number][];
 
 /** The functions a route reaches that ask whether the caller holds GOD (ADR-017 point 2): each takes `p_channel` and asks the
- *  two-argument is_current_god with it, so a paired credential is never a GOD holding (`paired_not_god`). */
-export const ACTOR_GOD_FUNCTIONS = ["delivery_view", "god_entries_for_project", "god_record_view", "god_subject_digest", "package_view",
+ *  two-argument is_current_god with it, so a paired credential is never a GOD holding (`paired_not_god`). god_reads_record asks it for
+ *  the reads of the GOD record (T-GOD02-10). */
+export const ACTOR_GOD_FUNCTIONS = ["delivery_view", "god_entries_for_project", "god_reads_record", "god_record_view", "god_subject_digest", "package_view",
   "project_view", "propose_god_act", "revision_view",
   // T-GOD03-10 (D-083): a current GOD holder reads the requests that S grants and decides on member keys for S
   "request_view", "requests_view", "set_member_keys"] as const;

@@ -56,7 +56,7 @@ describe("S ends a person's admission in one change (REQ-KEY-09, AC-KEY-03)", ()
     const u = await person(), p = await cloud();
     await allow(p);
     await q(`insert into god_holders (user_id, granted_by) values ($1, $3), ($2, $3)`, [u, U.demo, U.stephen]);   // not the only holder
-    await q(`insert into devices (user_id, name, token_hash) values ($1, 'laptop', $2)`, [u, `h-${randomUUID()}`]);
+    await q(`insert into devices (user_id, name, token_hash) values ($1, 'laptop', $2)`, [u, randomUUID().replace(/-/g, "").padEnd(64, "0")]);
     await q(`insert into paired_credentials (user_id, device_label, source, hash, expires_at) values ($1, 'laptop', 'cli', $2, now() + interval '1 day')`, [u, "c".repeat(64)]);   // migration 0164
     expect(await saveKey(transitionClient(), { profileId: p, ownerKind: "member", key: MKEY, actorId: u, requestId: randomUUID() })).toMatchObject({ status: "saved" });
     const draft = (await rpc("create_draft", [state.project, "Before the end", u, randomUUID()])).draft_id as string;
