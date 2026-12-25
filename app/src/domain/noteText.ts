@@ -46,9 +46,12 @@ export type NotePreview = { notes: { id: string; content_sha256: string; state: 
 export type NoteSend = { status: "sent" | "unchanged"; notes: Pick<Note, "id" | "state" | "sent_at" | "sent_by_name" | "sent_channel">[]; title: string; text: string;
   text_sha256: string; issue_url: string | null; no_issue: "no_origin" | "too_long" | null; file_name: string };
 
-/** The characters that can hide a part of a text on a screen: each control character (not the tab and not the end of a line), the line
- *  separator U+2028 and the paragraph separator U+2029 (nobody types them, and a screen can show nothing for them), each direction character, and each tag character, which carries text that no screen shows. The flags of some regions (Scotland) use tag
- *  characters, so they are refused too. The marks of right-to-left languages hide nothing and are permitted (note_hides, tested equal; the kit's sdd_note.py refuses the same). A write and an edit refuse them. */
+/** The characters that can hide a part of a text on a screen. A write and an edit refuse them.
+ *  - Each control character, but not the tab and not the end of a line.
+ *  - The line separator U+2028 and the paragraph separator U+2029. Nobody types them, and a screen can show nothing for them.
+ *  - Each direction character. The marks of right-to-left languages hide nothing, so they are permitted.
+ *  - Each tag character: it carries text that no screen shows. The flags of some regions (Scotland) use them, so they are refused too.
+ *  note_hides has the same list, tested equal, and the kit's sdd_note.py refuses the same. */
 const HIDING: readonly (readonly [number, number])[] = [[0x0, 0x8], [0xb, 0x1f], [0x7f, 0x9f], [0x2028, 0x202e], [0x2066, 0x2069], [0xe0000, 0xe007f]];
 const hides = (c: string): boolean => { const n = c.codePointAt(0)!; return HIDING.some(([from, to]) => n >= from && n <= to); };
 const codePoint = (c: string) => `U+${c.codePointAt(0)!.toString(16).toUpperCase().padStart(4, "0")}`;

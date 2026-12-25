@@ -12485,7 +12485,7 @@ begin
     raise exception 'ERR_UNPROCESSABLE: [core:input_shape] An input is not of the shape the operation takes: a note names a module and its version, the place in one line of 1 to 500 characters, and gives what went wrong, the proposed change and the evidence (1 to 8000 characters each)' using errcode = 'P0001';
   end if;
   if note_hides(p_place) or note_hides(p_problem) or note_hides(p_proposal) or note_hides(p_evidence) then
-    raise exception 'ERR_UNPROCESSABLE: [core:input_shape] An input is not of the shape the operation takes: a note has no control character, no direction character and no tag character, because these can hide text in the preview' using errcode = 'P0001';
+    raise exception 'ERR_UNPROCESSABLE: [core:input_shape] An input is not of the shape the operation takes: a note has no control character, no line separator (U+2028), no paragraph separator (U+2029), no direction character and no tag character, because these can hide text in the preview' using errcode = 'P0001';
   end if;
 end $function$;
 -- no EXECUTE beyond the owner: FUNCTION public.note_shape_check(p_module text, p_module_version text, p_place text, p_problem text, p_proposal text, p_evidence text)

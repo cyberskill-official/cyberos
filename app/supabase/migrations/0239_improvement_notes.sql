@@ -15,12 +15,14 @@
 --                    application reads each file one time and stores the digests here. left_out is true for a file that the rule does
 --                    not read: it is larger than the limit, or it is not text. The preview says how many files that are.
 -- note_reader        who reads a note: a current member of its project. S reads it only as a member. Outside a project: S.
+-- note_hides         true for a text with a character that can hide a part of it on a screen. A write and an edit refuse it.
 -- note_state         the one state of a note (notes.ts NOTE_STATES): written, then sent.
 -- note_sha256        the digest of what a note says. An edit and a send name it, so nobody edits or sends a text that he did not see.
 -- note_brief         a note without its four texts: the answer of a write and of an edit. The request log keeps each answer, and a
 --                    person can remove a secret from a note, so the log must not hold the text.
 -- write_note         a person or an agent account writes a note: in a project where it is a current member, or outside a project.
 -- edit_note          a reader of the note changes its text. A sent note is not changed (core:note_sent).
+-- note_sender        who sends a note: an admitted person, in the signed-in browser session only. The list and the send use it.
 -- send_notes         marks the notes sent, after the application made the preview and found no flag (src/domain/notes.ts). Only a
 --                    person sends (core:note_sender_not_person), and only in the signed-in browser session: each other channel is
 --                    refused first, also for a repeated request (core:note_send_needs_session). The row keeps the channel. A note
@@ -159,15 +161,17 @@ language sql immutable set search_path = public as $$
 $$;
 revoke execute on function note_field(text) from public, anon, authenticated, service_role;
 
--- the shape of a note's fields, one definition for write_note and edit_note; notes.ts gives the same limits to the screens
--- true when a text has a character that can hide a part of it on a screen: a control character (not the tab and not the end of a line),
--- the line separator U+2028, the paragraph separator U+2029, a direction character, or a tag character (it carries text that no screen shows). A person decides from the preview, so a write and an edit refuse such a text, and the preview flags a
--- stored one (noteText.ts HIDING, tested equal). A stored note with such a character stays readable, and an edit removes it.
+-- True when a text has a character that can hide a part of it on a screen. These are the control characters (not the tab and not the end
+-- of a line), the line separator U+2028, the paragraph separator U+2029, the direction characters and the tag characters. A tag
+-- character carries text that no screen shows. A person decides from the preview, so a write and an edit refuse such a text. The preview
+-- flags a stored one. A stored note with such a character stays readable, and an edit removes it. noteText.ts HIDING is tested equal.
 create function note_hides(p_text text) returns boolean
 language sql immutable set search_path = public as $$
   select coalesce(p_text ~ '[\u0001-\u0008\u000B-\u001F\u007F-\u009F\u2028-\u202E\u2066-\u2069\U000E0000-\U000E007F]', false)
 $$;
 revoke execute on function note_hides(text) from public, anon, authenticated, service_role;
+
+-- the shape of a note's fields, one definition for write_note and edit_note; notes.ts gives the same limits to the screens
 create function note_shape_check(p_module text, p_module_version text, p_place text, p_problem text, p_proposal text, p_evidence text) returns void
 language plpgsql immutable set search_path = public as $$
 begin
@@ -178,7 +182,7 @@ begin
     raise exception 'ERR_UNPROCESSABLE: [core:input_shape] An input is not of the shape the operation takes: a note names a module and its version, the place in one line of 1 to 500 characters, and gives what went wrong, the proposed change and the evidence (1 to 8000 characters each)' using errcode = 'P0001';
   end if;
   if note_hides(p_place) or note_hides(p_problem) or note_hides(p_proposal) or note_hides(p_evidence) then
-    raise exception 'ERR_UNPROCESSABLE: [core:input_shape] An input is not of the shape the operation takes: a note has no control character, no direction character and no tag character, because these can hide text in the preview' using errcode = 'P0001';
+    raise exception 'ERR_UNPROCESSABLE: [core:input_shape] An input is not of the shape the operation takes: a note has no control character, no line separator (U+2028), no paragraph separator (U+2029), no direction character and no tag character, because these can hide text in the preview' using errcode = 'P0001';
   end if;
 end $$;
 revoke execute on function note_shape_check(text, text, text, text, text, text) from public, anon, authenticated, service_role;

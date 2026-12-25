@@ -165,5 +165,10 @@ export const releaseVersion = (): string | null => process.env.CYBEROS_RELEASE |
 export const MODULE_ORIGIN = "MODULE_ORIGIN";
 export function moduleOrigin(env: Env = process.env): string | null {
   const raw = env[MODULE_ORIGIN]?.trim();
-  return raw ? bareHttps(raw, MODULE_ORIGIN, "the address of the modules' origin repository, an https address with no user, query or fragment").href.replace(/\/+$/, "") : null;
+  if (!raw) return null;
+  const expect = "the address of the modules' origin repository, an https address with the path of a repository and no user, query or fragment";
+  const u = bareHttps(raw, MODULE_ORIGIN, expect);
+  // an address with no path names no repository, so the link of a sent note could not work
+  if (/^\/*$/.test(u.pathname)) throw new InstallationConfigError(MODULE_ORIGIN, "malformed", expect);
+  return u.href.replace(/\/+$/, "");
 }

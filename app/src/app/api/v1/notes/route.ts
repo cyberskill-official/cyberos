@@ -9,7 +9,8 @@
 // writes a note, in a project where it is a current member, or outside a project (projectId null). 200 {status: written, note}.
 // The note in the answer has no text (note_brief), because the request log keeps the answer.
 // - 404 for a project where the actor is not a current member. 403 `core:not_admitted` outside a project.
-// - 422 `core:input_shape` for a field of the wrong shape, and for a control, direction or tag character, which can hide text.
+// - 422 `core:input_shape` for a field of the wrong shape, and for a character that can hide text (HIDING in
+//   noteText.ts): a control, direction or tag character, the line separator or the paragraph separator.
 import { NextResponse } from "next/server";
 import { transitionClient } from "@/db/server";
 import { requireUuid } from "@/domain/membership";

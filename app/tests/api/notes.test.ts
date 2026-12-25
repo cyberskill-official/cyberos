@@ -7,7 +7,9 @@ import { describe, it, expect, afterAll, beforeAll, vi } from "vitest";
 import { createHash, randomUUID } from "node:crypto";
 import http from "node:http";
 import https from "node:https";
+import { createRequire } from "node:module";
 import net from "node:net";
+import type { ReactElement } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { boot, as, ctx, res, rpcCalls, state, serverMock } from "./_harness";
 import { asRole, U } from "../db";
@@ -24,6 +26,8 @@ import unseenCases from "../support/note_unseen_cases.json";
 import { COMPARED_FILE_MAX, HIDDEN_LINE, previewNotes, sendNotes } from "@/domain/notes";
 import { comparedLines, flaggedWords, hidingCharacters, NOTE_LIMITS, NOTE_STATES, noteOfLine, previewText, sentText, SENT_TEXT_MAX, unseenCharacters, withoutUnseen, type NotePreview } from "@/domain/noteText";
 vi.mock("@/db/server", () => serverMock());
+vi.mock("next/navigation", async (orig) => ({ ...(await orig<object>()), useRouter: () => ({ refresh: () => undefined, push: () => undefined }) }));
+import NotesPage from "@/app/notes/page";
 import { GET as list, POST as write } from "@/app/api/v1/notes/route";
 import { GET as one, PUT as edit } from "@/app/api/v1/notes/[noteId]/route";
 import { GET as preview } from "@/app/api/v1/notes/preview/route";
@@ -532,6 +536,9 @@ describe("the send (REQ-NOTE-02, AC-NOTE-01)", () => {
       expect((await editAs(writer, n.id, n.content_sha256, { evidence: v })).status).toBe(422);
       await expect(f.rpc("write_note", [project, "sdd", "1", "p", v, "p", "p", writer, randomUUID()])).rejects.toThrow(/core:input_shape.*can hide text/);
     }
+    // the database itself refuses it in each of the four texts
+    for (const at of [3, 4, 5, 6]) { const a: unknown[] = [project, "sdd", "1", "p", "p", "p", "p", writer, randomUUID()]; a[at] = "one \u202e two";
+      await expect(f.rpc("write_note", a), String(at)).rejects.toThrow(/core:input_shape.*line separator \(U\+2028\).*can hide text/); }
     expect((await writeAs(writer, { problem: "a tab\tand\r\ntwo lines \u{1F468}\u200d\u{1F469}" })).status).toBe(200);
     await q(`update improvement_notes set problem = $2 where id = $1`, [n.id, hide]);   // as a row from before the rule
     expect((await oneAs(writer, n.id)).body.problem).toBe(hide);
@@ -539,6 +546,9 @@ describe("the send (REQ-NOTE-02, AC-NOTE-01)", () => {
     expect(codes(p.body)).toEqual([`${line}:hiding-character`]); expect(p.body.text).toContain("A short one [U+001B][8mthat a terminal conceals[U+001B][28m and more"); expect(hidingCharacters(p.body.text.replaceAll("\n", ""))).toEqual([]);
     expect((await sendAs(writer, [n.id], p.body.text_sha256)).body.reason).toBe("core:note_flagged");
     const e = await editAs(writer, n.id, (await oneAs(writer, n.id)).body.content_sha256); expect([e.status, codes((await previewAs(writer, n.id)).body)]).toEqual([200, []]);
+    // the place is in the title of the preview, which shows such a character by its name too
+    await q(`update improvement_notes set place = $2 where id = $1`, [n.id, "the \u202e screen"]);
+    expect((await previewAs(writer, n.id)).body.title).toContain("the [U+202E] screen");
   });
   it("a character that draws nothing, inside a key or a project line, hides nothing from the rules; elsewhere it is counted and sent", async () => {
     const key = ["AK", "IA", "Q7M2X5RT3VNPK6WZ"].join(""); const split = `${key.slice(0, 9)}\u200b${key.slice(9)}`;
@@ -591,5 +601,20 @@ describe("the send (REQ-NOTE-02, AC-NOTE-01)", () => {
     const before = await all(); const n = await note(writer); const e = await editAs(writer, n.id, n.content_sha256, { problem: "Another text." });
     const p = await previewAs(writer, n.id); await sendAs(writer, [n.id], p.body.text_sha256); expect(e.status).toBe(200);
     expect(await all()).toEqual(before);
+  });
+});
+
+describe("the Notes page reads the address and the installation", () => {
+  const { renderToStaticMarkup } = createRequire(import.meta.url)("react-dom/server") as { renderToStaticMarkup: (el: ReactElement) => string };
+  const page = async (before?: string) => { as(writer); try { return renderToStaticMarkup(await NotesPage({ searchParams: Promise.resolve({ before }) })); } finally { as(U.stephen); } };
+  it("`before` gives the older notes only; a wrong MODULE_ORIGIN shows its reason; the form has the version of the release", async () => {
+    const older = await note(writer, { place: "the older place" }); const newer = await note(writer, { place: "the newer place" });
+    await q(`update improvement_notes set written_at = now() + interval '1 day' where id = $1`, [older.id]); await q(`update improvement_notes set written_at = now() + interval '2 days' where id = $1`, [newer.id]);
+    const first = await page(); expect(first).toContain("the newer place"); expect(first).toContain("the older place"); expect(first).not.toContain("data-note-send-stopped"); expect(first).toContain('value="unknown"');
+    const next = await page(newer.id); expect(next).toContain("the older place"); expect(next).not.toContain("the newer place"); expect(next).toContain("Show the newest notes");
+    try {
+      process.env.MODULE_ORIGIN = "https://code.example.test/"; vi.stubEnv("CYBEROS_RELEASE", "2026.12.9");
+      const h = await page(); expect(h).toMatch(/<p data-note-send-stopped="true">[^<]*MODULE_ORIGIN/); expect(h).toContain('value="2026.12.9"');
+    } finally { process.env.MODULE_ORIGIN = ORIGIN; vi.unstubAllEnvs(); }
   });
 });

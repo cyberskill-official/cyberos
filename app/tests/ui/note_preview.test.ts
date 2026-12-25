@@ -16,7 +16,7 @@ import { releaseOfBuild } from "@/config/release";
 import { MODULES } from "@/domain/modules";
 import { secretFlags } from "@/domain/noteScan";
 import { ISSUE_ADDRESS_MAX, issueAddress, NOTE_STATES, noteModules, sentText, SENT_TEXT_MAX, type Note, type NotePreview, type NoteSend } from "@/domain/noteText";
-import { fieldsOf, flagWords, isComplete, NOTE_STATE_WORDS, NoteForm, NoteList, PreviewText, SentText, sendWords, tooManyWords, unseenWords } from "@/app/notes/NoteForms";
+import { canSend, fieldsOf, flagWords, isComplete, NOTE_STATE_WORDS, NoteForm, NoteList, PreviewText, SentText, sendWords, tooManyWords, unseenWords } from "@/app/notes/NoteForms";
 
 const { renderToStaticMarkup } = createRequire(import.meta.url)("react-dom/server") as { renderToStaticMarkup: (el: ReactElement) => string };
 const html = (el: ReactElement) => renderToStaticMarkup(el);
@@ -115,7 +115,7 @@ describe("the address of the prefilled issue", () => {
   const origin = "https://code.example.test/origin/modules";
   it("the origin is installation configuration: https only, none by default (AC-DIST-06)", () => {
     expect(moduleOrigin({})).toBeNull(); expect(moduleOrigin({ MODULE_ORIGIN: ` ${origin}/ ` })).toBe(origin);
-    for (const bad of ["http://code.example.test/x", "javascript:alert(1)", `${origin}?a=1`, `${origin}#a`, "https://u:p@code.example.test/x", "origin"]) expect(() => moduleOrigin({ MODULE_ORIGIN: bad }), bad).toThrow(InstallationConfigError);
+    for (const bad of ["http://code.example.test/x", "javascript:alert(1)", `${origin}?a=1`, `${origin}#a`, "https://u:p@code.example.test/x", "origin", "https://code.example.test", "https://code.example.test/", "https://code.example.test//"]) expect(() => moduleOrigin({ MODULE_ORIGIN: bad }), bad).toThrow(InstallationConfigError);
   });
   it("the address holds the exact text", () => {
     const t = sentText([said]); const u = new URL(issueAddress(origin, t).issue_url!); expect(`${u.origin}${u.pathname}`).toBe(`${origin}/issues/new`);
@@ -161,11 +161,15 @@ describe("the screens (REQ-NOTE-02; DEC-248 clauses 4 and 5)", () => {
     expect(sent).toContain("This note was sent before, and its text cannot change."); expect(sent).toContain("write a new note"); expect(sent).not.toContain("Edit the note");
     expect(flagWords({ line: 2, code: "project-content", what: "X." })).toBe("Line 2: X.");
   });
+  it("a preview can be sent only when nothing is flagged and nothing stops the installation from a send", () => {
+    const flag = { line: 1, code: "project-content" as const, what: "X." };
+    expect([canSend(aPreview(), null), canSend(aPreview(), "The setting is not correct."), canSend(aPreview({ flags: [flag] }), null)]).toEqual([true, false, false]);
+  });
   it("after a send: a link that the person opens in his own browser, and the export file; too long gives the file only", () => {
     const s: NoteSend = { status: "sent", notes: [], title: "T", text: "T\n\nb\n", text_sha256: "1", issue_url: "https://code.example.test/origin/modules/issues/new?title=T", no_issue: null, file_name: "f.txt" };
     const h = html(createElement(SentText, { s })); expect(h).toMatch(/<a href="https:\/\/code\.example\.test[^"]+" target="_blank" rel="noopener noreferrer">/); expect(h).toContain("Save the export file"); expect(h).toContain("nothing is filed until you submit it"); expect(h).toContain("If the page is not found, your account has no access to that repository: save the export file and send it to your supplier.");
-    const long = html(createElement(SentText, { s: { ...s, issue_url: null, no_issue: "too_long" } })); expect(long).toContain("too long"); expect(long).not.toContain("<a "); expect(long).toContain("Save the export file");
-    expect(html(createElement(SentText, { s: { ...s, issue_url: null, no_issue: "no_origin" } }))).toContain("names no origin repository");
+    const long = html(createElement(SentText, { s: { ...s, issue_url: null, no_issue: "too_long" } })); expect(long).toContain("too long"); expect(long).not.toContain("<a "); expect(long).toContain("Save the export file and send it to your supplier.");
+    expect(html(createElement(SentText, { s: { ...s, issue_url: null, no_issue: "no_origin" } }))).toMatch(/names no origin repository.*Save the export file and send it to your supplier\./);
     expect(sendWords({ ok: true, status: 200, data: { status: "unchanged" } })).toContain("sent before"); expect(sendWords({ ok: true, status: 200, data: { status: "sent" } })).toContain("Marked as sent");
   });
   it("the form has the version of the release of the build, or says where to read it (REQ-NOTE-01)", () => {

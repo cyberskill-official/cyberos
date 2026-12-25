@@ -117,12 +117,15 @@ export function SentText({ s }: { s: NoteSend }) {
   return (
     <div data-note-sent>
       <p>{s.issue_url ? <><a href={s.issue_url} target="_blank" rel="noopener noreferrer">Open the prefilled issue</a>. It opens in your browser with your own account, and nothing is filed until you submit it there. If the page is not found, your account has no access to that repository: save the export file and send it to your supplier. </>
-        : `${s.no_issue === "too_long" ? "The text is too long for a prefilled issue." : "This installation names no origin repository, so there is no prefilled issue."} Save the export file and send it to the origin of the module yourself. `}
+        : `${s.no_issue === "too_long" ? "The text is too long for a prefilled issue." : "This installation names no origin repository, so there is no prefilled issue."} Save the export file and send it to your supplier. `}
         <button onClick={() => saveText(s.file_name, s.text)}>Save the export file</button></p>
       <pre aria-label="The sent text">{s.text}</pre>
     </div>
   );
 }
+
+/** True when the shown preview can be sent: nothing is flagged, and nothing stops this installation from a send. */
+export const canSend = (p: Pick<NotePreview, "flags">, sendStopped: string | null): boolean => p.flags.length === 0 && sendStopped === null;
 
 /** The message for a settled send, from the server's answer: `unchanged` says that the notes were sent before. */
 export const sendWords = (r: ApiResult): string => ((r.data as { status?: string } | null)?.status === "unchanged"
@@ -166,7 +169,7 @@ export function NoteList({ notes, more, older = false, modules, maySend, sendSto
         { refresh: false, onOk: (r) => setPreview(r.data as NotePreview) }); }}>Make the preview</button>
       {preview && !sent ? <>
         <PreviewText p={preview} />
-        {maySend ? <button disabled={busy || preview.flags.length > 0 || sendStopped !== null} onClick={() => void run({ url: "/api/v1/notes/send", key: `note-send:${ids.join(",")}`, body: { notes: ids, textSha256: preview.text_sha256 } },
+        {maySend ? <button disabled={busy || !canSend(preview, sendStopped)} onClick={() => void run({ url: "/api/v1/notes/send", key: `note-send:${ids.join(",")}`, body: { notes: ids, textSha256: preview.text_sha256 } },
           sendWords, { onOk: (r) => setSent(r.data as NoteSend) })}>{preview.notes.every((n) => n.state === "sent") ? "Get the sent text again" : "Send this text"}</button> : <p>Only a person sends a note.</p>}
       </> : null}
       {sent ? <SentText s={sent} /> : null}
