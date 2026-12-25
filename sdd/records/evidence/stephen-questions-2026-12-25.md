@@ -1,4 +1,4 @@
-# Questions to Stephen of 2026-12-25 as shown (evidence for DEC-576 to DEC-592)
+# Questions to Stephen of 2026-12-25 as shown (evidence for DEC-576 to DEC-593)
 
 This file gives four questions exactly as Stephen saw them in one AskUserQuestion call of the coordinator session, with each option label and description, and his answer. Text is verbatim; nothing is translated or shortened. The answer to the second question is text that Stephen typed in place of an option label. The answer to the fourth question is a fact (the Vercel Production Branch), not a decision.
 
@@ -257,3 +257,20 @@ Options:
 
 
 Answer: Quy tắc, tắt được MCP (Recommended)
+
+## AskUserQuestion toolu_01QXRAc8ji7rP1oSibqw5JpE: shown 14:04:22, answered 14:37:10 +07 (07:04:22 and 07:37:10 UTC)
+
+One question, read from the coordinator session transcript. The question begins with a paragraph that the coordinator added (that the four answers were received, and that pull request 740 waits for approval); it is part of the text as shown.
+
+### Question (Xuất khi hết): DEC-593
+
+Mình đã nhận bốn câu trả lời. Còn một câu cuối, và PR #740 vẫn đang chờ bạn approve trên GitHub.
+
+Khi giấy phép SDD hết hạn, SDD tắt, nhưng văn bản đã duyệt hứa rằng chủ tổ chức (S) vẫn xuất được dữ liệu, để khách luôn có lối ra (REQ-ENT-05, AC-ENT-01, theo baseline v0.8). Lần kiểm tra SDD-ENT-01 thấy hai chỗ: không màn hình nào đưa nút xuất lúc đó, và S không thuộc một dự án thì bị từ chối như thể dự án không tồn tại. Hai văn bản đã duyệt nói khác nhau: REQ-ENT-05 nói S xuất "dữ liệu của nó", không nói phải là thành viên; bảng quyền và C-06 nói chỉ người duyệt của dự án xuất trọn bộ dự án, và vẫn phải là thành viên. REQ-ENT-05 chỉ nói nó khác quy tắc "module tắt", không nói nó khác quy tắc thành viên. Vì vậy chưa văn bản nào quyết điều này, và cần bạn chọn. Dù chọn cách nào, việc xây sau đó thêm một danh sách dự án có nút xuất trên tab Modules khi SDD hết hạn. Bản sao lưu của người vận hành vẫn giữ mọi dữ liệu trong mọi trường hợp. Sau khi hết hạn, S xuất dự án nào?
+
+Options:
+
+- Mọi dự án (Recommended): Lợi: lối ra của khách luôn mở, đúng lời hứa của REQ-ENT-05; không cần người duyệt của từng dự án còn ở đó; mỗi lần xuất được ghi lại. Riêng tư: S đọc được nội dung của dự án mà S không thuộc về, chỉ trong trường hợp này; các thành viên dự án không được hỏi trước. Hại: một ngoại lệ mới cho quy tắc thành viên; bảng quyền cần một câu thêm ở bản sửa đổi sau, và C-06 nằm trong hiến chương, nên bạn phải chấp nhận lại hiến chương.
+- Chỉ dự án S duyệt: Lợi: quy tắc thành viên giữ nguyên; dự án S không thuộc về vẫn riêng tư với S. Hại: dự án khác chỉ ra được qua bản sao lưu toàn hệ thống của người vận hành, không theo từng dự án; người duyệt của dự án đó cũng không tự xuất được vì SDD đã tắt; REQ-ENT-05 là văn bản nền (baseline), nên cần thêm một câu ở baseline, rồi sửa REQ-ENT-05 và AC-ENT-01 cho khớp.
+
+Answer: Mọi dự án (Recommended)
