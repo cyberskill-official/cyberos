@@ -46,7 +46,7 @@ RULES = ".github/gitleaks.toml"
 def tracked(paths, rev="HEAD"):
     """{path: (bytes, executable)} for the files under `paths` as committed at `rev`: the archive is built from git, so
     an untracked file, an uncommitted edit or a symlink's target never reaches a release (review 6066329394, nit c)."""
-    out = {}
+    out, found = {}, []
     git = ["git", "--no-replace-objects", "-C", str(ROOT)]   # a refs/replace entry never swaps in other content (6078274992)
     ls = subprocess.run([*git, "ls-tree", "-r", "-z", rev, "--", *paths], capture_output=True, check=True).stdout
     for entry in filter(None, ls.split(b"\0")):
@@ -55,8 +55,21 @@ def tracked(paths, rev="HEAD"):
         name = path.decode()
         if kind != b"blob" or mode not in (b"100644", b"100755"):
             raise SystemExit(f"{name}: not a regular file in git (mode {mode.decode()}); a release holds regular files only")
-        data = subprocess.run([*git, "cat-file", "blob", obj.decode()], capture_output=True, check=True).stdout
-        out[name] = (data, mode == b"100755")
+        found.append((name, obj, mode == b"100755"))
+    if not found: return out
+    # one git process reads each file: a process for each file made a test of the archive reach its time limit
+    command = [*git, "cat-file", "--batch"]
+    r = subprocess.run(command, input=b"".join(obj + b"\n" for _, obj, _ in found), capture_output=True, check=True)
+    at = 0
+    for name, obj, executable in found:   # for each object in this order: "<id> blob <size>", its bytes, a line end
+        end = r.stdout.find(b"\n", at); head = r.stdout[at:end].split() if end >= 0 else []
+        if len(head) != 3 or head[:2] != [obj, b"blob"]:   # for example "<id> missing", which git does not count as an error
+            raise subprocess.CalledProcessError(1, command, stderr=r.stderr + f"{name}: git cannot read {obj.decode()}".encode())
+        start, stop = end + 1, end + 1 + int(head[2])
+        if r.stdout[stop:stop + 1] != b"\n":
+            raise subprocess.CalledProcessError(1, command, stderr=r.stderr + f"{name}: git gave a part of {obj.decode()}".encode())
+        out[name] = (r.stdout[start:stop], executable)
+        at = stop + 1
     return out
 
 
