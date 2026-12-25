@@ -135,6 +135,11 @@ describe("GET /api/v1/tools for an agent account (REQ-CH-03; ADR-017 point 7; AD
       await q(`drop function agent_account_current(uuid)`);
     } finally { await q(`alter function agent_account_current_away(uuid) rename to agent_account_current`); }
   });
+  it("fails closed: a module whose state cannot be read is a 500, never a list that leaves its tools out", async () => {
+    await q(`alter function module_state(text) rename to module_state_away`);
+    try { expect((await list()).status).toBe(500); } finally { await q(`alter function module_state_away(text) rename to module_state`); }
+    expect((await list()).status).toBe(200);
+  });
 });
 
 describe("GET /api/v1/tools lists what the caller's rights allow (REQ-CH-02, REQ-CH-05)", () => {

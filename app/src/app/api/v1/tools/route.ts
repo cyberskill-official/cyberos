@@ -39,7 +39,6 @@ export const GET = (req: Request) => handle(req, async () => {
   const mayWrite = (runner.data as { may_write?: unknown } | null)?.may_write;   // true for a caller that has no runner
   if (admitted.error || owner.error || agent.error || runner.error || typeof admitted.data !== "boolean" || typeof owner.data !== "boolean"
     || typeof agent.data !== "boolean" || typeof mayWrite !== "boolean") throw new Error("the caller's rights could not be read");
-  if (switchable.some((id) => states[id] === null)) throw new Error("a module's state could not be read");
   const on = (m: ModuleEntry) => !m.switchable || states[m.id] === "on";
   const allowed = (t: ToolEntry) => (t.kind === "read" || mayWrite)
     && (t.rights === "admitted" ? admitted.data === true || agent.data === true : admitted.data === true && owner.data === true);
@@ -47,7 +46,8 @@ export const GET = (req: Request) => handle(req, async () => {
     .map(({ name, kind, method, route, summary, inputSchema }) => ({ name, module: m.id, kind, method, route, summary, inputSchema })));
   const off: OffTool[] = MODULES.flatMap((m) => {
     const why = m.switchable ? hiddenWhy(states, m)?.why : undefined;
-    if (!why || why === "unread") return [];
+    if (!why) return [];
+    if (why === "unread") throw new Error("a module's state could not be read");   // a 500, as for a right: never a list without the tools of that module
     const e = new DomainError("UNPROCESSABLE", why === "off" ? moduleOffMessage(m) : entitlementMessage(m, why));
     return (m.tools ?? []).filter(allowed).map((t) => ({ name: t.name, status: e.status, refusal: refusalBody(e) }));
   });

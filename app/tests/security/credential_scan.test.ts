@@ -5,6 +5,10 @@
 // to every method of every route file but the sign-in flow under /auth, through the two MCP forms and through the CLI. Then each
 // output is searched for each value in plain, base64, hex and URL-encoded forms and for a part of it (tests/keys_seed.ts).
 //
+// The sweep gives each id in a path a value of no record, so it reads the refusals. Then each GET with an id in its path gets the id
+// of a real record and answers 200 to a person, and to each credential that has the right; the
+// revocation of a credential answers 200 too. The success answers of the other writes with an id in the path are not read here.
+//
 // There are three answers that give a value on purpose: the approval gives the code, the token endpoint gives the credential once,
 // and the registration of an agent account gives its credential once. The test keeps these apart and checks that they give it.
 // The events of the stream are rows of the database, so the scan of the tables holds them. /auth reads no bearer:
@@ -22,6 +26,7 @@ import { boot, as, ctx, state, serverMock } from "../api/_harness";
 import { U, withRollback } from "../db";
 import { MemoryExportStore } from "../mirror-fakes";
 import { forms, scan, type Output } from "../keys_seed";
+import { teamFixtures } from "../team-fixtures";
 import { newPairedCredential, newPairingCode, secretDigest, CLI_CLIENT_ID } from "@/domain/pairing";
 import { newCredential } from "@/domain/identities";
 import { mailDigest, runNotices, type NoticeMessage } from "@/domain/notices";
@@ -50,7 +55,7 @@ const walk = (d: string): string[] => readdirSync(d, { withFileTypes: true }).fl
 const ROUTES = walk(join(APP, "src/app")).filter((f) => f.endsWith(`${sep}route.ts`) && !f.startsWith(join(APP, "src/app/auth") + sep)).map((file) => {
   const params: Record<string, string> = {};
   const path = relative(join(APP, "src/app"), file).split(sep).slice(0, -1).map((s) => { const m = /^\[(\w+)\]$/.exec(s); if (!m) return s; params[m[1]] = randomUUID(); return params[m[1]]; });
-  return { file, path: `/${path.join("/")}`, params };
+  return { file, pattern: `/${relative(join(APP, "src/app"), file).split(sep).slice(0, -1).join("/")}`, path: `/${path.join("/")}`, params };
 });
 const q = async <T = Record<string, unknown>>(sql: string, p: unknown[] = []) => (await state.db!.query<T>(sql, p)).rows;
 const rid = () => randomUUID();
@@ -63,9 +68,14 @@ const outputs: Output[] = [];
 const given: Output[] = [];
 const secret = (kind: string, value: string) => { secrets[kind] = value; return value; };
 
+/** The route file of `pattern` (/api/v1/packages/[packageId]) with real ids in place of the ids of the sweep. */
+function realRoute(pattern: string, ids: Record<string, string>) {
+  const r = ROUTES.find((x) => x.pattern === pattern.split("?")[0]);
+  return r && { file: r.file, path: pattern.split("?")[0].replace(/\[(\w+)\]/g, (_, n: string) => ids[n]), params: Object.fromEntries(Object.keys(r.params).map((n) => [n, ids[n]])) };
+}
 /** One request to a route as another machine sends it: no browser session, unless `session` names a person. */
-async function send(method: string, path: string, o: { bearer?: string; session?: string; body?: unknown; form?: Record<string, string>; keep?: Output[] } = {}) {
-  const at = new URL(path, ORIGIN), r = ROUTES.find((x) => x.path === at.pathname) ?? ROUTES.find((x) => { const p = Object.values(x.params); return p.length === 1 && x.path.replace(p[0], at.pathname.split("/").at(-1)!) === at.pathname; });
+async function send(method: string, path: string, o: { bearer?: string; session?: string; body?: unknown; form?: Record<string, string>; keep?: Output[]; ids?: Record<string, string> } = {}) {
+  const at = new URL(path, ORIGIN), r = o.ids ? realRoute(path, o.ids) : ROUTES.find((x) => x.path === at.pathname) ?? ROUTES.find((x) => { const p = Object.values(x.params); return p.length === 1 && x.path.replace(p[0], at.pathname.split("/").at(-1)!) === at.pathname; });
   if (!r) throw new Error(`no route file for ${path}`);
   const mod = await import(/* @vite-ignore */ r.file) as Partial<Record<string, Handler>>;
   as(o.session ?? null);
@@ -99,6 +109,31 @@ async function pair(kind: "CLI" | "MCP", person: string, name: string) {
   expect(t.status, JSON.stringify(t.body)).toBe(200);
   expect((await send("POST", "/connect/token", { form: fields })).status).toBe(400);   // the code a second time
   return secret(`${name} credential`, t.body!.access_token);
+}
+
+/** The answer of each GET with an id in its path to a request with a real id: the route, who asks, and the status. */
+const real: [string, string, number][] = [];
+/** One record of each kind that a GET with an id reads, in a project with S as approver, U.demo and the agent account as members. */
+async function records(agent: string): Promise<Record<string, string>> {
+  const f = teamFixtures(() => state.db!), made = async (path: string, ids: Record<string, string>, body: object) => {
+    const r = await send("POST", path, { session: U.stephen, ids, body: { ...body, requestId: rid() } });
+    expect(r.status, `${path} ${JSON.stringify(r.body)}`).toBe(201); return r.body!;
+  };
+  const { project, pkg } = await f.project(U.stephen, [U.demo, agent]), at = { projectId: project };
+  const revision = await f.revision(pkg, U.demo); await f.approve(revision, U.stephen);
+  const sub = await f.submit(pkg, revision, U.demo), rev = { revisionId: revision.id };
+  const draftId = (await made("/api/v1/projects/[projectId]/drafts", at, { title: "Scan" })).draft_id as string;
+  const conversationId = (await made("/api/v1/projects/[projectId]/conversations", at, { draftId, intent: "A scan." })).conversation_id as string;
+  await made("/api/v1/projects/[projectId]/adapters", at, { adapter: "speckit", enabled: true, declared: { version: "1.0.14.dev0" } });
+  const projection = await made("/api/v1/revisions/[revisionId]/projections", rev, { adapter: "speckit" });
+  const handoff = await made("/api/v1/revisions/[revisionId]/handoffs", rev, { taskIds: ["T-1"], baseRef: "a".repeat(40) });
+  const request = await f.rpc("raise_request", ["spending", project, JSON.stringify({ amount_usd: 1, what: "a model run" }), "why", "granted", "declined", U.demo, rid()]);
+  const item = await f.rpc("create_work_item", [project, agent, "example-org/example-repo", "main", "T-EX-01", "Do the work.", false, U.stephen, rid()]);
+  const profile = (await q<{ id: string }>(`insert into profiles (name, runtime, route_class, model_id, enabled, tier) values ($1, 'ollama', 'local', 'm', true, 'T1') returning id`, [`scan-${rid()}`]))[0].id;
+  const job = (await q<{ id: string }>(`insert into inference_jobs (project_id, conversation_id, profile_id, status, request, request_sha256, expires_at, request_id, created_by)
+    values ($1, $2, $3, 'queued', '{}', repeat('0', 64), now() + interval '10 minutes', $4, $5) returning id`, [project, conversationId, profile, rid(), U.demo]))[0].id;
+  return { projectId: project, packageId: pkg, revisionId: revision.id, deliveryId: sub.delivery, draftId, conversationId, projectionId: projection.projection_id, handoffId: handoff.handoff_id,
+    requestId: request.request.id, workItemId: item.work_item.id, jobId: job, kind: "users", id: U.demo };
 }
 
 let calls = 0, good: Record<string, string>, bad: Record<string, string>, cliSaid: string[] = [];
@@ -187,6 +222,21 @@ beforeAll(async () => {
   const subject = (await q<{ s: string }>(`select god_subject_sha256('users', $1) as s`, [U.demo]))[0].s;
   const act = await send("POST", "/api/v1/god/acts", { bearer: good.agent, body: { operation: "god_read", ruleCodes: ["C-26"], subjectKind: "users", subjectId: U.demo, subjectSha256: subject, args: {}, directionToken: token, sessionId: session, requestId: rid() } });
   expect(act, JSON.stringify(act.body)).toMatchObject({ status: 201, body: { status: "proposed" } });
+  // each GET with an id in its path, with the id of a real record, for a person and for each credential
+  const ids = { ...await records(agentId), actId: act.body!.act_id as string };
+  for (const r of ROUTES.filter((x) => Object.keys(x.params).length > 0)) {
+    if (typeof (await import(/* @vite-ignore */ r.file) as Record<string, unknown>).GET !== "function") continue;
+    const path = `${r.pattern}${r.pattern.includes("/god/subjects/") ? "?operation=god_read&args=%7B%7D" : ""}`;
+    for (const [who, o] of [["session", { session: U.stephen }], ...Object.entries(good).map(([k, bearer]) => [k, { bearer }])] as [string, { session?: string; bearer?: string }][])
+      real.push([r.pattern, who, (await send("GET", path, { ...o, ids })).status]);
+  }
+  // the revocation of a credential, by itself and in the browser: both kinds, on credentials that nothing else uses
+  for (const [kind, person] of [["CLI", U.demo], ["MCP", U.stephen]] as const) for (const by of ["itself", "session"] as const) {
+    const spent = await pair(kind, person, `scan spent ${kind} ${by}`);
+    const credentialId = (await q<{ id: string }>(`select id from paired_credentials where hash = $1`, [secretDigest(spent)]))[0].id;
+    const r = await send("DELETE", `/connect/credentials/[credentialId]?requestId=${rid()}`, { ids: { credentialId }, ...(by === "itself" ? { bearer: spent } : { session: person }) });
+    expect(r, JSON.stringify(r.body)).toMatchObject({ status: 200, body: { status: "revoked" } });
+  }
   const record = await send("GET", "/api/v1/god/record/export", { session: U.stephen });
   expect(record.status, JSON.stringify(record.body)).toBe(200);
   // the exports: the project's archive, the recovery export and the installer's backup
@@ -218,6 +268,16 @@ describe("no raw credential, code or verifier is kept or written (AC-CH-04)", ()
     expect(cliSaid.join("")).toContain("my_turn");   // a good credential worked in the CLI
     // the good values were good and only their hashes are stored
     expect(text("table public.paired_credentials")).toContain(secretDigest(good.cli));
+  });
+  it("each GET with an id in its path answered with a real record, so its success answer is in the scan (review L-3)", () => {
+    expect(new Set(real.map(([route]) => route)).size).toBeGreaterThanOrEqual(20);
+    const DRAFT = "403 /api/v1/projects/[projectId]/drafts/[draftId]", SUBJECT = "403 /api/v1/god/subjects/[kind]/[id]";
+    const refusedTo = (who: string) => real.filter(([, w, status]) => w === who && status !== 200).map(([route, , status]) => `${status} ${route}`);
+    expect({ session: refusedTo("session"), mcp: refusedTo("mcp"), cli: refusedTo("cli"), agent: refusedTo("agent") }).toEqual({
+      session: [],
+      // by the rules of these routes: a draft is read in the browser only; a paired credential reads no GOD subject (C-26); U.demo is no
+      // party to the act and no approver of the project
+      agent: [DRAFT], mcp: [SUBJECT, DRAFT], cli: ["404 /api/v1/god/acts/[actId]", SUBJECT, DRAFT, "404 /api/v1/work-items/[workItemId]"] });
   });
   it("the three answers that give a value give it, so the scan has real values", () => {
     const hits = scan(given, secrets).join("\n");
