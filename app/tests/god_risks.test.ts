@@ -217,6 +217,16 @@ describe("the standing statement of a grant to an agent, and an act with no pers
     const b = await register("Agent B");
     expect(await rpc("grant_god", [b, text, U.stephen, rid(), "session"])).toMatchObject({ standing_statement: text });
   }));
+  it("a text that holds the risks at its end, in any form, is kept with the risks one time", async () => {
+    const kept = async (t: string) => (await q<{ r: string }>(`select god_standing_statement($1) as r`, [t]))[0].r;
+    const W = "The words.\nA second line.";
+    for (const t of [W, `\t\u00a0${W}\u3000\n`, full(W), `${full(W)}\n`, `${full(W)}\u200b\n `, full(full(W)), `${full(full(full(W)))}\r\n`, full(W).replaceAll("\n", "\r\n"), `${W}\n${STANDING}`])
+      expect(await kept(t), JSON.stringify(t)).toBe(full(W));
+    // the risks inside the words stay, and so does a character of the words that nobody can see
+    expect(await kept(`${STANDING}\n${W}`)).toBe(full(`${STANDING}\n${W}`)); expect(await kept("Yes \u2764\ufe0f")).toBe(full("Yes \u2764\ufe0f"));
+    // the two characters of L-2 are not in the class of the hidden characters, so no other statement changes
+    expect((await q<{ r: boolean }>(`select U&'\\2800\\+01D159' ~ ('[' || god_hidden_class() || ']') as r`))[0].r).toBe(false);
+  });
   it("the longest words are kept, one character more is refused, and nothing is granted", () => withRollback(db, async () => {
     const a = await register("Agent A"); const b = await register("Agent B");
     expect((await rpc("grant_god", [a, "w".repeat(GOD_STANDING_WORDS_MAX), U.stephen, rid(), "session"])).standing_statement).toHaveLength(20000);
@@ -227,7 +237,11 @@ describe("the standing statement of a grant to an agent, and an act with no pers
   }));
   it("words that a person cannot see are no words: the grant is refused and nothing is granted", () => withRollback(db, async () => {
     const a = await register("Agent A");
-    for (const words of ["", "  ", "\n\n", "\t", "\u00a0", "\u3000 \u2009", "\u200b", STANDING, `\n\n${STANDING}`, `\u00a0\n\n${STANDING}`]) {
+    for (const words of ["", "  ", "\n\n", "\t", "\u00a0", "\u3000 \u2009", "\u200b", STANDING, `\n\n${STANDING}`, `\u00a0\n\n${STANDING}`,
+      // the two risks with something after them that nobody can see, or two times, are no words (the review of ec494bbf4, L-1)
+      `${STANDING}\n`, `${STANDING}\r\n`, `${STANDING}\u200b`, `${STANDING}\n\n${STANDING}`, `${STANDING}${STANDING}\t`, STANDING.replaceAll("\n", "\r\n"),
+      // two characters that draw nothing (L-2)
+      "\u2800", "\u{1d159}", ` \u2800\u{1d159}\n${STANDING}\u2800`]) {
       await db.exec("savepoint r");
       await expect(rpc("grant_god", [a, words, U.stephen, rid(), "session"]), JSON.stringify(words)).rejects.toThrow(/\[god:standing_statement_missing\]/);
       await db.exec("rollback to savepoint r");
