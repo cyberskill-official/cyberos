@@ -62,7 +62,7 @@ describe("REQ-SRC-08 leaving generated scope (AC-59)", () => {
     // a later version of any other person does not take it out, by the writer (the current version is not generated) or directly
     await rec("app/src/d5", "governing-input", U.demo); await direct("app/src/d5", "excluded", U.demo);
     expect(await counted("app/src/d5")).toEqual(["app/src/d5"]);
-    // the approver's next version does (T-STATE02-04; REQ-SRC-08 of revision v0.26.8; before 0254 the approver had no such version)
+    // the approver's next version does (T-STATE02-04; REQ-SRC-08 of revision v0.26.8; before 0266 the approver had no such version)
     await rec("app/src/d5", "excluded", U.stephen);
     expect(await counted("app/src/d5")).toEqual([]);
     // generated again, by anyone: counted again, until the approver records a later version

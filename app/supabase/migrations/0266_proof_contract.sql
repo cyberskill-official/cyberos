@@ -100,7 +100,7 @@ begin
   -- 0220 (review 1b M-2): a decided version awaits no proof, in every case
   if exists (select 1 from decisions d where d.submission_id = p_submission and d.gate = 2) then return false; end if;
   if counted_proof(p_run, p_submission) is not null then return false; end if;   -- not awaited: this version has a proof that counts
-  -- 0254 (REQ-J05-08, AC-95): Gate 2 does not count a proof of a run whose contract is not approved for the delivered revision
+  -- 0266 (REQ-J05-08, AC-95): Gate 2 does not count a proof of a run whose contract is not approved for the delivered revision
   if proof_contract_refusal((select contract_id from run_manifests where id = p_run), p_submission) is not null then return false; end if;
   v_rule := proof_write_rule(p_run, p_actor);
   if v_rule->>'refusal' is not null then return false; end if;                    -- record_proof would refuse it
@@ -240,7 +240,7 @@ begin
                                                               and is_current_approver(s.project_id, pf.assessed_by) then 'approver' end)
                                           from proofs pf where pf.id = rp.uncounted) end,
                           -- 0141 (T-TEAM01-12, DEC-335 answer 12): offered while this version has no proof that counts, by proof_offered
-                          -- 0254 (REQ-J05-08): why no proof of this run counts at Gate 2, or null
+                          -- 0266 (REQ-J05-08): why no proof of this run counts at Gate 2, or null
                           'contract_refusal', proof_contract_refusal(rm.contract_id, s.id),
                           'can_prove', proof_offered(rm.id, s.id, p_actor)) order by rm.created_at, rm.id)
                           -- 0126 (REQ-TEAM-04): full separation, run_reviewer_proof (the creator's proof skipped); one and two people, counted_proof
@@ -263,7 +263,7 @@ AS $function$
   select c.unit from current_coverage_units(p_project) c
    where c.classification = 'generated'
       -- it was generated, and the approver of that time recorded no later version with a classification of the approver's choice
-      -- (0254). A version that record_proof wrote is not such a version: it is not later than its proof. One transaction writes
+      -- (0266). A version that record_proof wrote is not such a version: it is not later than its proof. One transaction writes
       -- the two, so the version has the time of the proof, or an earlier time when the proof takes the time of the clock. A version of record_coverage_unit keeps the link to an earlier proof, and has a later time. A version
       -- that names a proof that is not stored does not show who chose, so it takes nothing out
       or (exists (select 1 from coverage_units g where g.project_id = p_project and g.unit = c.unit and g.classification = 'generated')
@@ -292,9 +292,9 @@ begin
   insert into coverage_units (project_id, unit, classification, rationale, provenance, eligibility, last_proof_id, created_by, created_at)
     values (p_project, p_unit, p_classification, p_rationale, coalesce(p_provenance, '{}'::jsonb), coalesce(p_eligibility, 'eligible'),
             -- 0109 (REQ-SRC-03): the unit keeps its last proof link; read after the coverage lock, from its current version.
-            -- 0254: only while that proof is stored
+            -- 0266: only while that proof is stored
             (select pf.id from proofs pf where pf.id = (select last_proof_id from coverage_units where project_id = p_project and unit = p_unit order by seq desc limit 1)), p_actor,
-            -- 0254: the time after the wait for the coverage lock, not the start of the transaction. The approver of that time decides
+            -- 0266: the time after the wait for the coverage lock, not the start of the transaction. The approver of that time decides
             -- if this version takes the unit out (generated_scope_units), and the check above reads the approver at this time too
             clock_timestamp()) returning id into v_id;
   return log_and_return(p_request_id, 'record_coverage_unit', p_actor, jsonb_build_object('status', 'recorded', 'coverage_unit_id', v_id));
@@ -308,7 +308,7 @@ CREATE OR REPLACE FUNCTION public.coverage_inventory(p_project uuid, p_actor uui
 AS $function$
 begin
   if not is_current_member(p_project, p_actor) then if not god_set_aside_record('C-06-membership', 'projects', p_project) then raise exception 'ERR_NOT_FOUND: [C-06-membership] This needs an admitted member of the project.' using errcode = 'P0002'; end if; end if;
-  return coalesce((select jsonb_agg(jsonb_build_object('unit', c.unit, 'generated_scope', gs.unit is not null,   -- 0254: Gate 2 counts it (REQ-SRC-08)
+  return coalesce((select jsonb_agg(jsonb_build_object('unit', c.unit, 'generated_scope', gs.unit is not null,   -- 0266: Gate 2 counts it (REQ-SRC-08)
        'classification', c.classification, 'rationale', c.rationale, 'provenance', c.provenance, 'eligibility', c.eligibility,
       'last_proof', (select jsonb_build_object('id', p.id, 'kind', p.kind, 'verdict', p.verdict, 'run_manifest_id', p.run_manifest_id, 'at', p.created_at) from proofs p where p.id = c.last_proof_id),
       'versions', (select count(*) from coverage_units x where x.project_id = c.project_id and x.unit = c.unit)) order by c.unit)

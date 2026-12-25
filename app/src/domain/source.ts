@@ -10,7 +10,7 @@ async function call<T>(db: SupabaseClient, fn: string, args: Record<string, unkn
 export const CLASSES = ["governing-input", "generated", "transitional", "excluded", "external-dependency"] as const;
 export const ELIG = ["eligible", "ineligible", "retired", "unavailable"] as const;
 export const KINDS = ["clean-regeneration", "repair", "handoff", "expansion"] as const;
-/** Why Gate 2 counts no proof of a run (proof_contract_refusal, migration 0254, tested equal; REQ-SRC-09, REQ-J05-08): what is wrong
+/** Why Gate 2 counts no proof of a run (proof_contract_refusal, migration 0266, tested equal; REQ-SRC-09, REQ-J05-08): what is wrong
  *  with the run's generation contract, in the words of the delivery page. */
 export const PROOF_CONTRACT_REFUSALS = {
   not_frozen: "its generation contract is not a frozen contract of this project",
