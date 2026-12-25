@@ -72,9 +72,10 @@ export type GodActUseState = (typeof GOD_ACT_USE_STATES)[number];
 /** An act's approval state for one actor (DEC-248 clauses 2 and 4; state audit of T-GOD02-08, M-2, and its review round 1, M-1), in
  *  the order the database's god_act_approval_state() decides them: not_proposed (the act is not proposed, or it runs unattended);
  *  holding_changed (its holder's holding is not the holding at the proposal; for each reader, because nobody can approve the act);
- *  not_approver (the actor is not its approver, or is not admitted); token_not_valid (its direction token is not valid); else waits.
- *  Only an act in the state waits can be approved. */
-export const GOD_ACT_APPROVAL_STATES = ["not_proposed", "holding_changed", "not_approver", "token_not_valid", "waits"] as const;
+ *  not_approver (the actor is not its approver, or is not admitted); token_not_valid (its direction token is not valid); secret_in_input
+ *  (proposed before migration god_secret_inputs, and an input holds a value that a new act may not hold); else waits. Only an act in the
+ *  state waits can be approved. */
+export const GOD_ACT_APPROVAL_STATES = ["not_proposed", "holding_changed", "not_approver", "token_not_valid", "secret_in_input", "waits"] as const;
 export type GodActApprovalState = (typeof GOD_ACT_APPROVAL_STATES)[number];
 /** The only changes of an act's state, each made by an act function (ADR-016 point 3; review round 2, N6). */
 export const GOD_ACT_TRANSITIONS = {
@@ -172,6 +173,9 @@ export const GOD_CODES = {
     clears: "The act's approver approves the statement as it was shown." },
   statement_stale: { sentence: "The statement no longer describes the act: the holding, the subject or what the statement lists changed after it was stated.",
     clears: "The holder proposes the act again, and its approver approves the new statement." },
+  // migration god_secret_inputs declares the fields (god_secret_fields); the act route also refuses a whole key (godActs.ts)
+  secret_in_input: { sentence: "An input of this GOD act holds a secret value, or a value that is no fingerprint in a field for the fingerprint of a secret.",
+    clears: "The holder proposes the act without that value. An AI key is saved on its own form only." },
   not_god_holder: { sentence: "Only a current GOD holder proposes a GOD act.",
     clears: "The organization owner grants GOD first.",
     // the readers of the whole record and its export (REQ-GOD-08; T-GOD02-06, migration 0149)
@@ -301,7 +305,8 @@ export const GOD_ACT_PATH_FUNCTIONS = ["propose_god_act", "approve_god_act", "ca
 /** The codes no GOD act ever sets aside (REQ-GOD-05, REQ-GOD-11; revision v0.29, DEC-427, DEC-429; T-GOD03-01). Only these stay:
  *  the codes of the act's own mechanism (who proposes and who approves, the statement and the standing statement, the act's state,
  *  its staleness and once-only use, the direction token); god_record_append_only (D-066); credential_expired, a fact that only the
- *  credential lookup raises (identities.ts resolveCredential); token_created_fixed; owner_identity_unattended; approver_missing; and the cancel's own code. Qualified, so
+ *  credential lookup raises (identities.ts resolveCredential); token_created_fixed; owner_identity_unattended; approver_missing;
+ *  secret_in_input; and the cancel's own code. Qualified, so
  *  team:not_owner and module:not_owner are not among them. god_set_aside never answers yes for these (migration god_core_guards).
  *  queue_holder_not_identity went with T-GOD03-05: a person may hold a queuing act (DEC-422 option 2, under DEC-427). The
  *  entitlement's code joins this list when SDD-ENT-01 declares it. Every other god: code is a rule code of GOD_SETTABLE_CODES. */
@@ -315,7 +320,9 @@ export const GOD_NEVER_SET_ASIDE = ["god:statement_not_approved", "god:god_recor
   // the audit of SDD-GOD-02, GO-6 (migration 0240)
   "god:owner_identity_unattended",
   // T-GOD02-10 (revision v0.44, migration 0242)
-  "god:approver_missing"] as const satisfies readonly ReturnType<typeof godCode>[];
+  "god:approver_missing",
+  // T-GOD02-14 (constitution v0.18, C-32; REQ-GOD-05): the product keeps a secret value out of the inputs of an act
+  "god:secret_in_input"] as const satisfies readonly ReturnType<typeof godCode>[];
 
 /** The undo note of every rule code today: setting a rule aside lets one act through, and the act's result is a record like any
  *  other, which the statement says before approval (REQ-GOD-04). A later code with a fuller note declares its own. */
@@ -936,7 +943,7 @@ export const GOD_OPERATIONS = {
     effect: "Grants the approval request named as the subject.",
     undo: "The record changes in place: a granted request is not declined later, and the grant stays recorded; the GOD record keeps the fingerprint of what was there before." },
   hand_over_org_admin: { fn: "hand_over_org_admin", subjectKind: "users", idArg: "p_to", change: "none",
-    effect: "Hands the organization owner's role over to the person named as the subject. The outgoing owner keeps GOD as a holder until it is revoked.",
+    effect: "Hands the organization owner's role over to the person named as the subject. The outgoing owner keeps GOD as a holder until it is revoked. An outgoing owner who is not admitted, or who is a retired agent or service identity, keeps none.",
     undo: "It is not undone by this act: the new organization owner hands the role over again, or the installer's owner recovery gives the role to the person it names; this one stays." },
   import_project_archive: { fn: "import_project_archive", subjectKind: "projects", idArg: "p_project", change: "none",
     effect: "Imports the archive below into the project named as the subject, mapping the people as given.",

@@ -104,8 +104,12 @@ export const HANDOVER_REFUSALS = {
   "already-owner": "That person already holds the organization owner role",
 } as const;
 export type HandoverRefusal = keyof typeof HANDOVER_REFUSALS;
+/** Why a handover made no GOD holding for the outgoing owner: they may not hold GOD (REQ-GOD-01, AC-109). The handover went through.
+ *  The check of installation_decisions.no_holding_cause has the same list (tests/god_owner_handover.test.ts). */
+export const NO_HOLDING_CAUSES = ["god:holder_not_admitted", "god:identity_retired"] as const;
 export type HandoverResult =
-  | { status: "moved"; method: "handover"; from_user_id: string; to_user_id: string; decision_id: string; decided_at: string }
+  | { status: "moved"; method: "handover"; from_user_id: string; to_user_id: string; decision_id: string; decided_at: string;
+      no_holding_cause?: (typeof NO_HOLDING_CAUSES)[number] }
   | { status: "refused"; reason: "god:not_owner"; cause: HandoverRefusal };
 export const handOverOrgAdmin = (db: SupabaseClient, a: { userId: string; actorId: string; requestId: string }) =>
   call<HandoverResult>(db, "hand_over_org_admin", { p_to: a.userId, p_actor: a.actorId, p_request_id: a.requestId });

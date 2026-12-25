@@ -62,7 +62,7 @@ const request = async (project: string, user: string) => {
 const everything = async (name: string) => {
   const x = await f.person(name); const other = await f.person(`Approver of the other project of ${name}`);
   const { project } = await f.project(x); const second = (await f.project(other, [x])).project; await f.designate(second, x);
-  await q(`insert into devices (user_id, name, token_hash) values ($1, 'laptop', $2)`, [x, `h-${randomUUID()}`]);
+  await q(`insert into devices (user_id, name, token_hash) values ($1, 'laptop', $2)`, [x, sha(randomUUID())]);
   await q(`insert into paired_credentials (user_id, device_label, source, hash, expires_at) values ($1, 'laptop', 'cli', $2, now() + interval '1 day')`, [x, sha(randomUUID())]);
   await q(`insert into pairing_authorizations (code_sha256, user_id, client, device_label, source, code_challenge, redirect_uri, expires_at)
     values ($1, $2, 'cyberos cli', 'laptop', 'cli', repeat('a', 43), 'http://127.0.0.1:5000/callback', now() + interval '5 minutes')`, [sha(randomUUID()), x]);
@@ -135,7 +135,7 @@ describe("a GOD act that ends an admission ends all that the admission gave (REQ
     expect(await live(x)).toEqual(before); expect(await entries(x)).toEqual([]);
   }));
   it("the organization owner keeps the override right as owner; the other rights end", () => withRollback(db, async () => {
-    await q(`insert into devices (user_id, name, token_hash) values ($1, 'laptop', $2)`, [U.stephen, `h-${randomUUID()}`]);
+    await q(`insert into devices (user_id, name, token_hash) values ($1, 'laptop', $2)`, [U.stephen, sha(randomUUID())]);
     const codes = ["god:not_owner", APPROVER, REVIEWER, ANSWERABLE];
     await act("god_change", codes, "users", U.stephen, GONE);
     expect(await live(U.stephen)).toEqual(NONE); expect(await rpc("is_current_god", [U.stephen])).toBe(true);

@@ -128,7 +128,7 @@ describe("the declaration equals the database (AC-89 declaration part; DEC-248 c
     expect(Object.keys(GOD_CODES).sort()).toEqual(["act_not_proposed", "act_not_usable", "approver_missing", "credential_expired", "direction_expiry_too_far", "direction_missing",
       "direction_not_admitted", "god_record_append_only", "holder_not_admitted", "identity_retired", "identity_unattended",
       "not_act_party", "not_answerable_changer", "not_corrector", "not_direction_maker", "not_god_holder", "not_owner", "not_token_revoker",
-      "owner_identity_unattended", "recovery_cancel_not_owner", "session_only", "standing_statement_missing", "statement_not_approved", "statement_not_for_person",
+      "owner_identity_unattended", "recovery_cancel_not_owner", "secret_in_input", "session_only", "standing_statement_missing", "statement_not_approved", "statement_not_for_person",
       "statement_stale", "subject_stale", "token_created_fixed"]);
     for (const [code, c] of Object.entries(GOD_CODES)) {
       expect(c.sentence, code).toMatch(/^[A-Z].*\.$/);
@@ -194,7 +194,7 @@ describe("the declaration equals the database (AC-89 declaration part; DEC-248 c
       "god:not_act_party", "god:not_direction_maker", "god:not_god_holder",
       "god:owner_identity_unattended",   // the audit of SDD-GOD-02, GO-6
       // queue_holder_not_identity went with T-GOD03-05 (DEC-422 option 2, under DEC-427)
-      "god:recovery_cancel_not_owner", "god:standing_statement_missing", "god:statement_not_approved",
+      "god:recovery_cancel_not_owner", "god:secret_in_input", "god:standing_statement_missing", "god:statement_not_approved",
       "god:statement_not_for_person", "god:statement_stale", "god:subject_stale", "god:token_created_fixed"]);
     for (const c of GOD_NEVER_SET_ASIDE) expect(isGodCode(c.slice(4)) && c === godCode(c.slice(4) as GodCode), c).toBe(true);
     expect(new Set(GOD_NEVER_SET_ASIDE).size).toBe(GOD_NEVER_SET_ASIDE.length);
@@ -885,8 +885,9 @@ describe("the schema scan (DEC-385 S1 and S3; T-GOD02-04a)", () => {
       "propose_god_act#15": "god_acts",
       "propose_god_act#16": "god_acts",   // the channel of the operation (revision v0.27.1)
       "propose_god_act#17": "god_acts",
-      "propose_god_act#18": "service_identities",   // core:owner_lock_busy: the identity runs unattended only since the locks were chosen (T-OWNER01-03, revision v0.38)
-      "propose_god_act#19": "god_acts",
+      "propose_god_act#18": "god_acts",
+      "propose_god_act#19": "service_identities",   // core:owner_lock_busy: the identity runs unattended only since the locks were chosen (T-OWNER01-03, revision v0.38)
+      "propose_god_act#20": "god_acts",
       "recover_owner#1": "org_admins",   // the owner recovery moved the address but not the role (revision v0.30, R22)
       "approve_god_act#1": "god_acts",
       "cancel_god_act#1": "god_acts",                     // revision v0.26.7: the act does not exist, split from who may cancel it

@@ -9,6 +9,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { DomainError, fromPostgres } from "./errors";
 import { DIRECTION_TOKEN_MAX_DAYS, DIRECTION_TOKEN_PREFIX, GOD_CODES, GOD_CORRECTION_FIELDS, type DirectionTokenState, type GodActState,
   type GodActApprovalState, type GodActUseState, type GodCorrectionField, type OverrideRule } from "./god";
+import { isKeyShaped } from "./providers/registry";
 
 /** A new direction token: the prefix and 32 random bytes, base64url. */
 export const newDirectionToken = (): string => `${DIRECTION_TOKEN_PREFIX}${randomBytes(32).toString("base64url")}`;
@@ -36,7 +37,7 @@ export type GodActView = {
   created_at: string; decided_at: string | null; entry_seq: number | null; can_approve: boolean; can_cancel: boolean;
   /** Why approval would make the act stale now, from god_act_stale_reason() (0217, sm2-god-batch DB2-1): null when it is current or
    *  when the act does not wait for this reader. When it is not null, can_approve is false. */
-  stale_reason: "statement_stale" | null;
+  stale_reason: "statement_stale" | "secret_in_input" | null;
   /** The direction token's state from direction_token_state(), null for an act that carries none (revision v0.26.8). */
   direction_token_state: DirectionTokenState | null;
   /** When a later request used the act, and its use state from god_act_use_state() (state audit of T-GOD02-08, M-1). */
@@ -55,21 +56,40 @@ export type DirectionTokenView = {
 /** A proposed act in a list with the owner's cancel control. holder: in the GOD page's list of the acts whose holding changed. */
 export type WaitingAct = { act_id: string; operation: string; subject_kind: string; created_at: string; holder?: string | null };
 
-export function proposeGodAct(db: SupabaseClient, a: { operation: string; ruleCodes: string[]; subjectKind: string; subjectId: string; subjectSha256: string;
+/** The name of an input that is a whole string of a provider key's shape, at any depth, or null (REQ-GOD-05, REQ-KEY-08; T-GOD02-14).
+ *  A best effort: a key inside free text is not found. The declared fields are the database's check (god_secret_fields). A name that is
+ *  no plain field name is not given, because it can be the key itself. */
+export function keyShapedInput(v: unknown, name = "an input"): string | null {
+  if (typeof v === "string") return isKeyShaped(v) ? name : null;
+  if (typeof v !== "object" || v === null) return null;
+  for (const [k, x] of Object.entries(v)) {
+    if (isKeyShaped(k)) return name;
+    const found = keyShapedInput(x, Array.isArray(v) || !/^[a-z_][a-z0-9_]{0,62}$/.test(k) ? name : k);
+    if (found) return found;
+  }
+  return null;
+}
+
+/** Proposes an act. An input that is a whole provider key is refused here, before the database is called, so nothing keeps it. */
+export async function proposeGodAct(db: SupabaseClient, a: { operation: string; ruleCodes: string[]; subjectKind: string; subjectId: string; subjectSha256: string;
   args: Record<string, unknown>; directionToken?: string; sessionId?: string; actorId: string; requestId: string }) {
+  const secret = keyShapedInput(a.args);
+  if (secret) throw new DomainError("UNPROCESSABLE", `[god:secret_in_input] ${GOD_CODES.secret_in_input.sentence} Detail: ${secret}`);
   return call<GodActAnswer>(db, "propose_god_act", {
     p_operation: a.operation, p_rule_codes: a.ruleCodes, p_subject_kind: a.subjectKind, p_subject_id: a.subjectId, p_subject_sha256: a.subjectSha256,
     p_args: a.args, p_direction_token_sha256: a.directionToken === undefined ? null : directionTokenDigest(a.directionToken),
     p_session_id: a.sessionId ?? null, p_actor: a.actorId, p_request_id: a.requestId });
 }
 
-/** The approval names the statement's digest. A stale act is answered 412 `statement_stale`, naming its state; the database has
+/** The approval names the statement's digest. A stale act is answered 412 `statement_stale`, or `secret_in_input` for an act that was
+ *  proposed before migration god_secret_inputs and holds a value that a new act may not hold; the database has
  *  recorded it as stale, so the screen reads that state back. `godAct` names a used GOD act of operation approve_god_act: the
  *  database uses it once for a bearer's approval (revision v0.30, R7; spec REQ-GOD-11). */
 export async function approveGodAct(db: SupabaseClient, a: { actId: string; statementSha256: string; actorId: string; requestId: string; godAct?: string }) {
   const r = await call<GodActAnswer>(db, "approve_god_act", { p_act: a.actId, p_statement_sha256: a.statementSha256, p_actor: a.actorId, p_request_id: a.requestId,
     ...(a.godAct !== undefined ? { p_god_act: a.godAct } : {}) });
-  if (r.status === "stale") throw new DomainError("STALE", `[god:statement_stale] ${GOD_CODES.statement_stale.sentence}`);
+  const stale = r.reason === "secret_in_input" ? "secret_in_input" : "statement_stale";   // the two answers of god_act_stale_reason()
+  if (r.status === "stale") throw new DomainError("STALE", `[god:${stale}] ${GOD_CODES[stale].sentence}`);
   return r;
 }
 
