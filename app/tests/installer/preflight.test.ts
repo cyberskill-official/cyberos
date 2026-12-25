@@ -145,7 +145,7 @@ describe("AC-DIST-05: refused before any connection", () => {
     for (const [name, reason] of [["../outside.sql", /not a plain relative path/], ["sdd/records/progress.md", /sdd\/records/], ["app/.env", /\.env file/],
       // T-CONST01-02: the allow-list accepts these two paths, so only the approved-subject check refuses them
       ["installer/docs/constitution.md", /is an approved-subject file/], ["installer/sdd/constitution.md", /is an approved-subject file/],
-      ["installer/.hidden", /outside the release allow-list/], ["app/builds.json", /record of the build/],
+      ["installer/.hidden", /outside the release allow-list/], ["cli/.hidden", /outside the release allow-list/], ["app/builds.json", /record of the build/],
       ["app/static/_next/__private/trace", /record of the build/], ["app/diagnostics/trace", /record of the build/]] as const) {
       const archive = tarGz([{ name, data: Buffer.from("x") }]);
       refusedWithoutConnection(await run(install, archive), reason);
