@@ -235,6 +235,32 @@ describe("a member reads the entry of an act whose own row is deleted (REQ-GOD-0
       expect((await read(other.project, approver)).map((x) => x[0])).not.toContain(a.entry_seq);
     }
   }));
+  // AC-107 (T-GOD02-13, migration 0246): the entry keeps the project, so the entry stays when the subject and the act's row are both gone
+  it("a member reads the entry after an act deleted its subject and another act deleted the row of the act", () => withRollback(db, async () => {
+    const approver = await f.person("Approver Person"); const member = await f.person("Member Person");
+    const { project } = await f.project(approver, [member]); const other = await f.project(approver);
+    const d = (await q<{ id: string }>(`insert into drafts (project_id, title, created_by) values ($1, 'Draft', $2) returning id`, [project, approver]))[0].id;
+    const changed = await act("god_change", ["C-26"], "drafts", d, { p_fields: { title: "Titled by an act" } });
+    const gone = await act("god_delete", ["C-26"], "drafts", d);
+    const read = async (p: string, who: string) => ((await rpc("god_entries_for_project", [p, who])).entries as { seq: number; project_id: string }[]).map((e) => [Number(e.seq), e.project_id]);
+    for (const a of [changed, gone]) await act("god_delete", ["core:record_immutable"], "god_acts", a.act_id);
+    expect(await read(project, member)).toEqual(expect.arrayContaining([[changed.entry_seq, project], [gone.entry_seq, project]]));
+    const seqs = (await read(other.project, approver)).map((x) => x[0]);
+    expect(seqs).not.toContain(changed.entry_seq); expect(seqs).not.toContain(gone.entry_seq);
+    expect(await rpc("verify_god_chain", [null, null])).toBeNull();
+  }));
+  it("a correction keeps the project of the subject that it names, also when it names only the id and the subject is deleted later", () => withRollback(db, async () => {
+    const approver = await f.person("Approver Person"); const one = (await f.project(approver)).project; const two = (await f.project(approver)).project;
+    const draft = async (p: string) => (await q<{ id: string }>(`insert into drafts (project_id, title, created_by) values ($1, 'Draft', $2) returning id`, [p, approver]))[0].id;
+    const a = await act("god_change", ["C-26"], "drafts", await draft(one), { p_fields: { title: "T" } });
+    const right = await draft(two);
+    const c = await rpc("correct_god_entry", [a.entry_seq, "The act names the wrong draft.", JSON.stringify({ subject_id: right }), U.stephen, rid()]);
+    const plain = await rpc("correct_god_entry", [a.entry_seq, "A note only.", "{}", U.stephen, rid()]);
+    expect(await q(`select subject_project as p from god_record where seq = any($1) order by seq`, [[a.entry_seq, c.entry_seq, plain.entry_seq]])).toEqual([{ p: one }, { p: two }, { p: null }]);
+    await act("god_delete", ["C-26"], "drafts", right);
+    const seqs = async (p: string) => ((await rpc("god_entries_for_project", [p, approver])).entries as { seq: number }[]).map((e) => Number(e.seq));
+    for (const p of [one, two]) expect(await seqs(p)).toEqual(expect.arrayContaining([a.entry_seq, c.entry_seq, plain.entry_seq]));
+  }));
   it("while the act's row is there, the project is the project at the proposal, also when the act moved the record to another project", () => withRollback(db, async () => {
     const approver = await f.person("Approver Person"); const one = (await f.project(approver)).project; const two = (await f.project(approver)).project;
     const d = (await q<{ id: string }>(`insert into drafts (project_id, title, created_by) values ($1, 'Draft', $2) returning id`, [one, approver]))[0].id;
