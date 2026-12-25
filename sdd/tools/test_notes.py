@@ -10,7 +10,7 @@ version the kit pins (the gate puts it on PATH); without it they are skipped, an
 
   python3 -m unittest sdd/tools/test_notes.py
 """
-import contextlib, io, os, re, shutil, socket, subprocess, sys, tempfile, unittest, unittest.mock, urllib.parse, urllib.request
+import contextlib, io, json, os, re, shutil, socket, subprocess, sys, tempfile, unittest, unittest.mock, urllib.parse, urllib.request
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -20,6 +20,7 @@ import sdd_note
 
 FAKE_KEY = "-----BEGIN " + "PRIVATE KEY-----\n" + ("A" * 64 + "\n") * 4 + "-----END " + "PRIVATE KEY-----"
 RECORD_LINE = "The pilot keeps the invoice export on the old server until the audit closes."
+PLAN_LINE = "A private plan line that the project wrote itself."
 OWN_LINE = "    return the digest of every long line of the module's own file"
 HAVE_GITLEAKS = archive_evidence.gitleaks_binary() is not None
 
@@ -105,8 +106,9 @@ class Notes(unittest.TestCase):
         q = urllib.parse.parse_qs(urllib.parse.urlsplit(url).query)
         self.assertEqual(sdd_note.preview_text(q["title"][0], q["body"][0]), pv2["text"], "the prefilled issue holds exactly the previewed text")
         self.assertNotIn("Kit Tester", pv2["text"], "the writer's name is not sent")
-        self.assertNotIn("A" * 64, out.split("-----")[0] + "".join(self.send(self.note(evidence=FAKE_KEY))[1].split("-----")[1:2]),
-                         "a refused preview hides the lines the secret scan flags")
+        _, out, err = self.send(self.note(evidence=FAKE_KEY))
+        self.assertEqual(err.code, "flagged"); self.assertRegex(out, r"(?m)^\[line \d+ hidden: secret:")
+        for part in ("A" * 64, "PRIVATE KEY"): self.assertNotIn(part, out, "a refused preview hides the lines the secret scan flags")
         self.assertEqual(self.calls, [], "no request leaves the installation while writing, previewing and sending")
 
     @unittest.skipUnless(HAVE_GITLEAKS, f"gitleaks {archive_evidence.GITLEAKS_VERSION} is not available")
@@ -132,6 +134,92 @@ class Notes(unittest.TestCase):
         self.put("docs/draft.md", "An untracked draft line that nobody committed yet.\n")
         path3 = self.note(problem="An untracked draft line that nobody committed yet.")
         self.assertEqual([c for _, c, _ in sdd_note.preview(self.root, [path3])["flags"]], ["project-content"])
+
+    def flags(self, *paths):
+        """The (line, code) flags of the preview, without the secret scan."""
+        with unittest.mock.patch.object(sdd_note, "secret_flags", lambda t: []):
+            return [(n, c) for n, c, _ in sdd_note.preview(self.root, paths)["flags"]]
+
+    def test_the_compared_lines_are_those_of_the_application(self):   # NO-1: the tests of the application read the same file
+        cases = json.loads((HERE.parents[1] / "app/tests/support/note_line_cases.json").read_text(encoding="utf-8"))
+        self.assertGreater(len(cases), 50)
+        for c in cases:
+            with self.subTest(c["name"]): self.assertEqual(sdd_note.compared_lines(c["text"]), c["lines"])
+
+    def test_a_line_behind_a_mark_is_flagged_in_each_direction(self):   # NO-1
+        for mark in ("- ", "> ", "1. ", "# ", "> - "):
+            with self.subTest(mark, side="the note has the mark"):
+                self.assertEqual([c for _, c in self.flags(self.note(problem=mark + PLAN_LINE))], ["project-content"])
+            with self.subTest(mark, side="the file has the mark"):
+                line = f"A listed line of the project behind {mark!r}."
+                self.put("docs/list.md", mark + line + "\n")
+                self.assertEqual([c for _, c in self.flags(self.note(problem=line))], ["project-content"])
+        self.assertEqual({c for _, c in self.flags(self.note(place="- " + PLAN_LINE))}, {"project-content"})
+
+    def test_a_file_that_the_rule_does_not_read_is_counted_and_named(self):   # NO-7, NO-14
+        line = "A line that only one other file holds."
+        for name, data in (("le.txt", b"\xff\xfe" + line.encode("utf-16-le")), ("be.txt", b"\xfe\xff" + line.encode("utf-16-be")),
+                           ("mark.txt", b"\xef\xbb\xbf" + line.encode()), ("cr.txt", f"first\r{line}\rlast".encode())):
+            with self.subTest(name):
+                p = self.root / name; p.write_bytes(data)
+                self.assertEqual([c for _, c in self.flags(self.note(problem=line))], ["project-content"]); p.unlink()
+        path, unread = self.note(), {"big.txt": b"x" * (sdd_note.FILE_MAX + 1), "latin.txt": "caf\u00e9".encode("latin-1"), "bare.txt": line.encode("utf-16-le"),
+                                     "bare-be.txt": line.encode("utf-16-be"), "bad.txt": b"\xff\xfea", "u32.txt": b"\xff\xfe\0\0" + b"a\0\0\0"}
+        for name, data in unread.items(): (self.root / name).write_bytes(data)
+        shut = ["shut.txt", "shut", "new\nline.txt"]
+        self.put("shut.txt", line); self.put("shut/a.md", line); self.put("new\nline.txt", line)
+        (self.root / "bin.dat").write_bytes(bytes(range(256)) * 4)
+        for n in shut: os.chmod(self.root / n, 0)
+        try:
+            with unittest.mock.patch.object(sdd_note, "secret_flags", lambda t: []):
+                pv, out, err = self.send(path)
+                if os.geteuid() == 0: self.skipTest("root opens each file")
+                self.assertEqual(pv["unread"], sorted([*unread, "shut/", "shut.txt", "new\nline.txt"]))
+                self.assertIn("did not read 9 file(s) or folder(s)", out); self.assertNotIn("bin.dat", out)
+                for n in (*unread, "shut/", "shut.txt", "'new\\nline.txt'"): self.assertIn(f"\n    {n}\n", out)
+                with unittest.mock.patch.object(sdd_note, "NAMES_MAX", 2):
+                    self.assertIn("\n    and 7 more\n", self.send(path)[1])
+        finally:
+            for n in shut: os.chmod(self.root / n, 0o700)
+
+    def test_an_installed_kit_is_the_modules_own(self):   # NO-14: the fixture has only the form of the kit's own repository
+        (self.root / "sdd/tools/sdd_note.py").unlink()
+        for rel in (".sdd/kit/sdd/tools/x.py", "sdd/kit.py"):
+            with self.subTest(rel):
+                line = f"A line that only {rel} of the installed kit holds."
+                self.put(rel, line + "\n"); self.assertEqual(self.flags(self.note(problem=line)), [])
+        (self.root / ".sdd/kit/latin.txt").write_bytes(b"\xe9")
+        with unittest.mock.patch.object(sdd_note, "secret_flags", lambda t: []):
+            self.assertEqual(sdd_note.preview(self.root, [self.note()])["unread"], [])
+        self.assertEqual([c for _, c in self.flags(self.note(problem=OWN_LINE))], ["project-content"], "sdd/tools/ is the project's here")
+
+    def test_a_flag_names_the_line_that_the_preview_shows(self):   # NO-8 c
+        path = self.note(problem=f"one\u2028two\x0cthree\u0085four\n{PLAN_LINE}")
+        with unittest.mock.patch.object(sdd_note, "secret_flags", lambda t: []):
+            text = sdd_note.preview(self.root, [path])["text"]
+        self.assertEqual(self.flags(path), [(text.split("\n").index(PLAN_LINE) + 1, "project-content")])
+
+    def test_a_note_that_is_named_two_times_is_refused(self):   # NO-8 b
+        a = self.note(); link = self.root / "other-name.md"; os.symlink(a, link)
+        for b in (a, a.parent / ".." / "notes" / a.name, link):
+            with self.subTest(b): self.assertEqual(self.send(a, b)[2].code, "repeated-note")
+
+    def test_an_export_that_cannot_be_written_is_refused(self):   # NO-8 a
+        a = self.note()
+        with unittest.mock.patch.object(sdd_note, "secret_flags", lambda t: []):
+            for p in (self.root / "missing/x.txt", self.root / "docs/plan.md/x.txt"):
+                with self.subTest(p):
+                    err = self.send(a, export=p)[2]
+                    self.assertEqual(err.code, "export-not-written"); self.assertIn(str(p), str(err))
+            full = self.root / "full.txt"
+            with unittest.mock.patch.object(sdd_note.os, "fdopen", side_effect=OSError(28, "No space left on device")):
+                self.assertIn("No space left", str(self.send(a, export=full)[2]))
+            self.assertFalse(full.exists(), "no part of the text stays")
+
+    def test_the_address_comes_with_the_way_out(self):   # NO-3: a private origin repository gives "page not found"
+        with unittest.mock.patch.object(sdd_note, "secret_flags", lambda t: []):
+            out = self.send(self.note())[1].splitlines()
+        self.assertRegex(out[-3], r"page is not found.*--export FILE"); self.assertIn("/issues/new?", out[-1])
 
     @unittest.skipUnless(HAVE_GITLEAKS, f"gitleaks {archive_evidence.GITLEAKS_VERSION} is not available")
     def test_gate_rules_find_what_the_default_rules_miss(self):
@@ -167,7 +255,7 @@ class Notes(unittest.TestCase):
         path = self.note(problem=line)
         with unittest.mock.patch.object(sdd_note, "secret_flags", lambda t: []):
             pv = sdd_note.preview(self.root, [path])
-        self.assertEqual(pv["flags"], []); self.assertEqual(pv["skipped"], 0, "a binary file is not counted")
+        self.assertEqual(pv["flags"], []); self.assertEqual(pv["unread"], [], "a binary file is not counted")
 
     def test_write_refuses_a_linked_notes_directory(self):
         outside = self.root.parent / f"{self.root.name}-outside"; outside.mkdir()
@@ -262,6 +350,11 @@ class Notes(unittest.TestCase):
             self.assertTrue((proj / "sdd/tools/sdd_note.py").is_file(), "the vendored copy carries sdd_note.py")
         finally:
             shutil.rmtree(proj, ignore_errors=True)
+
+    def test_the_guide_and_the_template_name_the_notes(self):   # NO-12
+        guide = (HERE.parents[1] / "docs/guide/kit.md").read_text(encoding="utf-8").split("### Module-improvement notes")[1].split("\n## ")[0]
+        for code in sdd_note.REFUSALS: self.assertIn(f"`{code}`", guide)
+        self.assertIn("sdd_note.py write", (HERE / "templates/AGENTS.md").read_text(encoding="utf-8"))
 
     def test_declarations_agree_with_the_kit(self):
         import kit_release

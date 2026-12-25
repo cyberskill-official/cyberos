@@ -16,13 +16,15 @@ A note stays in the repository where it was written. Only a person sends it: thi
 origin or to any other host. The person opens the address in their own browser, under the identity they choose,
 or sends the export file. A note is not a finding: it changes no state and no gate.
 
-The project-content rule compares normalized lines: whitespace is collapsed and the ends are stripped. A line of the
-sent text is flagged when it has at least MIN_LINE characters and a project file holds it. A project file holds a line
-when the line, or a cell of a Markdown table row, is in the file. A line that the module's own files also hold is not
-flagged. The project files are all files under the repository root, ignored files included. The rule leaves out .git,
-node_modules, __pycache__, the notes directory, the module's own files, and files larger than FILE_MAX or not UTF-8.
-The preview says how many files it left out for size or encoding. Text that neither the scan nor the rule recognises
-leaves only if the person sends it (R-60).
+The project-content rule compares lines in one form: white space is one space, and the ends and the marks of a list, a
+quote or a heading at the start are removed. The application compares in the same form (app/src/domain/noteText.ts);
+app/tests/support/note_line_cases.json holds the cases that both sides are tested with. A line of the sent text is
+flagged when it has at least MIN_LINE characters and a project file holds it. A project file holds a line when the line,
+or a cell of a Markdown table row, is in the file. A line that the module's own files also hold is not flagged. The
+project files are all files under the repository root, ignored files included. The rule leaves out .git, node_modules,
+__pycache__, the notes directory, the module's own files and binary files. It also leaves out files larger than FILE_MAX,
+text that is not UTF-8 or marked UTF-16, and files and folders that it cannot open. The preview counts those and names
+them. Text that neither the scan nor the rule recognises leaves only if the person sends it (R-60).
 
 The network double of test_notes.py covers this Python process only; git and gitleaks run as child processes, and
 neither makes a request for these commands.
@@ -52,6 +54,7 @@ OWN_FILES = {"sdd": ((".sdd/kit/", None), ("sdd/kit.py", None), ("sdd/tools/", "
                      ("docs/guide/kit.md", "sdd/tools/kit_release.py"))}
 SKIP_DIRS = (".git", "node_modules", "__pycache__")   # also every directory that holds its own .git (review N3)
 MIN_LINE = 20            # shorter lines (blank lines, headings, a closing brace) are too common to show a copy
+NAMES_MAX = 10           # the preview names this many files that the rule did not read, and counts the others
 FILE_MAX = 2 << 20       # a larger file is not read for the rule (a dump or a binary)
 ADDRESS_MAX = 8000       # a longer prefilled-issue address is cut by browsers and hosts: use --export instead
 FIELDS = ("module", "version", "place", "written_by", "written_at")
@@ -67,6 +70,8 @@ REFUSALS = {
     "no-origin": "no origin repository is known for the module; send it with --export",
     "too-long": "the prefilled-issue address is too long; send it with --export",
     "export-exists": "the export file exists; name a new file",
+    "export-not-written": "the export file cannot be written; name a file in a folder that exists and that you can write",
+    "repeated-note": "a note is named more than one time; name each note one time",
     "bad-value": "a value given to `write` is not valid",
     "path-through-link": "a part of the notes directory is a symbolic link, so the write could leave the repository",
 }
@@ -173,50 +178,66 @@ def preview_text(title, body):
     return f"{title}\n\n{body}"
 
 
-def normalized(line):
-    return " ".join(line.split())
+# The form of a compared line. SPACES and MARKS are those of the application (noteText.ts); note_line_cases.json holds both to it.
+_SPACE = "[\\t\\n\\v\\f\\r \\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]"
+SPACES = re.compile(_SPACE + "+")
+MARKS = re.compile(r"(?:> ?|(?:[-*+]|#{1,6}|[0-9]{1,3}[.)]) )+")   # a person often pastes a line with such a mark
+_TABLE_ROW = re.compile(_SPACE + r"*\|")
 
 
-def _digest(line):
-    return hashlib.sha256(normalized(line).encode("utf-8")).hexdigest()
-
-
-def _pieces(line):
-    """The parts of a line the rule compares: the line, and each cell when it is a Markdown table row, since a record
-    row holds its body in one cell."""
-    out = [line]
-    if line.lstrip().startswith("|"):
-        out += [c.replace("\\|", "|") for c in sdd_config.raw_cells(line)]   # the shared row grammar
-    return [p for p in out if len(normalized(p)) >= MIN_LINE]
+def compared_lines(text):
+    """The lines of a text that the rule compares: each line, and each cell of a Markdown table row (a record row holds its
+    body in one cell), in the compared form, when it is not too short."""
+    out = []
+    for line in text.split("\n"):
+        out.append(line)
+        if _TABLE_ROW.match(line): out += [c.replace("\\|", "|") for c in re.split(r"(?<!\\)\|", line)]
+    out = [SPACES.sub(" ", p).strip(" ") for p in out]
+    return [l for p in out if len(l := p[m.end():] if (m := MARKS.match(p)) else p) >= MIN_LINE]
 
 
 def _repo_files(root):
-    """Every file under root, ignored files included. It leaves out the directories in SKIP_DIRS, every directory that
-    holds its own .git (a worktree or a nested repository) and every notes directory. Links are not followed."""
-    out, root = [], Path(root)
-    for dirpath, dirnames, filenames in os.walk(root):
+    """(files, folders that cannot be opened): every file under root, ignored files included. It leaves out the
+    directories in SKIP_DIRS, every directory that holds its own .git (a worktree or a nested repository) and every notes
+    directory. Links are not followed."""
+    out, shut, root = [], [], Path(root)
+    is_notes = lambda rel: rel == NOTES_DIR or rel.endswith("/" + NOTES_DIR)
+    for dirpath, dirnames, filenames in os.walk(root, onerror=lambda e: shut.append(Path(e.filename).relative_to(root).as_posix())):
         d = Path(dirpath)
         dirnames[:] = [x for x in dirnames if x not in SKIP_DIRS and not os.path.lexists(d / x / ".git")]
-        rel = d.relative_to(root).as_posix()
-        if rel == NOTES_DIR or rel.endswith("/" + NOTES_DIR): dirnames[:] = []; continue
+        if is_notes(d.relative_to(root).as_posix()): dirnames[:] = []; continue
         out += [(d / f).relative_to(root).as_posix() for f in filenames]
-    return sorted(out)
+    return sorted(out), sorted(x for x in shut if not is_notes(x))
+
+
+def _file_text(data):
+    """The text of a file: UTF-8, or UTF-16 with its mark at the start, as the application reads it. "" for a binary file
+    (one that holds a NUL byte). UnicodeDecodeError for text in another encoding, UTF-16 without its mark included."""
+    for mark, form in ((b"\xff\xfe", "utf-16-le"), (b"\xfe\xff", "utf-16-be")):
+        if data.startswith(mark):
+            text = data[2:].decode(form)
+            if "\0" in text: raise UnicodeDecodeError(form, data[:2], 0, 2, "not text")
+            return text
+    if b"\0" not in data: return data.decode("utf-8-sig")
+    for low, high in ((data[0::2], data[1::2]), (data[1::2], data[0::2])):   # one byte of each pair is never NUL, and the other mostly is
+        if b"\0" not in low and high.count(0) * 2 > len(high): raise UnicodeDecodeError("utf-16", data[:2], 0, 2, "no mark at the start")
+    return ""
 
 
 def _line_digests(path):
-    """The digests of the long lines of a file; None when the rule leaves out a text file (size, not UTF-8). A binary
-    file (one that holds a NUL byte) gives no lines and is not counted."""
+    """The digests of the compared lines of a file. None when the rule did not read a file that can hold text: too large,
+    in another encoding, or not possible to open. A binary file gives no lines and is not counted."""
     try:
         if path.is_symlink() or not path.is_file(): return set()
         if path.stat().st_size > FILE_MAX: return None
-        data = path.read_bytes()
-        if b"\0" in data: return set()
-        text = data.decode("utf-8")
-    except UnicodeDecodeError:
-        return None
-    except OSError:
-        return set()
-    return {_digest(p) for l in text.splitlines() for p in _pieces(l)}
+        text = _file_text(path.read_bytes())
+    except FileNotFoundError: return set()   # removed after the list was made
+    except (UnicodeDecodeError, OSError): return None
+    return {_digest(l) for l in compared_lines(re.sub("\r\n?", "\n", text))}
+
+
+def _digest(compared):
+    return hashlib.sha256(compared.encode("utf-8")).hexdigest()
 
 
 def own_prefixes(root, module):
@@ -224,18 +245,18 @@ def own_prefixes(root, module):
 
 
 def content_digests(root, module):
-    """(project, own, skipped): the digests of the long lines of the project files and of the module's own files, and
-    the number of files the rule left out for size or encoding."""
+    """(project, own, unread): the digests of the compared lines of the project files and of the module's own files, and the
+    project files and folders that the rule did not read."""
     root = Path(root)
     prefixes = own_prefixes(root, module)
-    project, own, skipped = set(), set(), 0
-    for rel in _repo_files(root):
-        if rel.startswith(NOTES_DIR + "/"): continue
-        mine = any(rel == p or (p.endswith("/") and rel.startswith(p)) for p in prefixes)
-        got = _line_digests(root / rel)
-        if got is None: skipped += 0 if mine else 1; continue
+    is_mine = lambda rel: any(rel == p or (p.endswith("/") and rel.startswith(p)) for p in prefixes)
+    files, shut = _repo_files(root)
+    project, own, unread = set(), set(), [f"{d}/" for d in shut if not is_mine(f"{d}/")]
+    for rel in files:
+        got, mine = _line_digests(root / rel), is_mine(rel)
+        if got is None: unread += [] if mine else [rel]; continue
         (own if mine else project).update(got)
-    return project, own, skipped
+    return project, own, sorted(unread)
 
 
 def secret_flags(text):
@@ -246,13 +267,17 @@ def secret_flags(text):
 
 
 def preview(root, paths):
-    """{text, title, body, module, flags}: the exact text sent for the note files, and every flag on it. A flag is
-    (line, code, what); code is secret:<rule> or project-content. Nothing leaves the machine here."""
+    """{text, title, body, module, flags, unread, hidden}: the exact text sent for the note files, and every flag on it. A
+    flag is (line, code, what); code is secret:<rule> or project-content. unread: the project files and folders that the
+    rule did not read. Nothing leaves the machine here."""
     root = Path(root)
-    notes = []
+    notes, named = [], set()
     for p in paths:
         p = Path(p)
-        try: text = p.read_text(encoding="utf-8")
+        try:
+            text, st = p.read_text(encoding="utf-8"), p.stat()
+            if (st.st_dev, st.st_ino) in named: raise Refused("repeated-note", str(p))   # the file, also by another path
+            named.add((st.st_dev, st.st_ino))
         except (OSError, UnicodeDecodeError) as e: raise Refused("malformed", f"{p}: {e}")
         notes.append(parse_note(text, str(p)))
     if not notes: raise Refused("malformed", "no note named")
@@ -261,13 +286,13 @@ def preview(root, paths):
     found = secret_flags(text)
     flags = [(start, f"secret:{rule}", "the secret scan") for start, _, rule in found]
     hidden = {ln: f"secret:{rule}" for start, end, rule in found for ln in range(start, end + 1)}
-    project, own, skipped = content_digests(root, notes[0]["module"])
-    places = {n["place"] for n in notes if len(normalized(n["place"])) >= MIN_LINE}
-    for ln, line in enumerate(text.splitlines(), 1):
-        pieces = _pieces(line) + [p for p in places if p in line]   # the place goes out after a label (review M3)
-        if any((d := _digest(p)) in project and d not in own for p in pieces):
+    project, own, unread = content_digests(root, notes[0]["module"])
+    places = {n["place"] for n in notes}
+    for ln, line in enumerate(text.split("\n"), 1):   # the lines of the preview and of the scan
+        compared = compared_lines(line) + [l for p in places if p in line for l in compared_lines(p)]   # the place goes out after a label (review M3)
+        if any((d := _digest(l)) in project and d not in own for l in compared):
             flags.append((ln, "project-content", "a line of a project file"))
-    return {"text": text, "title": title, "body": body, "module": notes[0]["module"], "flags": sorted(flags), "skipped": skipped, "hidden": hidden}
+    return {"text": text, "title": title, "body": body, "module": notes[0]["module"], "flags": sorted(flags), "unread": unread, "hidden": hidden}
 
 
 def issue_address(module, title, body):
@@ -287,8 +312,11 @@ def send(root, paths, export=None, out=print):
     out("-----")
     out("\n".join(shown))
     out("-----")
-    if pv["skipped"]:
-        out(f"  note: the project-content rule left out {pv['skipped']} file(s) larger than {FILE_MAX} bytes or not UTF-8")
+    if pv["unread"]:
+        out(f"  note: the project-content rule did not read {len(pv['unread'])} file(s) or folder(s): larger than {FILE_MAX} bytes, not UTF-8 or"
+            " UTF-16 text, or not possible to open. Check yourself that the note holds nothing from them:")
+        for n in pv["unread"][:NAMES_MAX]: out(f"    {n if n.isprintable() else ascii(n)}")
+        if len(pv["unread"]) > NAMES_MAX: out(f"    and {len(pv['unread']) - NAMES_MAX} more")
     if pv["flags"]:
         for ln, code, what in pv["flags"]:
             out(f"  flag: line {ln}: {code} ({what})")
@@ -299,10 +327,15 @@ def send(root, paths, export=None, out=print):
             fd = os.open(p, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o644)
         except FileExistsError:
             raise Refused("export-exists", str(p)) from None
-        with os.fdopen(fd, "w", encoding="utf-8") as f: f.write(pv["text"])
+        except OSError as e: raise Refused("export-not-written", f"{p}: {e.strerror}") from None
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as f: f.write(pv["text"])
+        except OSError as e:   # a full disk: no part of the text stays
+            p.unlink(missing_ok=True); raise Refused("export-not-written", f"{p}: {e.strerror}") from None
         out(f"export file written: {p} (it holds only the text above)")
         return pv
     url = issue_address(pv["module"], pv["title"], pv["body"])
+    out("if the page is not found, your account has no access to that repository: run `send` again with --export FILE, and send the file to your supplier")
     out("to send, open this address in your browser and file the issue under the identity you choose:")
     out(url)
     return pv
