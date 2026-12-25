@@ -99,6 +99,8 @@ export const APPROVAL_FUNCTIONS = ["gate1_approve", "gate2_accept", "approve_god
   "set_entitlement_fetch",
   // T-CH01-05: S's switch of remote MCP (REQ-CH-04, REQ-CH-06)
   "set_remote_mcp",
+  // T-ENT01-04: the owner's switch of the update check (REQ-UPD-01, ADR-018 point 7)
+  "set_update_check",
   // T-RUN01-01: S sets a runner and its caps, and clears its stop switch (REQ-CH-06)
   "set_runner", "clear_runner_stop",
   // T-CH01-07 (DEC-592): the rule of REQ-CH-06, the functions that serve only S
@@ -186,7 +188,7 @@ export const ACTOR_GOD_FUNCTIONS = ["delivery_view", "god_entries_for_project", 
  *  They pass the channel `session`, because they read that person's holding as it is. The connector's identity claim passes
  *  `agent`, because only the credential of an agent or a service identity reaches it. */
 export const CHANNEL_FUNCTIONS = [...APPROVAL_FUNCTIONS, ...SESSION_SEND_FUNCTIONS, ...CHANNEL_READ_FUNCTIONS, ...ACTOR_GOD_FUNCTIONS, "save_provider_key", "remove_provider_key", "add_member"] as const satisfies
-  readonly ((typeof APPROVAL_FUNCTIONS)[number] | (typeof ACTOR_GOD_FUNCTIONS)[number] | keyof typeof SHARED_OWNER_FUNCTIONS)[];
+  readonly ((typeof APPROVAL_FUNCTIONS)[number] | (typeof SESSION_SEND_FUNCTIONS)[number] | (typeof CHANNEL_READ_FUNCTIONS)[number] | (typeof ACTOR_GOD_FUNCTIONS)[number] | keyof typeof SHARED_OWNER_FUNCTIONS)[];
 export const takesChannel = (fn: string): boolean => (CHANNEL_FUNCTIONS as readonly string[]).includes(fn);
 
 /** The parameters of the pairing flows that are never logged (REQ-CH-08): the reader removes them from what it logs. */

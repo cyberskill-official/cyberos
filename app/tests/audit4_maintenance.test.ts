@@ -17,9 +17,8 @@
 // applied at once and cancelling stay open (tests/god_without.test.ts). pair_device carries the guard, not first: it calls it after
 // using its act, skipping it when the act names core:maintenance (DEC-386), so the sweep leaves it out of its guard-first check
 // only. A function that writes only by calling a write function is refused by its callee's guard.
-// Two switches of S write during a window with "off" and with no other value: set_remote_mcp and set_entitlement_fetch (REQ-CH-04,
-// REQ-UPD-03, DEC-592; T-CH01-07; migration session_only_rule). OFF_IN_WINDOW names them. Their guard stands in one statement with that
-// condition, still first, and they log through god_log_and_return.
+// A switch of S in OFF_IN_WINDOW writes during a window with "off" and with no other value (REQ-CH-04, REQ-UPD-03, DEC-592; T-CH01-07).
+// Its guard stands in one statement with that condition, still first, and it logs through god_log_and_return.
 import { describe, it, expect, beforeAll } from "vitest";
 import { randomUUID } from "node:crypto";
 import { open, seed, U, REMOTE_SLOW, type Db } from "./db";
@@ -35,10 +34,10 @@ const rid = () => randomUUID();
 const EXEMPT = ["approve_god_act", "authorize_object_access", "cancel_god_act", "create_direction_token", "note_content_lines", "propose_god_act", "resolve_paired_credential", "revoke_direction_token", "revoke_paired_credential", "set_maintenance", "use_god_act"];
 /** Carries the guard after its act is used, not first (DEC-386): left out of the guard-first check only. */
 const GUARD_AFTER_ACT = ["pair_device"];
-/** The two switches that S turns off during a window (T-CH01-07): the guard is first, for each value but "off". */
-const OFF_IN_WINDOW = ["set_entitlement_fetch", "set_remote_mcp"];
+/** The switches that S turns off during a window (T-CH01-07): the guard is first, for each value but "off". */
+const OFF_IN_WINDOW = ["set_entitlement_fetch", "set_remote_mcp", "set_update_check"];
 /** The write functions that carry the guard (god_change and god_delete since 0157; migration 0060; resolve_review_finding since 0083; the two mirror records since 0089;
- *  install_entitlement and set_entitlement_fetch since 0175 (T-ENT01-01, -03); export_snapshot since 0091, a read whose dynamic EXECUTE the definition counts; record_export_run since 0092; import_project_archive
+ *  install_entitlement and set_entitlement_fetch since 0175 (T-ENT01-01, -03); set_update_check and record_update_check since 0255 (T-ENT01-04); export_snapshot since 0091, a read whose dynamic EXECUTE the definition counts; record_export_run since 0092; import_project_archive
  *  since 0093; first_owner and set_first_owner_email since 0094; set_profile_enabled since 0095; add_catalog_profile and select_project_profile since 0100; discard_proposal since 0106; move_org_admin from 0110 to 0171, whose caller hand_over_org_admin writes only through it and log_and_return, both guarded, and carries the guard first too (since 0171, batch 13 S1 A, it is no role's to call, so the sweep does not select it; it carries the guard first all the same, checked below); start_owner_recovery, cancel_owner_recovery and recover_owner since 0111; save, remove, mark-invalid and rotate of the provider keys since 0113 (reset_provider_keys writes only through drop_provider_keys); set_member_keys since 0115; end_admission since 0116; since 0114 the shared cores store_job_result, fail_held_job and job_renew and the server's cloud_claim, while connector_result and connector_fail write only through those cores; cloud_result and cloud_fail write themselves since 0117 (the key rechecks); since 0119 the cores of 0114 are no longer the service role's to call (review L1), so the sweep reads them through their callers); shell_handover_issue and shell_handover_take since 0120; set_full_separation since 0122; record_independent_review since 0123; remove_member_by_owner since 0124; export_review_bundle since 0128; set_module_state since 0143; register_service_identity, rotate_service_credential, retire_service_identity and grant_god's overload for an identity since 0147; propose_god_act, approve_god_act, cancel_god_act and create_direction_token from 0148 to 0150 (revision v0.26.5, DEC-387: exempt since); connector_claim's overload for an identity since 0147, revision v0.26.2, whose renew, result and fail overloads write only through the cores; export_project_archive no longer since 0149, review round 1 L4: its three-argument form, which carries the guard first, is no role's to call, and the four-argument form the service role calls writes only through it; save_draft no longer since 0156, review of 71a615c0f H1: it writes only through save_draft_write, which is no role's to call, and it still carries the guard first, checked below); queue_inference since migration god_change_delete, T-GOD02-05; set_answerable_person since migration god_state_gaps, T-GOD02-09; approve_pairing and redeem_pairing_code since migration paired_credentials, T-CH01-01 (revoke_paired_credential is exempt since 0170, DEC-452; correct_god_entry writes only through append_god_entry and log_and_return, so the sweep does not select it; it carries the guard first, checked below; revoke_direction_token is exempt, as create_direction_token); raise_request and withdraw_request since migration approval_inbox, T-AGT01-02; owner_recovery_users_row from migration owner_recovery_users_row to migration owner_recovery_address_moved, T-GOD03-02, which moved its work into recover_owner (revision v0.30, R22); set_runner, set_runner_stop, clear_runner_stop, create_work_item, stop_work_item, claim_work_item, heartbeat_runner, report_work_item and report_runner_spend since migration runners, T-RUN01-01; settle_journal_break since migration journal_settle_anchor (ADR-014); register_mcp_client and set_remote_mcp since migration mcp_clients, T-CH01-05. */
 const GUARDED = `add_catalog_profile add_member admit_user answer_question apply_adapter_migration apply_proposal appoint_approver approve_pairing ask_question
   bind_attachment bootstrap_load bootstrap_prov cancel_inference_job cancel_owner_recovery claim_work_item clear_runner_stop cloud_claim cloud_fail cloud_result connector_claim connector_claim
@@ -48,10 +47,10 @@ const GUARDED = `add_catalog_profile add_member admit_user answer_question apply
   log_and_return mark_provider_key_invalid mark_ready pair_device propose queue_inference raise_finding raise_request reconcile_capability record_assessment
   record_assumption record_attestation record_coverage_unit record_export_run record_god_notice record_handoff record_independent_review record_lesson record_mail_state record_mail_verification record_migration_dry_run
   record_mirror_parity record_notice_reach record_object_lines record_object_mirror record_override record_projection record_proof record_release record_review record_run_manifest
-  record_submission_review recover_owner redeem_pairing_code register_service_identity remove_member remove_member_by_owner remove_provider_key report_progress report_runner_spend report_work_item reserve_allowance resolve_finding
+  record_submission_review record_update_check recover_owner redeem_pairing_code register_service_identity remove_member remove_member_by_owner remove_provider_key report_progress report_runner_spend report_work_item reserve_allowance resolve_finding
   resolve_review_finding retire_service_identity revoke_attestation revoke_device revoke_god rollback_adapter_migration rotate_provider_key rotate_service_credential
   save_provider_key select_context select_project_profile send_notes set_adapter_config set_ai_pause set_answerable_person set_assumption_status set_authorization
-  set_entitlement_fetch set_first_owner_email set_full_separation set_member_keys set_module_state set_notice_setting set_profile_enabled set_remote_mcp set_runner set_runner_stop settle_job_reservation settle_reservation shell_handover_issue shell_handover_take stage_attachment start_conversation
+  set_entitlement_fetch set_first_owner_email set_full_separation set_member_keys set_module_state set_notice_setting set_profile_enabled set_remote_mcp set_runner set_runner_stop set_update_check settle_job_reservation settle_reservation shell_handover_issue shell_handover_take stage_attachment start_conversation
   start_owner_recovery stop_work_item submit_delivery turn_notices_off withdraw_request write_note`.split(/\s+/);
 /** Writes during a window for one input, by name (REQ-KEY-08; AC-107; T-KEYS01-10): `keys reset --cause restored`, for a platform backup
  *  that was taken during a window. provider_keys_guard decides it. The writes are in drop_provider_keys, which no role runs, so the
@@ -80,7 +79,7 @@ const writeFunctions = async () => (await db.query<{ proname: string; sig: strin
  *  session, so the guard still refuses each call. */
 // the channel check before the guard; S's session-only functions ask god_set_aside for god:session_only in it (revision v0.29; T-GOD03-02)
 const CHANNEL_CHECK = String.raw`if p_channel is distinct from 'session'(?: and not god_set_aside\('god:session_only', '[a-z_]+', [a-z_():]+\))? then\s+raise exception '[^']*(?:''[^']*)*' using errcode = 'P0001';\s+end if;\s+`;
-/** The form of the two switches of OFF_IN_WINDOW: the channel check, then the guard for each value but "off". */
+/** The form of the switches of OFF_IN_WINDOW: the channel check, then the guard for each value but "off". */
 const guardFirstButOff = (src: string) =>
   new RegExp(`\\bbegin\\s+${CHANNEL_CHECK}if p_state is distinct from 'off' then perform maintenance_guard\\(\\); else perform owner_lock\\(\\); end if;`, "i").test(src.replace(/--.*$/gm, ""));
 const guardFirst = (src: string) => {
@@ -195,7 +194,7 @@ describe("DEC-126 maintenance flag (spec section 13 'Recovery in progress')", ()
     const unguarded = fns.filter((f) => !EXEMPT.includes(f.proname) && !GUARD_AFTER_ACT.includes(f.proname) && !OFF_IN_WINDOW.includes(f.proname) && !guardFirst(f.src)).map((f) => f.sig);
     expect(unguarded).toEqual([]);
     for (const f of fns.filter((x) => GUARD_AFTER_ACT.includes(x.proname))) expect(f.src, f.sig).toMatch(/perform maintenance_guard\(\);/i);
-    // "off" writes during a window for exactly these two, and the other value asks the guard first (T-CH01-07)
+    // "off" writes during a window for exactly these, and the other value asks the guard first (T-CH01-07)
     expect(fns.filter((f) => /p_state is distinct from 'off'/.test(f.src)).map((f) => f.proname)).toEqual(OFF_IN_WINDOW);
     for (const f of fns.filter((x) => OFF_IN_WINDOW.includes(x.proname))) expect(guardFirstButOff(f.src), f.sig).toBe(true);
     // save_draft writes only through save_draft_write (0156), so the sweep does not select it; it carries the guard first all the same
@@ -246,7 +245,7 @@ describe("DEC-126 maintenance flag discloses S's reason only to admitted users (
 });
 
 describe("S turns a switch off during a window, and never on (REQ-CH-04, REQ-UPD-03, DEC-592; T-CH01-07)", () => {
-  for (const [fn, state] of [["set_remote_mcp", "remote_mcp_state"], ["set_entitlement_fetch", "entitlement_fetch_state"]] as const) {
+  for (const [fn, state] of [["set_remote_mcp", "remote_mcp_state"], ["set_entitlement_fetch", "entitlement_fetch_state"], ["set_update_check", "update_check_switch"]] as const) {
     const now = async () => (await db.query<{ s: string }>(`select ${state}() as s`)).rows[0].s;
     const inWindow = async (run: () => Promise<void>) => {
       await rpc("set_maintenance", [true, "restore drill", U.stephen, rid()]);

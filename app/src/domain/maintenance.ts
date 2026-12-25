@@ -10,7 +10,7 @@ export type MaintenanceState = { active: false; history?: MaintenanceWindow[] }
 
 /** What S can still change while recovery is in progress (REQ-CH-04, REQ-UPD-03, DEC-592; T-CH01-07). The screen says it beside the
  *  state, because a window otherwise refuses each write. */
-export const OPEN_DURING_WINDOW = "You can still turn remote MCP off, turn the entitlement fetch off, and revoke a paired credential.";
+export const OPEN_DURING_WINDOW = "You can still turn remote MCP off, turn the update check off, turn the entitlement fetch off, and revoke a paired credential.";
 
 export async function setMaintenance(db: SupabaseClient, a: { active: unknown; reason: unknown; actorId: string; requestId: string }) {
   if (typeof a.active !== "boolean") throw new DomainError("UNPROCESSABLE", "active must be a boolean");

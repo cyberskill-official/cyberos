@@ -194,3 +194,51 @@ export function moduleOrigin(env: Env = process.env): string | null {
   if (/^\/*$/.test(u.pathname)) throw new InstallationConfigError(MODULE_ORIGIN, "malformed", expect);
   return u.href.replace(/\/+$/, "");
 }
+/** What the installation's address of the endpoint is (DEC-572; T-ENT01-03): `set`, `not_set`, or `malformed` (an address that
+ *  entitlementEndpoint refuses). The Modules tab says the last two, because the fetch then asks nothing, also while it is on. */
+export const ENDPOINT_STATES = ["set", "not_set", "malformed"] as const;
+export type EndpointState = (typeof ENDPOINT_STATES)[number];
+export function entitlementEndpointState(env: Env = process.env): EndpointState {
+  try { return entitlementEndpoint(env) ? "set" : "not_set"; }
+  catch (e) { if (e instanceof InstallationConfigError) return "malformed"; throw e; }
+}
+
+// The release feed (T-ENT01-04; spec REQ-UPD-01, REQ-CH-08; ADR-018 point 7): optional, both values or none, no default, never values in
+// the source (AC-DIST-06). RELEASE_FEED is the https address of the private registry repository that keeps the releases,
+// https://<registry>/<repository>. RELEASE_FEED_TOKEN is the read-only grant token of this installation: a server-only secret that
+// goes only to that registry and is never logged, stored or shown.
+export const RELEASE_FEED = "RELEASE_FEED";
+export const RELEASE_FEED_TOKEN = "RELEASE_FEED_TOKEN";
+export type ReleaseFeed = { origin: string; repository: string; token: string };
+const FEED_EXPECT = "the release feed, https://<registry>/<repository> with no user, query or fragment";
+const FEED_TOKEN_EXPECT = "the read-only grant token of the release feed, one token without spaces; RELEASE_FEED and RELEASE_FEED_TOKEN are set together or not at all";
+const REPOSITORY = /^[a-z0-9]+(?:(?:[._]|__|-+)[a-z0-9]+)*(?:\/[a-z0-9]+(?:(?:[._]|__|-+)[a-z0-9]+)*)*$/;
+/** The configured feed, or null when neither value is set (the check then asks nothing). Another case is refused by name. */
+export function releaseFeed(env: Env = process.env): ReleaseFeed | null {
+  const raw = env[RELEASE_FEED]?.trim(), token = env[RELEASE_FEED_TOKEN]?.trim();
+  if (!raw && !token) return null;
+  if (!raw) throw new InstallationConfigError(RELEASE_FEED, "missing", FEED_EXPECT);
+  let u: URL;
+  try { u = new URL(raw); } catch { throw new InstallationConfigError(RELEASE_FEED, "malformed", FEED_EXPECT); }
+  const repository = u.pathname.slice(1);
+  if (u.protocol !== "https:" || u.username || u.password || raw.includes("?") || raw.includes("#") || repository.length > 255 || !REPOSITORY.test(repository))
+    throw new InstallationConfigError(RELEASE_FEED, "malformed", FEED_EXPECT);
+  if (!token) throw new InstallationConfigError(RELEASE_FEED_TOKEN, "missing", FEED_TOKEN_EXPECT);
+  if (!/^[A-Za-z0-9._~+/=-]{8,2000}$/.test(token)) throw new InstallationConfigError(RELEASE_FEED_TOKEN, "malformed", FEED_TOKEN_EXPECT);
+  return { origin: u.origin, repository, token };
+}
+/** What the feed's configuration is: `set`, `not_set`, or `malformed` (a value that releaseFeed refuses, or one without the other). */
+export function releaseFeedState(env: Env = process.env): EndpointState {
+  try { return releaseFeed(env) ? "set" : "not_set"; }
+  catch (e) { if (e instanceof InstallationConfigError) return "malformed"; throw e; }
+}
+
+/** CYBEROS_RELEASE (T-ENT01-04): the name of the release that runs here, YEAR.MONTH.BUILD or a candidate of it. The installer writes
+ *  it into the environment of the functions at each install, upgrade and restore (installer/deploy.mjs; ADR-009 point 2). Null when it
+ *  is not set, as in an installation that deploys from its repository: the installation then does not know its own release, and the
+ *  screen says that. A value of another form also gives null, never a guess. */
+export const CYBEROS_RELEASE = "CYBEROS_RELEASE";
+export function runningRelease(env: Env = process.env): string | null {
+  const v = env[CYBEROS_RELEASE]?.trim() ?? "";
+  return /^[1-9][0-9]{3}\.([1-9]|1[0-2])\.[1-9][0-9]{0,5}(-candidate\.[1-9][0-9]{0,5})?$/.test(v) ? v : null;
+}

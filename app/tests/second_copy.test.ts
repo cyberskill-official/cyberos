@@ -346,6 +346,8 @@ const fixtures = () => {
     return { p_project: p, p_revision: null, p_name: "generator", p_recipe_sha256: sha("recipe"), p_allowed_inputs: [], p_dependency_pins: {}, p_profile_bounds: {}, p_declared_network: [],
       p_deciding_checks: ["check"], p_actor: user, ...id() };
   };
+  /** The other state of the update check. */
+  const updateSwitch = async (): Promise<Json> => ({ p_state: (await q<{ s: string }>(`select update_check_switch() as s`))[0].s === "on" ? "off" : "on", ...S, ...id() });
   /** The other state of the entitlement fetch. */
   const fetchSwitch = async (): Promise<Json> => ({ p_state: (await q<{ s: string }>(`select entitlement_fetch_state() as s`))[0].s === "on" ? "off" : "on", ...S, ...id() });
   /** The approval of a proposed act by a channel that is no browser session: it uses an act that names it. */
@@ -362,7 +364,7 @@ const fixtures = () => {
     const report = dry ? (await byOwner("record_migration_dry_run", { p_project: p, p_adapter: "speckit", p_from: "0.1.0", p_to: "0.2.0", p_report: {}, p_ok: true })).report_sha256 as string : "";
     return { p, call: (p_to: string, extra: Json): Json => ({ p_project: p, p_adapter: "speckit", ...extra, p_probe: { compatible: true, adapterVersion: p_to }, ...S, ...id() }), report };
   };
-  return { S, id, byOwner, person, place, revision, delivery, assessed, asked, conversation, proposal, inference, queued, device, later, unattended, holder, act, claimed, sent, held, result, runner, contract, fetchSwitch, approvalByAct, adapter };
+  return { S, id, byOwner, person, place, revision, delivery, assessed, asked, conversation, proposal, inference, queued, device, later, unattended, holder, act, claimed, sent, held, result, runner, contract, updateSwitch, fetchSwitch, approvalByAct, adapter };
 };
 const F = fixtures();
 
@@ -486,6 +488,7 @@ const CASES: Case[] = [
 /** Functions made after migration 0237 that look for the stored answer again directly after their first lock. */
 const LATER: Case[] = [
   ["turn_notices_off", async () => ["turn_notices_off", { p_actor: await F.person(), ...F.id() }]],   // migration 0238, T-STATE02-05
+  ["set_update_check", async () => ["set_update_check", await F.updateSwitch()]],   // migration 0255, T-ENT01-04
 ];
 /** The writes of a module-improvement note that lock the note first (T-NOTE01-01), so a second copy waits and gets the first answer. */
 const aNote = async () => {
@@ -695,6 +698,7 @@ describe.skipIf(!REMOTE)("two sessions: the second copy waits for the first copy
     }, 180_000);
   /** The table that a third session asks for: the second copy reads it first after its look, at the check or directly before it. */
   const between: [title: string, table: string, fixture: () => Promise<Call>, answer?: (r: Json) => Json][] = [
+    ["set_update_check", "org_admins", async () => ["set_update_check", await F.updateSwitch()]],
     ["set_entitlement_fetch", "org_admins", async () => ["set_entitlement_fetch", await F.fetchSwitch()]],
     ["propose_god_act of an unattended identity", "proposals", async () => { const by = await F.unattended(); const c = await F.proposal();
       return ["propose_god_act", await F.act(by, "discard_proposal", ["C-06-membership"], "proposals", c.proposal, {})]; }, ({ result: _, ...stored }) => stored],

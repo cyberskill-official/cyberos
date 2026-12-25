@@ -12,11 +12,13 @@ import { configFile, scanReports, tmp, values, world, FIXTURE_DOMAIN } from "./_
 
 const SIGNER = makeSigner();
 
+const NAME = "2027.1.8";   // the release that a deploy names (CYBEROS_RELEASE; tests/installer/release_env.test.ts)
+
 describe("the build output", () => {
   it("is the archive's app/ tree under .vercel/output, links kept as links", () => {
     const r = release();
     const dir = tmp();
-    const out = writeBuildOutput(r.files, r.links, dir);
+    const out = writeBuildOutput(r.files, r.links, dir, NAME);
     expect(readFileSync(join(out, "config.json"), "utf8")).toBe('{"version":3}\n');
     // the functions' traced project files sit beside .vercel/output, where vercel deploy --prebuilt reads them
     expect(readFileSync(join(dir, "node_modules", "dep", "index.js"), "utf8")).toBe("module.exports = 1;\n");
@@ -27,11 +29,11 @@ describe("the build output", () => {
   });
   it("refuses a link out of the tree and a release without a build", () => {
     const r = release();
-    expect(() => writeBuildOutput(r.files, new Map([["app/static/x", "../../../outside"]]), tmp())).toThrow(DeployError);
+    expect(() => writeBuildOutput(r.files, new Map([["app/static/x", "../../../outside"]]), tmp(), NAME)).toThrow(DeployError);
     const intoVercel = release({ edit: (x) => x.files.set("app-files/.vercel/output/config.json", Buffer.from("{}")) });
-    expect(() => writeBuildOutput(intoVercel.files, intoVercel.links, tmp())).toThrow(/inside \.vercel/);
+    expect(() => writeBuildOutput(intoVercel.files, intoVercel.links, tmp(), NAME)).toThrow(/inside \.vercel/);
     const nobuild = release({ edit: (x) => x.files.delete("app/config.json") });
-    expect(() => writeBuildOutput(nobuild.files, new Map(), tmp())).toThrow(/no application build/);
+    expect(() => writeBuildOutput(nobuild.files, new Map(), tmp(), NAME)).toThrow(/no application build/);
   });
   it("gives each installation its own Next build keys, in every file that holds them (dist01-09-build-host)", () => {
     const keys = { NEXT_SERVER_ACTIONS_ENCRYPTION_KEY: "A".repeat(43) + "=", __NEXT_PREVIEW_MODE_ID: "4".repeat(32),
@@ -43,14 +45,14 @@ describe("the build output", () => {
       x.files.set("app/config.json", Buffer.from(`{"version":3,"routes":[{"has":[{"type":"cookie","value":"${keys.__NEXT_PREVIEW_MODE_ID}"}]}]}`));
     } });
     const install = () => {
-      const dir = tmp(); writeBuildOutput(r.files, r.links, dir);
+      const dir = tmp(); writeBuildOutput(r.files, r.links, dir, NAME);
       return {
         env: JSON.parse(readFileSync(join(dir, ".vercel", "output", "functions", "mw.func", ".vc-config.json"), "utf8")).environment,
         manifest: readFileSync(join(dir, ".next", "server", "server-reference-manifest.json"), "utf8"),
         prerender: readFileSync(join(dir, ".next", "prerender-manifest.json"), "utf8"),
       };
     };
-    const tmpOut = (rel: typeof r) => { const dir = tmp(); return writeBuildOutput(rel.files, rel.links, dir); };
+    const tmpOut = (rel: typeof r) => { const dir = tmp(); return writeBuildOutput(rel.files, rel.links, dir, NAME); };
     const [a, b] = [install(), install()];
     for (const [k, v] of Object.entries(keys)) {
       expect(a.env[k] === v).toBe(false);
@@ -88,7 +90,7 @@ describe("deployBuild", () => {
   it("gives the token, organization and project to the CLI's environment only, and removes its directory", async () => {
     const w = world();
     const r = release();
-    const d = await deployBuild({ files: r.files, links: r.links, values: values(), runVercel: w.io.runVercel!, fetch: w.io.fetch!, ambient: { PATH: "/usr/bin", SOME_TOKEN: "unrelated-ambient-value" } });
+    const d = await deployBuild({ files: r.files, links: r.links, release: NAME, values: values(), runVercel: w.io.runVercel!, fetch: w.io.fetch!, ambient: { PATH: "/usr/bin", SOME_TOKEN: "unrelated-ambient-value" } });
     expect(d).toEqual({ url: "https://sdd-example-abc123.vercel.app", domains: [`sdd.${FIXTURE_DOMAIN}`, "sdd-example.vercel.app"] });
     expect(deployedDetail(d)).toBe(`deployed to production (https://sdd-example-abc123.vercel.app), production-served: served at sdd.${FIXTURE_DOMAIN}, sdd-example.vercel.app`);
     const c = w.calls.vercel[0];
@@ -103,7 +105,7 @@ describe("deployBuild", () => {
   it("throws when the CLI fails, and nothing reaches production", async () => {
     const w = world({ deploy: { status: 1 } });
     const r = release();
-    await expect(deployBuild({ files: r.files, links: r.links, values: values(), runVercel: w.io.runVercel!, fetch: w.io.fetch! })).rejects.toThrow(/deploy: the CLI exited 1/);
+    await expect(deployBuild({ files: r.files, links: r.links, release: NAME, values: values(), runVercel: w.io.runVercel!, fetch: w.io.fetch! })).rejects.toThrow(/deploy: the CLI exited 1/);
     expect(w.state.deployed).toBe(false);
     expect(w.calls.fetch).toEqual([]);   // nothing to read back
   });
@@ -127,7 +129,7 @@ describe("what production serves after the deploy (drill-d1)", () => {
   it("not promoted: the deploy fails with the state's code and names the deployment to promote", async () => {
     const w = world({ production: "other" });
     const r = release();
-    const e = await deployBuild({ files: r.files, links: r.links, values: values(), runVercel: w.io.runVercel!, fetch: w.io.fetch!, wait: w.io.wait }).catch((x) => x);
+    const e = await deployBuild({ files: r.files, links: r.links, release: NAME, values: values(), runVercel: w.io.runVercel!, fetch: w.io.fetch!, wait: w.io.wait }).catch((x) => x);
     expect(e).toBeInstanceOf(DeployError);
     expect(secretsIn(e.message)).toEqual([]);
     expect(e.message.replace(FIXTURE_DOMAIN, "FIXTURE")).toMatch(/^deploy: production-not-promoted: sdd\.FIXTURE, sdd-example\.vercel\.app still serve another deployment, so the project's automatic promotion is off \(an Instant Rollback turns it off\); promote https:\/\/sdd-example-abc123\.vercel\.app /);
@@ -136,9 +138,9 @@ describe("what production serves after the deploy (drill-d1)", () => {
   it("unverified: an API that does not answer, or a CLI that printed no deployment URL, fails the deploy too", async () => {
     const r = release();
     const w = world({ production: "unreadable" });
-    await expect(deployBuild({ files: r.files, links: r.links, values: values(), runVercel: w.io.runVercel!, fetch: w.io.fetch!, wait: w.io.wait }))
+    await expect(deployBuild({ files: r.files, links: r.links, release: NAME, values: values(), runVercel: w.io.runVercel!, fetch: w.io.fetch!, wait: w.io.wait }))
       .rejects.toThrow(/^deploy: production-unverified: the CLI deployed https:\/\/sdd-example-abc123\.vercel\.app but the deployment could not be read/);
-    const noUrl = deployBuild({ files: r.files, links: r.links, values: values(), fetch: world().io.fetch!, runVercel: async () => ({ status: 0, stdout: `Production: https://sdd.${FIXTURE_DOMAIN} [2s]` }) });
+    const noUrl = deployBuild({ files: r.files, links: r.links, release: NAME, values: values(), fetch: world().io.fetch!, runVercel: async () => ({ status: 0, stdout: `Production: https://sdd.${FIXTURE_DOMAIN} [2s]` }) });
     await expect(noUrl).rejects.toThrow(/^deploy: production-unverified: the CLI deployed but the CLI printed no vercel\.app deployment URL/);
     const offline = await productionState({ url: "https://sdd-example-abc123.vercel.app", values: values(), fetch: (async () => { throw new TypeError("fetch failed"); }) as typeof fetch });
     expect(offline.state).toBe(PRODUCTION.UNVERIFIED);
@@ -213,12 +215,12 @@ describe("what production serves after the deploy (drill-d1)", () => {
     }) as typeof fetch;
     const waits: number[] = [], logged: string[] = [];
     const wait = async (ms: number) => { waits.push(ms); };
-    const d = await deployBuild({ files: r.files, links: r.links, values: values(), runVercel: late.io.runVercel!, fetch: fetchLate, wait, log: (l) => logged.push(l) });
+    const d = await deployBuild({ files: r.files, links: r.links, release: NAME, values: values(), runVercel: late.io.runVercel!, fetch: fetchLate, wait, log: (l) => logged.push(l) });
     expect(d.url).toBe("https://sdd-example-abc123.vercel.app");
     expect([reads, waits]).toEqual([2, [REREAD_MS[0]]]);
     expect(logged).toContain("  production: production-not-promoted; read again in 5 s");
     const never = world({ production: "other" }), neverWaits: number[] = [];
-    await expect(deployBuild({ files: r.files, links: r.links, values: values(), runVercel: never.io.runVercel!, fetch: never.io.fetch!, wait: async (ms) => { neverWaits.push(ms); } }))
+    await expect(deployBuild({ files: r.files, links: r.links, release: NAME, values: values(), runVercel: never.io.runVercel!, fetch: never.io.fetch!, wait: async (ms) => { neverWaits.push(ms); } }))
       .rejects.toThrow(/^deploy: production-not-promoted: /);
     expect(neverWaits).toEqual([...REREAD_MS]);
     expect(never.calls.fetch.filter((u) => u.includes("/v13/deployments/"))).toHaveLength(REREAD_MS.length + 1);

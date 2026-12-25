@@ -6,7 +6,7 @@ upgrade, recovery (export, restore, drill), support diagnostics, the security se
 which versions are supported. Follow it in order the first time. You never need an SQL editor, a database console or a
 hand-edited JSON file.
 
-**One organization per installation.** An installation serves exactly one organization, on that organization's own Supabase and Vercel accounts. CyberSkill operates nothing in it, holds no account in it and receives nothing from it: the application sends no telemetry, no licence check and no update ping. The only exception is the daily entitlement fetch (section 15): it is off until the organization owner switches it on, and it sends only the installation id and the serial of the current entitlement file. A second organization needs a second installation.
+**One organization per installation.** An installation serves exactly one organization, on that organization's own Supabase and Vercel accounts. CyberSkill operates nothing in it, holds no account in it and receives nothing from it: the application sends no telemetry, no licence check and no update ping. There are two exceptions. Each is off until the organization owner switches it on. The daily entitlement fetch (section 15) sends only the installation id and the serial of the current entitlement file. The daily update check (section 6) sends only the grant token of your release access. A second organization needs a second installation.
 
 ## 1. What you need
 
@@ -124,6 +124,7 @@ configuration file and the hosting settings, never into a chat, ticket or email.
    | `NOTICE_SMTP_HOST`, `NOTICE_SMTP_PORT`, `NOTICE_SMTP_USER`, `NOTICE_SMTP_PASSWORD`, `NOTICE_FROM` | optional, all five or none: your mail provider for email notices (section 13); `NOTICE_SMTP_PASSWORD` Type Secret |
    | `ENTITLEMENT_ENDPOINT` | optional, no default: the https address that the entitlement issuer gives for the daily entitlement fetch (section 15); without it the fetch sends nothing |
    | `MODULE_ORIGIN` | optional, no default: the https address of the origin repository of the modules, which your supplier gives; a person who sends a module-improvement note opens a prefilled issue there in their own browser, and the application makes no request to it; without it a send gives the export file only. The person needs an account with access to that repository. If the page is not found, the person sends the export file to your supplier |
+   | `RELEASE_FEED`, `RELEASE_FEED_TOKEN` | optional, both or none, no default: the address and the grant token of the private release feed for the daily update check (section 6); mark the token as sensitive; without them the check sends nothing |
 
    The application refuses to start a page with a missing or malformed value and names it; it has no defaults. The optional key-encryption values are the exception: when they are absent or malformed, AI keys are unavailable, and nothing else changes. For a malformed value, the log names the variable. For an absent value, the log says nothing. Two more optional values do not stop a page. With a malformed `MODULE_ORIGIN`, the Notes page says that the setting is not correct, and no note is sent until you correct it. With a malformed `ENTITLEMENT_ENDPOINT`, the daily fetch asks nothing, and the answer of the job gives the reason.
 
@@ -163,8 +164,11 @@ not echoed).
 | `NOTICE_SMTP_USER` | the SMTP user name |
 | `NOTICE_SMTP_PASSWORD` | the SMTP password or sending key (*secret*), used exactly as written: quote it if it begins or ends with a space |
 | `NOTICE_FROM` | the sender address, on a domain your provider has verified |
+| `ENTITLEMENT_ENDPOINT` | optional: the https address that the entitlement issuer gives for the daily entitlement fetch (section 15) |
+| `RELEASE_FEED` | optional, with the one below: the address of the private release feed, `https://<registry>/<repository>` (section 6, "The update check") |
+| `RELEASE_FEED_TOKEN` | the read-only grant token of the release feed (*secret*) |
 
-The five NOTICE_ values are set together or not at all, and the installer never asks for them in a terminal.
+The five NOTICE_ values are set together or not at all. The two RELEASE_FEED values are also set together or not at all. The installer never asks for them or for `ENTITLEMENT_ENDPOINT` in a terminal.
 
 Before it uses them, the installer checks every value against the world: the application origin answers over HTTPS with a
 verified certificate, the Supabase project accepts both keys and they belong to that project, the database accepts a TLS
@@ -349,6 +353,18 @@ is refused for it (nothing was applied), and a new run is refused while the flag
 under Organization → Maintenance → "Recovery mode" with **End recovery**, then you run the upgrade
 again with a new `--backup` directory.
 
+**The update check.** The organization owner can turn on a daily check for a newer release (Organization > Maintenance > "Updates"). The check is off after an install. While it is on, the installation asks the release feed one time each day which releases exist, and the Updates section shows the newest one. The check downloads no release and installs nothing: an update is always your upgrade, as this section says.
+
+To give the installation its feed, set `RELEASE_FEED` and `RELEASE_FEED_TOKEN` in the Vercel project's production environment, mark the token as sensitive, and deploy again. The values come with your release access. While they are not set, the check asks nothing, and the Updates section says so. No release feed exists yet for this release, so leave both values out until CyberSkill gives you them.
+
+What leaves the installation: requests for the list of release names, and the grant token, which goes only to the address of the feed. The requests hold no installation id, no organization name, no installed release, no usage and no record. As for each request, the feed sees the network address that asks, and it can know from the token which grant asks.
+
+The section compares the newest release with the release that runs. The installer writes the name of the release into the application at each install, upgrade and restore (the environment variable `CYBEROS_RELEASE` of each function), so you do not set it. If you see the variable in the Vercel project's settings, remove it there: the installer's value is the correct one. An application that was not deployed by the installer does not know its own release, and the section says so.
+
+When a check fails, the Updates section shows the time and the reason, and the newest release of the last successful check stays with its own time. The reasons are: the feed did not answer (no connection, a certificate that is not valid, or no full answer in 20 seconds), the feed did not accept the token, or its answer was not a list of releases (each other answer, a server error or a redirect included). When the owner turns the check off, its last result is deleted at the same time. The list of names is not signed. So a feed that gives false answers can hide a release or name one that does not exist, but it cannot install anything: the installer verifies the signature of each release (section 4). Compare the name with the release notes before you upgrade.
+
+The job is `/api/v1/cron/update-check`. Each run writes one log line with its outcome, and the line never holds the token.
+
 ## 7. Recover: export, restore, drill
 
 Your recovery targets (how much data you may lose, how long you may be down) are yours to set; the tools below are what you
@@ -430,7 +446,7 @@ again after fixing the cause.
 
 **Override acts and direction tokens during a maintenance window (REQ-GOD-05, REQ-GOD-09; DEC-386, DEC-387).** A maintenance window is open while the recovery flag is on: during an upgrade or a restore, and while the administrator keeps "Recovery mode" on. In a window, the application refuses every write with `core:maintenance`. Some writes stay open. A person or an agent can propose an override act and cancel one. A person can make a direction token and revoke one. An override act that names `core:maintenance` among the rules it sets aside can write. Only an act that names `core:maintenance` is applied or used during a window. The application refuses another act at its approval, at its use, and at its proposal by an agent that runs unattended. Such a refusal writes nothing. A proposed act stays proposed, and an approved act stays not used. The application keeps no record of the refused proposal of an agent that runs unattended. A restore can lose or overwrite the write of an act applied during a window, so read the record and the act's subject after the restore. A proposal, a cancellation, a direction token and a revocation made during a window can also be lost to the restore that the window prepares. After such a restore, the restored database does not hold them: an act cancelled during the window reads as not cancelled, and a token revoked during the window reads as not revoked. Ask the person who made the change, or the organization owner, to make it again: on the act's statement screen, on My account or on the Organization screen.
 
-**Switches turned off during a maintenance window (REQ-CH-04, REQ-UPD-03; DEC-592).** The organization owner can turn remote MCP and the entitlement fetch off during a maintenance window. The application refuses "on" until the window ends. A restore from a backup that was made before the switch was turned off turns it on again. So after such a restore, ask the organization owner to look at the two switches on the Organization screen: remote MCP on the Maintenance tab, and the entitlement fetch on the Modules tab.
+**Switches turned off during a maintenance window (REQ-CH-04, REQ-UPD-03; DEC-592).** The organization owner can turn remote MCP, the update check and the entitlement fetch off during a maintenance window. The application refuses "on" until the window ends. A restore from a backup that was made before the switch was turned off turns it on again. So after such a restore, ask the organization owner to look at the three switches on the Organization screen: remote MCP and the update check on the Maintenance tab, and the entitlement fetch on the Modules tab.
 
 **Revoking a paired credential during a maintenance window (REQ-CH-03; DEC-452).** A person can revoke their own paired credential for the CLI or MCP during a maintenance window. The organization owner can revoke the credential of any person during a window too. The application does not refuse this write. The credential is refused at its next request. A restore from a backup that was made before the revocation undoes it. Then the credential is valid again until someone revokes it again or it expires. So after such a restore, ask each person who revoked a credential during the window to revoke it again. As the organization owner, you can also revoke it yourself. The person does this on Connected devices (`/connect`). The organization owner does it on the Organization screen, People tab, "Paired credentials".
 
@@ -493,7 +509,7 @@ back.
    The restored installation has a new installation id and only the core on: install an entitlement file for it (section 15).
 
 **Recovery in progress.** While you repair anything by hand, the administrator can switch the whole application to read-only
-under Organization → Maintenance → "Recovery mode", with a reason everyone sees, and end it there. Recovery mode is a maintenance window: the override act and direction token writes above stay open in it. The revocation of a paired credential also stays open. The organization owner can also turn remote MCP and the entitlement fetch off, but not on.
+under Organization → Maintenance → "Recovery mode", with a reason everyone sees, and end it there. Recovery mode is a maintenance window: the override act and direction token writes above stay open in it. The revocation of a paired credential also stays open. The organization owner can also turn remote MCP, the update check and the entitlement fetch off, but not on.
 
 **Drill.** At least as often as your policy says, restore the newest export onto a spare empty Supabase project with a
 configuration that names a spare Vercel project (its variables set to the spare Supabase project), check that people and projects are there (for the projects, install an entitlement file for the spare installation's id first, section 14 and section 15), then delete the spare projects.
@@ -629,7 +645,7 @@ works from the diagnostics of section 8, through the contact named in your licen
 
 Email notices are off until you set them up. When they are on, the application emails a person when more things wait for them
 than at the count it kept, at most once an hour per address (a notice held back by that limit does not change the count). The email says only the organization's name, how many things wait
-and the link to My work; it names no project, package, draft, delivery or person. Each person can turn it off on My work. The
+and the links to them. For the organization owner it can also say that a notice about the entitlement waits, with the link to the Modules tab. It names no project, package, draft, delivery, person, module or date. Each person can turn it off on My work. The
 notice job runs every 15 minutes (Vercel's scheduler, with `CRON_SECRET`).
 
 **What you need.** An account with a mail provider that offers SMTP with TLS, a sending domain verified there, and a sending-only
@@ -667,7 +683,7 @@ outcome (`sent`, `smtp_refused`, `smtp_unreachable`, `smtp_timeout` or `address_
 
 CyberOS is made of modules: SDD (Spec-Driven Delivery) and EVOLVE in this release, around a core that is always on. The organization owner switches a module on or off on the Organization screen's Modules tab (organization owner guide, "Modules"); no installer command switches one, and you never need to. With an entitlement file that names SDD, a fresh installation has SDD on and EVOLVE off. An installation upgraded from the release before the modules keeps SDD on and has EVOLVE off when the upgrade installs a file that names SDD. Without a file that verifies, only the core is on (section 15). Switching off deletes nothing: every record of the module stays in the database.
 
-**Jobs.** The core's jobs run whatever the modules' states: the export (`/api/v1/cron/export`, every 30 minutes), the attachment mirror (`/api/v1/cron/mirror`, hourly), the health check (`/api/v1/ops/health-check`, every 15 minutes), and the GOD record check (`/api/v1/ops/god-check`, nightly), which verifies the GOD record's chain against the newest backup's head and raises a critical alert naming the first entry that does not match. The entitlement fetch (`/api/v1/cron/entitlement`, daily) is a core job too. It sends nothing while the organization owner's fetch switch is off (section 15). SDD's jobs, the AI requests (`/api/v1/cron/inference`), the email notices (`/api/v1/cron/notices`) and the nightly journal check (`/api/v1/ops/journal-check`), do no work while SDD is off: each run answers 200, so the scheduler does not retry, and logs `skipped: module sdd off`. The email notices send nothing then, and nothing afterwards for that time: switching SDD on replays nothing.
+**Jobs.** The core's jobs run whatever the modules' states: the export (`/api/v1/cron/export`, every 30 minutes), the attachment mirror (`/api/v1/cron/mirror`, hourly), the health check (`/api/v1/ops/health-check`, every 15 minutes), and the GOD record check (`/api/v1/ops/god-check`, nightly), which verifies the GOD record's chain against the newest backup's head and raises a critical alert naming the first entry that does not match. The entitlement fetch (`/api/v1/cron/entitlement`, daily) is a core job too. It sends nothing while the organization owner's fetch switch is off (section 15). The update check (`/api/v1/cron/update-check`, daily) is also a core job. It sends nothing while its switch is off (section 6). SDD's jobs, the AI requests (`/api/v1/cron/inference`), the email notices (`/api/v1/cron/notices`) and the nightly journal check (`/api/v1/ops/journal-check`), do no work while SDD is off: each run answers 200, so the scheduler does not retry, and logs `skipped: module sdd off`. The email notices send nothing then, and nothing afterwards for that time: switching SDD on replays nothing.
 
 **Backups and restore with a module off.** The export every 30 minutes and an upgrade's backup cover every table except the AI key table (section 7, "What a restore brings back"), the records of a module that is off included, and the history of the switches with them. A restore (section 7) loads every table the backup holds, whatever the modules' states in the backup or in the new project: the restore is one of the core's declared writers, run in your session as the database's owner, whose writes the module guard lets through. The restore keeps the switch history, not the states. A restore onto a new project makes a new installation id, so only the core is on after the restore, whatever the states in the backup (section 15). Install an entitlement file for the new id. Then the organization owner switches SDD on on the Modules tab to see the projects again. In a drill (section 7), check the people on Organization > People. To check the projects, install an entitlement file for the spare installation's id first, then the owner switches SDD on there.
 
@@ -679,7 +695,7 @@ CyberOS is made of modules: SDD (Spec-Driven Delivery) and EVOLVE in this releas
 
 ## 15. Entitlement
 
-Each module except the core needs an entitlement, SDD included. The entitlement is a signed file from the entitlement issuer. The file names one installation id, the modules, an end time and a serial. The installation checks the file offline with the release's entitlement key. Without a file that verifies, only the core is on: people sign in, the organization owner manages people, and the export and the restore work. The organization owner switches each named module on, on the Organization screen's Modules tab. A new file never switches a module on by itself.
+Each module except the core needs an entitlement, SDD included. The entitlement is a signed file from the entitlement issuer. The file names one installation id, the modules, an end time and a serial. The installation checks the file offline with the release's entitlement key. Without a file that verifies, only the core is on: people sign in, the organization owner manages people, and the export and the restore work. The first file that names SDD brings SDD on. After a time with no entitlement, a new file does not switch a module on by itself: the organization owner does that, on the Organization screen's Modules tab.
 
 **No key in this release yet.** This release ships no entitlement key. The key comes in a later release, when the open item entitlement-issuer closes. Until then the installer refuses every entitlement file with `[entitlement:no_signer]`, and nothing is stored. An installation of this release therefore runs with only the core on. Do not try to make or edit an entitlement file yourself: the installation refuses a file that the release's key did not sign.
 
@@ -689,7 +705,7 @@ Each module except the core needs an entitlement, SDD included. The entitlement 
 node installer/cli.mjs entitlement id --config install.env
 ```
 
-Send this id to the entitlement issuer and ask for an entitlement file for it.
+Send this id to the entitlement issuer and ask for an entitlement file for it. The command also prints the file that the installation holds now, with its serial and its end, and the state of each module. A line that starts with "attention:" says that you need another file. Use this command to see when the file ends: no email about the end goes to you.
 
 **Installing a file.** When you have the file, run:
 
@@ -697,7 +713,7 @@ Send this id to the entitlement issuer and ask for an entitlement file for it.
 node installer/cli.mjs entitlement entitlement.json --config install.env
 ```
 
-The installer verifies the file's signature before it connects. Then the database checks the installation id, the key and the serial. A refused file stores nothing, and the current file stays. The refusals are: `[entitlement:wrong_installation]` (the file names another installation id), `[entitlement:serial_not_newer]` (the file's serial is not newer than the installed file's), `[entitlement:key_not_current]` (the file was not verified with the key this release holds), `[entitlement:signature_invalid]`, `[entitlement:file_malformed]` and `[entitlement:no_signer]`. On success the installer prints the installation id, the serial, the end time and the modules. Then the organization owner switches the named modules on. Exit codes: 0 installed, 1 refused or failed (nothing stored), 2 a wrong command line.
+The installer verifies the file's signature before it connects. Then the database checks the installation id, the key and the serial. A refused file stores nothing, and the current file stays. The refusals are: `[entitlement:wrong_installation]` (the file names another installation id), `[entitlement:serial_not_newer]` (the file's serial is not newer than the installed file's), `[entitlement:key_not_current]` (the file was not verified with the key this release holds), `[entitlement:signature_invalid]`, `[entitlement:file_malformed]` and `[entitlement:no_signer]`. On success the installer prints the installation id, the serial, the end time and the modules, and then the state of each module. When a module is entitled and off, the line says that the organization owner switches it on. The installation also accepts a file that has ended already, or that names a module that this release does not have, because the issuer signed it. Such a file replaces the earlier one, and the installer prints a line that starts with "attention:". Then ask the issuer for a correct file with a higher serial. Exit codes: 0 installed, 1 refused or failed (nothing stored), 2 a wrong command line.
 
 **The upgrade that brings entitlement.** An installation of an earlier release has no installation id. The first upgrade to a release that brings entitlement stops before it changes anything. It prints a new installation id and the two ways to go on. Ask the entitlement issuer for a file for that id, then run the upgrade again with the id and the file:
 
@@ -707,9 +723,19 @@ node installer/cli.mjs upgrade --archive sdd-YEAR.MONTH.BUILD.tar.gz --signature
 
 Use the address of an administrator of your installation in place of admin@example.org. Replace the example id with the id that the first run printed, in lower case. The installer verifies the file before the backup, and refuses a file that names another id. The upgrade stores the id and installs the file after the migrations. To go on with only the core, give `--entitlement core` in place of the file, and install a file later with the `entitlement` command above. `--installation-id` and `--entitlement` go together, and only for this one upgrade. For a later upgrade, use the `entitlement` command. While this release holds no entitlement key, use `--entitlement core`.
 
+**A release with a new entitlement key.** A release can bring a new key, for example after the earlier key was stolen. A file that is signed with the earlier key then entitles nothing. The upgrade to such a release says so before the backup, and the report has the step `entitlement key`. After that upgrade each module except the core is off, and every record is kept. You cannot install the new file before the upgrade, because the earlier release refuses it. Do these steps:
+
+1. Before the upgrade, ask the entitlement issuer for a file that is signed with the new key. Its serial must be higher than the serial of the file that you have now.
+2. Tell the people who use the installation that SDD is off for a short time.
+3. Run the upgrade (section 6).
+4. Install the new file with the `entitlement` command.
+5. Ask the organization owner to switch each module on, on the Organization screen's Modules tab.
+
 **A restore into a new project.** A restore (section 7) onto a new Supabase project is a new installation: it gets a new installation id of its own. The restore report shows it in the step `installation id`. The entitlement files in the backup name the old id, so they do not verify on the new project, and only the core is on after the restore. Ask the entitlement issuer for a file for the new id, then install it with the `entitlement` command.
 
 **The daily entitlement fetch.** The installation can ask the entitlement issuer once a day for a newer file (`/api/v1/cron/entitlement`). It asks only when two conditions are true: `ENTITLEMENT_ENDPOINT` is set in Vercel (section 2, step 5), and the organization owner switched the fetch on, on the Modules tab. The fetch is off by default. A request sends only the installation id and the serial of the current file. A newer file goes through the same checks as a file that you install.
+
+Set the same address in the configuration file (section 3) and in Vercel. The installer checks its form and puts it in the configuration digest of the report; the application reads the value in Vercel. While no address is set, the Modules tab says so, and no request leaves, also when the fetch is on.
 
 ## 16. After an override act: the lock-out recovery and the restore
 

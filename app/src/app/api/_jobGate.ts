@@ -11,7 +11,7 @@
 //
 // The act's path (ADR-016 point 1a; revision v0.26.5, DEC-386 and DEC-387): jobGate lets an identity naming an act through, and the
 // route then calls takeJobAct once, after the module state (the module guard ran first) and before the job: takeJobAct makes the
-// job's 503 checks first (maintenance_guard for export, inference, mirror and notices; the Blob token where the job needs it), so a
+// job's 503 checks first (maintenance_guard for export, inference, mirror, notices and the update check; the Blob token where the job needs it), so a
 // run that cannot start uses nothing, then use_god_act (operation run_job, subject kind job_route, the route's path), which refuses
 // an act not applied, used, older than 15 minutes, of another holder or route, without job:scheduler_only, or, during a window, not
 // naming core:maintenance. The three check routes make no maintenance check, so use_god_act's window check governs them. The job

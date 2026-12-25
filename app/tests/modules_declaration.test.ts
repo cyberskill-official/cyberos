@@ -103,7 +103,7 @@ describe("every page, route and job is declared to exactly one entry (AC-85, REQ
   it("finds the application's pages, routes and jobs", () => {
     expect(pages.length).toBeGreaterThanOrEqual(15);
     expect(routes.length).toBeGreaterThanOrEqual(100);
-    expect(crons).toHaveLength(8);   // 0149 (T-GOD02-06): the GOD record check; 0175 (T-ENT01-03): the entitlement fetch
+    expect(crons).toHaveLength(9);   // 0149 (T-GOD02-06): the GOD record check; 0175 (T-ENT01-03): the entitlement fetch; 0255 (T-ENT01-04): the update check
   });
   it("each page file matches exactly one screen pattern", () => {
     for (const p of pages) expect(patterns(["screens"]).filter((x) => pathMatches(x.p, p)).map((x) => `${x.module}:${x.p}`), p).toHaveLength(1);

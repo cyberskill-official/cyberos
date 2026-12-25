@@ -44,12 +44,55 @@ describe("cli.mjs entitlement (REQ-ENT-02, REQ-ENT-03)", () => {
     expect([r.code, r.out]).toEqual([0, expect.stringContaining(`installation id: ${TEST_INSTALLATION}`)]);
   });
 
+  // the audit of SDD-ENT-01, EN-5 to EN-7: the operator reads the held file and the state of each module, and what to do next
+  it("`entitlement id` also gives the held file and the state of each module, and changes nothing", async () => {
+    const before = await files(); const r = await run(() => ["id"]);
+    expect(r.out).toMatch(/entitlement file: serial \d+, until \S+, naming sdd, evolve\n/); expect(r.out).toContain("module evolve: off");
+    expect(await files()).toEqual(before);
+  });
+  it("the first file brings SDD on with no switch, and the installer says so (EN-5)", async () => {
+    await db.query("begin");
+    try {
+      await db.query("set local session_replication_role = replica"); await db.query("delete from entitlement_files"); await db.query("set local session_replication_role = origin");
+      const r = await run((dir) => [entitlementFile(dir, { id: TEST_INSTALLATION, serial: 1, modules: ["sdd", "evolve"] })]);
+      expect(r.code, r.out).toBe(0); expect(r.out).toContain("module sdd: on\n"); expect(r.out).toContain("module evolve: off; it is entitled, and the organization owner switches it on"); expect(r.out).not.toContain("attention:");
+    } finally { await db.query("rollback"); }
+  });
+  it("a held file that entitles nothing is said with the next step: another key, another installation, ended, a module that the release does not have, and none", async () => {
+    const id = async (change: () => Promise<unknown>) => { await db.query("begin"); try { await db.query("set local session_replication_role = replica"); await change(); return (await run(() => ["id"])).out; } finally { await db.query("rollback"); } };
+    const file = (o: Record<string, unknown> = {}) => db.query(`insert into entitlement_files (serial, body, key_fingerprint, source) values (900, $1::jsonb, entitlement_signer_at(clock_timestamp()), 'installer')`,
+      [JSON.stringify({ format: "cyberos-entitlement/1", installation_id: TEST_INSTALLATION, modules: ["sdd"], serial: 900, issued_at: "2026-01-01T00:00:00Z", not_after: "2999-01-01T00:00:00Z", signature: "test", ...o })]);
+    const INVALID = "module sdd: off; the entitlement file does not verify on this installation";
+    const key = await id(async () => { await file(); await db.query(`insert into entitlement_signers (fingerprint, release) values (repeat('a', 64), 'a later release')`); });
+    expect(key).toContain("attention: the file is not signed with this release's key, so it entitles nothing here; ask the entitlement issuer for a new file with a serial above 900"); expect(key).toContain(INVALID);
+    const other = await id(async () => { await db.query("delete from entitlement_files"); await file({ installation_id: "00000000-0000-4000-8000-00000000beef" }); });   // as after a restore into a new project
+    expect(other).toContain("attention: the file names another installation"); expect(other).toContain(INVALID);
+    const none = await id(() => db.query("delete from entitlement_files"));
+    expect(none).toContain("entitlement file: none is installed"); expect(none).toContain("module sdd: off; no entitlement file is installed");
+    const lapsed = await id(async () => { await db.query(`update entitlement_files set installed_at = now() - interval '2 days'`); await file({ not_after: new Date(Date.now() - 864e5).toISOString() });
+      await db.query(`update entitlement_files set installed_at = now() - interval '36 hours' where serial = 900`); });
+    expect(lapsed).toContain("attention: the file has ended; ask the entitlement issuer for a new file with a serial above 900"); expect(lapsed).toContain("module sdd: off; its entitlement ended");
+  });
+  it("a file that has ended, or that names no module of this release, is installed as the database allows, and the operator is told what is wrong", async () => {
+    await db.query("begin");
+    try {
+      const r = await run((dir) => [entitlementFile(dir, { id: TEST_INSTALLATION, serial: 800, modules: ["sddx"], notAfter: "2026-01-01T00:00:00Z" })]);
+      expect(r.code, r.out).toBe(0);
+      expect(r.out).toContain("attention: the file has ended"); expect(r.out).toContain("attention: the file names sddx, which this release does not have");
+      expect(r.out).toContain("module sdd: off; the entitlement file does not name it");
+      // the way back: a newer file with the right names; the module then waits for the owner's switch, and the installer says so
+      const again = await run((dir) => [entitlementFile(dir, { id: TEST_INSTALLATION, serial: 801, modules: ["sdd"] })]);
+      expect(again.out).toContain("module sdd: off; it is entitled, and the organization owner switches it on, on the Organization screen's Modules tab");
+    } finally { await db.query("rollback"); }
+  });
+
   it("installs a verified file for this installation with a newer serial, recorded as the installer's", async () => {
     const before = await files();
     const r = await run((dir) => [entitlementFile(dir, { id: TEST_INSTALLATION, serial: 1000, modules: ["sdd"] })]);
     expect(r.code, r.out).toBe(0);
     expect(r.out).toContain('"entitlement": "installed"');
-    expect(r.out).toContain("a new file never switches one on by itself");
+    // the release's key replaced the harness's before this file (beforeAll), so SDD waits for the owner's switch
+    expect(r.out).toContain("module sdd: off; it is entitled, and the organization owner switches it on"); expect(r.out).toContain("module evolve: off; the entitlement file does not name it"); expect(r.out).not.toContain("attention:");
     expect(await files()).toEqual([...before, { serial: 1000, source: "installer" }]);
     expect((await db.query(`select entitlement_state('sdd') as sdd, entitlement_state('evolve') as evolve`)).rows[0]).toEqual({ sdd: "entitled", evolve: "not_named" });
   });

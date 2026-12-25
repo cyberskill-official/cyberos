@@ -8,7 +8,7 @@ import { createRequire } from "node:module";
 import { randomUUID } from "node:crypto";
 import type { ReactElement } from "react";
 import { boot, as, state, serverMock, req, res } from "./_harness";
-import { asRole, U } from "../db";
+import { asRole, entitleModules, U } from "../db";
 /** The functions whose call fails, as an outage of the database answers it. */
 const failing = vi.hoisted(() => new Set<string>());
 vi.mock("@/db/server", () => {
@@ -86,6 +86,18 @@ describe("while SDD is off (AC-100)", () => {
       expect(await noticesOff({ requestId: randomUUID() })).toEqual({ status: 200, body: { status: "unchanged", email_on: false } });
       expect(await q(`select user_id, request_id from person_notice_settings`)).toEqual([{ user_id: U.demo, request_id: id }]);
     });
+  });
+  it("SDD not entitled: a member turns their own notices off in the same way (the audit of SDD-ENT-01, EN-3)", async () => {
+    await q("begin");
+    try {
+      await q(`delete from person_notice_settings`);
+      await entitleModules(state.db!, ["evolve"]);
+      expect((await q(`select state, entitlement from module_status('sdd')`))[0]).toEqual({ state: "off", entitlement: "not_named" });
+      as(U.demo);
+      expect(await res(Notices.PUT(req("PUT", { on: false, requestId: randomUUID() }, URLS.me)))).toMatchObject({ status: 422, body: { reason: "entitlement:entitlement_missing" } });
+      expect(await noticesOff({ requestId: randomUUID() })).toEqual({ status: 200, body: { status: "set", email_on: false } });
+      expect(await setting(U.demo)).toBe(false);
+    } finally { await q("rollback"); }
   });
   it("signed out: 401; not admitted: 403 core:not_admitted; a missing id: 422; a query string on the key route: 422; nothing changes", async () => {
     const p = await profileWithKeys(U.demo);

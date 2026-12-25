@@ -1127,6 +1127,9 @@ export const GOD_OPERATIONS = {
   set_notice_setting: { fn: "set_notice_setting", subjectKind: "users", idArg: null, change: "none",
     effect: "Turns the email notices of the person or identity named as the subject on or off, as given.",
     undo: "It is not undone by this act: it is turned the other way, as a new record; this one stays." },
+  set_update_check: { fn: "set_update_check", subjectKind: "installation", idArg: null, change: "none",
+    effect: "Turns the update check on or off for the installation, as given. While it is on, the installation asks the release feed one time each day for the newest release, and sends the grant token of its release access. When it goes off, the result of the last check is deleted.",
+    undo: "It is not undone by this act: it is turned the other way, as a new record; this one stays." },
   turn_notices_off: { fn: "turn_notices_off", subjectKind: "users", idArg: null, change: "none",
     effect: "Turns off the email notices of the person or identity named as the subject.",
     undo: "It is not undone by this act: the notices are turned on again, as a new record; this one stays." },
@@ -1280,6 +1283,8 @@ export const GOD_RECORD_KIND_NAMES = {
   module_events: "module record events",
   module_record_kinds: "record kinds of modules",
   module_switches: "module switches",
+  update_check_switches: "switches of the update check",
+  update_check_state: "result of the update check",
   notice_observations: "notice observations",
   object_access_log: "the access log of stored files",
   object_bindings: "attachments",
@@ -1434,6 +1439,8 @@ export const GOD_JOB_ROUTES = {
     effect: "Copies the stored files not yet mirrored to the mirror store and compares the two, kept as a mirror comparison run." },
   "/api/v1/cron/notices": { maintenance: true,
     effect: "Sends the email notices that are due to the people they name." },
+  "/api/v1/cron/update-check": { maintenance: true,
+    effect: "Asks the release feed for the newest release when the update check is on, and stores the result of the check." },
   "/api/v1/ops/health-check": { maintenance: false,
     effect: "Checks the installation's health and sends an alert for each check that fails or a window left open." },
   "/api/v1/ops/journal-check": { maintenance: false,
@@ -1490,12 +1497,14 @@ export const GOD_OUTSIDE_OPERATIONS = {
     // S's switch of remote MCP and one registered client (T-CH01-05)
     "remote_mcp_state", "mcp_client",
     // whether the caller of the tool list is a current agent account (T-CH01-05; ADR-017 point 7)
-    "agent_account_current"],
+    "agent_account_current",
+    // the update check's switch and result (T-ENT01-04)
+    "update_check_switch", "update_check_view"],
   signIn: ["first_owner", "recover_owner", "shell_handover_issue", "shell_handover_take"],
   noActor: ["pair_device", "cloud_claim", "cloud_fail", "cloud_result", "record_object_mirror", "record_object_lines", "register_mcp_client"],
   connector: ["connector_claim", "connector_renew", "connector_result", "connector_fail"],
   credential: ["resolve_service_credential", "resolve_paired_credential", "redeem_pairing_code"],
-  job: ["god_notice_people", "notice_people", "record_export_run", "record_god_notice", "record_mail_state", "record_mirror_parity", "record_notice_reach"],
+  job: ["god_notice_people", "notice_people", "record_export_run", "record_god_notice", "record_mail_state", "record_mirror_parity", "record_notice_reach", "record_update_check"],
   // the approval inbox's reads (ADR-019 points 2 and 3; T-AGT01-02). Its four functions that change a request are operations, and
   // their guards ask god_set_aside (revision v0.29, Q32 A, DEC-507: agt01-inbox-setaside settled; T-GOD03-02)
   inbox: ["requests_view", "request_view", "requests_waiting"],
@@ -1503,7 +1512,7 @@ export const GOD_OUTSIDE_OPERATIONS = {
   // the entitlement (REQ-ENT-04; ADR-018 points 3 to 6; T-ENT01-01 and -03): the vendor's licence term, outside a GOD act. The
   // installer and the fetch job install a file; the Modules tab reads it; S alone turns the fetch on or off, in the session only
   entitlement: ["install_entitlement", "installation_id", "current_entitlement", "entitlement_state", "entitlement_view",
-    "entitlement_fetch_state", "set_entitlement_fetch"],
+    "entitlement_notice", "entitlement_fetch_state", "set_entitlement_fetch"],
 } as const satisfies Record<string, readonly string[]>;
 
 /** The declared exceptions to god_set_aside, by function. tests/god_declaration.test.ts lists them.

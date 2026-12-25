@@ -7,6 +7,8 @@
 // address of the override record only for a reader of it.
 // The approval inbox's line (REQ-INB-05; T-AGT01-03) is content-free too: the number of requests that wait for the person and the
 // inbox's address, never a request's kind, subject or text.
+// The entitlement's line (REQ-ENT-04; T-ENT01-03) goes only to the organization owner, from 30 days before the end of the file. It
+// is content-free too: it gives the address of the Modules tab, never the end, a module or a serial.
 // Security: the password is read from the environment only, used to sign in to the provider and to compare the digest; it is never
 // stored, logged, returned or put in an alert. TLS is always required (465 implicit, 587 STARTTLS) and certificate verification is
 // never turned off; the test-only option of sendNotice adds a trusted CA and a port, it disables nothing.
@@ -66,16 +68,18 @@ export function mailSettings(v: MailValues): MailSettings | null {
 
 export type NoticeMessage = { to: string; subject: string; text: string };
 /** The fixed template (ADR-012 point 4): the organization's name, the counts and the origin, nothing else. `count`: the items of
- *  My work. `requests`: the approval requests that wait for the person (REQ-INB-05). Each count has its own line and its own
- *  address, so each line matches the screen that it opens. The subject gives the sum. */
-export function noticeMessage(to: string, x: { organization: string; count: number; origin: string; requests?: number }): NoticeMessage {
-  const requests = x.requests ?? 0;
-  const work = x.count > 0 || requests === 0
+ *  My work. `requests`: the approval requests that wait for the person (REQ-INB-05). `entitlement`: the 30-day notice of the
+ *  entitlement is on and the person is the organization owner (REQ-ENT-04). Each count has its own line and its own address, so
+ *  each line matches the screen that it opens. The subject gives the sum. */
+export function noticeMessage(to: string, x: { organization: string; count: number; origin: string; requests?: number; entitlement?: boolean }): NoticeMessage {
+  const requests = x.requests ?? 0, entitlement = x.entitlement ? 1 : 0;
+  const work = x.count > 0 || requests + entitlement === 0
     ? `${x.count === 1 ? "1 item waits" : `${x.count} items wait`} for you in ${x.organization}.\n\nOpen My work: ${x.origin}/\n\n` : "";
   const inbox = requests > 0
     ? `${requests === 1 ? "1 approval request waits" : `${requests} approval requests wait`} for you in ${x.organization}. Open the approval inbox: ${x.origin}/inbox\n\n` : "";
-  return { to, subject: `${x.count + requests} waiting for you in ${x.organization}`,
-    text: `${work}${inbox}You can turn these emails off on My work.\n` };
+  const module = entitlement ? `1 notice about your entitlement waits for you in ${x.organization}. Open the Modules tab: ${x.origin}/admin?tab=modules\n\n` : "";
+  return { to, subject: `${x.count + requests + entitlement} waiting for you in ${x.organization}`,
+    text: `${work}${inbox}${module}You can turn these emails off on My work.\n` };
 }
 
 /** The fixed template of the email of the unattended GOD acts (REQ-GOD-09; ADR-012 point 8; revision v0.44, T-GOD02-11): the
@@ -283,10 +287,13 @@ export async function runNotices(db: SupabaseClient, d: NoticeDeps): Promise<Not
       // the approval inbox's waiting requests count too, so a new request is noticed (REQ-INB-05); the email names each count
       const work = turnCount(await call<QueueView>(db, "resume_view", { p_actor: p.user_id }));
       const requests = (await call<number | null>(db, "requests_waiting", { p_actor: p.user_id })) ?? 0;
-      const count = work + requests;
+      // the entitlement's 30-day notice counts as one for the organization owner, so its start sends one email (REQ-ENT-04). The
+      // database decides it, for the Modules tab and for this line; a person who is not the owner always gets false
+      const entitlement = (await call<boolean | null>(db, "entitlement_notice", { p_actor: p.user_id })) === true;
+      const count = work + requests + (entitlement ? 1 : 0);
       const decision = decide({ on: p.email_on, count, lastCount: p.last_count, sentRecently: p.sent_recently,
         resumed: resumedSince(p, sdd.since, stored.verified_at) });
-      return { message: decision === "send" ? noticeMessage(p.email, { organization, count: work, origin, requests }) : null,
+      return { message: decision === "send" ? noticeMessage(p.email, { organization, count: work, origin, requests, entitlement }) : null,
         before: () => reach(p, { count: p.last_count, advance: false, outcome: null }),   // their time, with their count as it was
         after: (outcome) => reach(p, { count, advance: advances(decision, outcome), outcome }) };
     }, (p) => reach(p, { count: p.last_count, advance: false, outcome: null }));

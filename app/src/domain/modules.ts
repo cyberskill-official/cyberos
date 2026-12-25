@@ -191,6 +191,7 @@ const CORE: ModuleEntry = {
     "/api/v1/admin/maintenance",
     "/api/v1/admin/modules/*",          // the module switch (the Modules tab)
     "/api/v1/admin/entitlement/*",      // S's switch of the entitlement fetch (the Modules tab; REQ-UPD-02, T-ENT01-03)
+    "/api/v1/admin/update-check",       // the owner's switch of the update check (the Maintenance tab; REQ-UPD-01, T-ENT01-04)
     "/api/v1/admin/profiles/*",         // the AI tab (Gate 1 question Q-c, recommended answer)
     "/api/v1/health",
     "/api/v1/account/keys", "/api/v1/account/notices-off",   // a person's own settings, also while SDD is off (REQ-MOD-02; T-STATE02-05)
@@ -217,6 +218,7 @@ const CORE: ModuleEntry = {
     "PUT /api/v1/admin/modules/[module]",                                   // set_module_state
     "PUT /api/v1/admin/entitlement/fetch",                                  // set_entitlement_fetch (REQ-UPD-02; T-ENT01-03)
     "PUT /api/v1/admin/remote-mcp",                                         // set_remote_mcp (REQ-CH-04; T-CH01-05)
+    "PUT /api/v1/admin/update-check",                                       // set_update_check (REQ-UPD-01, REQ-CH-06; T-ENT01-04)
     "POST /api/v1/requests/[requestId]/grant",                              // grant_request (ADR-019 point 3; T-AGT01-02)
     "POST /api/v1/requests/[requestId]/decline",                            // decline_request
     "POST /connect/authorize",                                              // approve_pairing (ADR-017 point 4; T-CH01-02)
@@ -256,7 +258,8 @@ const CORE: ModuleEntry = {
   ],
   // the backup (D-025), the health check and the nightly GOD record check (REQ-GOD-07; T-GOD02-06)
   // the daily entitlement fetch (REQ-UPD-02; T-ENT01-03): the core's, so it runs whatever a module's state
-  jobs: ["/api/v1/cron/export", "/api/v1/cron/mirror", "/api/v1/ops/health-check", "/api/v1/ops/god-check", "/api/v1/cron/entitlement"],
+  jobs: ["/api/v1/cron/export", "/api/v1/cron/mirror", "/api/v1/ops/health-check", "/api/v1/ops/god-check", "/api/v1/cron/entitlement",
+    "/api/v1/cron/update-check"],   // the daily update check (REQ-UPD-01; T-ENT01-04)
   recordKinds: [
     "users", "org_admins", "god_holders", "installation_settings", "installation_decisions", "shell_handovers", "maintenance_windows",
     "org_policy", "profiles", "profile_enablements", "request_log", "export_runs", "export_files", "objects", "object_mirror_log",
@@ -276,6 +279,7 @@ const CORE: ModuleEntry = {
     "approval_requests", "request_grants",         // the approval inbox's requests and grant records (migration approval_inbox; T-AGT01-02)
     "installation", "entitlement_signers", "entitlement_files",   // the installation id and the entitlement (migration entitlement; T-ENT01-01)
     "entitlement_fetch_switches",                                // S's switch of the entitlement fetch (T-ENT01-03)
+    "update_check_switches", "update_check_state",               // the update check: the owner's switch and the row of the last result (T-ENT01-04)
     "runners", "work_items", "runner_spend", "runner_spend_refused", "runner_allowances",   // the runner contract (migration runners; T-RUN01-01)
     "improvement_notes", "object_line_digests",   // the module-improvement notes, and the line digests of stored files for their preview (T-NOTE01-01)
   ],

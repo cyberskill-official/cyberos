@@ -5,9 +5,9 @@
 import { chmodSync, existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { installationConfig } from "@/config/installation";
+import { CYBEROS_RELEASE, entitlementEndpoint, entitlementEndpointState, installationConfig, releaseFeed, releaseFeedState, runningRelease } from "@/config/installation";
 import { main } from "../../installer/cli.mjs";
-import { ConfigError, FIELDS, isReservedName, loadConfig, parseConfigFile, readConfigFile, secretValues, verifyConfig } from "../../installer/config.mjs";
+import { ConfigError, FEED_GROUP, FIELDS, OPTIONAL_GROUP, isReservedName, loadConfig, parseConfigFile, readConfigFile, secretValues, verifyConfig } from "../../installer/config.mjs";
 import { secretsIn } from "./_secrets";
 import { archiveOf, makeSigner, release, sshsig } from "./_release";
 import { DB_PASSWORD, SECRET_NAMES, configFile, hideAlso, hideSecrets, jwt, scanReports, tmp, values, world, FIXTURE_DOMAIN } from "./_world";
@@ -28,9 +28,12 @@ describe("every value is required, with no default", () => {
       "APP_ORIGIN", "GOOGLE_WORKSPACE_DOMAIN", "ORGANIZATION_NAME", "FIRST_OWNER_EMAIL", "NEXT_PUBLIC_SUPABASE_URL",
       "NEXT_PUBLIC_SUPABASE_ANON_KEY", "SUPABASE_SERVICE_ROLE_KEY", "SDD_DATABASE_URL", "SDD_DATABASE_CA_FILE",
       "GOOGLE_OAUTH_CLIENT_ID", "GOOGLE_OAUTH_CLIENT_SECRET", "VERCEL_TOKEN", "VERCEL_ORG_ID", "VERCEL_PROJECT_ID",
-      "NOTICE_SMTP_HOST", "NOTICE_SMTP_PORT", "NOTICE_SMTP_USER", "NOTICE_SMTP_PASSWORD", "NOTICE_FROM"]);
-    expect(FIELDS.filter((f) => f.optional).map((f) => f.name)).toEqual(NOTICE);
-    expect(FIELDS.filter((f) => f.secret).map((f) => f.name)).toEqual([...SECRET_NAMES, "NOTICE_SMTP_PASSWORD"]);
+      "NOTICE_SMTP_HOST", "NOTICE_SMTP_PORT", "NOTICE_SMTP_USER", "NOTICE_SMTP_PASSWORD", "NOTICE_FROM", "ENTITLEMENT_ENDPOINT",
+      "RELEASE_FEED", "RELEASE_FEED_TOKEN"]);
+    expect(FIELDS.filter((f) => f.optional).map((f) => f.name)).toEqual([...NOTICE, "ENTITLEMENT_ENDPOINT", "RELEASE_FEED", "RELEASE_FEED_TOKEN"]);
+    expect(FEED_GROUP).toEqual(["RELEASE_FEED", "RELEASE_FEED_TOKEN"]);
+    expect(OPTIONAL_GROUP).toEqual(NOTICE);   // only these five go together
+    expect(FIELDS.filter((f) => f.secret).map((f) => f.name)).toEqual([...SECRET_NAMES, "NOTICE_SMTP_PASSWORD", "RELEASE_FEED_TOKEN"]);
   });
   it("accepts the full set", async () => {
     expect(await problems(loadConfig({ file: values() }))).toEqual([]);
@@ -56,6 +59,79 @@ describe("every value is required, with no default", () => {
     expect(await problems(loadConfig({ env: values() }))).toEqual([]);
     const p = await problems(loadConfig({ file: values(), env: { APP_ORIGIN: `https://other.${FIXTURE_DOMAIN}` } }));
     expect(p).toEqual(["configuration: APP_ORIGIN is set in both the file and the environment, differently"]);
+  });
+});
+
+describe("the release feed of the update check (T-ENT01-04; ADR-018 point 7; REQ-CH-08)", () => {
+  const TOKEN = ["grant", "token", "value"].join("-");   // built at runtime: no key-like literal in the source
+  const FEED = `https://registry.${FIXTURE_DOMAIN}/releases/cyberos`;
+  const BAD = [`http://registry.${FIXTURE_DOMAIN}/releases/cyberos`, `https://registry.${FIXTURE_DOMAIN}`, `https://registry.${FIXTURE_DOMAIN}/`, `${FEED}/`, `${FEED}?a=1`, `${FEED}#a`,
+    `https://user:word@registry.${FIXTURE_DOMAIN}/releases`, `https://registry.${FIXTURE_DOMAIN}/Releases`, `https://registry.${FIXTURE_DOMAIN}/a%2Fb`, `https://registry.${FIXTURE_DOMAIN}/${"a".repeat(256)}`, "not an address"];
+  it("is optional, both values or none, never asked for; the token is a secret of the output filter", async () => {
+    const asked: string[] = [];
+    const none = await loadConfig({ file: values(), ask: async (f) => { asked.push(f.name); return ""; } });
+    expect([asked, "RELEASE_FEED" in none, "RELEASE_FEED_TOKEN" in none]).toEqual([[], false, false]);
+    const both = await loadConfig({ file: { ...values(), RELEASE_FEED: FEED, RELEASE_FEED_TOKEN: TOKEN } });
+    expect([both.RELEASE_FEED, both.RELEASE_FEED_TOKEN]).toEqual([FEED, TOKEN]);
+    expect(secretValues(both)).toContain(TOKEN);
+    expect(await problems(loadConfig({ file: { ...values(), RELEASE_FEED: FEED } }))).toEqual([expect.stringMatching(/RELEASE_FEED_TOKEN is not set \(RELEASE_FEED and RELEASE_FEED_TOKEN are set together or not at all/)]);
+    expect(await problems(loadConfig({ file: { ...values(), RELEASE_FEED_TOKEN: TOKEN } }))).toEqual([expect.stringMatching(/RELEASE_FEED is not set/)]);
+  });
+  it("the installer and the application accept and refuse the same values, by name and with no echo", async () => {
+    expect(releaseFeed({ RELEASE_FEED: FEED, RELEASE_FEED_TOKEN: TOKEN })).toEqual({ origin: new URL(FEED).origin, repository: "releases/cyberos", token: TOKEN });
+    expect(releaseFeedState({ RELEASE_FEED: FEED, RELEASE_FEED_TOKEN: TOKEN })).toBe("set");
+    for (const v of BAD) {
+      const p = await problems(loadConfig({ file: { ...values(), RELEASE_FEED: v, RELEASE_FEED_TOKEN: TOKEN } }));
+      expect(p, v).toEqual([expect.stringMatching(/^configuration: RELEASE_FEED is malformed/)]);
+      expect(p[0]).not.toContain(v);
+      expect(() => releaseFeed({ RELEASE_FEED: v, RELEASE_FEED_TOKEN: TOKEN }), v).toThrow(/RELEASE_FEED is malformed/);
+      expect(releaseFeedState({ RELEASE_FEED: v, RELEASE_FEED_TOKEN: TOKEN }), v).toBe("malformed");
+    }
+    for (const t of ["short", `${TOKEN} two`, "a".repeat(2001)]) {
+      const p = await problems(loadConfig({ file: { ...values(), RELEASE_FEED: FEED, RELEASE_FEED_TOKEN: t } }));
+      expect(p, t.slice(0, 20)).toEqual([expect.stringMatching(/RELEASE_FEED_TOKEN is malformed/)]);
+      expect(p[0]).not.toContain(t);
+      expect(() => releaseFeed({ RELEASE_FEED: FEED, RELEASE_FEED_TOKEN: t })).toThrow(/RELEASE_FEED_TOKEN is malformed/);
+    }
+    for (const env of [{}, { RELEASE_FEED: " ", RELEASE_FEED_TOKEN: "" }]) expect([releaseFeed(env), releaseFeedState(env)]).toEqual([null, "not_set"]);
+    for (const env of [{ RELEASE_FEED: FEED }, { RELEASE_FEED_TOKEN: TOKEN }]) expect(releaseFeedState(env)).toBe("malformed");
+    expect(await problems(loadConfig({ file: { ...values(), RELEASE_FEED: "https://registry.example.org/releases", RELEASE_FEED_TOKEN: TOKEN } }))).toEqual([expect.stringMatching(/RELEASE_FEED is a reserved example name/)]);
+  });
+  it("CYBEROS_RELEASE is no value of the configuration file: the installer writes it from the release (ADR-009 point 2; tests/installer/release_env.test.ts)", () => {
+    expect(FIELDS.map((f) => f.name)).not.toContain(CYBEROS_RELEASE);
+    for (const v of ["2027.1.1", "2026.12.408", "2026.12.408-candidate.2"]) expect(runningRelease({ CYBEROS_RELEASE: v })).toBe(v);
+    for (const v of [undefined, "", "latest", "v2027.1.1", "2027.01.1", "2027.13.1", "2027.1.0", "2027.1.1 <b>"]) expect(runningRelease({ CYBEROS_RELEASE: v }), String(v)).toBeNull();
+  });
+});
+
+describe("the address of the entitlement endpoint (T-ENT01-03; ADR-018 point 6; REQ-UPD-03)", () => {
+  const GOOD = [`https://entitlement.${FIXTURE_DOMAIN}`, `https://entitlement.${FIXTURE_DOMAIN}:8443/issuer/`];
+  const BAD = [`http://entitlement.${FIXTURE_DOMAIN}`, "not an address", `https://user:word@entitlement.${FIXTURE_DOMAIN}`, `https://entitlement.${FIXTURE_DOMAIN}/?a=1`, `https://entitlement.${FIXTURE_DOMAIN}/#a`];
+  it("is optional and on its own: not asked for, no default, and set without the NOTICE_ values", async () => {
+    const asked: string[] = [];
+    expect(await loadConfig({ file: values(), ask: async (f) => { asked.push(f.name); return ""; } })).not.toHaveProperty("ENTITLEMENT_ENDPOINT");
+    expect(asked).toEqual([]);
+    expect((await loadConfig({ file: { ...values(), ENTITLEMENT_ENDPOINT: GOOD[0] } })).ENTITLEMENT_ENDPOINT).toBe(GOOD[0]);
+    expect((await loadConfig({ file: { ...values(), ...MAIL } })).NOTICE_FROM).toBe(MAIL.NOTICE_FROM);
+  });
+  it("the installer and the application accept and refuse the same forms, by name and with no echo; the reserved example names are the installer's (the next test)", async () => {
+    for (const v of GOOD) {
+      expect((await loadConfig({ env: { ...values(), ENTITLEMENT_ENDPOINT: v } })).ENTITLEMENT_ENDPOINT, v).toBe(v);
+      expect(entitlementEndpoint({ ENTITLEMENT_ENDPOINT: v })?.href, v).toBe(new URL(v).href);
+      expect(entitlementEndpointState({ ENTITLEMENT_ENDPOINT: v })).toBe("set");
+    }
+    for (const v of BAD) {
+      const p = await problems(loadConfig({ file: { ...values(), ENTITLEMENT_ENDPOINT: v } }));
+      expect(p, v).toEqual([expect.stringMatching(/ENTITLEMENT_ENDPOINT is malformed \(the issuer's entitlement endpoint, an https address/)]);
+      expect(p[0]).not.toContain(v);
+      expect(() => entitlementEndpoint({ ENTITLEMENT_ENDPOINT: v }), v).toThrow(/ENTITLEMENT_ENDPOINT is malformed/);
+      expect(entitlementEndpointState({ ENTITLEMENT_ENDPOINT: v }), v).toBe("malformed");
+    }
+    for (const env of [{}, { ENTITLEMENT_ENDPOINT: "  " }]) expect(entitlementEndpointState(env)).toBe("not_set");
+  });
+  it("the installer also refuses a reserved example name, which the application takes", async () => {
+    expect(await problems(loadConfig({ file: { ...values(), ENTITLEMENT_ENDPOINT: "https://entitlement.example.org/" } }))).toEqual([expect.stringMatching(/ENTITLEMENT_ENDPOINT is a reserved example name/)]);
+    expect(entitlementEndpointState({ ENTITLEMENT_ENDPOINT: "https://entitlement.example.org/" })).toBe("set");
   });
 });
 

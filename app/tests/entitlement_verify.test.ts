@@ -5,13 +5,14 @@
 // tables are append-only, so what this file adds would stay on a shared database.
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { createHash } from "node:crypto";
-import { openLocal, seed, TEST_INSTALLATION, type Db } from "./db";
+import { openLocal, openMigrationsOnly, seed, TEST_INSTALLATION, type Db } from "./db";
 import { makeSigner, sshsig, type Signer } from "./installer/_release";
 import { canonicalBytes, ENTITLEMENT_NAMESPACE, ENTITLEMENT_SIGNER, EntitlementFileError, FILE_REFUSALS, installEntitlement, keyFingerprint,
   readEntitlementFile, signedBytes, verifyEntitlementFile, type EntitlementFile } from "@/security/entitlement";
-import { entitlementSigner } from "../installer/entitlement.mjs";
+import { ENTITLED_MODULES, entitlementSigner, REASON_TEXT } from "../installer/entitlement.mjs";
 import { DomainError, fromPostgres } from "@/domain/errors";
-import { ENTITLEMENT_INSTALL_CODES } from "@/domain/entitlement";
+import { ENTITLEMENT_INSTALL_CODES, ENTITLEMENT_REASON_TEXT } from "@/domain/entitlement";
+import { MODULES } from "@/domain/modules";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 let db: Db;
@@ -89,9 +90,23 @@ describe("the signature (REQ-ENT-01, REQ-ENT-03; ADR-018 point 1)", () => {
     expect(refusal(() => verifyEntitlementFile(signed(release)))).toBe("no_signer");
     expect(refusal(() => verifyEntitlementFile(signed(release), "ssh-rsa AAAA not-ed25519"))).toBe("no_signer");
   });
+  it("the migrations bring only the release's key: none while entitlement-signer.pub has none, and else that key as the current one (DEC-571)", async () => {
+    const bare = await openMigrationsOnly();
+    try {
+      const signers = (await bare.query<{ fingerprint: string }>(`select fingerprint from entitlement_signers order by added_at desc, seq desc`)).rows.map((r) => r.fingerprint);
+      const line = entitlementSigner();
+      if (line === null) expect(signers).toEqual([]);
+      else expect(signers[0]).toBe(keyFingerprint(line));
+      expect((await bare.query(`select 1 from entitlement_files`)).rows).toEqual([]);   // nothing of the harness is in it
+    } finally { await bare.close(); }
+  });
   it("the application's key equals the installer's entitlement-signer.pub (none yet), and the file refusals' sentences are entitlement.ts's", () => {
     expect(entitlementSigner()).toBe(ENTITLEMENT_SIGNER);
     for (const [code, sentence] of Object.entries(FILE_REFUSALS)) expect(ENTITLEMENT_INSTALL_CODES[code as keyof typeof ENTITLEMENT_INSTALL_CODES], code).toBe(sentence);
+  });
+  it("the installer's list of modules and its words for a reason are the application's", () => {
+    expect([...ENTITLED_MODULES]).toEqual(MODULES.filter((m) => m.switchable).map((m) => m.id));
+    expect(REASON_TEXT).toEqual(ENTITLEMENT_REASON_TEXT);
   });
   it("each refusal names its declared code and sentence", () => {
     try { verifyEntitlementFile(signed(release)); } catch (e) { expect((e as Error).message).toBe(`[entitlement:no_signer] ${ENTITLEMENT_INSTALL_CODES.no_signer}`); }
