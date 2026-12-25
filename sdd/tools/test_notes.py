@@ -167,20 +167,21 @@ class Notes(unittest.TestCase):
                                      "bare-be.txt": line.encode("utf-16-be"), "bad.txt": b"\xff\xfea", "u32.txt": b"\xff\xfe\0\0" + b"a\0\0\0"}
         for name, data in unread.items(): (self.root / name).write_bytes(data)
         shut = ["shut.txt", "shut", "new\nline.txt"]
-        self.put("shut.txt", line); self.put("shut/a.md", line); self.put("new\nline.txt", line)
+        self.put("shut.txt", line); self.put("shut/a.md", line); self.put("new\nline.txt", line); self.put("listed/b.md", line)
         (self.root / "bin.dat").write_bytes(bytes(range(256)) * 4)
         for n in shut: os.chmod(self.root / n, 0)
+        os.chmod(self.root / "listed", 0o400)   # its names can be read, its files cannot
         try:
             with unittest.mock.patch.object(sdd_note, "secret_flags", lambda t: []):
                 pv, out, err = self.send(path)
                 if os.geteuid() == 0: self.skipTest("root opens each file")
-                self.assertEqual(pv["unread"], sorted([*unread, "shut/", "shut.txt", "new\nline.txt"]))
-                self.assertIn("did not read 9 file(s) or folder(s)", out); self.assertNotIn("bin.dat", out)
-                for n in (*unread, "shut/", "shut.txt", "'new\\nline.txt'"): self.assertIn(f"\n    {n}\n", out)
+                self.assertEqual(pv["unread"], sorted([*unread, "listed/b.md", "shut/", "shut.txt", "new\nline.txt"]))
+                self.assertIn("did not read 10 file(s) or folder(s)", out); self.assertNotIn("bin.dat", out)
+                for n in (*unread, "listed/b.md", "shut/", "shut.txt", "'new\\nline.txt'"): self.assertIn(f"\n    {n}\n", out)
                 with unittest.mock.patch.object(sdd_note, "NAMES_MAX", 2):
-                    self.assertIn("\n    and 7 more\n", self.send(path)[1])
+                    self.assertIn("\n    and 8 more\n", self.send(path)[1])
         finally:
-            for n in shut: os.chmod(self.root / n, 0o700)
+            for n in (*shut, "listed"): os.chmod(self.root / n, 0o700)
 
     def test_an_installed_kit_is_the_modules_own(self):   # NO-14: the fixture has only the form of the kit's own repository
         (self.root / "sdd/tools/sdd_note.py").unlink()

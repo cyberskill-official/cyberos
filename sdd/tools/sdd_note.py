@@ -32,7 +32,7 @@ neither makes a request for these commands.
 Exit 0: written, or the preview passed. Exit 1: refused; the first line names the refusal code ([note:<code>]).
 Standard library only, Python 3.10+.
 """
-import argparse, datetime, hashlib, os, re, sys, urllib.parse
+import argparse, datetime, hashlib, os, re, stat, sys, urllib.parse
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -228,8 +228,9 @@ def _line_digests(path):
     """The digests of the compared lines of a file. None when the rule did not read a file that can hold text: too large,
     in another encoding, or not possible to open. A binary file gives no lines and is not counted."""
     try:
-        if path.is_symlink() or not path.is_file(): return set()
-        if path.stat().st_size > FILE_MAX: return None
+        st = os.lstat(path)   # not is_file(): it can answer False for a file that it cannot look at
+        if not stat.S_ISREG(st.st_mode): return set()
+        if st.st_size > FILE_MAX: return None
         text = _file_text(path.read_bytes())
     except FileNotFoundError: return set()   # removed after the list was made
     except (UnicodeDecodeError, OSError): return None
