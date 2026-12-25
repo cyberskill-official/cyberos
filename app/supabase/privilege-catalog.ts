@@ -376,6 +376,8 @@ export const NO_CLIENT_ACCESS: readonly NoClientEntry[] = [
     reason: "the notice job's record of that email and of the entry up to which a receiver was told" },
   { kind: "function", object: "public.ops_god_unattended(timestamp with time zone)", since: "0243",
     reason: "the health check's count of the unattended GOD acts; it writes nothing (ADR-012 point 8)" },
+  { kind: "function", object: "public.provider_keys_guard(text)", since: "0244",
+    reason: "the guard of the reset and the drop of provider keys (T-KEYS01-10); called only by reset_provider_keys and drop_provider_keys" },
   { kind: "function", object: "public.god_standing_risks()", since: "0241",
     reason: "the two risks of each standing statement (god.ts GOD_STANDING_RISKS); called only by god_standing_statement and god_statement" },
   { kind: "function", object: "public.god_standing_words(text)", since: "0241",

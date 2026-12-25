@@ -398,6 +398,8 @@ whose admission has ended included, so after any restore from a platform backup,
 node installer/cli.mjs keys reset --cause restored --config restore.env
 ```
 
+Run it on the restored project before you point hosting at that project. If you point hosting first, the application can use those keys before the reset. With this cause the command also runs while recovery is in progress, because a backup that was taken during a recovery brings that state back. The command does not end the recovery. With the cause `kek_unavailable` it is refused while recovery is in progress.
+
 The database's tables; each person's sign-in account, re-created with the same identity and
 email, which their next Google sign-in with that email reaches (shown on a live project in the 2026-11-13 recovery drill, check
 6.1: two members signed in to the restored project with clean data); and the attachment files. An upgrade's backup holds the files in its `objects/` folder and the

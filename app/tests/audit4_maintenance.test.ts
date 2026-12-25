@@ -46,6 +46,10 @@ const GUARDED = `add_catalog_profile add_member admit_user answer_question apply
   save_provider_key select_context select_project_profile set_adapter_config set_ai_pause set_answerable_person set_assumption_status set_authorization
   set_entitlement_fetch set_first_owner_email set_full_separation set_member_keys set_module_state set_notice_setting set_profile_enabled set_runner set_runner_stop settle_job_reservation settle_reservation shell_handover_issue shell_handover_take stage_attachment start_conversation
   start_owner_recovery stop_work_item submit_delivery turn_notices_off withdraw_request`.split(/\s+/);
+/** Writes during a window for one input, by name (REQ-KEY-08; AC-107; T-KEYS01-10): `keys reset --cause restored`, for a platform backup
+ *  that was taken during a window. provider_keys_guard decides it. The writes are in drop_provider_keys, which no role runs, so the
+ *  definition above does not select the function. */
+const WINDOW_FOR_ONE_INPUT = { reset_provider_keys: "restored" };
 /** A body that writes: insert, update (with only, an alias or a quoted name), delete, merge, or dynamic SQL through execute, which
  *  may write anything (agent review 6130228167 low 3: the first pattern, update <name> set, missed all but the plain forms). */
 const WRITES = String.raw`(insert\s+into|update\s+(only\s+)?[a-z_."]+(\s+(as\s+)?[a-z_]+)?\s+set\M|delete\s+from|merge\s+into|\mexecute\M)`;
@@ -127,6 +131,19 @@ describe("DEC-126 maintenance flag (spec section 13 'Recovery in progress')", ()
     await expect(db.query(`select export_project_archive(null::uuid, null::uuid, null::uuid, null::jsonb)`), "export_project_archive(uuid,uuid,uuid,jsonb)").rejects.toThrow(/ERR_MAINTENANCE/);
     await expect(rpc("export_project_archive", [project, U.stephen, rid(), JSON.stringify({ source: "none" })]), "with real arguments").rejects.toThrow(/ERR_MAINTENANCE/);
   }, REMOTE_SLOW);
+
+  it("a function that writes for one input while it is set is named, and refuses each other input (AC-107)", async () => {
+    const reach = (await db.query<{ f: string }>(`select proname as f from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public'
+      and prosrc like '%provider_keys_guard(%' and proname <> 'provider_keys_guard' and has_function_privilege('service_role', p.oid, 'execute')`)).rows.map((r) => r.f);
+    expect(reach).toEqual(Object.keys(WINDOW_FOR_ONE_INPUT));
+    for (const [f, input] of Object.entries(WINDOW_FOR_ONE_INPUT)) {
+      for (const other of ["kek_unavailable", "admission_ended", null]) await expect(rpc(f, [other, rid()]), `${f} ${other}`).rejects.toThrow(/ERR_MAINTENANCE/);
+      expect(await rpc(f, [input, rid()])).toMatchObject({ status: "reset" });
+    }
+    // no other function asks for the exception by its cause
+    expect((await db.query(`select proname as f from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and prosrc like '%''restored''%' order by 1`)).rows)
+      .toEqual([{ f: "provider_keys_guard" }, { f: "reset_provider_keys" }]);
+  });
 
   it("reads keep working while it is set", async () => {
     expect((await rpc<{ project: { id: string } } & Record<string, unknown>>("project_view", [project, U.demo]))).toBeTruthy();
