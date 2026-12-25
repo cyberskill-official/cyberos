@@ -24,7 +24,6 @@ def names(archive):
     with tarfile.open(fileobj=io.BytesIO(archive), mode="r:gz") as t: return [m.name for m in t.getmembers()]
 
 
-@unittest.skipUnless(SSH_KEYGEN, "ssh-keygen is needed to sign test releases")
 class Tracked(unittest.TestCase):
     """tracked() reads the files of a release from git in one process, with the bytes that one process for each file gives."""
     def setUp(self):
@@ -76,6 +75,7 @@ class Tracked(unittest.TestCase):
         self.assertEqual(kit_release.tracked(["a/lines"])["a/lines"][0], b"\n\nx blob 3\n\n")
 
 
+@unittest.skipUnless(SSH_KEYGEN, "ssh-keygen is needed to sign test releases")
 class Release(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
