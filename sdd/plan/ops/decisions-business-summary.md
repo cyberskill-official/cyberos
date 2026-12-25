@@ -1,10 +1,10 @@
-# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-596)
+# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-609)
 
 Tài liệu này viết lại các quyết định của dự án bằng ngôn ngữ kinh doanh, để bạn đọc và kiểm tra lại. Bản gốc có hiệu lực là sdd/records/decisions.md. Nếu hai bản khác nhau, bản gốc đúng. Bản này viết theo bản gốc ở commit ee23b8011, với DEC-512 đến DEC-525 thêm sau. Các DEC của các nhánh khác sẽ có số mới và có mục khi các nhánh đó được gộp. Mỗi DEC mới có một mục ở đây (DEC-515). Tài liệu này viết cho Stephen; "bạn" trong tài liệu là Stephen.
 
 Cách đọc: "Quy tắc" thay đổi cách người, agent hoặc sản phẩm hoạt động. "Bảo mật" là một quy tắc thay đổi rủi ro về bí mật, quyền hoặc tài khoản. "Ghi nhận" là kết quả review, phán quyết hoặc sự kiện, không có quy tắc mới. "Kỹ thuật nội bộ" không có ảnh hưởng mà người dùng thấy được. Bạn có thể bỏ qua hai loại sau.
 
-Số lượng: 381 quy tắc, 6 bảo mật, 165 ghi nhận, 44 kỹ thuật nội bộ. 254 mục còn hiệu lực, 215 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
+Số lượng: 389 quy tắc, 10 bảo mật, 166 ghi nhận, 44 kỹ thuật nội bộ. 266 mục còn hiệu lực, 216 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
 
 ## Nên xem lại trước (101 mục)
 
@@ -4267,4 +4267,122 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 - Đã quyết: Ngày 25/12, lúc 23:54, bạn chấp nhận baseline v0.13 theo SHA-256 30a4c565.... Đây không phải Gate 1. Tag baseline-v0.13-accepted do bạn tạo sau khi PR được ghép.
 - Rủi ro: không có rủi ro mới ngoài hai quyết định DEC-592 và DEC-593.
 - Nếu muốn đổi: Một baseline mới. Lợi: đổi đúng câu bạn muốn. Hại: thêm một lần chấp nhận.
+- Nên xem lại: không
+
+### DEC-597 - Không dùng JFrog nữa
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Trước đây mọi lần tải thư viện npm phải đi qua máy chủ JFrog của CyberSkill. Máy chủ đó cần được bật lại, nên staging bị dừng và mỗi lần tải trực tiếp từ npmjs phải xin phép riêng.
+- Đã quyết: Ngày 26/12 lúc 00:30, bạn nhắn: "tôi không muốn dùng jfrog nữa". Cách hiểu của chúng tôi: thư viện tải thẳng từ npmjs cho mọi việc, như danh sách khoá và CI đã làm. Danh sách khoá với mã kiểm tra, bước kiểm tra lỗ hổng trong CI và một lần review cho mỗi thư viện mới hoặc nâng phiên bản vẫn bảo vệ. Agent chỉ cài theo danh sách khoá (npm ci) và không tải công cụ bằng npx.
+- Lợi: bớt một bước có thể làm dừng việc; không cần bật lại máy chủ JFrog; không cần xin phép từng lần tải.
+- Rủi ro: thư viện đến thẳng từ npmjs, không qua một bản sao riêng; nếu npmjs bị lỗi thì việc cài cũng dừng. Mã kiểm tra trong danh sách khoá vẫn chặn một gói bị đổi, nhưng chỉ với gói có mã: 25 gói trong danh sách khoá của ứng dụng chưa có mã, và một việc sửa đang mở cho chúng.
+- Nếu muốn đổi: Dùng lại JFrog hoặc một bản sao khác. Lợi: một chỗ kiểm soát và lưu bản sao. Hại: thêm một máy chủ phải giữ chạy, và một bước có thể làm dừng việc.
+- Nên xem lại: khi có khách cần mọi thư viện đi qua máy chủ riêng
+
+### DEC-598 - Viết lại văn bản theo STE ngay, song song với việc xây
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Ngày 6/12 bạn chọn viết lại toàn bộ văn bản đã duyệt theo ASD-STE100 ngay. Việc này chưa bắt đầu. Chúng tôi đề xuất dời đến sau Gate 2 cuối.
+- Đã quyết: Ngày 26/12 lúc 01:11, bạn chọn "Giữ lựa chọn cũ: làm ngay" (không phải phương án được đề xuất). Việc viết lại, cách đánh số phiên bản mới và bốn chuẩn mực trong C-37 chạy song song với việc xây SDD. Kế hoạch: sdd/plan/ops/revision-ste-plan-2026-12-26.md; C-37 đi trước, cùng bản sửa đổi v0.47.
+- Rủi ro: nhiều câu hỏi Gate 1 (khoảng bảy) chạy cùng các Gate 2; một nhóm file phải chờ các nhánh đang xây trích nó.
+- Nếu muốn đổi: Sau Gate 2 cuối. Lợi: ít câu hỏi lúc này. Hại: đến hết SDD văn bản cũ chưa theo STE.
+- Nên xem lại: không
+
+### DEC-599 - Soát bảo mật lại phần khóa AI và ứng dụng macOS, iOS
+- Loại: Bảo mật
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Các ghi chú tăng cường và một nghi vấn của lần soát ngày 28/11 đã mất, vì nơi lưu báo cáo không còn.
+- Đã quyết: Ngày 26/12 lúc 01:11, bạn chọn "Soát bảo mật lại" (phương án được đề xuất). Một AI soát lại hai phần này trước Gate 2 cuối; ghi chú và nghi vấn được ghi vào hồ sơ. Bạn cài lại công cụ soát trước. Nghi vấn về ứng dụng macOS vẫn chờ bạn thử trên máy Mac (một AI không thử được).
+- Rủi ro: thêm một lần soát, và có thể thêm việc sửa.
+- Nếu muốn đổi: Chấp nhận mất. Lợi: không thêm việc. Hại: có thể còn một điểm yếu chưa ai biết.
+- Nên xem lại: không
+
+### DEC-600 - Soát năm chỗ trạng thái còn thiếu
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Hai lần soát trạng thái còn để lại năm chỗ chưa soát.
+- Đã quyết: Ngày 26/12 lúc 01:11, bạn chọn "Soát năm chỗ trước Gate 2 cuối" (phương án được đề xuất). Một AI độc lập soát, chỉ đọc; lỗi tìm được sửa trước Gate 2 cuối.
+- Rủi ro: thêm việc, và có thể thêm lỗi phải sửa trước Gate 2.
+- Nếu muốn đổi: Coi lần soát thứ hai là đủ. Lợi: không thêm việc. Hại: một lỗi ở năm chỗ đó có thể đến tay khách.
+- Nên xem lại: không
+
+### DEC-601 - Thu hẹp quyền các ứng dụng bên ngoài trên GitHub
+- Loại: Bảo mật
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Ba ứng dụng bên ngoài có quyền quản trị hoặc ghi bí mật, và khoảng mười hai ứng dụng có quyền sửa workflow, trên mọi repo của tổ chức.
+- Đã quyết: Ngày 26/12 lúc 01:11, bạn chọn "Thu hẹp mỗi app" (phương án được đề xuất). AI lập danh sách; bạn giới hạn mỗi ứng dụng vào các repo nó dùng và gỡ ứng dụng không dùng; AI đọc lại sau đó.
+- Rủi ro: vài bước của bạn trên GitHub; một ứng dụng bị thu hẹp quá có thể ngừng chạy ở repo nó cần.
+- Nếu muốn đổi: Giữ như cũ. Lợi: không mất thời gian. Hại: rủi ro vẫn còn cho mọi repo.
+- Nên xem lại: không
+
+### DEC-602 - Chấp nhận quyền xóa bảng file của kho, thêm kiểm tra
+- Loại: Bảo mật
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Supabase tự cho người dùng ẩn danh và người đã đăng nhập quyền xóa sạch bảng ghi file của kho file. Mã của chúng ta không thu lại được quyền này. Hôm nay không ai dùng được nó qua cổng API.
+- Đã quyết: Ngày 26/12 lúc 01:13, bạn chọn "Chấp nhận, thêm kiểm tra" (phương án được đề xuất). Một kiểm tra tự động báo lỗi nếu kho file bị mở ra qua cổng API.
+- Rủi ro: quyền vẫn nằm đó; nếu nền tảng đổi cách hoạt động, cần xem lại.
+- Nếu muốn đổi: Nhờ Supabase gỡ quyền. Lợi: có thể gỡ hẳn rủi ro. Hại: tốn thời gian của bạn, và Supabase có thể không đổi.
+- Nên xem lại: khi Supabase đổi cách cấp quyền
+
+### DEC-603 - Ghi chú phát hành chỉ ghi mã số
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Ghi chú phát hành vẫn ghi tên công việc và tên các mục đã đóng, và các tên này đôi khi có tên người.
+- Đã quyết: Ngày 26/12 lúc 01:13, bạn chọn "Chỉ mã số" (phương án được đề xuất). Công việc và mục đã đóng chỉ ghi mã số. Bản sửa đổi v0.47 sửa dòng việc T-QUAL01-05 cho khớp.
+- Rủi ro: khách khó hiểu mỗi thay đổi là gì nếu không có thêm mô tả.
+- Nếu muốn đổi: Giữ như cũ. Lợi: dễ đọc hơn. Hại: tên người hoặc chi tiết nội bộ có thể ra ngoài.
+- Nên xem lại: trước bản phát hành chính thức đầu tiên
+
+### DEC-604 - Review các Gate của CyberOS đi qua ứng dụng
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực (thời điểm do DEC-606 sửa)
+- Chuyện gì: Review các Gate của chính CyberOS hiện nằm trên GitHub và trong các file review trong repo.
+- Đã quyết: Ngày 26/12 lúc 01:13, bạn chọn "Chuyển vào ứng dụng ngay" (không phải phương án được đề xuất). Từ Gate 2 tiếp theo, nội dung review đi qua các ô review của ứng dụng. Việc này cần một bản cài chạy thật cho dự án này trước. Kế hoạch và các câu hỏi cho bạn: sdd/plan/ops/review-in-app-plan-2026-12-26.md. Văn bản tạo một vòng lặp: mọi Gate 2 còn lại chờ review trong ứng dụng, mà bản phát hành đầu tiên lại chờ các Gate 2 đó (DEC-329); câu hỏi Q0 hỏi cách bắt đầu. Quy tắc PR trên GitHub giữ nguyên.
+- Rủi ro: trước DEC-606, mọi Gate 2 còn lại chờ bản cài và dữ liệu. Sau DEC-606, review chuyển vào ứng dụng khi bản cài đầu tiên của dự án CyberOS chạy, và các Gate 2 còn lại không chờ.
+- Nếu muốn đổi: Giữ GitHub và file trong repo. Lợi: không thêm việc. Hại: ứng dụng chưa được dùng thật cho review của chính nó.
+- Nên xem lại: không (đã trả lời ở DEC-606 đến DEC-609)
+
+### DEC-605 - Giữ bốn mục cũ
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Bốn mục cũ không có việc xây: màn hình chính sách tổ chức, đếm số lần chạy Gate, thử công cụ build nhanh hơn, và mục README-licence.
+- Đã quyết: Ngày 26/12 lúc 01:13, bạn chọn "Giữ cả bốn" (không phải phương án được đề xuất). Cả bốn mục vẫn mở.
+- Rủi ro: danh sách việc mở dài, và chúng có thể làm chậm Gate 2 cuối.
+- Nếu muốn đổi: Đóng 2 và 4, (3) sau. Lợi: danh sách ngắn hơn. Hại: nếu CI vẫn chậm, phải mở lại việc tăng tốc.
+- Nên xem lại: không
+
+### DEC-606 - Review trên PR đến khi có bản cài
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Văn bản tạo một vòng lặp: mọi Gate 2 còn lại chờ review trong ứng dụng, mà bản phát hành đầu tiên lại chờ các Gate 2 đó.
+- Đã quyết: Ngày 26/12 lúc 02:06, bạn chọn "Review trên PR đến khi có bản cài" (phương án được đề xuất). Review của AI vẫn là bình luận trên PR và file trong repo cho đến khi bản cài đầu tiên của dự án CyberOS chạy; từ đó mọi review vào ứng dụng. Các Gate 2 còn lại của SDD không chờ.
+- Rủi ro: các Gate 2 của SDD có review nằm ngoài ứng dụng.
+- Nếu muốn đổi: Làm xong việc cấp giấy phép và đẩy cập nhật lên production trước. Lợi: review vào bản cài thật sớm hơn. Hại: mọi Gate 2 còn lại chờ việc giấy phép và khoảng 150 lần đẩy cập nhật.
+- Nên xem lại: khi bản cài đầu tiên của dự án CyberOS chạy
+
+### DEC-607 - Thu hồi xác nhận máy chỉ trong trình duyệt
+- Loại: Bảo mật
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Bạn thu hồi được bản xác nhận của mọi máy chạy AI, và hôm nay một thiết bị ghép của bạn cũng làm được việc đó.
+- Đã quyết: Ngày 26/12 lúc 02:06, bạn chọn "Chỉ trong trình duyệt" (phương án được đề xuất). Bạn thu hồi bản xác nhận của máy khác chỉ trong trình duyệt đã đăng nhập. Chủ máy vẫn tự thu hồi của máy mình. Bản sửa đổi v0.47 đã viết như vậy; việc xây nhỏ đến sau Gate 1 của nó.
+- Rủi ro: khi có sự cố, bạn phải mở trình duyệt để thu hồi.
+- Nếu muốn đổi: Cho thu hồi bằng mọi cách. Lợi: thu hồi nhanh hơn. Hại: một thiết bị ghép bị lộ làm ngừng được AI trên mọi máy.
+- Nên xem lại: không
+
+### DEC-608 - Nạp toàn bộ hồ sơ cũ của CyberOS vào ứng dụng
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực (chờ bản sửa đổi riêng và Gate 1 của nó)
+- Chuyện gì: Để review một Gate trong ứng dụng, ứng dụng cần gói việc, bản đã duyệt, phiên bản giao hàng và bằng chứng. Văn bản đã duyệt để việc nạp toàn bộ hồ sơ cũ ra ngoài bản 1.0.
+- Đã quyết: Ngày 26/12 lúc 02:06, bạn chọn "Nạp toàn bộ hồ sơ ngay" (không phải phương án được đề xuất). Toàn bộ quyết định, công việc và các lần duyệt cũ, với người và thời điểm gốc, vào ứng dụng. Theo cách chúng tôi hiểu, việc nạp đến trước Gate đầu tiên được review trong ứng dụng, tức là ở bản cài đầu tiên của dự án CyberOS, và các Gate 2 còn lại của SDD không chờ. Bản cài của khách vẫn bắt đầu trống.
+- Rủi ro: cần đổi văn bản gốc (baseline), một bản sửa đổi và một việc xây trước bản cài đầu tiên của dự án CyberOS.
+- Nếu muốn đổi: Chỉ đưa phần review vào. Lợi: không đổi văn bản gốc. Hại: mỗi gói cần duyệt Gate 1 lại trong ứng dụng; một Gate nằm ở hai nơi.
+- Nên xem lại: khi duyệt Gate 1 của bản sửa đổi về việc nạp
+
+### DEC-609 - Bạn làm cả bốn bước của mỗi Gate trong ứng dụng
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Ở mỗi Gate trong ứng dụng có bốn bước: xuất gói cho người review độc lập, tải báo cáo lên, ghi review, rồi ra phán quyết.
+- Đã quyết: Ngày 26/12 lúc 02:06, bạn chọn "Bạn làm" (phương án được đề xuất). Bạn đăng nhập và làm cả bốn bước; không dùng quyền GOD cho việc này.
+- Rủi ro: khoảng bốn bước của bạn ở mỗi Gate.
+- Nếu muốn đổi: Một AI giữ quyền GOD làm ba bước đầu. Lợi: một bước của bạn mỗi Gate. Hại: các AI làm ra sản phẩm cũng xử lý review của nó.
 - Nên xem lại: không
