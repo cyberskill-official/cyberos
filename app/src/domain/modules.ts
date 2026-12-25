@@ -133,8 +133,9 @@ export type ModuleEntry = {
   tabs?: readonly string[];
   operations: readonly string[];
   /** The operations that are approvals (REQ-CH-06; ADR-017 point 4; T-CH01-01): a gate verdict, an acceptance, the approval of a
-   *  GOD act, a direction token, a pairing's approval, S's acts that make or widen authority and the ten session-only acts of
-   *  revision v0.27.1. Each is `<METHOD> <pattern>`: the writing method and a pattern of this entry's operations. A path that
+   *  GOD act, a direction token, a pairing's approval, S's acts that make or widen authority, the ten session-only acts of
+   *  revision v0.27.1, the grant and the decline of an approval request, the switch of the entitlement fetch, a runner's caps and
+   *  the clear of its stop switch, and the send of improvement notes (revision v0.43, DEC-574). Each is `<METHOD> <pattern>`: the writing method and a pattern of this entry's operations. A path that
    *  also has a read (`GET /api/v1/projects`, the read of the evidence reviewer) stays open to a credential for that read
    *  (AC-CH-01). The request reader refuses any bearer on a marked method and path `[channel:approval_needs_session]`, and
    *  the function behind each refuses again every channel but a browser session. tests/channels_declaration.test.ts fails

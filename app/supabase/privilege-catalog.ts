@@ -650,7 +650,7 @@ export const NO_CLIENT_ACCESS: readonly NoClientEntry[] = [
   { kind: "table", object: "public.object_line_digests", since: "0239",
     reason: "the digests of the lines of stored files, for the preview of a note (REQ-NOTE-02); read and written only through the functions below" },
   { kind: "function", object: "public.improvement_notes_send_fixed()", since: "0239",
-    reason: "the trigger function that refuses a GOD act that marks a note as sent or changes the mark of a send (DEC-578)" },
+    reason: "the trigger function that refuses a GOD act that writes the mark of a send; an act can remove a mark (DEC-578)" },
   { kind: "function", object: "public.note_state(improvement_notes)", since: "0239",
     reason: "the one state of a note; called only by database functions" },
   { kind: "function", object: "public.note_sha256(improvement_notes)", since: "0239",

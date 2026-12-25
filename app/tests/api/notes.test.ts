@@ -14,7 +14,8 @@ import { asRole, U } from "../db";
 import { teamFixtures } from "../team-fixtures";
 import { credentialDigest, newCredential } from "@/domain/identities";
 import { EVIDENCE_BUCKET } from "@/domain/readpaths";
-import { channelRefusal } from "@/domain/channels";
+import { runWithChannel } from "@/db/channel";
+import { channelRefusal, type Channel } from "@/domain/channels";
 import { GOD_NOT_A_RULE_CODES } from "@/domain/god";
 import { newPairedCredential, newPairingCode, secretDigest } from "@/domain/pairing";
 import { COMPARED_FILE_MAX, HIDDEN_LINE, previewNotes, sendNotes } from "@/domain/notes";
@@ -399,6 +400,15 @@ describe("the send (REQ-NOTE-02, AC-NOTE-01)", () => {
     await expect(f.rpc("send_notes", [...args(writer, id), "paired"])).rejects.toThrow(/core:note_send_needs_session/);
     await expect(q(`update improvement_notes set sent_channel = 'paired' where id = $1`, [n.id])).rejects.toThrow(/sent_channel/);
   });
+  it("sendNotes refuses each channel but session itself, also for a request that already sent, whose stored answer holds the text", async () => {
+    const n = await note(writer); const p = await previewAs(writer, n.id); const sentId = randomUUID();
+    const db = serverMock().transitionClient() as unknown as SupabaseClient;
+    const run = (channel: Channel, requestId: string) => runWithChannel(channel, () => sendNotes(db, { noteIds: [n.id], textSha256: p.body.text_sha256, actorId: writer, requestId }));
+    expect((await run("session", sentId)).status).toBe("sent");
+    for (const channel of ["paired", "agent"] as const) for (const id of [randomUUID(), sentId])
+      await expect(run(channel, id), `${channel} ${id === sentId ? "repeated" : "new"}`).rejects.toThrow(/\[core:note_send_needs_session\]/);
+    expect((await run("session", sentId)).text).toBe(p.body.text);
+  });
   it("no GOD act sends a note: no operation runs send_notes, and a GOD change does not mark a note as sent or change the mark (DEC-578)", async () => {
     const holder = await f.person("Note holder"); await f.rpc("grant_god", [holder, U.stephen, randomUUID()]);
     const propose = async (op: string, codes: string[], id: string, args: Record<string, unknown>) => f.rpc("propose_god_act", [op, JSON.stringify(codes), "improvement_notes", id,
@@ -420,6 +430,8 @@ describe("the send (REQ-NOTE-02, AC-NOTE-01)", () => {
     await expect(change(n.id, { sent_at: now })).rejects.toThrow(refused);
     expect(await mark(n.id)).toEqual(sent);
     expect((await change(n.id, { place: "the /home screen" })).status).toBe("applied"); expect(await mark(n.id)).toEqual(sent);
+    // an act can remove the mark: a GOD act changes and deletes data (REQ-GOD-05)
+    expect((await change(n.id, { sent_at: null, sent_by: null, sent_channel: null })).status).toBe("applied"); expect((await oneAs(writer, n.id)).body.state).toBe("written");
   });
   it("gives exactly the previewed text and the prefilled issue, and marks the note; it is never changed after that", async () => {
     const n = await note(agent, { problem: "A quote's (mark) & 100% #1\nand T\u00edn hi\u1ec7u." }); const p = await previewAs(member, n.id); const r = await sendAs(member, [n.id], p.body.text_sha256);

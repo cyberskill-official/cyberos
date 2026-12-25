@@ -75,9 +75,10 @@ create table improvement_notes (
   constraint improvement_notes_edited check ((edited_at is null) = (edited_by is null)),
   constraint improvement_notes_sent check ((sent_at is null) = (sent_by is null) and (sent_at is null) = (sent_channel is null))
 );
--- No GOD act sends a note (REQ-GOD-05, REQ-CH-06, DEC-578). The mark of a send names a person who sent the note in his own session, so
--- inside a GOD act no row gets a mark, and no mark changes. Only write_note adds a row, always without a mark, so an update is the one
--- way to a mark. The code is a fact, so no act sets it aside.
+-- No GOD act sends a note (REQ-GOD-05, REQ-CH-06, DEC-578). The mark of a send names a person who sent the note in his own session,
+-- so a GOD act does not write a mark: no row gets one, and no mark gets another sender, time or channel. An act can remove a mark.
+-- Only write_note adds a row, always without a mark, so an update is the one way to a mark. The code is a fact, so no act sets it
+-- aside.
 create function improvement_notes_send_fixed() returns trigger
 language plpgsql set search_path = public as $$
 begin
