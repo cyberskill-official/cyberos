@@ -192,8 +192,8 @@ export function withoutComments(text) {
 const ID = `(?:"(?:[^"]|"")+"|(?<![\\w$\\u0080-\\uffff])[A-Za-z_\\u0080-\\uffff][\\w$\\u0080-\\uffff]*)`;
 /** The matches from each position of the text, so that they can overlap. A double quote inside a string then hides no name. */
 const scan = (text, form) => [...text.matchAll(new RegExp(`(?=${form})`, "g"))];
-/** A name, with its schema or not, before a parenthesis. A name after one dot is the second part; two dots are a range (1..f()). */
-const CALL = `(?<!(?<!\\.)\\.\\s*)(${ID})(?:\\s*\\.\\s*(${ID}))?\\s*\\(`;
+/** A name, with its schema or not, before a parenthesis. The name of the database can come before the schema. A name after one dot is the second part; two dots are a range (1..f()). */
+const CALL = `(?<!(?<!\\.)\\.\\s*)(?:${ID}\\s*\\.\\s*)??(${ID})(?:\\s*\\.\\s*(${ID}))?\\s*\\(`;
 /** The name that PostgreSQL looks for: a quoted name as it is, another name in lower case. */
 const nameOf = (id) => (id.startsWith('"') ? id.slice(1, -1).replaceAll('""', '"') : id.toLowerCase());
 const wordsOf = (text) => new Set(text.toLowerCase().match(/[a-z_][a-z0-9_$]*/g) ?? []);

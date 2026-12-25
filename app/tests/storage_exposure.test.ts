@@ -165,6 +165,12 @@ describe("the database: what a client request can reach", () => {
     expect(await after(`${special} ${fn(`perform replace('a', '"', ''); perform x from inside."lo-ok"; perform replace('a', '"', '');`, "security definer")}`)).toEqual(at("inside.lo-ok"));
     expect(await after(`${hidden.replace("returns void", "returns int").replace("end $f$", "return 1; end $f$")} ${fn("for i in 1..inside.empty_it() loop null; end loop;")}`)).toEqual(at("public.probe()"));
   });
+  it("a call that also names the database is followed (review of 23dacc5ac, L-9)", async () => {
+    const [{ d }] = (await db.query<{ d: string }>("select current_database() as d")).rows;
+    for (const call of [`${d}.inside.empty_it()`, `"${d}" . "inside" . "empty_it" ()`]) {
+      expect(await after(`${hidden} ${fn(`perform ${call};`, "security definer")}`), call).toEqual(at("public.probe()"));
+    }
+  });
   it("the default of an argument is followed, also of a routine that a client's routine calls", async () => {
     const head = hidden.replaceAll("returns void", "returns int").replace("end $f$", "return 1; end $f$");
     expect(await after(`${head} create function public.probe(a int default inside.empty_it()) returns void language sql as 'select 1'; grant execute on function public.probe(int) to anon;`)).toEqual(at("public.probe(integer)"));
