@@ -1,10 +1,10 @@
-# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-578)
+# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-580)
 
 Tài liệu này viết lại các quyết định của dự án bằng ngôn ngữ kinh doanh, để bạn đọc và kiểm tra lại. Bản gốc có hiệu lực là sdd/records/decisions.md. Nếu hai bản khác nhau, bản gốc đúng. Bản này viết theo bản gốc ở commit ee23b8011, với DEC-512 đến DEC-525 thêm sau. Các DEC của các nhánh khác sẽ có số mới và có mục khi các nhánh đó được gộp. Mỗi DEC mới có một mục ở đây (DEC-515). Tài liệu này viết cho Stephen; "bạn" trong tài liệu là Stephen.
 
 Cách đọc: "Quy tắc" thay đổi cách người, agent hoặc sản phẩm hoạt động. "Bảo mật" là một quy tắc thay đổi rủi ro về bí mật, quyền hoặc tài khoản. "Ghi nhận" là kết quả review, phán quyết hoặc sự kiện, không có quy tắc mới. "Kỹ thuật nội bộ" không có ảnh hưởng mà người dùng thấy được. Bạn có thể bỏ qua hai loại sau.
 
-Số lượng: 372 quy tắc, 6 bảo mật, 156 ghi nhận, 44 kỹ thuật nội bộ. 245 mục còn hiệu lực, 206 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
+Số lượng: 372 quy tắc, 6 bảo mật, 158 ghi nhận, 44 kỹ thuật nội bộ. 245 mục còn hiệu lực, 208 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
 
 ## Nên xem lại trước (101 mục)
 
@@ -3786,7 +3786,7 @@ Mỗi câu có ba phần. "Chuyện gì" nói ai làm gì. "Đã chọn" nói đ
 
 ### DEC-573 - Yêu cầu đã từ chối đổi thành "đã duyệt" khi việc được duyệt sau
 - Loại: Quy tắc
-- Trạng thái: Còn hiệu lực (chờ Gate 1 của bản sửa đổi v0.43 và việc xây)
+- Trạng thái: Còn hiệu lực (bản sửa đổi v0.43 được duyệt ở DEC-579; chờ việc xây)
 - Chuyện gì: Một agent xin bạn duyệt một việc, ví dụ một bản sửa đổi. Nếu bạn từ chối yêu cầu trong hộp duyệt rồi sau đó tự duyệt chính việc đó ở màn hình khác, yêu cầu vẫn ghi "đã từ chối" mãi, nên agent hiểu sai.
 - Đã quyết: Ngày 24/12, lúc 17:56, bạn chọn "Chuyển thành "đã duyệt"" (phương án được đề xuất). Khi việc được duyệt sau đó, yêu cầu đổi theo kết quả thật. Lịch sử vẫn giữ lần từ chối.
 - Rủi ro: một yêu cầu đã từ chối có thể đổi trạng thái về sau.
@@ -3795,7 +3795,7 @@ Mỗi câu có ba phần. "Chuyện gì" nói ai làm gì. "Đã chọn" nói đ
 
 ### DEC-574 - Chỉ người đã đăng nhập mới gửi ghi chú góp ý
 - Loại: Quy tắc
-- Trạng thái: Còn hiệu lực (chờ Gate 1 của bản sửa đổi v0.43 và việc xây)
+- Trạng thái: Còn hiệu lực (bản sửa đổi v0.43 được duyệt ở DEC-579; chờ việc xây)
 - Chuyện gì: Ghi chú góp ý được gửi ra ngoài hệ thống tới nơi làm ra module. Một công cụ hoặc agent mà thành viên cho phép làm việc thay cũng gửi được, và hồ sơ ghi là chính thành viên đó gửi, dù có thể chưa ai đọc nội dung.
 - Đã quyết: Ngày 24/12, lúc 17:56, bạn chọn "Chỉ người đã đăng nhập" (phương án được đề xuất). Agent vẫn soạn và xem trước được, nhưng người đó phải tự bấm gửi trên trang web.
 - Rủi ro: người quen làm qua công cụ trên máy phải mở trang web để gửi.
@@ -3813,7 +3813,7 @@ Mỗi câu có ba phần. "Chuyện gì" nói ai làm gì. "Đã chọn" nói đ
 
 ### DEC-576 - Chia test ứng dụng ra bốn máy
 - Loại: Quy tắc
-- Trạng thái: Còn hiệu lực (chờ bạn commit thay đổi workflow; văn bản đã duyệt sửa ở bản sửa đổi sau)
+- Trạng thái: Còn hiệu lực (văn bản đã duyệt ở bản sửa đổi v0.43, DEC-579; còn bản chép sang repo .github)
 - Chuyện gì: Test ứng dụng trên GitHub chạy trên một máy, giới hạn 15 phút. PR #736 bị dừng hai lần vì chạm giới hạn này, dù code không sai.
 - Đã quyết: Ngày 25/12, lúc 02:41, bạn chọn "Chia bốn máy" (phương án được đề xuất). File test dài nhất chạy riêng một máy, các file còn lại chia ba máy, rồi một bước gộp kết quả thành một báo cáo. Quyết định này thay câu "chưa chia máy" của DEC-182. Bạn commit thay đổi workflow trong PR đầu tiên sau khi đổi tên nhánh, và chép bản mới sang repo .github.
 - Rủi ro: dùng nhiều máy cùng lúc hơn; cho tới khi bạn chép bản mới sang repo .github, quy tắc ở đó vẫn chạy bản cũ, dừng ở 15 phút.
@@ -3822,7 +3822,7 @@ Mỗi câu có ba phần. "Chuyện gì" nói ai làm gì. "Đã chọn" nói đ
 
 ### DEC-577 - Cảnh báo tổ chức đặt đầy đủ trong cyberos
 - Loại: Quy tắc
-- Trạng thái: Còn hiệu lực (cảnh báo chỉ chạy khi cyberos là riêng tư)
+- Trạng thái: Còn hiệu lực (cảnh báo chỉ chạy khi cyberos là riêng tư; văn bản đã duyệt ở bản sửa đổi v0.43, DEC-579)
 - Chuyện gì: CyberOS cần một cảnh báo tự động khi cài đặt bảo vệ của tổ chức trên GitHub bị đổi. Repo cyberos đang công khai, nên ai cũng đọc được cảnh báo đặt ở đó.
 - Đã quyết: Ngày 25/12, lúc 02:41, bạn viết: "lưu vào cyberos đầy đủ, tôi sẽ chuyển nó về private sau". Cách làm: workflow được xây đầy đủ trong cyberos, nhưng khi repo còn công khai, nó không đọc, không ghi và không tải lên gì; nó hỏi GitHub repo có riêng tư không trước tiên. Nếu repo công khai, lần chạy kết thúc bình thường với một dòng ghi chú, không đọc gì; nếu không hỏi được, lần chạy báo lỗi. Cảnh báo bắt đầu chạy khi repo riêng tư, và việc đó phải xong trước khi cấp quyền GOD.
 - Rủi ro: cho tới khi repo riêng tư, không có cảnh báo nào; việc chuyển repo về riêng tư có thể làm hỏng những thứ đang dựa vào việc repo công khai (danh sách cần kiểm tra trước); nếu sau này repo công khai lại, các cảnh báo cũ (tên thành viên, repo riêng, tên khách hàng) sẽ lộ, nên phải xoá hoặc chuyển chúng trước.
@@ -3831,11 +3831,29 @@ Mỗi câu có ba phần. "Chuyện gì" nói ai làm gì. "Đã chọn" nói đ
 
 ### DEC-578 - Quyền GOD không gửi ghi chú góp ý
 - Loại: Quy tắc
-- Trạng thái: Còn hiệu lực (chờ Gate 1 của bản sửa đổi v0.43 và việc xây)
+- Trạng thái: Còn hiệu lực (bản sửa đổi v0.43 được duyệt ở DEC-579; chờ việc xây)
 - Chuyện gì: Ghi chú góp ý là văn bản đi từ hệ thống của khách hàng ra ngoài. Câu hỏi: quyền GOD (AI làm thay bạn, có lúc không ai đọc trước) có được gửi ghi chú không.
 - Đã quyết: Ngày 25/12, lúc 02:41, bạn chọn "Không cho gửi" (phương án được đề xuất). Việc gửi ghi chú là ngoại lệ thứ ba nằm ngoài quyền GOD, sau giấy phép và việc huỷ một yêu cầu khôi phục chủ sở hữu. Người có quyền GOD vẫn tự gửi khi đã đăng nhập. Một câu trong hiến chương (C-32) đổi theo, và bạn thấy câu cũ và câu mới khi duyệt v0.43.
 - Rủi ro: không có ghi chú nào được gửi tự động.
 - Nếu muốn đổi: Cho gửi khi có người đã đăng nhập duyệt từng lần. Lợi: quyền GOD vẫn gửi được. Hại: thêm văn bản, thêm một vòng review, và nội dung ghi chú nằm mãi trong hồ sơ GOD.
+- Nên xem lại: không
+
+### DEC-579 - Gate 1 duyệt bản sửa đổi v0.43
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Bản sửa đổi v0.43 ghi các câu trả lời của bạn (DEC-573, DEC-574, DEC-576, DEC-577, DEC-578) thành văn bản và sửa văn bản cho khớp với mã, cho các gói SDD còn lại trước Gate 2. Review độc lập chạy nhiều lượt, lượt cuối 0 lỗi.
+- Đã quyết: Ngày 25/12, lúc 09:19, bạn duyệt Gate 1 trên commit 9fa80c43e (chế độ một người). Spec v0.51, plan v0.53, tasks v0.57 và bảy ADR có hiệu lực. Cách làm của cảnh báo tổ chức trong văn bản thay cách hiểu cũ ở DEC-577: khi repo công khai, lần chạy kết thúc bình thường với một dòng ghi chú.
+- Rủi ro: việc xây sau đó đổi cơ sở dữ liệu; nhánh ghi chú góp ý phải sửa để khớp văn bản.
+- Nếu muốn đổi: Sửa bằng một DEC mới và một bản sửa đổi sau. Lợi: sửa đúng chỗ bạn thấy chưa hợp. Hại: thêm một vòng duyệt.
+- Nên xem lại: không
+
+### DEC-580 - Thông qua hiến chương v0.17
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Hiến chương v0.17 chỉ đổi một câu của C-32: việc gửi ghi chú góp ý là ngoại lệ thứ ba nằm ngoài quyền GOD.
+- Đã quyết: Ngày 25/12, lúc 09:19, khi duyệt Gate 1 của bản sửa đổi v0.43, bạn thông qua hiến chương v0.17. Nó có hiệu lực khi PR mang quyết định này được gộp.
+- Rủi ro: mốc chuẩn sản phẩm đã chấp nhận (D-082) vẫn ghi hai ngoại lệ cho tới lần cập nhật mốc sau.
+- Nếu muốn đổi: Một bản hiến chương mới. Lợi: đổi đúng câu bạn muốn. Hại: thêm một lần duyệt.
 - Nên xem lại: không
 
 ### Chi tiêu AI và runner
