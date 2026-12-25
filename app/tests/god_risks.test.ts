@@ -233,6 +233,12 @@ describe("the standing statement of a grant to an agent, and an act with no pers
     await db.exec("savepoint r");
     await expect(rpc("grant_god", [b, "w".repeat(GOD_STANDING_WORDS_MAX + 1), U.stephen, rid(), "session"])).rejects.toThrow(/at most 20000 characters, with the two risks that the application adds/);
     await db.exec("rollback to savepoint r");
+    // a very long text is refused at once, also for a caller who may not grant: the function does not look for the risks in it, because the
+    // time of that grows with the square of the length (the review of 5b35ff5ec, L-1)
+    const long = `W\n\n${STANDING}`.repeat(Math.ceil(40_000 / STANDING.length) + 1);
+    expect((await q<{ same: boolean }>(`select god_standing_words($1) = $1 as same`, [long]))[0].same).toBe(true);
+    await expect(rpc("grant_god", [b, long, U.stephen, rid(), "session"])).rejects.toThrow(/at most 20000 characters, with the two risks that the application adds/);
+    await db.exec("rollback to savepoint r");
     expect(await rpc("is_current_god", [b])).toBe(false);
   }));
   it("words that a person cannot see are no words: the grant is refused and nothing is granted", () => withRollback(db, async () => {

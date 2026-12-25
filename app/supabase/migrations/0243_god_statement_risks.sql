@@ -95,13 +95,15 @@ revoke all on function god_standing_risks() from public, anon, authenticated, se
 -- than one time at its end or has characters after them that nobody can see. Null when a person cannot see a word in them: only spaces of
 -- any kind, tabs, line breaks, hidden characters, or the two characters U+2800 and U+1D159, which draw nothing. These two are not in
 -- god_hidden_class, because that class changes the text of each statement and each entry. A line break of the form CR LF becomes LF, so
--- the risks are found in such a text too.
+-- the risks are found in such a text too. A text of more than 40000 characters comes back as it is: the time of the loop grows with the
+-- square of the length, grant_god builds the statement before it checks the caller, and it refuses each statement of more than 20000.
 create function god_standing_words(p_text text) returns text
 language plpgsql immutable set search_path = public as $$
 declare v_space constant text := '[:space:]\u0001-\u0020\u0085\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000';
         v_unseen constant text := v_space || '\u2800\U0001d159' || god_hidden_class();
         v text := replace(coalesce(p_text, ''), E'\r\n', E'\n'); v_end text;
 begin
+  if length(v) > 40000 then return v; end if;
   loop
     v := regexp_replace(regexp_replace(v, '^[' || v_space || ']+', ''), '[' || v_space || ']+$', '');
     v_end := regexp_replace(v, '[' || v_unseen || ']+$', '');
