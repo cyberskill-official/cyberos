@@ -289,11 +289,17 @@ describe("the sweep's own deadline and per-call timeouts (below the 800 s functi
   // (the route alerts) in place of holding it past the route's limit
   it("a database call that does not answer within its timeout fails the sweep", async () => {
     const w = await world(1);
-    const client = { ...w.client, rpc: (fn: string, args: Record<string, unknown>) => (fn === "mirror_parity_last" ? new Promise(() => {}) : w.client.rpc(fn, args)) } as typeof w.client;
+    let asked = () => {}; const waiting = new Promise<void>((r) => { asked = r; });
+    const client = { ...w.client, rpc: (fn: string, args: Record<string, unknown>) => {
+      if (fn !== "mirror_parity_last") return w.client.rpc(fn, args);
+      asked(); return new Promise(() => {});
+    } } as typeof w.client;
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     try {
       const run = sweepMirror(client, w.stores, { now: clock });
       const seen = run.catch((e: Error) => e.message);
+      // the calls before this one get their answers in real time from a database over a network; a sweep that ends early shows its error
+      await Promise.race([waiting, seen]);
       await vi.advanceTimersByTimeAsync(MIRROR_DB_CALL_TIMEOUT_MS);
       expect(await seen).toBe(`mirror: the database call mirror_parity_last did not answer within ${MIRROR_DB_CALL_TIMEOUT_MS} ms`);
     } finally { vi.useRealTimers(); }
