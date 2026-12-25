@@ -221,7 +221,10 @@ describe("full separation: the run awaits the proof that counts (row 61's dead e
     const { A, B, C, D, E, project, pkg, rev, k, run } = await fiveRun();
     await t.designate(project, who === "creator" ? D : B);
     const sub = await t.submit(pkg, rev, who === "submitter" ? B : E, { declared: who === "declared" ? [B] : [C], runs: [run] });
-    if (who === "approver") { await new Promise((r) => setTimeout(r, 2)); await t.rpc("appoint_approver", [project, B, U.stephen, rid()]); }
+    if (who === "approver") {   // appoint_approver refuses this, so only a GOD act that sets aside sdd:separation_of_duties gives this state
+      await t.q(`update approver_assignments set effective_to = now() where project_id = $1 and effective_to is null`, [project]);
+      await t.q(`insert into approver_assignments (project_id, user_id, created_by) values ($1, $2, $3)`, [project, B, U.stephen]);
+    }
     const reviewer = who === "creator" ? D : B;
     expect(await t.one(`select evidence_reviewer_at($1, now()) as r`, [project])).toEqual({ r: reviewer });
     expect(await offered(run, sub, reviewer)).toBe(false);
