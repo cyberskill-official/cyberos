@@ -186,13 +186,13 @@ export const defaultVersion = (c: { key?: string }, stateful: boolean | undefine
  *  whose answer did not arrive in full does not refresh the page. It is announced with RESULT_UNKNOWN_RELOAD for a stateful call
  *  or a promise, else with RESULT_UNKNOWN. Success announces `ok` (a sentence, or one made from the result) and refreshes the
  *  page; a refusal, or no answer, is announced with the area's lead (`opt.lead` per call,
- *  `opt.fail` for a refusal worded by the caller), and refreshes the page only when `opt.refreshAfter(r)` says the state the screen
- *  showed has changed (a refusal naming a newer state). `guard(f)` keeps the area busy around an action with its own handling (a stale
+ *  `opt.fail` for a refusal worded by the caller), and refreshes the page only when `opt.refreshAfter(r)` (else the area's `o.refreshAfter(r)`) says the state the screen
+ *  showed has changed (a refusal naming a newer state). `ended` (per call, else the area's) is what to do when the session ended (refusal.tsx). `guard(f)` keeps the area busy around an action with its own handling (a stale
  *  decision, an export, a download, a navigation). Render `region` where the messages belong. `send(call)` sends one request with
  *  its intent's id and announces nothing, for an area with its own handling inside `guard` (REC-AUDIT-006 UI-1). With
  *  `opt.leaves`, a success that navigates keeps the area busy until it leaves the screen, or LEAVE_MS at most (UI-4). Each call's
  *  intent has a default version (see defaultVersion). */
-export function useAction(o: { lead?: string } = {}) {
+export function useAction(o: { lead?: string; refreshAfter?: (r: ApiResult) => boolean; ended?: string } = {}) {
   const router = useRouter(); const s = useActionStatus(router);
   const [pending, setPending] = useState(false); const sendIntent = useIntentSend();
   // The default version of each intent: see defaultVersion. useState keeps the box that holds the count of the area's successes.
@@ -208,7 +208,7 @@ export function useAction(o: { lead?: string } = {}) {
   const { leaving, leave } = useLeaving();
   const guard = <T,>(f: () => Promise<T>): Promise<T> => guarded(setPending, f);
   const run = (c: ActionCall | Promise<ApiResult>, ok: ReactNode | ((r: ApiResult) => ReactNode),
-    opt: { lead?: string; refresh?: boolean; onOk?: (r: ApiResult) => void; leaves?: boolean; fail?: (r: ApiResult) => ReactNode | null; refreshAfter?: (r: ApiResult) => boolean } = {}) => guard(async (): Promise<ApiResult | null> => {
+    opt: { lead?: string; refresh?: boolean; onOk?: (r: ApiResult) => void; leaves?: boolean; fail?: (r: ApiResult) => ReactNode | null; refreshAfter?: (r: ApiResult) => boolean; ended?: string } = {}) => guard(async (): Promise<ApiResult | null> => {
     s.begin();
     const lead = opt.lead ?? o.lead ?? "";
     try {
@@ -218,7 +218,7 @@ export function useAction(o: { lead?: string } = {}) {
       // these ask only for a reload.
       if (resultUnknown(r)) s.say(c instanceof Promise || r.reloadOnly ? RESULT_UNKNOWN_RELOAD : RESULT_UNKNOWN, { tone: "alert", refresh: false });
       else if (r.ok) { if (opt.leaves) leave(); opt.onOk?.(r); changed.n += 1; s.say(typeof ok === "function" ? ok(r) : ok, { refresh: opt.refresh ?? true }); }
-      else s.say(opt.fail?.(r) ?? refusal(r, lead), { tone: "alert", refresh: opt.refreshAfter?.(r) ?? false });
+      else s.say(opt.fail?.(r) ?? refusal(r, lead, "", { ended: opt.ended ?? o.ended }), { tone: "alert", refresh: (opt.refreshAfter ?? o.refreshAfter)?.(r) ?? false });
       return r;
     } catch { s.fail(refusal(null, lead)); return null; }
   });

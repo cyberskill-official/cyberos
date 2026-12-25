@@ -2,6 +2,8 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAction } from "@/ui/announce";
+import { ENDED_TEXT_KEPT } from "@/ui/refusal";
+import { pageStateMoved } from "@/ui/outcomes";
 import { PRIMARY } from "@/ui/primary";
 // The project's creation controls (T-UX01-05; REQ-UI-03 (3) and (6)): "Start a draft" is the Work tab's primary action and opens the
 // new draft; a package can still be started without a draft, as before, from the secondary control. Discovery starts on the draft's
@@ -9,7 +11,7 @@ import { PRIMARY } from "@/ui/primary";
 // busy while a request is in flight (REC-AUDIT-005 db-delivery-2#5). The requests are the same as before (REQ-UI-06).
 export function StartDraft({ projectId }: { projectId: string }) {
   const router = useRouter(); const [title, setTitle] = useState("");
-  const { run, busy, region } = useAction();
+  const { run, busy, region } = useAction({ refreshAfter: pageStateMoved, ended: ENDED_TEXT_KEPT });
   return (
     <div>
       <p><label>Title of the new draft <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="New draft title" /></label>{" "}
@@ -22,7 +24,7 @@ export function StartDraft({ projectId }: { projectId: string }) {
 
 export function StartPackage({ projectId }: { projectId: string }) {
   const router = useRouter(); const [pkg, setPkg] = useState("");
-  const { run, busy, region } = useAction();
+  const { run, busy, region } = useAction({ refreshAfter: pageStateMoved, ended: ENDED_TEXT_KEPT });
   return (
     <div>
       <p><label>Title of the new package <input value={pkg} onChange={(e) => setPkg(e.target.value)} placeholder="New package title" /></label>{" "}

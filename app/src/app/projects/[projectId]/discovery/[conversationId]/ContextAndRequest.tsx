@@ -12,7 +12,7 @@ import type { CloudFailureReason } from "@/domain/providers";
 import { api } from "@/ui/api";
 import { focusLost, useAction } from "@/ui/announce";
 import { aiRefusalText, allowanceWords, applyRemoval, composeOutcome, inferenceSettled, noAnswer, readAnswer, refusalPausedReason, type Resp } from "@/ui/outcomes";
-import { RESULT_UNKNOWN_RELOAD, refusal, resultUnknown } from "@/ui/refusal";
+import { ENDED_RELOAD, ENDED_TEXT_KEPT, RESULT_UNKNOWN_RELOAD, refusal, resultUnknown } from "@/ui/refusal";
 import { sha } from "@/ui/Panel";
 
 // Every call goes through api(), which never rejects: no answer is a result with status 0 (REC-AUDIT-004 F-061, REC-AUDIT-005 H12).
@@ -113,8 +113,8 @@ export async function cancelRequest(jobId: string, d: { call: (url: string, body
   const r = await d.cancel(jobId);
   const j = readAnswer(await d.call(`/api/v1/inference/jobs/${jobId}`));
   if (j?.ok) { const v = j.data as JobView; d.setJob((cur) => nextJob(cur, v)); } else if (r?.ok) d.setJob(asCancelled);
-  // after a cut answer the read above can remove the Cancel button, so the words ask only for a reload (review of a64cd8a33, L-2)
-  if (r?.ok) d.say("Request cancelled."); else d.fail(resultUnknown(r) ? RESULT_UNKNOWN_RELOAD : refusal(r, "Not cancelled: "));
+  // after a cut answer or a 401 a read of the job can remove the Cancel button, so the words ask only for a reload (review of a64cd8a33, L-2)
+  if (r?.ok) d.say("Request cancelled."); else d.fail(resultUnknown(r) ? RESULT_UNKNOWN_RELOAD : refusal(r, "Not cancelled: ", "", { ended: ENDED_RELOAD }));
 }
 
 /** The conversation's request in flight as the page read it (REC-AUDIT-005 db-discovery-ai-2#1, db-discovery-ai-3#0): followed and
@@ -184,7 +184,7 @@ export function ContextAndRequest({ conversationId, draftId, pausedReason = null
     let stop = false;
     const tick = async () => {
       const again = await pollJob(followedId, { call, setJob: (u) => { if (stop) return; cancelFocused.current = !!cancelButton.current && document.activeElement === cancelButton.current; setJob(u); },
-        lost: (r) => { if (!stop) setPollNote(refusal(r, "Lost track of the AI request: ")); },
+        lost: (r) => { if (!stop) setPollNote(refusal(r, "Lost track of the AI request: ", "", { ended: ENDED_RELOAD })); },
         contact: (answered) => { if (!stop) setPollNote((n) => (answered ? null : n ?? "Lost contact with the server; still trying to follow the AI request.")); } });
       if (!stop && again) setTimeout(() => void tick(), 3000);
     };
@@ -200,7 +200,7 @@ export function ContextAndRequest({ conversationId, draftId, pausedReason = null
   const add = () => guard(async () => {
     s.begin();
     const r = await send({ url: `/api/v1/conversations/${conversationId}/context`, key: "context-add", stateful: true, body: { refType, refId } });
-    if (!r.ok) { s.fail(r?.status === 404 ? "Not a reference of this project." : refusal(r, "Not selected: ")); return; }
+    if (!r.ok) { s.fail(r?.status === 404 ? "Not a reference of this project." : refusal(r, "Not selected: ", "", { ended: ENDED_TEXT_KEPT })); return; }
     const b = r.data as { status: string; selection_id: string; content_sha256: string };
     setSelections((cur) => withSelection(cur, { id: b.selection_id, refType, refId, sha: b.content_sha256 })); s.say(b.status === "unchanged" ? `${refType}:${refId} is already in the context.` : `Selected ${refType}:${refId} as context.`);
   });

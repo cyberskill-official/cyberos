@@ -13,14 +13,16 @@ import { admissionCount } from "@/ui/steps";
 import { CAUSE_TEXT, type KeysAdminView, type SlotView } from "@/domain/keys";
 import { DirectionTokenList } from "@/ui/DirectionTokens";
 import { isServiceCredentialState, SERVICE_CREDENTIAL_STATES } from "@/domain/god";
-import { ENTITLEMENT_REASON_TEXT, isEntitlementState, type EntitlementState } from "@/domain/entitlement";
+import { identityName } from "@/domain/agents";
+import { ENTITLEMENT_REASON_TEXT } from "@/domain/entitlement";
 import { AddProfileForm, AdmissionEnd, AdmissionList, AnswerableControl, MemberKeyRemove, AttestationList, CreateProjectForm, GodToggle, IdentityControls, IdentityRegister, MaintenanceControl, MemberKeysControl, EntitlementFetchSwitch, ModuleSwitch, OrganizationKeyControl, OwnerHandover, OwnerRecoveryCancel, ProfileControl, ProjectRoles, RecoveryImportForm, SeparationControl, type AdminIdentity, type AdminUser } from "./AdminActions";
 import { RevokeCredential } from "../connect/ConnectActions";
 import { SOURCE_TEXT, STATE_TEXT } from "../connect/text";
 import type { PairedCredentialAdminRow } from "@/domain/pairing";
-import { MODULES, PART_OPERATIONS, moduleLabel, shownState } from "@/domain/modules";
+import { MODULES, PART_OPERATIONS, hiddenAt, moduleLabel, shownState } from "@/domain/modules";
 import { ModuleOffStatement, offScreen } from "@/ui/ModuleOff";
 import { when } from "@/ui/ItemList";
+import type { AgentAccountChoice, ProjectMember } from "@/domain/agents";
 import type { SeparationView, TeamStatementView } from "@/domain/team";
 import { TeamStatement } from "@/ui/TeamStatement";
 import { TERMS } from "@/ui/terms";
@@ -39,7 +41,7 @@ type View = {
   users: AdminUser[];
   identities: AdminIdentity[];
   projects: Array<{ project_id: string; name: string; approver: { user_id: string; email: string } | null; evidence_reviewer: { user_id: string; email: string } | null;
-    members: Array<{ user_id: string; email: string }>; team: TeamStatementView }>;   // team: 0129, higher-case packages by identifier only
+    members: ProjectMember[]; agent_accounts?: AgentAccountChoice[]; team: TeamStatementView }>;   // team: 0129, higher-case packages by identifier only
 };
 type RecoveryImport = { import_id: string; project: string; export_id: string; provenance: string; origin: string | null; complete: boolean;
   imported_by: string; created_at: string } & Pick<Imported, "records" | "events" | "attachments" | "actors">;
@@ -54,9 +56,10 @@ const outcomes = (i: RecoveryImport): string => OUTCOMES.flatMap(([group, names]
   const n = i[group] as Record<string, number>; const said = names.filter(([k]) => n[k] > 0).map(([k, w]) => `${n[k]} ${w}`);
   return said.length ? [`${group}: ${said.join(", ")}`] : [];
 }).join("; ") || "nothing kept, held or missing";
-/** The Modules tab's read of the entitlement (entitlement_view, migration 0175; T-ENT01-03): every value is the server's. */
+/** The Entitlement panel's read (entitlement_view, migration 0175; T-ENT01-03): every value is the server's. A module's own state and
+ *  reason come from moduleStatesNow. */
 type EntitlementView = { file: { serial: number; modules: string[]; not_after: string; issued_at: string; key_current: boolean; installed_at: string; source: string } | null;
-  file_other_installation: boolean; installation_id: string | null; modules: Record<string, EntitlementState>; ending_soon: boolean; fetch: "on" | "off" };
+  file_other_installation: boolean; installation_id: string | null; ending_soon: boolean; fetch: "on" | "off" };
 type SeedLoad = { loaded: false } | { loaded: true; bundle_sha256: string; source_commit: string; project: string; rows: Record<string, number>; loaded_at: string; loaded_by: string };
 
 // Organization administration for S (J-01; REQ-J01-02, AC-03, DEC-073; REC-AUDIT-004 F-053). Every control posts to an existing
@@ -82,11 +85,11 @@ export default async function AdminPage(props?: AdminProps) {
   const tabHref = (k: string) => (k === "people" ? "/admin" : `/admin?tab=${k}`);
   const TABS: Array<[string, string]> = [["people", "People"], ["projects", "Projects"], ["ai", "AI"], ["maintenance", "Maintenance"], ["modules", "Modules"]];
   // a tab, section or link of a module that is off is not offered (REQ-MOD-09, AC-85; the Projects tab is SDD's, REQ-MOD-02); the
-  // tab's own address shows the module-off statement in its panel, never its content
+  // tab's own address shows the module's statement in its panel, never its content
   const ok = await offered(states);
-  const tabModule = (k: string) => (ok(tabHref(k)) ? null : MODULES.find((x) => x.tabs?.includes(tabHref(k))) ?? null);
-  const panel = (k: string, label: string, children: ReactNode) => { const off = tabModule(k);
-    return <div data-tab-panel role="region" aria-label={`${label} tab`} hidden={tab !== k}>{off ? <ModuleOffStatement module={off} unread={hiddenWhy(states, off)?.why === "unread"} /> : children}</div>; };
+  const tabHidden = (k: string) => hiddenAt(states, tabHref(k));
+  const panel = (k: string, label: string, children: ReactNode) => { const off = tabHidden(k);
+    return <div data-tab-panel role="region" aria-label={`${label} tab`} hidden={tab !== k}>{off ? <ModuleOffStatement hidden={off} /> : children}</div>; };
   const m = await loadView<MaintenanceState>("maintenance_view", {});
   const maint = "data" in m ? m.data : null;
   // a part of a module that is off is neither shown nor read (review round 2, L3): the recovery imports, the attestations and the
@@ -100,7 +103,6 @@ export default async function AdminPage(props?: AdminProps) {
   // the entitlement as the server decides it (REQ-ENT-04; DEC-248 clause 2): a read that fails shows that it failed, never a guess
   const ev = await loadView<EntitlementView>("entitlement_view", { p_modules: switchable.map((m) => m.id) });
   const ent = "data" in ev ? ev.data : null;
-  const entitlementOf = (id: string): EntitlementState | null => { const st = ent?.modules?.[id]; return isEntitlementState(st) ? st : null; };
   // the seed load is a record of SDD's (bootstrap_loads): while its module is off it is neither read nor shown (review round 1, L1)
   const seedModule = MODULES.find((x) => x.recordKinds.includes("bootstrap_loads"));
   const seedOff = !!seedModule && shownState(states, seedModule.id) === "off";
@@ -144,16 +146,16 @@ export default async function AdminPage(props?: AdminProps) {
       <Panel title="Rule override right">
         <p>Who holds the override right. It sets aside a rule by an override act.</p>
         <details><summary>About this right</summary><small>The GOD role: the organization owner holds it while owner and grants it to a person or, on the owner&apos;s responsibility, an agent or service identity. Once the statement of its risks is approved, a GOD act may set aside any rule, integrity rules included, except three: only the organization owner grants and revokes the right, no act runs without the approval of its statement, and no entry of the GOD record is changed or deleted. Each grant, revocation and act is an entry of that record. An agent or service identity is never the organization owner.</small></details>
-        {/* the role list names every holder and marks which are agents (REQ-GOD-01); the owner holds it as owner (SPEC v0.18) */}
+        {/* the role list names every holder and marks each identity as what it is (REQ-GOD-01); the owner holds it as owner (SPEC v0.18) */}
         <ul>{v.users.map((u) => <li key={u.user_id}>{u.email}{u.is_org_admin ? " (organization owner, holds it as owner)" : ""} — {u.is_god ? "may record overrides" : "no override right"} {!u.is_org_admin && <GodToggle userId={u.user_id} email={u.email} isGod={u.is_god} />}</li>)}
-          {(v.identities ?? []).filter((i) => i.is_god).map((i) => <li key={i.user_id}>{i.name} (agent) — may record overrides</li>)}</ul>
+          {(v.identities ?? []).filter((i) => i.is_god).map((i) => <li key={i.user_id}>{i.name} ({identityName(i.purpose)}) — may record overrides</li>)}</ul>
       </Panel>
       <section id="identities">
         <Panel title="Agents and service identities">
           <p>An agent or service identity acts through its credential, never by signing in, and is never admitted or the owner. Everything it writes names it.
             Its credential is shown once, when you register the identity or rotate the credential.</p>
           {(v.identities ?? []).length === 0 ? <p>No identity is registered.</p> : (
-            <ul>{(v.identities ?? []).map((i) => <li key={i.user_id} data-identity={i.user_id}>{i.name} (agent) — answered for by {i.answerable_email}
+            <ul>{(v.identities ?? []).map((i) => <li key={i.user_id} data-identity={i.user_id}>{i.name} ({identityName(i.purpose)}) — answered for by {i.answerable_email}
               {i.answerable_admitted === false && !i.retired_at && " (not admitted now: give the agent another answerable person)"};
               {i.unattended ? " runs unattended" : " directed by a person"};{" "}
               {i.retired_at ? `retired ${when(i.retired_at)}` : i.credential_expires_at
@@ -206,7 +208,7 @@ export default async function AdminPage(props?: AdminProps) {
           <section key={p.project_id}>
             <h3>{p.name}</h3>
             <ProjectRoles projectId={p.project_id} name={p.name} approverId={p.approver?.user_id ?? ""} reviewerId={p.evidence_reviewer?.user_id ?? ""}
-              users={v.users} members={p.members} team={p.team} viewerId={l.actorId} />
+              users={v.users} members={p.members} agentAccounts={p.agent_accounts} team={p.team} viewerId={l.actorId} />
             <TeamStatement view={{ ...p.team, approver: p.approver?.email ?? null, evidence_reviewer: p.evidence_reviewer?.email ?? null }} name={p.name}
               viewerApproves={!!p.approver && p.approver.user_id === l.actorId} />
           </section>))}
@@ -301,13 +303,11 @@ export default async function AdminPage(props?: AdminProps) {
           {/* the state the server holds, per module; one whose state could not be read says so and offers no switch */}
           <ul aria-label="Modules">{switchable.map((m) => {
             // the declared deciders (T-MOD01-08 audit, L-3): a state not read is hiddenWhy's "unread"; otherwise the state held
-            const name = moduleLabel(m);
-            if (hiddenWhy(states, m)?.why === "unread") return <li key={m.id}>{name}: its state is unavailable right now; try again shortly.</li>;
-            // a module that is not entitled names the reason; S switches it off but not on (REQ-ENT-04): the server refuses that too
-            const e = entitlementOf(m.id); const st = shownState(states, m.id);
+            const name = moduleLabel(m); const why = hiddenWhy(states, m)?.why; const st = shownState(states, m.id);
+            if (why === "unread") return <li key={m.id}>{name}: its state is unavailable right now; try again shortly.</li>;
+            // a module that is not entitled names the reason and has no switch (REQ-ENT-04): the server refuses the switch on too
             return <li key={m.id}>{name}: <strong>{st}</strong>
-              {e && e !== "entitled" ? <> (not entitled: {ENTITLEMENT_REASON_TEXT[e]})</> : null}
-              {e === "entitled" || st === "on" ? <ModuleSwitch id={m.id} name={m.name} state={st} /> : null}</li>;
+              {why && why !== "off" ? <> (not entitled: {ENTITLEMENT_REASON_TEXT[why]})</> : <ModuleSwitch id={m.id} name={m.name} state={st} />}</li>;
           })}</ul>
         </Panel>
         <Panel title="Entitlement">

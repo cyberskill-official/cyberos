@@ -2,6 +2,7 @@
 import { createContext, useContext, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { useAction } from "@/ui/announce";
+import { ENDED_TEXT_KEPT } from "@/ui/refusal";
 import { PRIMARY } from "@/ui/primary";
 // The draft workspace's creation controls (T-UX01-05; REQ-UI-03 (6), REQ-UI-04): start a discovery of this draft, which opens it;
 // make a package from this draft: the package title is asked here, the existing create-package request is sent, and the package's
@@ -29,7 +30,7 @@ export function draftPrimary(x: { hasContent: boolean; conflict: boolean; contin
 
 export function StartDiscovery({ projectId, draftId, primary = false }: { projectId: string; draftId: string; primary?: boolean }) {
   const router = useRouter(); const [intent, setIntent] = useState("");
-  const { run, busy, region } = useAction();
+  const { run, busy, region } = useAction({ ended: ENDED_TEXT_KEPT });
   return (
     <div>
       <p><label>What should the discovery find out? <input value={intent} onChange={(e) => setIntent(e.target.value)} placeholder="Intent" /></label>{" "}
@@ -42,7 +43,7 @@ export function StartDiscovery({ projectId, draftId, primary = false }: { projec
 
 export function MakePackage({ projectId, draftId, primary = false }: { projectId: string; draftId: string; primary?: boolean }) {
   const router = useRouter(); const [title, setTitle] = useState("");
-  const { run, busy, region } = useAction();
+  const { run, busy, region } = useAction({ ended: ENDED_TEXT_KEPT });
   const { holds, saved } = useEditorHolds();
   return (
     <div>
