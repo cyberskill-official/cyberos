@@ -270,6 +270,7 @@ describe("refusal messages (AC-55): one sentence saying what happened and what t
       recovery_cancel_not_owner: ["Only the organization owner who did not get the role by an override act cancels a pending owner recovery, also not by an override act.",
         GOD_CODES.recovery_cancel_not_owner.clears],
       token_created_fixed: ["The time when a direction token was made is never changed, also not by an override act.", GOD_CODES.token_created_fixed.clears],
+      approver_missing: ["The person who approved this agent's grant of the override right has no account now, so nobody answers for the act.", GOD_CODES.approver_missing.clears],
       owner_identity_unattended: ["An agent or service identity that runs unattended proposes no override act while it is the organization owner: no person approved a standing statement for that.",
         "The installation's operator starts the owner recovery. Or another current override-right holder first grants the override right to this identity with a standing statement, by an override act, and then hands the owner's role over to an admitted person, by an override act."],
     };

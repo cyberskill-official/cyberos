@@ -112,6 +112,12 @@ function kept(after: unknown, before: unknown): unknown {
     return Object.fromEntries(cols.map((k) => [k, r[k]]));
   });
 }
+/** 0243 (T-GOD02-11) adds one row for each present reader of the GOD record, the start of the email of the unattended acts: checked
+ *  here, then dropped. */
+function withoutNoticeStart(rows: Record<string, unknown>): Record<string, unknown> {
+  expect(rows.notice_observations).toEqual([{ user_id: U.stephen, last_count: 0, observed_at: null, god_seq: 0 }]);
+  return { ...rows, notice_observations: [] };
+}
 const set = (db: PGlite, m: string, s: string) => db.query(`select set_module_state($1, $2, $3, $4)`, [m, s, U.stephen, randomUUID()]);
 
 describe("the installer's upgrade and the module identifiers (AC-MOD-01 upgrade part, AC-MOD-04)", () => {
@@ -123,7 +129,7 @@ describe("the installer's upgrade and the module identifiers (AC-MOD-01 upgrade 
     expect((await db.query<{ n: number }>(`select count(*)::int as n from supabase_migrations.schema_migrations`)).rows[0].n).toBe(NAMES.length);
     expect((await db.query<{ n: number }>(`select count(*)::int as n from module_switches`)).rows[0].n).toBe(0);
     expect(await states(db)).toEqual({ sdd: "on", evolve: "off" });
-    const after = await tableRows(db, FLAG_TABLES);
+    const after = withoutNoticeStart(await tableRows(db, FLAG_TABLES));
     for (const [t, rows] of Object.entries(before)) expect(kept(after[t], rows), t).toEqual(rows);
   });
 
@@ -140,7 +146,7 @@ describe("the installer's upgrade and the module identifiers (AC-MOD-01 upgrade 
     // the declaration's mirror arrives with its migration, naming only the declared switchable ids
     expect([...new Set((after.module_record_kinds as { module: string }[]).map((x) => x.module))]).toEqual(["sdd"]);
     expect(await states(db)).toEqual({ sdd: "off", evolve: "on" });
-    const rows = await tableRows(db, FLAG_TABLES);
+    const rows = withoutNoticeStart(await tableRows(db, FLAG_TABLES));
     for (const [t, v] of Object.entries(before)) expect(kept(rows[t], v), t).toEqual(v);
     // the upgraded installation's SDD is still off: its record kinds refuse a request's write (service_role; 0144's trigger)
     await expect(asRole(db, "service_role", () => db.query(`update projects set name = name`))).rejects.toThrow(/\[module:sdd:off\]/);

@@ -50,8 +50,10 @@ export type GodActView = {
 export type DirectionTokenView = {
   token_id: string; identity_id: string; identity_name: string | null; person_id: string; person: string | null; session_id: string;
   created_at: string; expires_at: string; revoked_at: string | null; state: DirectionTokenState;
-  waiting_acts?: Array<{ act_id: string; operation: string; subject_kind: string; created_at: string }>;
+  waiting_acts?: WaitingAct[];
 };
+/** A proposed act in a list with the owner's cancel control. holder: in the GOD page's list of the acts whose holding changed. */
+export type WaitingAct = { act_id: string; operation: string; subject_kind: string; created_at: string; holder?: string | null };
 
 export function proposeGodAct(db: SupabaseClient, a: { operation: string; ruleCodes: string[]; subjectKind: string; subjectId: string; subjectSha256: string;
   args: Record<string, unknown>; directionToken?: string; sessionId?: string; actorId: string; requestId: string }) {

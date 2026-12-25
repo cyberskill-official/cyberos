@@ -328,6 +328,8 @@ node installer/cli.mjs upgrade --archive sdd-YEAR.MONTH.BUILD.tar.gz --signature
    deploy");
 7. the recovery flag off, and the report, with the backup's manifest SHA-256.
 
+**A GOD act that waits for its approval.** This release changes the text of the statement of each GOD act. An act that waits when the upgrade runs becomes stale. The application then refuses its approval, and nothing runs. Its holder proposes the act again and reads the new statement. Before the upgrade, tell the organization owner and each person with an act that waits to approve it or cancel it.
+
 A failure **before apply** clears the flag and changes nothing. A failure **after apply** leaves the flag on, so the old
 application keeps serving read-only, never deploys the new one over a failed check, prints the restore procedure (also in the
 report) and stops with exit code 1. When every migration was applied (verify, the deploy or a later step failed), you may fix
@@ -395,6 +397,8 @@ whose admission has ended included, so after any restore from a platform backup,
 ```sh
 node installer/cli.mjs keys reset --cause restored --config restore.env
 ```
+
+Run it on the restored project before you point hosting at that project. If you point hosting first, the application can use those keys before the reset. With this cause the command also runs while recovery is in progress, because a backup that was taken during a recovery brings that state back. The command does not end the recovery. With the cause `kek_unavailable` it is refused while recovery is in progress.
 
 The database's tables; each person's sign-in account, re-created with the same identity and
 email, which their next Google sign-in with that email reaches (shown on a live project in the 2026-11-13 recovery drill, check
@@ -631,6 +635,10 @@ since verification (seen <time>)". To turn email notices off for everyone, remov
 **When a notice fails.** A failed notice blocks nothing anyone does. Each attempt is recorded with its address, time, count and
 outcome (`sent`, `smtp_refused`, `smtp_unreachable`, `smtp_timeout` or `address_invalid`); a run with failures raises one alert
 (`ALERT_WEBHOOK_URL`) with the outcome codes and how many failed, never an address.
+
+**The email about unattended GOD acts.** An agent that runs unattended can do a GOD act that no person approves at that time. After the other notices, the same job tells the organization owner about these acts. It also tells the person whose approval of the grant covers them (the approver of record). The email gives the organization's name and the number of acts. A person who can read the GOD record also gets the link to it (`/god`). The email names no act, agent or person. A person gets it at most once an hour, apart from the hourly limit of the other notices. The setting on My work turns off both emails.
+
+**The alert about unattended GOD acts (`god-unattended`).** The health check (`/api/v1/ops/health-check`, every 15 minutes) counts these acts in the 30 minutes before its quarter hour. A count above zero raises one alert to `ALERT_WEBHOOK_URL`. The alert gives the count only. One act is in two runs, so it can raise two alerts. The alert also comes while recovery is in progress, while SDD is off, and when email notices are off. When you get it, ask the organization owner to read the GOD record. When the count could not be read, the alert says "count unknown": then see if the database answers, and read the log of the function.
 
 ## 14. Modules switched off
 

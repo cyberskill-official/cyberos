@@ -5,7 +5,8 @@
 //       that does not decrypt stops the run with nothing changed, reported by slot and time only (never removed).
 //   cli.mjs keys reset --cause kek_unavailable|restored [--config FILE]
 //       deletes every provider_keys row, each removal recorded with the cause: kek_unavailable when a key-encryption key is lost,
-//       restored after any restore from a platform backup, before the application serves (the runbook's restore procedure).
+//       restored after any restore from a platform backup, before the application serves (the runbook's restore procedure). Run it on
+//       the restored project before hosting points at it. With this cause it also runs in a maintenance window (T-KEYS01-10).
 // The configuration is the installation's (installer/config.mjs: the file, else the environment, else the terminal), verified
 // against the world before the one database connection. Nothing prints a key, a ciphertext or a configured secret; every line
 // passes the same output filter as the other commands. Exit codes: 0 done, 1 refused or failed, 2 usage.

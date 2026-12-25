@@ -69,6 +69,7 @@ const rpc = async (fn: string, args: unknown[]) => (await state.db!.query<{ r: a
 
 beforeAll(async () => {
   await boot();
+  state.godCountAt = "2020-01-01T00:00:00Z";   // this file tests the other alerts
   const pkg = (await rpc("create_package", [state.project, "Ops", U.stephen, randomUUID()])).package_id;
   const rev = await rpc("create_revision", [pkg, null, JSON.stringify({ spec_set: { title: "Ops", text: "t" }, policy_version: "CONST-SDD-001 v0.3", adr_refs: [],
     plan: { text: "p" }, tasks: [{ id: "T-1", title: "Ops" }], criteria: [{ id: "AC-1", text: "c", check: "ops.test" }] }), U.demo, randomUUID()]);
@@ -168,10 +169,11 @@ describe("alert test (T-PLAN02-08 deciding evidence): a seeded failure alerts th
     expect(r).toMatchObject({ status: 200, body: { status: "ok", alerted: false } });
     expect(posted).toEqual([]);
   });
-  it("health-check: the database down sends one critical alert to the webhook naming the failed check", async () => {
+  it("health-check: the database down sends one critical alert to the webhook naming the failed check, and the alert of the unattended GOD acts says count unknown (T-GOD02-11)", async () => {
     const r = await withDatabaseDown(() => res(healthCheck(get("/api/v1/ops/health-check", SECRET))));
     expect(r).toMatchObject({ status: 503, body: { status: "fail", alerted: true } });
-    expect(posted).toHaveLength(1);
+    expect(posted).toHaveLength(2);
+    expect(posted[1].body.text).toMatch(/CyberOS ALERT \[warning\] god-unattended: count unknown/);
     expect(posted[0].body.text).toMatch(/CyberOS ALERT \[critical\] health-probe: database failed/);
     expect(posted[0].body.text).toMatch(/Runbook: sdd\/plan\/ops\/runbook\.md section 1/);
   });

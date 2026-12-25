@@ -41,8 +41,8 @@ export default async function GodActPage({ params }: { params: Promise<{ actId: 
       <ul aria-labelledby="who-acts">
         {/* each name in the same bounded span as the statement's, so a name cannot pass as the fallback or the agent wording (review round 12, L4) */}
         <li>Holder: <Name text={a.holder} />{a.holder_kind === "service" ? ", an agent" : ""}</li>
-        {/* an unattended act's approver of record is the person who granted the right (revision v0.26.8, REQ-GOD-09) */}
-        <li>Approver: {a.approver === null ? "the person who granted this agent the override right, through the standing statement" : <Name text={a.approver} />}</li>
+        {/* an unattended act's approver of record is a person, by name (REQ-GOD-09; revision v0.44, T-GOD02-10); no name when that account is gone */}
+        <li>Approver: {a.approver === null ? "the approver of record of this agent's override right, through the standing statement" : <Name text={a.approver} />}</li>
         {/* a directed act's direction token, by its state from the server: only a valid token lets the act be approved (revision v0.26.8) */}
         {a.direction_token_state !== null && <li data-direction-token-state={a.direction_token_state}>Direction token: {tokenStateText(a.direction_token_state)}
           {a.direction_token_state !== "valid" && a.state === "proposed" ? ". The act cannot be approved; it can be cancelled." : ""}</li>}
