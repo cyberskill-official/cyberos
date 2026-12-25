@@ -38,7 +38,7 @@ export const unboundedNames = (title: StatementSection["title"] | null, line: st
     : `names the screen can bound on the ${title === null ? (line.startsWith(GOD_STATEMENT_LINE_PREFIXES.first) ? "first" : "approver") : "people"} line`;
 
 /** The lines the database writes stored names on, each name quoted by god_quote (review round 11, B-L1): the first line (the
- *  holder), the approver line naming the directing person, and part 4's People line (the project and its members, or the person).
+ *  holder), the approver line naming the directing person or the approver of record, and part 4's People line (the project and its members, or the person).
  *  Part 2's line with the granter's words of a standing statement has the same quoting (T-GOD03-06), so the same bound shows
  *  where the words start and end. */
 export function isNameLine(title: StatementSection["title"] | null, line: string): boolean {
@@ -127,6 +127,7 @@ export const ACT_APPROVAL_STATE_TEXT: Record<GodActApprovalState, string | null>
   not_approver: null,
   token_not_valid: null,
   holding_changed: "Its holder's override right changed after the proposal, so nobody can approve it. Cancel it, or propose it again.",
+  secret_in_input: "An input of this act holds a secret value, so nobody can approve it. Cancel it, and propose it again without that value.",
   waits: "It waits for your approval: approve the statement below, or cancel the act.",
 };
 export const isActState = (s: unknown): s is GodActState => typeof s === "string" && (GOD_ACT_STATES as readonly string[]).includes(s);

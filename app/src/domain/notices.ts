@@ -3,6 +3,8 @@
 // and its digest compare, and the one sending function. The notice job (runNotices) is the only sender, called by the scheduled route
 // GET /api/v1/cron/notices; nothing an act does waits for or calls it (ADR-012 point 7).
 // The template takes only the organization's name, the counts and the origin, so a notice cannot carry a record (ADR-012 point 4).
+// The email of the unattended GOD acts (REQ-GOD-09; ADR-012 point 8; T-GOD02-11) is the same job's second message: a count, and the
+// address of the override record only for a reader of it.
 // The approval inbox's line (REQ-INB-05; T-AGT01-03) is content-free too: the number of requests that wait for the person and the
 // inbox's address, never a request's kind, subject or text.
 // Security: the password is read from the environment only, used to sign in to the provider and to compare the digest; it is never
@@ -74,6 +76,17 @@ export function noticeMessage(to: string, x: { organization: string; count: numb
     ? `${requests === 1 ? "1 approval request waits" : `${requests} approval requests wait`} for you in ${x.organization}. Open the approval inbox: ${x.origin}/inbox\n\n` : "";
   return { to, subject: `${x.count + requests} waiting for you in ${x.organization}`,
     text: `${work}${inbox}You can turn these emails off on My work.\n` };
+}
+
+/** The fixed template of the email of the unattended GOD acts (REQ-GOD-09; ADR-012 point 8; revision v0.44, T-GOD02-11): the
+ *  organization's name and the count. `readsRecord`: the receiver opens the override record (the organization owner or a holder), so
+ *  the address is there; each other receiver gets the sentence that names who can show the entries. */
+export function godNoticeMessage(to: string, x: { organization: string; count: number; origin: string; readsRecord: boolean }): NoticeMessage {
+  const acts = x.count === 1 ? "1 override act was" : `${x.count} override acts were`;
+  return { to, subject: `${acts} applied with no approval at the time in ${x.organization}`,
+    text: `${acts} applied in ${x.organization} by an agent that runs unattended. No person approved ${x.count === 1 ? "it" : "them"} at the time: the standing statement of the agent did.\n\n`
+      + (x.readsRecord ? `Open the override record: ${x.origin}/god\n\n` : "The organization owner and the holders of the override right can show you the entries.\n\n")
+      + "You can turn these emails off on My work.\n" };
 }
 
 export type Decision = "send" | "suppressed" | "no_growth" | "off";
@@ -178,6 +191,12 @@ export function resumedSince(p: { observed_at: string | null; admitted_at: strin
   const before = (t: string | null) => t !== null && new Date(t).getTime() < since.getTime();
   return before(p.admitted_at) && before(p.observed_at ?? verifiedAt);
 }
+/** One receiver of the email of the unattended GOD acts (god_notice_people). god_seq null: not a receiver before; `start` is then the
+ *  entry that the kept number starts at. */
+type GodReceiver = { user_id: string; email: string; email_on: boolean; god_seq: number | null; start: number | null; count: number; highest: number | null;
+  reads_record: boolean; sent_recently: boolean };
+/** What one person's step of a run does: the message, if one goes out, the write that must succeed before it, and the record after it. */
+type Step = { message: NoticeMessage | null; before: () => Promise<unknown>; after: (outcome: Outcome | null) => Promise<unknown> };
 type Stored = { digest: string; salt: string; params: DigestParams; verified_at: string };
 
 /** One run of the notice job (ADR-012 point 3). */
@@ -207,36 +226,34 @@ export async function runNotices(db: SupabaseClient, d: NoticeDeps): Promise<Not
   const send = d.send ?? sendNotice;
   const deadline = clock().getTime() + (d.deadlineMs ?? NOTICE_DEADLINE_MS);
   const wait = d.wait ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
-  const reach = (p: Person, x: { count: number; advance: boolean; outcome: Outcome | null }) => call(db, "record_notice_reach",
+  const reach = (p: Pick<Person, "user_id" | "email">, x: { count: number; advance: boolean; outcome: Outcome | null }) => call(db, "record_notice_reach",
     { p_user: p.user_id, p_count: x.count, p_advance: x.advance, p_recipient: x.outcome ? p.email : null, p_outcome: x.outcome, ...at() });
   // the record of a sent notice is tried again after a failure; the database adds no second row for the same notice of a run (0238)
-  const record = async (p: Person, x: { count: number; advance: boolean; outcome: Outcome | null }) => {
-    for (const ms of x.outcome === "sent" ? RECORD_RETRY_MS : []) {
-      try { return await reach(p, x); } catch (e) { if (sddOff(e)) throw e; await wait(ms); }
+  const record = async (write: () => Promise<unknown>, outcome: Outcome | null) => {
+    for (const ms of outcome === "sent" ? RECORD_RETRY_MS : []) {
+      try { return await write(); } catch (e) { if (sddOff(e)) throw e; await wait(ms); }
     }
-    return reach(p, x);
+    return write();
   };
   // a read or write that fails for one person is that person's failure, not the run's: their time still advances (when the database
   // takes it), the others are still reached, and the alert below is raised whatever happened (review M-1)
   let errors = 0;
-  try {
-    for (const p of await call<Person[]>(db, "notice_people", at())) {
+  /** One step for each person, until the deadline or the end of SDD. `counts`: the person counts as reached by the turn notice.
+   *  `failed`: what a failure before a send still writes. */
+  const each = async <P>(people: P[], counts: boolean, plan: (p: P) => Promise<Step>, failed: (p: P) => Promise<unknown>) => {
+    const reached = counts ? 1 : 0;
+    for (const p of people) {
       if (clock().getTime() >= deadline) { run.complete = false; break; }
       let outcome: Outcome | null = null;
       try {
-        // the approval inbox's waiting requests count too, so a new request is noticed (REQ-INB-05); the email names each count
-        const work = turnCount(await call<QueueView>(db, "resume_view", { p_actor: p.user_id }));
-        const requests = (await call<number | null>(db, "requests_waiting", { p_actor: p.user_id })) ?? 0;
-        const count = work + requests;
-        const decision = decide({ on: p.email_on, count, lastCount: p.last_count, sentRecently: p.sent_recently,
-          resumed: resumedSince(p, sdd.since, stored.verified_at) });
-        if (decision === "send") {
-          // the person's time is written before the send, with their count as it was. When the database takes no write now (SDD was
-          // switched off or lost its entitlement, a maintenance window), this stops here and no notice goes out that cannot be recorded (day01 R3-L-1, mod01 L-4)
-          await reach(p, { count: p.last_count, advance: false, outcome: null });
-          outcome = await send(noticeMessage(p.email, { organization, count: work, origin, requests }), settings);
+        const step = await plan(p);
+        if (step.message) {
+          // a write before the send. When the database takes no write now (SDD was switched off or lost its entitlement, a
+          // maintenance window), this stops here and no notice goes out that cannot be recorded (day01 R3-L-1, mod01 L-4)
+          await step.before();
+          outcome = await send(step.message, settings);
         }
-        await record(p, { count, advance: advances(decision, outcome), outcome });
+        await record(() => step.after(outcome), outcome);
       } catch (e) {
         // SDD was switched off, or lost its entitlement, during the run: the run ends as the job of an off module does, with the reason in the log and no
         // alert for it (REQ-MOD-04; mod01 L-4). A send that failed is a failure of its own, so it is counted and raises the alert
@@ -246,21 +263,44 @@ export async function runNotices(db: SupabaseClient, d: NoticeDeps): Promise<Not
           logSkipped(off.entitlement ?? null);
           if (outcome) {
             console.error(`notice-sender: SDD stopped during a send: one notice (${outcome}) has no record`);
-            run.reached++;
+            run.reached += reached;
             if (outcome === "sent") run.sent++; else run.failures[outcome] = (run.failures[outcome] ?? 0) + 1;
           }
           run.complete = false; break;
         }
         errors++; console.error("notice-sender: a person's run failed:", (e as Error).message);
         // a notice sent but not recorded: stop, so no more mail goes out unrecorded and the hourly limit holds (review R2-L-1)
-        if (outcome === "sent") { run.reached++; run.sent++; run.complete = false; break; }
-        if (outcome === null) await reach(p, { count: p.last_count, advance: false, outcome: null })
-          .catch(() => undefined);   // the person still counts as reached when the database takes it
+        if (outcome === "sent") { run.reached += reached; run.sent++; run.complete = false; break; }
+        if (outcome === null) await failed(p).catch(() => undefined);   // the person still counts as reached when the database takes it
       }
-      run.reached++;
+      run.reached += reached;
       if (outcome === "sent") run.sent++;
       else if (outcome) run.failures[outcome] = (run.failures[outcome] ?? 0) + 1;
     }
+  };
+  try {
+    await each(await call<Person[]>(db, "notice_people", at()), true, async (p) => {
+      // the approval inbox's waiting requests count too, so a new request is noticed (REQ-INB-05); the email names each count
+      const work = turnCount(await call<QueueView>(db, "resume_view", { p_actor: p.user_id }));
+      const requests = (await call<number | null>(db, "requests_waiting", { p_actor: p.user_id })) ?? 0;
+      const count = work + requests;
+      const decision = decide({ on: p.email_on, count, lastCount: p.last_count, sentRecently: p.sent_recently,
+        resumed: resumedSince(p, sdd.since, stored.verified_at) });
+      return { message: decision === "send" ? noticeMessage(p.email, { organization, count: work, origin, requests }) : null,
+        before: () => reach(p, { count: p.last_count, advance: false, outcome: null }),   // their time, with their count as it was
+        after: (outcome) => reach(p, { count, advance: advances(decision, outcome), outcome }) };
+    }, (p) => reach(p, { count: p.last_count, advance: false, outcome: null }));
+    // the email of the unattended GOD acts, after the turn notices, so it delays none of them (ADR-012 point 8; T-GOD02-11)
+    if (run.complete) await each(await call<GodReceiver[]>(db, "god_notice_people", at()), false, async (p) => {
+      const keep = (seq: number, outcome: Outcome | null = null) => call(db, "record_god_notice", { p_user: p.user_id, p_seq: seq,
+        ...(outcome ? { p_recipient: p.email, p_outcome: outcome, p_count: p.count } : {}), ...at() });
+      const kept = p.god_seq;
+      // a new receiver: the kept number starts, and nothing is sent for the time before
+      if (kept === null) return { message: null, before: async () => undefined, after: () => keep(p.start ?? 0) };
+      if (!p.email_on || p.count === 0 || p.sent_recently) return { message: null, before: async () => undefined, after: async () => undefined };
+      return { message: godNoticeMessage(p.email, { organization, count: p.count, origin, readsRecord: p.reads_record }), before: () => keep(kept),
+        after: (outcome) => keep(outcome === "sent" || outcome === "address_invalid" ? p.highest ?? kept : kept, outcome) };
+    }, async () => undefined);
   } catch (e) { errors++; run.complete = false; console.error("notice-sender: the run stopped:", (e as Error).message); }
   finally { await alertFailures(run, errors, d.notifier, clock); }
   return run;

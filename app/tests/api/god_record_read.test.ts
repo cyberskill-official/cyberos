@@ -194,7 +194,9 @@ describe.skipIf(REMOTE)("the GOD record export (REQ-GOD-07, REQ-GOD-08)", () => 
       expect(raw.status).toBe(200);
       expect(raw.headers.get("content-disposition")).toMatch(/^attachment; filename="god-record-[0-9a-f-]{36}\.json"$/);
       const b = await raw.json();
-      const rows = (await state.db!.query<{ j: unknown[] }>(`select jsonb_agg(to_jsonb(g) order by g.seq) as j from god_record g`)).rows[0].j;
+      // an entry with no project of its subject has no key subject_project, as its digest does not cover it (0246)
+      const rows = (await state.db!.query<{ j: Array<Record<string, unknown>> }>(`select jsonb_agg(to_jsonb(g) order by g.seq) as j from god_record g`)).rows[0].j
+        .map(({ subject_project, ...r }) => (subject_project === null ? r : { ...r, subject_project }));
       expect(b.files["records/god_record.json"]).toEqual(rows);
       expect(b.manifest).toMatchObject({ kind: "god-record", god_record: { ok: true, anchor_source: "none", anchor: null, first_bad_seq: null,
         head: { seq: rows.length } } });

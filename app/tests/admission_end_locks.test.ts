@@ -51,13 +51,15 @@ describe("the lock order of end_admission and of the calls it meets (DEC-421, DE
   });
   it("god_act_subject_lock, the one subject lock of the act path: the org_admins rows, the projects, the subject, then the race check", () => {
     const b = body("god_act_subject_lock");
-    const at = places(b, [/if p_fn = 'end_admission' then\s+perform 1 from org_admins where effective_to is null for update;/,
+    const at = places(b, [/if v_person then\s+perform 1 from org_admins where effective_to is null for update;/,
       /from projects p\s+where p\.id in \(select ms\.project_id from memberships ms where ms\.user_id = try_uuid\(p_id\) and ms\.effective_to is null\)\s+order by p\.id for no key update/,
       // the subject's row by its key of any type (T-GOD03-04)
-      /execute format\('select 1 from public\.%I t, jsonb_populate_record\(null::public\.%I, \$1\) k where %s for '\s+\|\| case when p_change = 'delete' or p_fn = 'end_admission' then 'update'/,
+      /execute format\('select 1 from public\.%I t, jsonb_populate_record\(null::public\.%I, \$1\) k where %s for '\s+\|\| case when p_change = 'delete' or v_person or p_kind = 'service_identities' then 'update'/,
       // a membership that started between the project locks and the users row lock: refused (review of 071da7e15, M-1)
-      /if p_fn = 'end_admission' and exists \(select 1 from memberships ms where ms\.user_id = try_uuid\(p_id\) and ms\.effective_to is null\s+and ms\.project_id <> all\(v_locked\)\) then\s+raise exception 'ERR_STALE: \[god:subject_stale\]/]);
+      /if v_person and exists \(select 1 from memberships ms where ms\.user_id = try_uuid\(p_id\) and ms\.effective_to is null\s+and ms\.project_id <> all\(v_locked\)\) then\s+raise exception 'ERR_STALE: \[god:subject_stale\]/]);
     expect(increasing(at), JSON.stringify(at)).toBe(true);
+    // a GOD change of a users row can end the admission, so it takes the same locks (T-GOD02-12)
+    expect(b).toContain("v_person boolean := p_fn = 'end_admission' or (p_fn = 'god_change' and p_kind is not distinct from 'users')");
   });
   it.each(["approve_god_act", "propose_god_act"])("%s: the GOD record's lock, then god_act_subject_lock, before the act applies or is written", (fn) => {
     const b = body(fn);
@@ -89,10 +91,11 @@ describe("the lock order of end_admission and of the calls it meets (DEC-421, DE
   // migration 0164 (security review of 08ac048bb): end_admission revokes the person's paired credentials and uses up their open
   // approved pairings after the users row. The pairing functions lock the users row first too, so the two orders agree.
   it("end_admission: the users row, then the person's paired credentials and approved pairings", () => {
-    const at = places(body("end_admission"), [USERS_ROW,
-      /update paired_credentials set revoked_at = now\(\), revoked_by = p_actor where user_id = p_user and revoked_at is null;/,
-      /update pairing_authorizations set used_at = now\(\) where user_id = p_user and used_at is null and expires_at > now\(\);/]);
+    const at = places(body("end_admission"), [USERS_ROW, /v_ends := end_admission_rights\(p_user, /]);   // T-GOD02-12: one function ends the rights
     expect(increasing(at), JSON.stringify(at)).toBe(true);
+    const ends = places(body("end_admission_rights"), [/update paired_credentials set revoked_at = now\(\), revoked_by = p_actor where user_id = p_user and revoked_at is null;/,
+      /update pairing_authorizations set used_at = now\(\) where user_id = p_user and used_at is null and expires_at > now\(\);/]);
+    expect(increasing(ends), JSON.stringify(ends)).toBe(true);
   });
   it.each([
     ["redeem_pairing_code", /from users u where u\.id = \(select x\.user_id from pairing_authorizations x where x\.code_sha256 = p_code_sha256\) for key share;/,
@@ -219,18 +222,21 @@ describe.skipIf(!REMOTE)("end_admission at the same time as appoint_approver, ad
   }
 });
 
-describe.skipIf(!REMOTE)("an act of end_admission and a membership that starts while it runs (staging; review of 736ca8df8, L-a)", () => {
+/** The two acts that end an admission: the operation, and a GOD change of the users row (T-GOD02-12). */
+const ENDING: [string, string[], object][] = [["end_admission", ["core:not_owner", "channel:approval_needs_session"], { p_reason: "act race" }],
+  ["god_change", ["god:not_owner"], { p_fields: { admitted_at: null } }]];
+describe.skipIf(!REMOTE).each(ENDING)("an act of %s that ends an admission, and a membership that starts while it runs (staging; review of 736ca8df8, L-a)", (op, codes, input) => {
   it("the act refuses god:subject_stale, changes nothing and stays proposed", async () => {
     const p = (await db.query<{ id: string }>(`insert into projects (name, created_by) values ('act race', $1) returning id`, [U.stephen])).rows[0].id;
     const q2 = (await db.query<{ id: string }>(`insert into projects (name, created_by) values ('act race 2', $1) returning id`, [U.stephen])).rows[0].id;
     const x = randomUUID();
     await db.query(`insert into users (id, email, admitted_at) values ($1, $2, now())`, [x, `act-race-${x.slice(0, 8)}@example.test`]);
     await db.query(`insert into memberships (project_id, user_id, created_by) values ($1, $2, $3)`, [p, x, U.stephen]);
-    const args = JSON.stringify({ p_reason: "act race" });
-    const sha = (await db.query<{ d: string }>(`select god_act_subject_sha256('end_admission', 'users', $1, god_operation_input('end_admission', $2::jsonb, $1)) as d`, [x, args])).rows[0].d;
+    const args = JSON.stringify(input);
+    const sha = (await db.query<{ d: string }>(`select god_act_subject_sha256($3, 'users', $1, god_operation_input($3, $2::jsonb, $1)) as d`, [x, args, op])).rows[0].d;
     const act = (await db.query<{ r: { act_id: string; statement_sha256: string } }>(
-      `select propose_god_act('end_admission', $1::jsonb, 'users', $2, $3, $4::jsonb, null, null, $5, $6) as r`,
-      [JSON.stringify(["core:not_owner", "channel:approval_needs_session"]), x, sha, args, U.stephen, randomUUID()])).rows[0].r;
+      `select propose_god_act($7, $1::jsonb, 'users', $2, $3, $4::jsonb, null, null, $5, $6) as r`,
+      [JSON.stringify(codes), x, sha, args, U.stephen, randomUUID(), op])).rows[0].r;
     await withSessions(db, 2, async ([a, c]) => {
       // session c starts a membership as add_member does: the users row FOR SHARE, then the insert
       await c.query("begin");
@@ -251,11 +257,11 @@ describe.skipIf(!REMOTE)("an act of end_admission and a membership that starts w
     const p = (await db.query<{ id: string }>(`insert into projects (name, created_by) values ('act hold', $1) returning id`, [U.stephen])).rows[0].id;
     const x = randomUUID();
     await db.query(`insert into users (id, email, admitted_at) values ($1, $2, now())`, [x, `act-hold-${x.slice(0, 8)}@example.test`]);
-    const args = JSON.stringify({ p_reason: "act hold" });
-    const sha = (await db.query<{ d: string }>(`select god_act_subject_sha256('end_admission', 'users', $1, god_operation_input('end_admission', $2::jsonb, $1)) as d`, [x, args])).rows[0].d;
+    const args = JSON.stringify(input);
+    const sha = (await db.query<{ d: string }>(`select god_act_subject_sha256($3, 'users', $1, god_operation_input($3, $2::jsonb, $1)) as d`, [x, args, op])).rows[0].d;
     const act = (await db.query<{ r: { act_id: string; statement_sha256: string } }>(
-      `select propose_god_act('end_admission', $1::jsonb, 'users', $2, $3, $4::jsonb, null, null, $5, $6) as r`,
-      [JSON.stringify(["core:not_owner", "channel:approval_needs_session"]), x, sha, args, U.stephen, randomUUID()])).rows[0].r;
+      `select propose_god_act($7, $1::jsonb, 'users', $2, $3, $4::jsonb, null, null, $5, $6) as r`,
+      [JSON.stringify(codes), x, sha, args, U.stephen, randomUUID(), op])).rows[0].r;
     await withSessions(db, 2, async ([a, c]) => {
       // session a applies the act and keeps its transaction open; session c inserts a membership with no lock first, as
       // bootstrap_load does. The foreign key check of c takes FOR KEY SHARE on the users row, which waits for FOR UPDATE.
@@ -266,6 +272,57 @@ describe.skipIf(!REMOTE)("an act of end_admission and a membership that starts w
       await a.query("commit");
       noDeadlock(await pc, "the insert after the act");
     });
+  }, 120_000);
+});
+
+describe.skipIf(!REMOTE)("end_admission at the same time as an AI request (staging)", () => {
+  const person = async () => {
+    const x = randomUUID(); await db.query(`insert into users (id, email, admitted_at) values ($1, $2, now())`, [x, `n1-${x.slice(0, 8)}@example.test`]); return x;
+  };
+  const rpc = async (fn: string, args: unknown[]) => (await db.query<{ r: Record<string, string> }>(call(fn, args), args)).rows[0].r;
+  /** Session a ends the admission and keeps its transaction open. Session b starts `other` and waits for a. Then a commits. */
+  const during = async (x: string, other: [string, unknown[]]) => {
+    let o!: Settled;
+    await withSessions(db, 2, async ([a, b]) => {
+      const end = [x, "race", U.stephen, randomUUID()];
+      await a.query("begin"); const e = await settle(a.query(call("end_admission", end), end)); if (!e.ok) throw e.e;
+      const pb = settle(b.query(call(...other), other[1])); await blockedOn(b, a, `${other[0]} to wait for the end`);
+      await a.query("commit"); o = await pb; noDeadlock(o, other[0]);
+    });
+    return o;
+  };
+  /** A person with a workstation and a conversation in a project that can use one AI profile. */
+  const requester = async (cloud: boolean) => {
+    const x = await person(); const p = (await db.query<{ id: string }>(`insert into projects (name, created_by) values ('ai race', $1) returning id`, [U.stephen])).rows[0].id;
+    await db.query(`insert into memberships (project_id, user_id, created_by) values ($1, $2, $3)`, [p, x, U.stephen]);
+    const draft = (await rpc("create_draft", [p, "D", x, randomUUID()])).draft_id; await rpc("save_draft", [p, draft, 0, JSON.stringify({ intent: "v1" }), x, randomUUID()]);
+    const conversation = (await rpc("start_conversation", [p, draft, "c", x, randomUUID()])).conversation_id;
+    const profile = (await db.query<{ id: string }>(cloud
+      ? `insert into profiles (name, runtime, route_class, model_id, enabled, tier, adapter, endpoint, paid, est_cost_usd) values ($1, 'cloud:anthropic', 'cloud', 'm-1', true, 'T2', 'anthropic', 'https://api.anthropic.com/v1/messages', true, 0.05) returning id`
+      : `insert into profiles (name, runtime, route_class, model_id, enabled, tier) values ($1, 'ollama', 'local', 'm-1', true, 'T1') returning id`, [`race-${p.slice(0, 8)}`])).rows[0].id;
+    if (cloud) await db.query(`insert into provider_keys (id, profile_id, owner_kind, provider, state, ciphertext, nonce, kek_version, saved_by) values (gen_random_uuid(), $1, 'organization', 'anthropic', 'saved', repeat('A', 40), repeat('B', 16), 1, $2)`, [profile, U.stephen]);
+    await db.query(`insert into project_profiles (project_id, profile_id, selected_by) values ($1, $2, $3)`, [p, profile, U.stephen]);
+    return { x, ask: ["create_inference_request", [conversation, profile, "discovery.propose", "gen-draft-v1", x, randomUUID()]] as [string, unknown[]] };
+  };
+  const workstation = async (x: string) => {
+    const hash = createHash("sha256").update(randomUUID()).digest("hex"); const { code } = await rpc("create_pairing_code", [x, randomUUID()]);
+    expect(await rpc("pair_device", [code, "race laptop", hash])).toMatchObject({ status: "paired" }); return hash;
+  };
+  it("an AI request that waits on the users row while the end runs is queued just after it, and the check before the send ends it", async () => {
+    const { x, ask } = await requester(true); const [{ cap }] = (await db.query<{ cap: string }>(`select cap_usd::text as cap from org_policy where id = 1`)).rows;
+    await db.query(`update org_policy set cap_usd = cap_usd + 1000 where id = 1`);   // room for one paid request; put back below
+    const o = await during(x, ask).finally(() => db.query(`update org_policy set cap_usd = $1 where id = 1`, [cap]));
+    expect(o.ok && o.r).toMatchObject({ status: "queued" });
+    const job = (o.ok ? o.r : {}).job_id as string;
+    expect(await rpc("cloud_claim", [job])).toEqual({ status: "refused", job_id: job, reason: "sdd:requester_not_member" });
+    expect((await db.query(`select status, refusal_reason from inference_jobs where id = $1`, [job])).rows).toEqual([{ status: "refused", refusal_reason: "requester_not_member" }]);
+  }, 120_000);
+  it("the same for a workstation: the old one is refused, and one paired after a new admission does not get the request", async () => {
+    const { x, ask } = await requester(false); const old = await workstation(x); const o = await during(x, ask); expect(o.ok && o.r).toMatchObject({ status: "queued" });
+    await expect(rpc("connector_claim", [old])).rejects.toThrow(/\[sdd:record_missing\]/);
+    await rpc("admit_user", [x, (await db.query<{ email: string }>(`select email from users where id = $1`, [x])).rows[0].email, U.stephen, randomUUID()]);
+    expect(await rpc("connector_claim", [await workstation(x)])).toEqual({ status: "none" });
+    expect((await db.query(`select device_id, attempts from inference_jobs where id = $1`, [(o.ok ? o.r : {}).job_id])).rows).toEqual([{ device_id: null, attempts: 0 }]);
   }, 120_000);
 });
 
