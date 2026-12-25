@@ -1,10 +1,10 @@
-# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-596)
+# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-597)
 
 Tài liệu này viết lại các quyết định của dự án bằng ngôn ngữ kinh doanh, để bạn đọc và kiểm tra lại. Bản gốc có hiệu lực là sdd/records/decisions.md. Nếu hai bản khác nhau, bản gốc đúng. Bản này viết theo bản gốc ở commit ee23b8011, với DEC-512 đến DEC-525 thêm sau. Các DEC của các nhánh khác sẽ có số mới và có mục khi các nhánh đó được gộp. Mỗi DEC mới có một mục ở đây (DEC-515). Tài liệu này viết cho Stephen; "bạn" trong tài liệu là Stephen.
 
 Cách đọc: "Quy tắc" thay đổi cách người, agent hoặc sản phẩm hoạt động. "Bảo mật" là một quy tắc thay đổi rủi ro về bí mật, quyền hoặc tài khoản. "Ghi nhận" là kết quả review, phán quyết hoặc sự kiện, không có quy tắc mới. "Kỹ thuật nội bộ" không có ảnh hưởng mà người dùng thấy được. Bạn có thể bỏ qua hai loại sau.
 
-Số lượng: 381 quy tắc, 6 bảo mật, 165 ghi nhận, 44 kỹ thuật nội bộ. 254 mục còn hiệu lực, 215 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
+Số lượng: 382 quy tắc, 6 bảo mật, 165 ghi nhận, 44 kỹ thuật nội bộ. 255 mục còn hiệu lực, 215 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
 
 ## Nên xem lại trước (101 mục)
 
@@ -4268,3 +4268,13 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 - Rủi ro: không có rủi ro mới ngoài hai quyết định DEC-592 và DEC-593.
 - Nếu muốn đổi: Một baseline mới. Lợi: đổi đúng câu bạn muốn. Hại: thêm một lần chấp nhận.
 - Nên xem lại: không
+
+### DEC-597 - Không dùng JFrog nữa
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Trước đây mọi lần tải thư viện npm phải đi qua máy chủ JFrog của CyberSkill. Máy chủ đó cần được bật lại, nên staging bị dừng và mỗi lần tải trực tiếp từ npmjs phải xin phép riêng.
+- Đã quyết: Ngày 26/12 lúc 00:30, bạn nhắn: "tôi không muốn dùng jfrog nữa". Cách hiểu của chúng tôi: thư viện tải thẳng từ npmjs cho mọi việc, như danh sách khoá và CI đã làm. Danh sách khoá với mã kiểm tra, bước kiểm tra lỗ hổng trong CI và một lần review cho mỗi thư viện mới hoặc nâng phiên bản vẫn bảo vệ. Agent chỉ cài theo danh sách khoá (npm ci) và không tải công cụ bằng npx.
+- Lợi: bớt một bước có thể làm dừng việc; không cần bật lại máy chủ JFrog; không cần xin phép từng lần tải.
+- Rủi ro: thư viện đến thẳng từ npmjs, không qua một bản sao riêng; nếu npmjs bị lỗi thì việc cài cũng dừng. Mã kiểm tra trong danh sách khoá vẫn chặn một gói bị đổi.
+- Nếu muốn đổi: Dùng lại JFrog hoặc một bản sao khác. Lợi: một chỗ kiểm soát và lưu bản sao. Hại: thêm một máy chủ phải giữ chạy, và một bước có thể làm dừng việc.
+- Nên xem lại: khi có khách cần mọi thư viện đi qua máy chủ riêng
