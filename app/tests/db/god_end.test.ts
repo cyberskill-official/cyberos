@@ -181,6 +181,9 @@ describe("a GOD act that ends an admission ends all that the admission gave (REQ
       await r("create_pairing_code", [byAct, rid()]); await forPerson(byAct, holder2); await apply("users", byAct, { admitted_at: null }); await again(byAct);
       const lost = await person(); await r("end_admission", [lost, "left", U.stephen, rid()]); await o(`update users set admitted_at = now() where id = $1`, [lost]);
       await forPerson(lost, lost); await o(`update users set admitted_at = null where id = $1`, [lost]);   // the end that the records name is older than the token
+      const guest = randomUUID(); await o(`insert into users (id, email) values ($1, $2)`, [guest, `${guest}@example.test`]); codes.push(guest);
+      // a GOD act may give a person who is not admitted a code, so the migration leaves it
+      await o(`insert into pairing_codes (code_sha256, user_id, expires_at, god_act_id) values ($1, $2, now() + interval '10 minutes', $3)`, [sha(rid()), guest, randomUUID()]);
       for (const byHolder of [false, true]) {
         const a = await agent(U.stephen); byWhom[await tok(a, U.stephen)] = byHolder ? holder2 : U.stephen;
         if (byHolder) await apply("service_identities", a, { retired_at: new Date().toISOString(), retired_by: U.stephen });
