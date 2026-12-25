@@ -3,8 +3,8 @@ import { currentUserId } from "@/db/server";
 import { frameData, loadView } from "@/ui/load";
 import { when } from "@/ui/ItemList";
 import { Gate, Panel, Shell } from "@/ui/Shell";
-import { connectReturnValue } from "@/domain/connectReturn";
-import { pairingRequestOf, type FlowParams, type PairedCredentialRow } from "@/domain/pairing";
+import { waitingRequest } from "@/domain/connectReturn";
+import { one, pairingRequestOf, type FlowParams, type PairedCredentialRow } from "@/domain/pairing";
 import { ApprovePairing } from "../ConnectActions";
 export const dynamic = "force-dynamic";
 
@@ -17,7 +17,7 @@ export const dynamic = "force-dynamic";
 export default async function PairCliPage({ searchParams }: { searchParams?: Promise<FlowParams> }) {
   const moduleOff = await offScreen("/connect/cli"); if (moduleOff) return moduleOff;   // the module gate; the core's screen is never off
   const p = (await searchParams) ?? {};
-  if (!(await currentUserId())) return <Gate state="signed-out" waiting={{ connect: connectReturnValue("cli", p) }} />;
+  if (!(await currentUserId())) return <Gate state="signed-out" waiting={waitingRequest("cli", p)} signin={one(p, "signin") ?? undefined} />;
   const frame = await frameData();
   const r = pairingRequestOf(p);
   // the redemption ends the person's valid credential with the same device name (REQ-CH-03: pairing the same device again replaces

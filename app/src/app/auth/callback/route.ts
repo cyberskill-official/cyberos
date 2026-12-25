@@ -15,7 +15,9 @@
 // Application shells (T-APPS01-01; REQ-APP-03, ADR-011 point 4): a sign-in started by /auth/shell/start (its challenge cookie is
 // there) lands on the confirmation page /auth/shell/finish, after the first-owner and owner-recovery steps, instead of / or /admin.
 // A pairing request that waited for this sign-in (T-CH01-06; domain/connectReturn.ts): the callback goes back to /connect/cli or
-// /connect/mcp with it, also for S, and removes the cookie. The shell's sign-in comes first.
+// /connect/mcp with it, also for S. A sign-in that fails goes back there too, with its reason: the address of the page then holds
+// the request, and its sign-in link keeps it for the next try. Each answer removes the cookie, so the cookie never serves a second
+// sign-in (review of 19a48b65f, M-1). The shell's sign-in comes first.
 import { NextResponse } from "next/server";
 import { authClient, bindingOf, parseCookieHeader, sessionCookieOptions, transitionClient } from "@/db/server";
 import { CONNECT_RETURN_COOKIE, connectReturnPath } from "@/domain/connectReturn";
@@ -34,25 +36,33 @@ function configuredFirstOwner(): string | null {
 export async function GET(req: Request) {
   const url = new URL(req.url); const code = url.searchParams.get("code");
   const { supabase, withCookies, markUsed } = authClient(req);
-  if (!code) return withCookies(NextResponse.redirect(`${url.origin}/?signin=missing-code`));
+  const cookie = (name: string) => parseCookieHeader(req.headers.get("cookie")).find((c) => c.name === name)?.value;
+  const shell = wellFormed(cookie(SHELL_CHALLENGE_COOKIE)), request = shell ? null : connectReturnPath(cookie(CONNECT_RETURN_COOKIE));
+  const to = (path: string) => {
+    const res = withCookies(NextResponse.redirect(`${url.origin}${path}`));
+    if (cookie(CONNECT_RETURN_COOKIE) !== undefined) res.cookies.set(CONNECT_RETURN_COOKIE, "", sessionCookieOptions(url.origin, { remove: true }));
+    return res;
+  };
+  const refused = (reason: string) => to(request ? `${request}&signin=${reason}` : `/?signin=${reason}`);
+  if (!code) return refused("missing-code");
   const { data, error } = await supabase.auth.exchangeCodeForSession(code);
   const binding = data.session ? bindingOf(data.session) : null;
   if (error || !data.user || !binding) {
     // a session written without a usable binding would read as "expired" on the next page (W2): drop it here
     if (data.session) await supabase.auth.signOut({ scope: "local" });
-    return withCookies(NextResponse.redirect(`${url.origin}/?signin=failed`));
+    return refused("failed");
   }
   let domain: string;
   try { domain = signInDomain(); } catch (e) {
     if (!(e instanceof InstallationConfigError)) throw e;
     console.error("auth/callback:", e.message);
     await supabase.auth.signOut({ scope: "local" });   // this browser only, not the person's other devices
-    return withCookies(NextResponse.redirect(`${url.origin}/?signin=not-configured`));
+    return refused("not-configured");
   }
   const email = (data.user.email ?? "").trim().toLowerCase();
   if (email.slice(email.lastIndexOf("@") + 1) !== domain || !email.includes("@")) {
     await supabase.auth.signOut({ scope: "local" });   // this browser only, not the person's other devices
-    return withCookies(NextResponse.redirect(`${url.origin}/?signin=wrong-domain`));
+    return refused("wrong-domain");
   }
   // First sign-in creates the users row WITHOUT admission (admitted_at stays null until S admits — REQ-ACC-01).
   const service = transitionClient();
@@ -71,7 +81,7 @@ export async function GET(req: Request) {
     console.error("auth/callback: users upsert failed:", upsertError.message, "(is the public schema exposed in Data API settings?)");
     // signed out here, or the next request finds a session with no last-use marker and says it expired (2026-11 local review)
     await supabase.auth.signOut({ scope: "local" });
-    return withCookies(NextResponse.redirect(`${url.origin}/?signin=users-row-failed`));
+    return refused("users-row-failed");
   }
   let landing = "/";
   // Owner recovery (REQ-DIST-15, AC-65; migration 0111), before the ordinary step: the named person's verified sign-in takes the
@@ -97,11 +107,6 @@ export async function GET(req: Request) {
     try { if ((await service.rpc("is_org_admin", { p_user: data.user.id })).data === true) landing = "/admin"; }
     catch { console.error("auth/callback: owner read after a failed first-owner step failed"); }
   }
-  const kept = (name: string) => parseCookieHeader(req.headers.get("cookie")).find((c) => c.name === name)?.value;
-  landing = connectReturnPath(kept(CONNECT_RETURN_COOKIE)) ?? landing;
-  if (wellFormed(kept(SHELL_CHALLENGE_COOKIE))) landing = "/auth/shell/finish";
   await markUsed(binding);
-  const res = withCookies(NextResponse.redirect(`${url.origin}${landing}`));
-  if (kept(CONNECT_RETURN_COOKIE) !== undefined) res.cookies.set(CONNECT_RETURN_COOKIE, "", sessionCookieOptions(url.origin, { remove: true }));
-  return res;
+  return to(shell ? "/auth/shell/finish" : request ?? landing);
 }

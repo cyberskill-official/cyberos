@@ -45,7 +45,7 @@ export function ApprovePairing({ request, valid }: { request: PairingRequest; va
   }
   return <form aria-label="Approve the pairing" onSubmit={(e) => { e.preventDefault(); void approve(); }}>
     <p><label>Device name <input value={label} maxLength={120} onChange={(e) => setLabel(e.target.value)} disabled={busy || done} /></label></p>
-    {ends && !done && <p data-replaces={ends.label}>You already have a valid credential for a device with this name: <strong>{ends.label}</strong>, paired {ends.paired}. If you approve, the new credential replaces it, and the earlier one is revoked. Give another name to keep both.</p>}
+    {ends && !done && <p data-replaces={ends.label}>You already have a valid credential for a device with this name: <strong>{ends.label}</strong>, paired {ends.paired}. If you approve, the new credential replaces it, and the earlier one is revoked. If that device is another computer, give another name to keep both. A computer keeps one credential: its next <code>cyberos login</code> revokes the earlier one, also with another name.</p>}
     {valid === null && <p>Your paired credentials could not be read. If one of them has this device name, the new credential replaces it.</p>}
     <button {...PRIMARY} type="submit" disabled={!ready}>Approve the pairing of {label.trim() || "this device"}</button>
     {s.region}

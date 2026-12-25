@@ -48,7 +48,7 @@ A program on your device can use CyberOS for you: the CLI (`cyberos`), or an MCP
 1. Run `cyberos login` with the address of your installation, for example `cyberos login https://cyberos.example.org`. Your browser opens the page "Pair the CLI".
 2. Sign in, if the page asks. You come back to the same request after the sign-in. If you do not come back to it, stop the command and run it again.
 3. Read the page. It shows the name of the device and the address that gets the one-time code. The address is always on your own device. If you did not start this pairing, close the page.
-4. If you already have a valid credential for a device with this name, the page says so. The approval ends that credential. Give another name to keep both.
+4. If you already have a valid credential for a device with this name, the page says so. The approval ends that credential. If that device is another computer, give another name to keep both. A computer keeps one credential: its next `cyberos login` revokes the earlier one, also with another name.
 5. Press "Approve the pairing of ...". The terminal then says that the device is paired. You have 10 minutes for all steps.
 
 The CLI keeps the credential in the keychain of your system, never in a file. It holds one installation at a time. When you pair it with another installation, it tells you first, and it revokes the credential of the first one after you approve.

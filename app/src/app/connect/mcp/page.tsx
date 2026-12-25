@@ -8,8 +8,8 @@ import { when } from "@/ui/ItemList";
 import { Gate, Panel, Shell } from "@/ui/Shell";
 import { linkTerms } from "@/ui/StageLine";
 import { CHANNEL_CODES } from "@/domain/channels";
-import { connectReturnValue } from "@/domain/connectReturn";
-import type { FlowParams, PairedCredentialRow } from "@/domain/pairing";
+import { waitingRequest } from "@/domain/connectReturn";
+import { one, type FlowParams, type PairedCredentialRow } from "@/domain/pairing";
 import { isLocalRedirect, mcpClient, mcpPairingRequestOf, remoteMcpState } from "@/domain/remoteMcp";
 import { ApproveMcpPairing } from "../ConnectActions";
 export const dynamic = "force-dynamic";
@@ -22,7 +22,7 @@ export const dynamic = "force-dynamic";
 export default async function ConnectMcpPage({ searchParams }: { searchParams?: Promise<FlowParams> }) {
   const moduleOff = await offScreen("/connect/mcp"); if (moduleOff) return moduleOff;   // the module gate; the core's screen is never off
   const p = (await searchParams) ?? {};
-  if (!(await currentUserId())) return <Gate state="signed-out" waiting={{ connect: connectReturnValue("mcp", p) }} />;
+  if (!(await currentUserId())) return <Gate state="signed-out" waiting={waitingRequest("mcp", p)} signin={one(p, "signin") ?? undefined} />;
   const states = await moduleStatesNow(); const frame = await frameData(states);
   const db = transitionClient();
   const on = await remoteMcpState(db) === "on";

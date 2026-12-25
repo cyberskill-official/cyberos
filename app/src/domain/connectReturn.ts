@@ -5,6 +5,7 @@
 // file builds the path from its own list each time it reads that value, so no other place can be the target. The value is encoded
 // because Next.js writes `localhost` for the first 127.0.0.1 in the address that a route or the middleware reads (NextURL), also
 // inside a parameter: a redirect address in plain text would arrive changed.
+// The cookie belongs to one sign-in: a sign-in that does not start on one of the pages removes it, and the callback always does.
 // The request holds no one-time code: a code exists only after the approval. The page checks each value again.
 // The middleware imports this file too, so it has no import that the edge runtime does not have.
 import type { FlowParams } from "./pairing";
@@ -45,6 +46,10 @@ export function connectReturnPath(value: string | null | undefined): string | nu
   const page = pageOf(text.slice(0, at)), request = page && requestIn(new URLSearchParams(text.slice(at + 1)));
   return request ? `${PAGES[page!]}?${request}` : null;
 }
+/** The request of the page's address for the sign-in screen: `connect` is the value that keeps it, or null when it cannot be kept.
+ *  Undefined when the address has no value of a request, because then no device asks. */
+export const waitingRequest = (page: ConnectPageName, p: FlowParams): { connect: string | null } | undefined =>
+  (NAMES.some((n) => p[n] !== undefined) ? { connect: connectReturnValue(page, p) } : undefined);
 /** The value that keeps the page's request through the sign-in, or null when it cannot be kept: the person then starts the
  *  pairing again. */
 export function connectReturnValue(page: ConnectPageName, p: FlowParams): string | null {

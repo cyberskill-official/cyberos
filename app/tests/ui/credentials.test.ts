@@ -22,6 +22,7 @@ import { DELETE as revoke } from "@/app/connect/credentials/[credentialId]/route
 import { GET as turn } from "@/app/api/v1/me/turn/route";
 import ConnectPage from "@/app/connect/page";
 import PairCliPage from "@/app/connect/cli/page";
+import ConnectMcpPage from "@/app/connect/mcp/page";
 import AdminPage from "@/app/admin/page";
 import { ApprovePairing, RevokeCredential } from "@/app/connect/ConnectActions";
 
@@ -283,7 +284,13 @@ describe("the approval screen /connect/cli (ADR-017 point 5)", () => {
     expect(html).toContain('data-refusal="pairing_request_invalid"');
     expect(html).not.toContain("Approve the pairing");
     as(null);
-    expect(await page(PairCliPage({ searchParams: Promise.resolve(good) }))).toContain("Sign in");
+    // signed out: the reason of a failed sign-in and the request that waits; no request, no word of a device (review L-2)
+    for (const Page of [PairCliPage, ConnectMcpPage]) {
+      const again = await page(Page({ searchParams: Promise.resolve({ ...good, signin: "wrong-domain" }) }));
+      expect(again).toContain("not in this organization&#x27;s domain"); expect(again).toContain('data-waiting-request="kept"'); expect(again).toContain('href="/auth/signin?connect=');
+      const none = await page(Page({ searchParams: Promise.resolve({}) }));
+      expect(none).toContain('href="/auth/signin"'); expect(none).not.toContain("data-waiting-request");
+    }
     as(U.stephen);
     expect(pairingRequestOf({ ...good, device: undefined })).toMatchObject({ deviceLabel: "CLI" });
   });
@@ -296,8 +303,11 @@ describe("the approval screen /connect/cli (ADR-017 point 5)", () => {
     const { id } = await pair(U.demo, device);
     const html = await show({ device: ` ${device} ` });
     expect(html).toContain(`data-replaces="${device}"`);
-    expect(html).toContain("the new credential replaces it, and the earlier one is revoked. Give another name to keep both.");
+    expect(html).toContain("the new credential replaces it, and the earlier one is revoked. If that device is another computer, give another name to keep both.");
     expect(html.indexOf("data-replaces")).toBeLessThan(html.indexOf("data-primary-action"));
+    // only a credential of the CLI ends: a client of remote MCP with the same label stays
+    await q(`insert into paired_credentials (user_id, device_label, source, hash, expires_at) values ($1, $2, 'remote_mcp', $3, now() + interval '1 day')`, [U.demo, `${device} mcp`, randomUUID().replaceAll("-", "").repeat(2)]);
+    expect(await show({ device: `${device} mcp` })).not.toContain("data-replaces");
     // another name, another person's device of the same name and a credential that ended are not named
     expect(await show({ device: `${device} 2` })).not.toContain("data-replaces");
     const others = `${device} of S`; await pair(U.stephen, others);
