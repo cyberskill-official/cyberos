@@ -176,21 +176,24 @@ describe("refusal messages (AC-55): one sentence saying what happened and what t
     // (core:not_owner and core:admission_not_current name none), never both (review round 4, L-1); the declared core sentence ends with its period
     const generic: Partial<Record<AdmissionEndRefusal, string>> = { "core:not_owner": "; ask someone whose role allows it if this needs doing",
       "core:admission_not_current": "; reload the page, check what changed and try again" };
-    for (const reason of Object.keys(ADMISSION_END_REFUSALS) as AdmissionEndRefusal[]) for (const sdd of ["on", "off", null] as const) {
-      const msg = admissionEndMessage(reason, sdd);
+    for (const reason of Object.keys(ADMISSION_END_REFUSALS) as AdmissionEndRefusal[]) for (const sdd of ["on", "off", null, "not_named", "ended", "missing", "invalid"] as const) {
+      const msg = admissionEndMessage(reason, { sdd });
       expect(refusalSentence(r(reason === "core:not_owner" ? 403 : 409, reason === "core:not_owner" ? "FORBIDDEN" : "CONFLICT", msg)), `${reason} ${sdd}`)
         .toBe(`${msg.replace(/\.$/, "")}${generic[reason] ?? ""}.`);
     }
-    expect(admissionEndMessage("core:person_is_evidence_reviewer", "off"))
+    expect(admissionEndMessage("core:person_is_evidence_reviewer", { sdd: "off" }))
       .toBe("That person is the current evidence reviewer of a project; switch SDD on, on the Organization screen's Modules tab, then designate a replacement");
+    // not entitled: the switch alone is refused, so the entitlement's statement comes before the act (REQ-ENT-04)
+    expect(admissionEndMessage("core:person_is_evidence_reviewer", { sdd: "missing" }))
+      .toBe("That person is the current evidence reviewer of a project. SDD (Spec-Driven Delivery) is not entitled on this installation: no entitlement file is installed. The operator installs an entitlement file that names it; then the organization owner switches it on, on the Organization screen's Modules tab; designate a replacement after that");
     // a state not read is not on (shownState; T-MOD01-08 audit, L-3): the SDD act alone could be refused, so the remedy leads with
     // SDD's switch; unread is said as unread, never as off (review round 10, L2); only while on is the act the remedy
-    expect(admissionEndMessage("core:person_is_evidence_reviewer", null))
+    expect(admissionEndMessage("core:person_is_evidence_reviewer", { sdd: null }))
       .toBe("That person is the current evidence reviewer of a project; whether SDD is on could not be read; check the Organization screen's Modules tab, then designate a replacement");
     for (const reason of ["core:person_is_approver", "core:person_is_evidence_reviewer"] as const) {
-      expect(admissionEndMessage(reason, null), reason).not.toMatch(/switch SDD on/);
-      expect(admissionEndMessage(reason, null), reason).toMatch(/could not be read/);
-      expect(admissionEndMessage(reason, "on"), reason).toBe(ADMISSION_END_REFUSALS[reason]);
+      expect(admissionEndMessage(reason, { sdd: null }), reason).not.toMatch(/switch SDD on/);
+      expect(admissionEndMessage(reason, { sdd: null }), reason).toMatch(/could not be read/);
+      expect(admissionEndMessage(reason, { sdd: "on" }), reason).toBe(ADMISSION_END_REFUSALS[reason]);
     }
   });
 

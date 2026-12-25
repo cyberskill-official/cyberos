@@ -15,7 +15,7 @@ const ACLDEFAULT_CODE = { r: "r", S: "s", f: "f" };   // pg_default_acl objtype 
 const GRANTEE_SQL = `case when a.grantee = 0 then 'PUBLIC' else pg_get_userbyid(a.grantee) end`;
 const GRANTEE_FILTER = `(a.grantee = 0 or a.grantee in (select oid from pg_roles where rolname in ('anon', 'authenticated')))`;
 
-/** The schema of the values that no role of the API reads: today the key of the MCP client ids (0240). The catalog, the export and
+/** The schema of the values that no role of the API reads: today the key of the MCP client ids (0241). The catalog, the export and
  *  a GOD act cover `public` only, so this schema has its own check, privateSchemaAccess. */
 export const PRIVATE_SCHEMA = "cyberos_private";
 

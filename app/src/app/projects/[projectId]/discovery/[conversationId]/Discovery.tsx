@@ -11,14 +11,15 @@ import { ConflictState } from "../../drafts/[draftId]/ConflictState";
 import { ContextAndRequest, type ContextSelection, type OpenJob } from "./ContextAndRequest";
 import { api } from "@/ui/api";
 import { useAction } from "@/ui/announce";
-import { applyDisabled, noAnswer, readAnswer, storedRefusal, type Resp } from "@/ui/outcomes";
-import { idUsedAgain, refusal } from "@/ui/refusal";
+import { applyDisabled, noAnswer, pageStateMoved, readAnswer, storedRefusal, type Resp } from "@/ui/outcomes";
+import { ENDED_RELOAD, ENDED_TEXT_KEPT, idUsedAgain, refusal } from "@/ui/refusal";
 import { when } from "@/ui/ItemList";
 import { PRIMARY } from "@/ui/primary";
 
 // Every call goes through api(), which never rejects: no answer is a result with status 0 (REC-AUDIT-004 F-061, REC-AUDIT-005 H12).
 const call = (url: string): Promise<Resp> => api(url);
-const refused = (what: string, r: Resp) => refusal(r, `${what}: `);
+// A 401 does not read the page again, so the text of each box of this screen stays (review of 98e1a8ead, M-1).
+const refused = (what: string, r: Resp, ended = ENDED_TEXT_KEPT) => refusal(r, `${what}: `, "", { ended });
 
 /** A stored proposal of this conversation still to act on, read by the page (REC-AUDIT-005 H3; REQ-J02-07): a proposed AI one can
  *  be loaded and applied; any one can be discarded; a conflicted one cannot be applied. */
@@ -106,18 +107,18 @@ export function Discovery({ conversationId, draftId, draftVersion, aiState, miss
     return r;
   }, [conversationId]);
   // only this first read sets "failed": a failed re-read after an action keeps the conversation already shown
-  useEffect(() => { void refresh().then((r) => { if (!r?.ok) { setState((cur) => (typeof cur === "object" ? cur : "failed")); note(refused("Could not load the conversation", r)); } }); }, [refresh, note]);
+  useEffect(() => { void refresh().then((r) => { if (!r?.ok) { setState((cur) => (typeof cur === "object" ? cur : "failed")); note(refused("Could not load the conversation", r, ENDED_RELOAD)); } }); }, [refresh, note]);
   async function loadAgain() {
     s.begin();
     const r = await refresh();
-    if (r?.ok) s.say("Conversation loaded."); else s.fail(refused("Could not load the conversation", r));
+    if (r?.ok) s.say("Conversation loaded."); else s.fail(refused("Could not load the conversation", r, ENDED_RELOAD));
   }
 
   // each result is announced after the screen is re-read, so focus returns to a control that is still there (T-QUAL01-06); when
   // the re-read fails the result says so, and focus still returns (L-4)
   async function done(ok: string) {
     const l = await refresh();
-    if (l?.ok) s.say(ok); else s.fail(<>{ok} {refused("The conversation could not be reloaded", l)}</>);
+    if (l?.ok) s.say(ok); else s.fail(<>{ok} {refused("The conversation could not be reloaded", l, ENDED_RELOAD)}</>);
   }
   const submitAnswer = () => guard(async () => {
     if (!loaded?.question) return;
@@ -191,7 +192,7 @@ export function Discovery({ conversationId, draftId, draftVersion, aiState, miss
     s.begin();
     const r = await send({ url: `/api/v1/proposals/${x.id}/discard`, key: `proposal-discard:${x.id}`, body: {} });
     if (r.ok) { if (aiLoaded === x.id) setAiLoaded(null); s.say("Proposal discarded. Its text stays stored with the conversation; no draft changed.", { refresh: true }); }
-    else { s.fail(refused("Not discarded", r)); if (!noAnswer(r)) router.refresh(); }   // only an answer refreshes (H-1; review of a64cd8a33, L-2)
+    else { s.fail(refused("Not discarded", r)); if (pageStateMoved(r)) router.refresh(); }   // the rule of each refusal: no read on a 401, a fault or no answer
   });
 
   // the one primary act (REQ-UI-04; F-UX-01): an open question's answer first (the queue's question item); else the proposal waiting:

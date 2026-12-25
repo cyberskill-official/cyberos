@@ -8,8 +8,8 @@
 #     are opened, synchronize and reopened. GitHub ignores the branch and type filters of the file (plan §31 item 3).
 #   - The file has no concurrency group. No job uses a cancel-in-progress group (plan §31 item 1).
 #   - Each job skips its run in the .github repository itself.
-#   - The path condition of the app job names the copy of this file, sdd/required-workflows/gate.yml.
-#   - Five lines have a shellcheck directive (SC2016, SC2337) for the actionlint of the .github repository.
+#   - The path conditions of the jobs app-tests and app name the copy of this file, sdd/required-workflows/gate.yml.
+#   - Five more lines have a shellcheck directive (SC2337) for the actionlint of the .github repository.
 # The text below is the text of sdd-gate.yml. Some comments below describe sdd-gate.yml of cyberos, not this file: the
 # push runs, the cancelled pull-request runs, a pull request that runs its own copy of the workflow, and the
 # [gate-change] rule for a change of this workflow. Until T-MERGE01-18, governed_paths.py compares sdd-gate.yml. Push
@@ -21,15 +21,20 @@
 #
 # SDD gate (PLAN-RW-001: RW-SAFE-04, RW-ENF-01; cost changes 2026-10-04, Stephen's choice B; split into parallel jobs
 # 2026-10-19 on Stephen's authorization in session, since the two serial Python passes dominated gate's runtime).
-# Eight jobs (GitHub bills each job rounded up to a whole minute; tool-tests and tools-py310 each run on four runners):
+# Nine jobs (GitHub bills each job rounded up to a whole minute; app-tests, tool-tests and tools-py310 each run on four
+# runners):
 #   governed-paths   — the governed-paths check (DEC-116) alone on its own runner: a checkout, then the check, nothing
 #                      else (review 6138206684 M1).
 #   secret-preflight — needs governed-paths; the complete secret scan, before any code of the pull request runs on any
 #                      runner: only git, the gitleaks release and an isolated python3 -I reading sdd/sdd.toml as data.
 #   then, each needing secret-preflight (no job runs repository code before the scan passed), in parallel:
-#   app              — dependency audit, ESLint and the schema snapshot always (T-QUAL01-01, T-QUAL01-02); typecheck,
-#                      Vitest (PGlite, the checksum-verified gitleaks on PATH) and the SHA-bound report only when the
-#                      change touches app/ or this workflow.
+#   app-tests        - Vitest (PGlite, the checksum-verified gitleaks on PATH) in four parts, only when the change touches
+#                      app/ or this workflow. The longest test file has a runner of its own. The other files are in three
+#                      shards.
+#   app              - runs after app-tests, also when a part fails: the dependency audit, ESLint and the schema snapshot
+#                      always (T-QUAL01-01, T-QUAL01-02). When the change touches app/ or this workflow, it also runs the
+#                      typecheck and makes one SHA-bound report of the four parts. It fails when a part or a test file is
+#                      missing.
 #   records          - backup files, ignore rules, records check, generated docs, stored reports, on every change.
 #   tool-tests       - the ten tool-test modules on the runner's python3 with the checksum-verified gitleaks on PATH:
 #                      four runners, two test processes on each (CI speed, 2026-12-06). A pull request that changes
@@ -117,8 +122,8 @@ jobs:
   # this job, so nothing of the pull request runs on any runner before the scan passed (R-L1, review 6056200062).
   secret-preflight:
     name: secret preflight
-    if: github.repository != format('{0}/.github', github.repository_owner)   # not in the .github repository itself
     needs: [governed-paths]
+    if: github.repository != format('{0}/.github', github.repository_owner)   # not in the .github repository itself
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     env:
@@ -249,15 +254,98 @@ jobs:
           for sha, e in bad: print(f"{sha}: commit object holds {e}; the secret scan reads UTF-8 only, commit it again as UTF-8")
           sys.exit(1 if bad else 0)'
 
-  app:
-    name: app and quality checks
-    if: github.repository != format('{0}/.github', github.repository_owner)   # not in the .github repository itself
+  # The Vitest suite in four parts on four runners. One runner needed 10 to 15 minutes for the whole suite. No part can be
+  # shorter than its longest test file, so tests/cli/cyberos_runner.test.ts (about 7 minutes) has a runner of its own. The
+  # other files are in three shards. Vitest puts each file in one shard by the hash of its path. When that test file gets a
+  # new name, part 1 finds no file and fails ("No test files found"), so its tests cannot stop without a failure.
+  app-tests:
+    name: app tests (part ${{ matrix.part }} of 4)
     needs: [secret-preflight]
-    runs-on: ubuntu-24.04   # pinned: the ubuntu-latest label moves to Ubuntu 26 on 2026-10-19
+    if: github.repository != format('{0}/.github', github.repository_owner)   # not in the .github repository itself
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
+    strategy:
+      fail-fast: false   # each part reports its own failures
+      matrix:
+        include:
+          - part: 1
+            tests: "tests/cli/cyberos_runner.test.ts"
+          - part: 2
+            tests: "--exclude=tests/cli/cyberos_runner.test.ts --shard=1/3"
+          - part: 3
+            tests: "--exclude=tests/cli/cyberos_runner.test.ts --shard=2/3"
+          - part: 4
+            tests: "--exclude=tests/cli/cyberos_runner.test.ts --shard=3/3"
     env:
       GITLEAKS_VERSION: 8.30.1
       GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Did the change touch app/ or this workflow?
+        id: changes
+        env:
+          EVENT: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: |
+          if [ "$EVENT" = pull_request ]; then base="$PR_BASE"; else base="$PUSH_BEFORE"; fi
+          if [ -z "$base" ] || [ "$base" = 0000000000000000000000000000000000000000 ] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then
+            echo "app=true" >> "$GITHUB_OUTPUT"; echo "no comparable base — running the app checks"; exit 0
+          fi
+          # shellcheck disable=SC2337 # this step does not set pipefail
+          if git diff --ignore-submodules=none --no-renames --name-only "$base" HEAD | grep -qE '^"?(app/|sdd/required-workflows/gate\.yml"?$)'; then
+            echo "app=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "app=false" >> "$GITHUB_OUTPUT"; echo "skipped: no app/ change since $base"
+          fi
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        if: steps.changes.outputs.app == 'true'
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - name: Install
+        if: steps.changes.outputs.app == 'true'
+        working-directory: app
+        run: npm ci --no-audit --no-fund
+      # the installer tests scan every install report they write with the gate's gitleaks rules (plan §6 DIST-02);
+      # without gitleaks on PATH that scan was local only (ci-gitleaks-reports, EV-DIST01-01)
+      - name: gitleaks for the report scan (checksum-verified release binary)
+        if: steps.changes.outputs.app == 'true'
+        run: |
+          f="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"; mkdir -p "$RUNNER_TEMP/gitleaks"; cd "$RUNNER_TEMP/gitleaks"
+          curl -sSfLO "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/${f}"
+          echo "${GITLEAKS_SHA256}  ${f}" | sha256sum -c -
+          tar xzf "${f}" gitleaks && ./gitleaks version
+          echo "$RUNNER_TEMP/gitleaks" >> "$GITHUB_PATH"
+      - name: Vitest (PGlite), this part
+        if: steps.changes.outputs.app == 'true'
+        working-directory: app
+        env:
+          PART: ${{ matrix.part }}
+          TESTS: ${{ matrix.tests }}
+        run: |
+          # shellcheck disable=SC2086 # TESTS has no quotation marks on purpose: it is one file, or two options
+          npx --no-install vitest run $TESTS --reporter=verbose --reporter=blob --outputFile="tests/reports/part-$PART.json"
+      # also after a failed test, so that the report of the app job names each failure
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() && steps.changes.outputs.app == 'true' }}
+        with:
+          name: vitest-part-${{ matrix.part }}-${{ github.sha }}
+          path: app/tests/reports/part-${{ matrix.part }}.json
+          if-no-files-found: error
+          overwrite: true   # a second attempt of a failed part replaces the result of the first attempt
+          retention-days: 1   # only the app job reads it; the report of the four parts is the evidence
+
+  app:
+    name: app and quality checks
+    needs: [secret-preflight, app-tests]
+    # after app-tests also when a part failed, so that a failed test hides no other check
+    if: needs.secret-preflight.result == 'success' && !cancelled() && github.repository != format('{0}/.github', github.repository_owner)   # not in the .github repository itself
+    runs-on: ubuntu-24.04   # pinned: the ubuntu-latest label moves to Ubuntu 26 on 2026-10-19
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
         with:
@@ -300,33 +388,52 @@ jobs:
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         working-directory: app
         run: npm run schema:check   # stale → regenerate with `npm run schema:snapshot` and commit
-      # the installer tests scan every install report they write with the gate's gitleaks rules (plan §6 DIST-02);
-      # without gitleaks on PATH that scan was local only (ci-gitleaks-reports, EV-DIST01-01)
-      - name: gitleaks for the report scan (checksum-verified release binary), when the change touches app/ or this workflow
-        if: ${{ !cancelled() && steps.changes.outputs.app == 'true' }}
-        run: |
-          f="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"; mkdir -p "$RUNNER_TEMP/gitleaks"; cd "$RUNNER_TEMP/gitleaks"
-          curl -sSfLO "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/${f}"
-          echo "${GITLEAKS_SHA256}  ${f}" | sha256sum -c -
-          tar xzf "${f}" gitleaks && ./gitleaks version
-          echo "$RUNNER_TEMP/gitleaks" >> "$GITHUB_PATH"
-      - name: Typecheck and Vitest (PGlite), when the change touches app/ or this workflow
+      - name: Typecheck, when the change touches app/ or this workflow
         if: ${{ !cancelled() && steps.install.outcome == 'success' && steps.changes.outputs.app == 'true' }}
         working-directory: app
-        run: npm run typecheck && npm test
+        run: npm run typecheck
+      - name: The results of the test parts
+        if: ${{ !cancelled() && steps.changes.outputs.app == 'true' }}
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333   # v8.0.2
+        with:
+          pattern: vitest-part-*-${{ github.sha }}
+          path: app/tests/reports/parts
+          merge-multiple: true
+      # Vitest writes the report that one run of the suite writes, and fails when a test of a part failed
+      - name: One report of the test parts
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && steps.changes.outputs.app == 'true' }}
+        working-directory: app
+        run: npx --no-install vitest run --merge-reports=tests/reports/parts --reporter=json --outputFile=tests/reports/vitest.json
+      # The merge does not see a part that is missing. This step fails unless each part succeeded and the report has each
+      # test file of the tree one time. The report goes to the artifact only when it is complete and tells the result of the
+      # parts. If not, it could say "success" for a part that is missing, or for the result of an earlier attempt.
       - name: Report
+        id: report
         if: always() && steps.changes.outputs.app == 'true'
         working-directory: app
+        env:
+          PARTS: ${{ needs.app-tests.result }}
         run: |
-          # shellcheck disable=SC2016 # the JavaScript template text is in single quotes on purpose (actionlint of the .github repository)
-          node -e '
-            const r = require("./tests/reports/vitest.json");
-            console.log(`tests: ${r.numPassedTests} passed, ${r.numFailedTests} failed, ${r.numTotalTests} total`);
-            console.log(`commit: ${process.env.GITHUB_SHA}`);
-          '
-          sha256sum tests/reports/vitest.json
+          python3 -I - <<'EOF'
+          import collections, hashlib, json, os, pathlib, sys
+          raw = pathlib.Path("tests/reports/vitest.json").read_bytes()
+          r = json.loads(raw)
+          got = collections.Counter(os.path.relpath(t["name"]) for t in r["testResults"])
+          want = {str(p) for p in pathlib.Path("tests").rglob("*.test.ts")}
+          bad = [f"no result for {f}" for f in sorted(want - set(got))]
+          bad += [f"a result for {f}, which is not a test file of the tree" for f in sorted(set(got) - want)]
+          bad += [f"{n} results for {f}" for f, n in sorted(got.items()) if n > 1]
+          print(f"tests: {r['numPassedTests']} passed, {r['numFailedTests']} failed, {r['numTotalTests']} total, {len(got)} of {len(want)} files")
+          print(f"commit: {os.environ['GITHUB_SHA']}")
+          print(f"{hashlib.sha256(raw).hexdigest()}  tests/reports/vitest.json")
+          if not bad and (os.environ["PARTS"] == "success" or not r["success"]):
+              with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out: out.write("complete=true\n")
+          if os.environ["PARTS"] != "success": bad.append(f"the result of app-tests is {os.environ['PARTS'] or 'missing'}, not success")
+          for b in bad: print(b)
+          sys.exit(1 if bad else 0)
+          EOF
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always() && steps.changes.outputs.app == 'true'
+        if: always() && steps.report.outputs.complete == 'true'
         with:
           name: vitest-report-${{ github.sha }}
           path: app/tests/reports/vitest.json
@@ -335,8 +442,8 @@ jobs:
   # The records checks, on every change; the tool tests are in tool-tests (CI speed, 2026-12-06).
   records:
     name: records
-    if: github.repository != format('{0}/.github', github.repository_owner)   # not in the .github repository itself
     needs: [secret-preflight]
+    if: github.repository != format('{0}/.github', github.repository_owner)   # not in the .github repository itself
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     env:
@@ -398,8 +505,8 @@ jobs:
   # this job and tools-py310: the same parts, every module once, every slice of test_status.py once.
   tool-tests:
     name: tool tests ${{ matrix.part }} of 4
-    if: github.repository != format('{0}/.github', github.repository_owner)   # not in the .github repository itself
     needs: [secret-preflight]
+    if: github.repository != format('{0}/.github', github.repository_owner)   # not in the .github repository itself
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     strategy:
@@ -489,8 +596,8 @@ jobs:
   # same eight parts as tool-tests, each runner with its own checkout, since the status tests share one mutable fixture.
   tools-py310:
     name: tool tests on Python 3.10, ${{ matrix.part }} of 4
-    if: github.repository != format('{0}/.github', github.repository_owner)   # not in the .github repository itself
     needs: [secret-preflight]
+    if: github.repository != format('{0}/.github', github.repository_owner)   # not in the .github repository itself
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     strategy:
@@ -583,8 +690,8 @@ jobs:
 
   semgrep:
     name: semgrep
-    if: github.repository != format('{0}/.github', github.repository_owner)   # not in the .github repository itself
     needs: [secret-preflight]
+    if: github.repository != format('{0}/.github', github.repository_owner)   # not in the .github repository itself
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -608,7 +715,7 @@ jobs:
   gate:
     name: gate
     if: always() && github.repository != format('{0}/.github', github.repository_owner)   # not in the .github repository itself
-    needs: [governed-paths, secret-preflight, app, records, tool-tests, tools-py310, semgrep]
+    needs: [governed-paths, secret-preflight, app-tests, app, records, tool-tests, tools-py310, semgrep]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -616,6 +723,7 @@ jobs:
         env:
           GOVERNED: ${{ needs.governed-paths.result }}
           PREFLIGHT: ${{ needs.secret-preflight.result }}
+          APPTESTS: ${{ needs.app-tests.result }}
           APP: ${{ needs.app.result }}
           RECORDS: ${{ needs.records.result }}
           TOOLS: ${{ needs.tool-tests.result }}
@@ -626,6 +734,7 @@ jobs:
           check() { echo "$1: ${2:-no result}"; [ "$2" = success ] || { echo "the $1 job did not succeed"; bad=1; }; }
           check governed-paths "$GOVERNED"
           check secret-preflight "$PREFLIGHT"
+          check app-tests "$APPTESTS"
           check app "$APP"
           check records "$RECORDS"
           check tool-tests "$TOOLS"

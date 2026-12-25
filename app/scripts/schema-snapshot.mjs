@@ -33,7 +33,7 @@ const SHIM = `
   grant usage on schema public to authenticated;
 `;
 
-/** The schema of the values that no role of the API reads (0240). installer/sweep.mjs has the same name (tested equal). It is not
+/** The schema of the values that no role of the API reads (0241). installer/sweep.mjs has the same name (tested equal). It is not
  *  imported: the gate runs this file, and governed_paths.py names each file that the gate runs (GATE_INPUT_FILES). */
 export const PRIVATE_SCHEMA = "cyberos_private";
 

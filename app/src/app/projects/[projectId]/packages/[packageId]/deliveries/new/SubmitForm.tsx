@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useRef, useState, type ReactNode } from "react";
 import { useActionStatus, useIntentSend, useLeaving } from "@/ui/announce";
 import { Panel, sha } from "@/ui/Panel";
-import { refusal } from "@/ui/refusal";
+import { ENDED_FILE_AGAIN, ENDED_TEXT_KEPT, refusal } from "@/ui/refusal";
 import { normCommit, placedRun, putStored, runPlaces, sameCommit } from "@/ui/outcomes";
 import { RunId } from "@/ui/RunId";
 import { RESULTS, parseResultFile, type ResultFill, type StoredResult } from "@/handoff/result";
@@ -72,7 +72,9 @@ export function SubmitForm({ projectId, packageId, revisionId, revisionSha, crit
   // the private bucket through the signed upload URL, and the server verifies them before binding them to the project.
   // The file input stays enabled while its row uploads (REQ-UI-01: focus). So the same file picked again on a row while its first
   // send is in flight sends the same request id twice at the same time: the limit of intentIds.settle (review of 3892c33f5, L-5).
-  async function attach(i: number, file: File | undefined) {
+  // The input is made empty when the file is not attached, because a browser gives no change when the same file is chosen again.
+  async function attach(i: number, box: HTMLInputElement) {
+    const file = box.files?.[0]; let bound = false;
     if (!file) return;
     const pick = (picks.current[i] = (picks.current[i] ?? 0) + 1);
     const current = () => picks.current[i] === pick;   // a later pick on this row supersedes this one, which then writes nothing
@@ -82,19 +84,19 @@ export function SubmitForm({ projectId, packageId, revisionId, revisionSha, crit
       say("computing SHA-256…");
       const sha256 = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", await file.arrayBuffer()))).map((b) => b.toString(16).padStart(2, "0")).join("");
       const s = await send({ url: `/api/v1/projects/${projectId}/attachments`, key: `evidence-upload:${i}:${sha256}`, body: { sha256, size: file.size, mime: file.type || "application/octet-stream" } });
-      if (!s.ok) { say(refusal(s, "Not attached: ")); return; }
+      if (!s.ok) { say(refusal(s, "Not attached: ", "", { ended: ENDED_FILE_AGAIN })); return; }
       if (s.data.status === "staged") {
         say("uploading…");
         const put = await fetch(s.data.upload_url, { method: "PUT", headers: { "content-type": s.data.mime, "x-upsert": "false" }, body: file });
         if (!putStored(put)) { say(`Not attached: upload failed (${put.status})`); return; }
         const b = await send({ url: `/api/v1/attachments/${s.data.upload_id}/bind`, key: `evidence-bind:${s.data.upload_id}`, body: {} });
-        if (!b.ok) { say(refusal(b, "Not attached: ")); return; }
+        if (!b.ok) { say(refusal(b, "Not attached: ", "", { ended: ENDED_FILE_AGAIN })); return; }
       }
       if (!current()) return;
-      setE(i, { object_sha256: sha256 });
+      setE(i, { object_sha256: sha256 }); bound = true;
       say(<>bound {sha(sha256, "file fingerprint")} ({file.size} bytes)</>);
     } catch (e) { say(`Not attached: ${e instanceof Error ? e.message : "network error"}`); }
-    finally { if (current()) setUploading((u) => { const n = { ...u }; delete n[i]; return n; }); }
+    finally { if (current()) setUploading((u) => { const n = { ...u }; delete n[i]; return n; }); if (current() && !bound) box.value = ""; }
   }
   async function submit() {
     s.begin();
@@ -114,7 +116,7 @@ export function SubmitForm({ projectId, packageId, revisionId, revisionSha, crit
         performer: e.performer.trim() || null, observed_at: e.observed_at ? fromZoneInput(e.observed_at) : null })),
       runs: [...new Set([...named.filter((id) => forOutput.some((x) => x.id === id)), ...extraIds])] } });
     setSending(false);
-    if (!r.ok) { s.fail(refusal(r, "Not submitted: ")); return; }
+    if (!r.ok) { s.fail(refusal(r, "Not submitted: ", "", { ended: ENDED_TEXT_KEPT })); return; }
     // a navigation to the delivery, not a refresh of this page: the new page starts at its top (T-QUAL01-06)
     leave(); s.say("Submitted; opening the delivery."); router.push(`/projects/${projectId}/packages/${packageId}/deliveries/${r.data.delivery_id}`);
   }
@@ -169,7 +171,7 @@ export function SubmitForm({ projectId, packageId, revisionId, revisionSha, crit
               <td><input aria-label={`summary for ${e.criterion_id}`} value={e.summary} onChange={(x) => setE(i, { summary: x.target.value })} placeholder="what was observed" /></td>
               <td><input aria-label={`check for ${e.criterion_id}`} value={e.check_ref} onChange={(x) => setE(i, { check_ref: x.target.value })} /></td>
               <td>
-                <input type="file" aria-label={`attachment for ${e.criterion_id}`} onChange={(x) => void attach(i, x.target.files?.[0])} />
+                <input type="file" aria-label={`attachment for ${e.criterion_id}`} onChange={(x) => void attach(i, x.target)} />
                 <br /><input value={e.object_sha256} onChange={(x) => setE(i, { object_sha256: x.target.value })} aria-label={`attachment SHA-256 for ${e.criterion_id}`} placeholder="or the SHA-256 of an attachment already bound" className="app-mono" />
                 {fileAtts[e.criterion_id] && <><br /><small>The result file names: {fileAtts[e.criterion_id].map((a, k) => <span key={k}>{k > 0 ? ", " : ""}{a.path} {sha(a.sha256, `${a.path} fingerprint`)}</span>)}; attach it here.</small></>}
                 <small role="status">{att[i] && <><br />{att[i]}</>}</small>

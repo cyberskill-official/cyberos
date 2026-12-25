@@ -69,7 +69,7 @@ const ALLOW = [
   "schema\\.snapshot\\.sql", "privilege-catalog\\.json", "kit\\.json", "guide/operator\\.md",
   "release-notes\\.md", "licence-notice\\.md", "release\\.json",
 ].map((p) => new RegExp(`^(?:${p})$`));
-const APPROVED = ["sdd/constitution.md", "sdd/specs/", "sdd/plan/", "sdd/tasks/"];
+const APPROVED = ["docs/constitution.md", "sdd/constitution.md", "sdd/specs/", "sdd/plan/", "sdd/tasks/"];
 
 /** Why `path` may not be in a release, or null. */
 export function pathRefusal(path) {

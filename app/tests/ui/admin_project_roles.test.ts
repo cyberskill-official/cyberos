@@ -61,7 +61,7 @@ describe("Project roles: each role a line with its own action (W1-F1)", () => {
   });
   it("offers as approver no one the server refuses (the current approver and the current evidence reviewer)", () => {
     expect(roles).toContain("users.filter((u) => u.user_id !== approverId && u.user_id !== reviewerId)");
-    expect(roles).toContain("members.filter((m) => m.user_id !== approverId && m.user_id !== reviewerId)");
+    expect(roles).toContain("people.filter((m) => m.user_id !== approverId && m.user_id !== reviewerId)");
   });
   it("sends through the shared action hook's { url, body } form, so one request id per intent (DEC-248 clause 5; no rid() per click)", () => {
     expect(roles).toContain("run({ url: `/api/v1/projects/${projectId}/approver`, key: `approver:${projectId}`, stateful: true, body: { userId: pickNow } }");
@@ -81,9 +81,9 @@ describe("Project roles: each role a line with its own action (W1-F1)", () => {
     expect(roles).toContain('aria-describedby={`removal-${projectId}-${m.user_id}`}');
   });
   it("a member's removal is stated and confirmed before it is sent", () => {
-    expect(roles).toContain("removalText(m.email, name, m.user_id === reviewerId)");
-    expect(roles).toContain("aria-label={`Remove ${m.email} from ${name}`} aria-describedby={`removal-${projectId}-${m.user_id}`}");
-    expect(roles).toContain(">Remove {m.email}</button>");
+    expect(roles).toContain("removalText(who, name, m.user_id === reviewerId)");
+    expect(roles).toContain("aria-label={`Remove ${who} from ${name}`} aria-describedby={`removal-${projectId}-${m.user_id}`}");
+    expect(roles).toContain(">Remove {who}</button>");
     // focus lands on the statement, never on the destructive button (round 5 L2)
     expect(roles).toContain("<span id={`removal-${projectId}-${m.user_id}`} tabIndex={-1}>");
     expect(roles).toContain("useEffect(() => { if (removing) document.getElementById(`removal-${projectId}-${removing}`)?.focus(); }, [removing, projectId]);");

@@ -59,7 +59,7 @@ export default async function Help({ searchParams }: { searchParams?: Promise<{ 
 
       <section aria-labelledby="help-journey">
         <h2 id="help-journey">The journey</h2>
-        {journeyHidden ? <ModuleOffStatement module={journeyHidden.module} unread={journeyHidden.why === "unread"} /> : <>
+        {journeyHidden ? <ModuleOffStatement hidden={journeyHidden} /> : <>
         <p>A package moves through these stages in this order; each says what happens next and who acts.</p>
         <ol className="cs-stepper" data-orientation="vertical">
           {Object.entries(STAGES).map(([id, s]) => (

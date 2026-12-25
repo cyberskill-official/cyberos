@@ -29,7 +29,7 @@ export function contract(name) {
     recipe_sha256: ref(`app/generation/${name}.md`).sha256,
     allowed_inputs: [
       ref("sdd/specs/sdd-first-gui/spec.md", { governs: "§3 J-02 (REQ-J02-01..05), §4 discovery group, §6 Save discovery/source draft, §13 Save conflict, §14" }),
-      ref("sdd/constitution.md", { governs: "C-07, C-08" }),
+      ref("docs/constitution.md", { governs: "C-07, C-08" }),
       ref("sdd/plan/architecture.md", { governs: "§§1-4" }),
       ref(`app/generation/${name}.md`, { governs: "the recipe" }),
       ref("app/generation/slice-proof/fixture/base.sql", { governs: "base schema the migration runs on" }),

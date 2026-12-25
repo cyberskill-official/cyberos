@@ -7,7 +7,7 @@
 // supabase/privilege-catalog.ts, declares for that role, read through scripts/privilege-catalog.mjs; the catalog names the
 // functions, and this comment names none, so it cannot go out of date; trigger functions included — 0012, 0025); public tables
 // and tables of the private schema (cyberos_private, installer/sweep.mjs PRIVATE_SCHEMA) without row-level security; each privilege
-// of anon, authenticated and service_role in the private schema (privateSchemaAccess; none is permitted, 0240); default
+// of anon, authenticated and service_role in the private schema (privateSchemaAccess; none is permitted, 0241); default
 // privileges that would grant EXECUTE on future functions; the forbidden service_role table privileges (0169,
 // SERVICE_ROLE_FORBIDDEN_TABLE_PRIVILEGES) on a table and in the default privileges for new tables, with the roles of
 // service_role that give one through a membership (PRG-3247); per-table row counts and project names (main must hold only

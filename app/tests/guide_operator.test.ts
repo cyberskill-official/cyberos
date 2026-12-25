@@ -222,10 +222,10 @@ describe("the guides' module parts name what exists (T-MOD01-08)", () => {
     for (const b of [`Switch ${sdd.name} off`, `Switch ${evolve.name} on`]) expect(g, b).toContain(`"${b}"`);
     expect(g).toContain(`"${moduleSwitched(sdd.name, { status: "set", state: "off" })}"`);
     expect(g).toContain(`\`not_owner\` and the sentence "${MODULE_CODE_TEXT.not_owner.sentence}"`);
-    // the module-off statement and its code, as the screens show them (ModuleOff.tsx: "module_off {moduleOffCode(id)}")
+    // the module-off statement and its code, as the screens show them (ModuleStatement.tsx: "module_off {moduleOffCode(id)}")
     expect(g).toContain(`"${moduleOffStatement(sdd)}"`);
     expect(g).toContain(`\`module_off ${moduleOffCode(sdd.id)}\``);
-    expect(code("ui/ModuleOff.tsx")).toContain("<code>module_off {moduleOffCode(m.id)}</code>");
+    expect(code("ui/ModuleStatement.tsx")).toContain("<code>module_off {moduleOffCode(m.id)}</code>");
     // the unread state: the Modules tab's line and the screens' statement
     expect(g).toContain('"its state is unavailable right now; try again shortly."'); expect(admin).toContain("its state is unavailable right now; try again shortly.");
     expect(g).toContain(`"${moduleUnreadStatement(sdd)}"`);

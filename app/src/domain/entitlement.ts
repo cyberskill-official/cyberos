@@ -33,6 +33,8 @@ export const entitlementDbSentence = (reason: EntitlementReason, id: string) =>
 /** The statement a person reads: the module, why it is not entitled, and who clears it. */
 export const entitlementStatement = (m: Pick<ModuleEntry, "name" | "fullName">, reason: EntitlementReason) =>
   `${moduleLabel(m)} is not entitled on this installation: ${ENTITLEMENT_REASON_TEXT[reason]}. The operator installs an entitlement file that names it; then the organization owner switches it on, on the Organization screen's Modules tab.`;
+/** The code and the detail that a screen shows beside that statement. */
+export const entitlementDetail = (id: string, reason: EntitlementReason) => `[${ENTITLEMENT_RULE_CODE}] ${DETAIL(id, reason)}`;
 /** A refusal of a module that is not entitled, as the route words it: the code first, the statement, then the detail. */
 export const entitlementMessage = (m: Pick<ModuleEntry, "id" | "name" | "fullName">, reason: EntitlementReason) =>
   `[${ENTITLEMENT_RULE_CODE}] ${entitlementStatement(m, reason)} ${DETAIL(m.id, reason)}`;

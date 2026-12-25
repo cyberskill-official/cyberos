@@ -5,6 +5,7 @@
 // The state comes from the server (direction_token_state); this file does not compute it. Revoke and cancel use the shared action
 // hook: busy until settled, one request id for each intent, the result announced and the page read again.
 import { useAction } from "@/ui/announce";
+import { pageStateMoved } from "@/ui/outcomes";
 import { when } from "@/ui/ItemList";
 import { GOD_RECORD_KIND_NAMES, tokenStateText } from "@/domain/god";
 import type { DirectionTokenView } from "@/domain/godActs";
@@ -16,7 +17,7 @@ const kindName = (k: string) => (GOD_RECORD_KIND_NAMES as Record<string, string>
 /** `who`: name the identity (My account) or the token's person (the Organization screen). `cancel`: offer the owner's cancel of
  *  the proposed acts beside a token that is not valid. */
 export function DirectionTokenList({ tokens, who, cancel = false }: { tokens: DirectionTokenView[]; who: "identity" | "person"; cancel?: boolean }) {
-  const { run, region, busy } = useAction({ lead: "Not done: " });
+  const { run, region, busy } = useAction({ lead: "Not done: ", refreshAfter: pageStateMoved });
   if (tokens.length === 0) return <p>No direction token.</p>;
   // My account's primary action is the revoke control of the first valid token; with no valid token there is none (PRIMARY_ACTIONS,
   // spec section 13). The Organization screen marks none here: its primary action is the admission of a waiting person.

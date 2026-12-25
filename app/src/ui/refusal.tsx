@@ -10,7 +10,7 @@ import { entitlementIn, entitlementStatement } from "@/domain/entitlement";
 /** Per error code the API returns (architecture §3: DomainError codes, plus INTERNAL from the route layer): what happened, used
  *  only when the server gave no message, and what to do. */
 const SENTENCE: Record<string, [string, string]> = {
-  UNAUTHENTICATED: ["Your session has ended", "sign in again and repeat the action"],
+  UNAUTHENTICATED: ["Your session ended", "sign in again, then do this again"],
   FORBIDDEN: ["Your role does not allow this here", "ask the project's approver or your organization owner if you need it"],
   NOT_FOUND: ["The record was not found or you cannot see it", "reload the page and check the link"],
   CONFLICT: ["This clashes with the record's current state or a process rule", "reload the page, check what changed and try again"],
@@ -63,8 +63,20 @@ export function resultUnknown(r: { ok?: boolean; status?: number; data?: unknown
 export const RESULT_UNKNOWN = "The server's answer did not arrive in full, so the result is not known; press the button again.";
 export const RESULT_UNKNOWN_RELOAD = "The server's answer did not arrive in full, so the result is not known; reload the page to see the current state.";
 
-/** What happened and what to do, in one sentence; never the code. */
-export function refusalSentence(r: Resp): string {
+/** What to do after a refusal whose session ended (401), where the screen can say more than the default. The default makes no promise, and
+ *  it is true on each screen, also in the application for macOS and iOS. A caller gives one of these with the option `ended`. */
+const TEXT_STAYS = " What you typed stays here. In the application for macOS or iOS, copy your text, then open another page and sign in again";
+/** Only for a caller that keeps the typed text and does not read the page again on a 401 (outcomes.ts pageStateMoved). */
+export const ENDED_TEXT_KEPT = `sign in again in another tab, then press the button again.${TEXT_STAYS}`;
+/** An upload starts when the person chooses a file, so there is no button. The other fields of the form keep their text. */
+export const ENDED_FILE_AGAIN = `sign in again in another tab, then choose the file again.${TEXT_STAYS}`;
+/** No control starts the work again: only a new read of the page shows its state. */
+export const ENDED_RELOAD = "copy the text that you typed and want to keep, reload this page or open it again, and sign in again. The page then shows the current state";
+/** A key field is empty after each send. */
+export const ENDED_KEY_AGAIN = "sign in again, then type the key again, because this screen does not keep it";
+
+/** What happened and what to do, in one sentence; never the code. `ended`: what to do after a 401, in place of the default. */
+export function refusalSentence(r: Resp, ended?: string): string {
   if (!r || r.status === 0) return "The server could not be reached; check your connection and try again.";   // status 0: api() got no answer
   if (resultUnknown(r)) return r.reloadOnly ? RESULT_UNKNOWN_RELOAD : RESULT_UNKNOWN;
   if (idUsedAgain(r)) return ID_USED_AGAIN;
@@ -85,9 +97,12 @@ export function refusalSentence(r: Resp): string {
   const team = codeOf(r.data, "team");
   if (isTeamCode(team) && (str(r.data, "message") ?? "").startsWith(`[team:${team}]`)) return `${TEAM_CODES[team].sentence} ${teamClears(team, str(r.data, "message"))}`;
   const code = str(r.data, "error"), key = code && SENTENCE[code] ? code : BY_STATUS[r.status] ?? "", [what, todo] = SENTENCE[key] ?? FALLBACK;
-  const msg = str(r.data, "message"), said = msg && msg !== code ? plain(msg).text.trim().replace(/[\s.;:,]+$/, "") : "";
-  if (!said) return `${what}; ${todo}.`;
-  return `${said[0].toUpperCase()}${said.slice(1)}${REMEDY.test(said) ? "" : `; ${AFTER_MESSAGE[key] ?? todo}`}.`;
+  const msg = str(r.data, "message"), own = msg && msg !== code ? plain(msg).text.trim().replace(/[\s.;:,]+$/, "") : "";
+  // the server says "sign in again" too; the words here say what to do after it, so they stand in place of it
+  const said = key === "UNAUTHENTICATED" ? own.replace(/;\s*sign in again$/i, "") : own;
+  const next = key === "UNAUTHENTICATED" && ended ? ended : todo;
+  if (!said) return `${what}; ${next}.`;
+  return `${said[0].toUpperCase()}${said.slice(1)}${REMEDY.test(said) ? "" : `; ${AFTER_MESSAGE[key] ?? next}`}.`;
 }
 
 /** The attribute that marks a refusal's folded detail. */
@@ -100,13 +115,14 @@ export function refusalDetail(r: Resp): string | null {
   return code ? `${code} (${r.status})${msg && msg !== code ? `: ${msg}` : ""}` : `HTTP ${r.status}`;
 }
 
-/** The refusal as shown: an optional lead ("Not saved: "), the sentence, and the detail folded away. Render it in a <div> or
+/** The refusal as shown: an optional lead ("Not saved: "), the sentence, an optional tail, and the detail folded away. `o.ended` says
+ *  what to do when the session ended (the ENDED_ texts above). Render it in a <div> or
  *  <span> container, never in a <p> (a <details> cannot sit in a paragraph). */
-export function refusal(r: Resp, lead = "", tail = ""): ReactNode {
+export function refusal(r: Resp, lead = "", tail = "", o: { ended?: string } = {}): ReactNode {
   const d = refusalDetail(r);
   // the detail carries REFUSAL_ATTR, so a check (e2e/a11y.ts) finds a refusal by its mark, not by its wording (PR #350 review N-7)
   // an unknown result is not a refusal: the lead ("Not created: ") would say what the screen does not know
-  return <>{resultUnknown(r) ? "" : lead}{refusalSentence(r)}{tail}{d && <> <details {...{ [REFUSAL_ATTR]: "" }}><summary>Details</summary><code>{d}</code></details></>}</>;
+  return <>{resultUnknown(r) ? "" : lead}{refusalSentence(r, o.ended)}{tail}{d && <> <details {...{ [REFUSAL_ATTR]: "" }}><summary>Details</summary><code>{d}</code></details></>}</>;
 }
 
 // ---------- rule references in text written by the database (blockers, refusals shown as states) ----------
