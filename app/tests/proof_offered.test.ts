@@ -144,6 +144,18 @@ describe("a proof takes no unit out of generated scope (REQ-SRC-08)", () => {
     expect(await latest(project)).toMatchObject({ classification: "transitional", last_proof_id: null });
     expect(await inScope(project)).toEqual([]);
   });
+  it("the rule holds also when the time of a proof is the clock and not the start of the transaction", async () => {
+    const A = await t.person(); const { project, pkg } = await t.project(A); const rev = await t.revision(pkg, A);
+    await t.independentReview(project, rev, A); await t.approve(rev, A);
+    const run = await t.run(await t.generated(project, rev, A), rev, A); await taken(project, U.demo);
+    await db.query("begin");
+    try {
+      await db.query("alter table proofs alter column created_at set default clock_timestamp()"); await db.query("select pg_sleep(0.01)");
+      await t.rpc("record_proof", [run, "fail", "checked", JSON.stringify([UNIT]), A, rid()]);
+      const later = (await db.query(`select p.created_at > c.created_at as later from coverage_units c join proofs p on p.id = c.last_proof_id where c.project_id = $1`, [project])).rows;
+      expect([later, await inScope(project)]).toEqual([[{ later: true }], [UNIT]]);
+    } finally { await db.query("rollback"); }
+  });
   // each writer of a unit version is known: a new one must say here if it is the approver's own choice
   it("only record_coverage_unit and record_proof write a version of a unit", async () => {
     const { rows } = await db.query<{ f: string }>(`select p.proname as f from pg_proc p join pg_namespace s on s.oid = p.pronamespace where s.nspname = 'public' and p.prosrc ~* '(insert\\s+into|update|merge\\s+into)\\s+(public\\.)?coverage_units\\M' order by 1`);
