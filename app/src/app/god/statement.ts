@@ -102,7 +102,7 @@ export function shownLines(title: StatementSection["title"] | null, lines: strin
 }
 
 /** A warning of the statement (REQ-GOD-04; T-GOD03-06): the screen shows this line in strong text. */
-export const isRiskLine = (line: string): boolean => line === GOD_RISK_TEXT.lockOut || line === GOD_RISK_TEXT.auditLoss;
+export const isRiskLine = (line: string): boolean => line === GOD_RISK_TEXT.lockOut || line === GOD_RISK_TEXT.auditLoss || line === GOD_RISK_TEXT.auditChange;
 
 /** What the screen says of an act's state, the state as the server holds it (DEC-248 clause 4). */
 export const ACT_STATE_TEXT: Record<GodActState, string> = {

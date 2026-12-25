@@ -356,6 +356,8 @@ export const NO_CLIENT_ACCESS: readonly NoClientEntry[] = [
     reason: "when each operation of an act can lock the organization owner out (god.ts GOD_LOCK_OUT); called only by god_act_risks" },
   { kind: "function", object: "public.god_audit_trail_kinds()", since: "0241",
     reason: "the kinds of row that are the audit trail outside the GOD record (god.ts GOD_KIND_RISK); called only by god_act_risks" },
+  { kind: "function", object: "public.god_change_loses_audit_value(text, text, jsonb)", since: "0249",
+    reason: "whether a GOD change replaces or empties a value of a row of the audit trail (T-GOD03-06, revision v0.44 item I); called only by god_act_risks" },
   { kind: "function", object: "public.god_secret_fields()", since: "0247",
     reason: "the fields that hold a secret or the digest of a secret (T-GOD02-14); called only by god_secret_inputs" },
   { kind: "function", object: "public.god_secret_inputs(text, text, jsonb)", since: "0247",
