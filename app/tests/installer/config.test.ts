@@ -112,7 +112,7 @@ describe("the address of the entitlement endpoint (T-ENT01-03; ADR-018 point 6; 
     expect((await loadConfig({ file: { ...values(), ENTITLEMENT_ENDPOINT: GOOD[0] } })).ENTITLEMENT_ENDPOINT).toBe(GOOD[0]);
     expect((await loadConfig({ file: { ...values(), ...MAIL } })).NOTICE_FROM).toBe(MAIL.NOTICE_FROM);
   });
-  it("the installer and the application accept and refuse the same values, by name and with no echo", async () => {
+  it("the installer and the application accept and refuse the same forms, by name and with no echo; the reserved example names are the installer's (the next test)", async () => {
     for (const v of GOOD) {
       expect((await loadConfig({ env: { ...values(), ENTITLEMENT_ENDPOINT: v } })).ENTITLEMENT_ENDPOINT, v).toBe(v);
       expect(entitlementEndpoint({ ENTITLEMENT_ENDPOINT: v })?.href, v).toBe(new URL(v).href);
@@ -127,8 +127,9 @@ describe("the address of the entitlement endpoint (T-ENT01-03; ADR-018 point 6; 
     }
     for (const env of [{}, { ENTITLEMENT_ENDPOINT: "  " }]) expect(entitlementEndpointState(env)).toBe("not_set");
   });
-  it("a reserved example name is refused", async () => {
+  it("the installer also refuses a reserved example name, which the application takes", async () => {
     expect(await problems(loadConfig({ file: { ...values(), ENTITLEMENT_ENDPOINT: "https://entitlement.example.org/" } }))).toEqual([expect.stringMatching(/ENTITLEMENT_ENDPOINT is a reserved example name/)]);
+    expect(entitlementEndpointState({ ENTITLEMENT_ENDPOINT: "https://entitlement.example.org/" })).toBe("set");
   });
 });
 

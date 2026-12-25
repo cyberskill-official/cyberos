@@ -50,7 +50,7 @@ deletes it.
   until a workstation profile is selected in one of your projects. A link to such a tab opens with "More" expanded on it. Nothing is
   removed: every act is at most one click further.
 - **Email notices** — under Your roles: "Turn email notices off" (or on). On by default; at most one email an hour, only when more
-  things wait than at the count it kept (a notice held back by the hourly limit does not change that count), saying only how many. While the organization has no verified mail settings it says "Email is
+  things wait than at the count it kept (a notice held back by the hourly limit does not change that count), saying only how many things wait and the links to them. While the organization has no verified mail settings it says "Email is
   not set up for this organization." and nothing is sent.
 - **While SDD is off**: My AI keys and the email notice control of My work are not available. Open **My account** (your account name in the frame) to remove an AI key of yours or to turn your email notices off.
 - **Help** — the "Help" link in the frame opens one page: the glossary, the journey (the nine stages and who acts at each) and the

@@ -10,7 +10,7 @@ export function NoticeSetting({ on, verified }: { on: boolean; verified: boolean
     // inside the first-run panel, beside the roles (ADR-012 point 2), so My work keeps at most five sections (REQ-UI-03 (4))
     <div data-notice-setting><h3>Email notices</h3>
       {!verified && <p>Email is not set up for this organization.</p>}
-      <p>{on ? "Email notices are on: you get an email when more things wait for you, at most once an hour. It says only how many."
+      <p>{on ? "Email notices are on: you get an email when more things wait for you, at most once an hour. It gives only the number of these things and the links to them."
         : "Email notices are off."}</p>
       <button disabled={busy} onClick={() => void run({ url: "/api/v1/me/notices", stateful: true, method: "PUT", body: { on: !on } }, on ? "Email notices are off." : "Email notices are on.")}>
         {on ? "Turn email notices off" : "Turn email notices on"}
