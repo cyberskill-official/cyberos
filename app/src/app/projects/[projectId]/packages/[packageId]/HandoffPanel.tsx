@@ -32,7 +32,7 @@ export function HandoffPanel({ revisionId, tasks, handoffs, authorization }: { r
   return (
     <Panel title="Handoff for a coding agent">
       <p>A handoff is ordinary files any agent can continue from; it grants nothing.</p>
-      {handoffs.length === 0 ? <p>No handoffs yet.</p> : <ul>{handoffs.map((h) => <li key={h.id}>
+      {handoffs.length === 0 ? <p>No handoffs yet.{revisionId && authorization === "active" ? " Export one below." : ""}</p> : <ul>{handoffs.map((h) => <li key={h.id}>
         {when(h.at)} by {h.by}: tasks {h.task_ids.join(", ")} · base <code>{h.base_ref}</code>{h.patch_ref ? <> · work <code>{h.patch_ref}</code></> : null}
         {h.from_agent || h.to_agent ? <> · {h.from_agent ?? "?"} → {h.to_agent ?? "?"}</> : null}{h.previous_id ? " · continues an earlier handoff" : ""}{" "}
         <strong className={h.verify.may_continue ? "app-ok" : "app-warn"}>{h.verify.may_continue ? "may continue" : `stop: ${h.verify.reasons.join("; ")}`}</strong>{" "}
@@ -46,7 +46,7 @@ export function HandoffPanel({ revisionId, tasks, handoffs, authorization }: { r
           {handoffs.length > 0 && <select aria-label="Continues handoff" value={prev} onChange={(e) => setPrev(e.target.value)}><option value="">(not a continuation)</option>
             {handoffs.map((h) => <option key={h.id} value={h.id}>continues {when(h.at)} ({h.task_ids.join(", ")})</option>)}</select>}{" "}
           <button disabled={busy || sel.length === 0 || !base.trim()} onClick={() => void create()}>Export handoff</button></p>
-      </div> : <p><small>{revisionId ? "Implementation is paused: no handoff of paused work." : "No approved revision to hand off yet."}</small></p>}
+      </div> : <p><small>{revisionId ? "Implementation is paused: no handoff of paused work. The project approver resumes external work on this tab." : "No approved revision to hand off yet. The project approver approves a revision first, at plan approval (Gate 1)."}</small></p>}
       {region}
     </Panel>
   );

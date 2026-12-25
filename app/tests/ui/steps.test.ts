@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { PRIMARY_ACTIONS, QUEUE_GROUPS, QUEUE_KINDS, STAGES, primaryAction, queueSentence, stageOf, takesNextStep,
   type Screen, type Stage, type StageFacts, type StageStatement } from "@/ui/steps";
-import { StepCounter, journeyProblems, screenOf } from "../../e2e/support/steps";
+import { StepCounter, journeyFolder, journeyProblems, screenOf } from "../../e2e/support/steps";
 
 const rev = (rev: number, status: string) => ({ id: `r${rev}`, rev, status });
 const dl = (revisionId: string, x: { assessmentOpen?: boolean; blockedOnSubmitter?: boolean; accepted?: boolean } = {}) =>
@@ -209,5 +209,14 @@ describe("a criterion to assess, from the blocker sentences", () => {
     expect(facts).toMatchObject({ blockedOnSubmitter: false, assessmentOpen: true });
     // without the field, the sentence alone would match the submitter's pattern
     expect(f([b]).blockedOnSubmitter).toBe(true);
+  });
+});
+
+// ux01-evidence-nb NB-3: the title "walk-queue: My work groups" made the folder "walk-queue:", a name that Windows does not permit
+describe("the evidence folder of a walk", () => {
+  it("is the first word of the title, in lower case, with letters, digits and hyphens only", () => {
+    expect(["walk-queue: My work groups", "J-01 enter and administer", "UI-STATES 2 save conflict", "walk-main first draft"].map(journeyFolder)).toEqual(["walk-queue", "j-01", "ui-states", "walk-main"]);
+    expect([undefined, "", ": x"].map(journeyFolder)).toEqual(["misc", "misc", "misc"]);
+    expect(readFileSync(fileURLToPath(new URL("../../e2e/fixtures.ts", import.meta.url)), "utf8")).toContain("const journey = journeyFolder(this.info.titlePath[1]);");
   });
 });
