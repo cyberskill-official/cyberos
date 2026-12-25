@@ -8,6 +8,7 @@ same release, commits no tools and passes its records check with the installed t
 import hashlib, io, json, os, re, shutil, subprocess, sys, tarfile, tempfile, unittest
 from datetime import datetime, timezone
 from pathlib import Path
+from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 REPO_ROOT = HERE.parents[1]
@@ -21,6 +22,57 @@ GIT_ENV = {**os.environ, "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM"
 
 def names(archive):
     with tarfile.open(fileobj=io.BytesIO(archive), mode="r:gz") as t: return [m.name for m in t.getmembers()]
+
+
+class Tracked(unittest.TestCase):
+    """tracked() reads the files of a release from git in one process, with the bytes that one process for each file gives."""
+    def setUp(self):
+        d = tempfile.TemporaryDirectory(); self.addCleanup(d.cleanup); self.root = Path(d.name)
+        self.git("init", "-q")
+        for name, data in (("a/empty", b""), ("a/no-end", b"no line end"), ("a/lines", b"\n\nx blob 3\n\n"), ("a/bytes", bytes(range(256)) * 40),
+                           ("a/tool.sh", b"#!/bin/sh\n"), ("a/a name", b"space"), ("a/chữ", "chữ".encode()), ("a/gone", b"old"), ("b/other", b"other")):
+            p = self.root / name; p.parent.mkdir(exist_ok=True); p.write_bytes(data)
+        (self.root / "a/tool.sh").chmod(0o755); self.commit()
+        patch = mock.patch.object(kit_release, "ROOT", self.root); patch.start(); self.addCleanup(patch.stop)
+
+    def git(self, *a, **k): return subprocess.run(["git", "-C", str(self.root), *a], capture_output=True, check=True, env=GIT_ENV, **k).stdout
+    def commit(self): self.git("add", "-A"); self.git("-c", "user.name=t", "-c", "user.email=t@example.test", "-c", "commit.gpgsign=false", "commit", "-q", "-m", "x")
+
+    def one_by_one(self, paths, rev="HEAD"):
+        out = {}
+        for e in filter(None, self.git("ls-tree", "-r", "-z", rev, "--", *paths).split(b"\0")):
+            meta, path = e.split(b"\t", 1); mode, _, obj = meta.split()
+            out[path.decode()] = (self.git("cat-file", "blob", obj.decode()), mode == b"100755")
+        return out
+
+    def test_the_same_bytes_from_two_processes(self):
+        run, calls = subprocess.run, []
+        with mock.patch.object(kit_release.subprocess, "run", side_effect=lambda *a, **k: calls.append(a) or run(*a, **k)):
+            got = kit_release.tracked(["a"])
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(got, self.one_by_one(["a"])); self.assertEqual(list(got), list(self.one_by_one(["a"])))
+        self.assertEqual(len(got), 8); self.assertTrue(got["a/tool.sh"][1]); self.assertFalse(got["a/lines"][1])
+        # an edit that is not committed and a file that git does not track do not reach the result
+        (self.root / "a/lines").write_bytes(b"edited"); (self.root / "a/new").write_bytes(b"new")
+        self.assertEqual(kit_release.tracked(["a"]), got)
+
+    def test_a_deleted_file_and_a_path_with_no_file(self):
+        (self.root / "a/gone").unlink(); self.commit()
+        self.assertNotIn("a/gone", kit_release.tracked(["a"])); self.assertEqual(kit_release.tracked(["a"], "HEAD~1")["a/gone"], (b"old", False))
+        self.assertEqual(kit_release.tracked(["none"]), {})
+
+    def test_a_link_is_refused(self):
+        (self.root / "a/link").symlink_to("lines"); self.commit()
+        with self.assertRaisesRegex(SystemExit, r"^a/link: not a regular file in git \(mode 120000\); a release holds regular files only$"): kit_release.tracked(["a"])
+
+    def test_an_object_that_git_does_not_have_is_an_error(self):
+        obj = self.git("rev-parse", "HEAD:a/lines").decode().strip(); (self.root / ".git/objects" / obj[:2] / obj[2:]).unlink()
+        with self.assertRaises(subprocess.CalledProcessError) as e: kit_release.tracked(["a"])
+        self.assertIn(b"a/lines: git cannot read", e.exception.stderr)
+
+    def test_a_replaced_object_never_swaps_in_other_content(self):
+        a, b = (self.git("rev-parse", f"HEAD:{n}").decode().strip() for n in ("a/lines", "a/no-end")); self.git("replace", a, b)
+        self.assertEqual(kit_release.tracked(["a/lines"])["a/lines"][0], b"\n\nx blob 3\n\n")
 
 
 @unittest.skipUnless(SSH_KEYGEN, "ssh-keygen is needed to sign test releases")

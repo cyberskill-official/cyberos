@@ -116,6 +116,7 @@ describe("who_grants names one person by kind (REQ-INB-04; DEC-456 Q1 and Q3)", 
       ["approved_text_change", { path: "sdd/specs/spec.md", sha256: sha("spec") }, projectB, approverB],
       ["approved_text_change", { path: "sdd/constitution.md", sha256: sha("const"), constitution: true }, projectB, U.stephen],   // Q3
       ["approved_text_change", { path: "docs/constitution.md", sha256: sha("const-docs"), constitution: true }, projectB, U.stephen],   // revision v0.43, item E
+      ["approved_text_change", { path: "a/b/Constitution.MD", sha256: sha("const-any"), constitution: true }, projectB, U.stephen],   // revision v0.45, item C
       ["approved_text_change", { path: "sdd/specs/spec.md", sha256: sha("spec"), constitution: false }, projectB, approverB],
       ["approved_text_change", { path: "docs/x.md", sha256: sha("x") }, null, U.stephen],   // no project named: S
       ["open_choice", { question: "Which one?" }, projectB, approverB],
@@ -161,12 +162,19 @@ describe("raise_request: a person or an agent account, a member of the project i
     expect((await raiseAs("agent", "open_choice", { question: "x".repeat(16001) }, null)).status).toBe(422);
     // the constitution's file carries the flag, in one spelling, so it never goes to the approver (DEC-456 Q3; security review)
     for (const subject of [{ path: "sdd/constitution.md", sha256: sha("c") }, { path: "sdd/constitution.md", sha256: sha("c"), constitution: false },
+      // revision v0.45, item C: the file name decides, in any folder and any case
+      { path: "constitution.md", sha256: sha("c") }, { path: ".specify/memory/constitution.md", sha256: sha("c") }, { path: "a/b/c/CONSTITUTION.md", sha256: sha("c"), constitution: false },
       { path: "docs/constitution.md", sha256: sha("c") }, { path: "docs/constitution.md", sha256: sha("c"), constitution: false }, { path: "Docs/CONSTITUTION.md", sha256: sha("c") },
       { path: "SDD/Constitution.md", sha256: sha("c") }, { path: " sdd/constitution.md", sha256: sha("c"), constitution: true },
       { path: "sdd/./constitution.md", sha256: sha("c") }, { path: "sdd//constitution.md", sha256: sha("c") }, { path: "/sdd/constitution.md", sha256: sha("c") },
       { path: "sdd/specs/../constitution.md", sha256: sha("c") }, { path: "sdd\\constitution.md", sha256: sha("c") }])
       expect([subject.path, (await raiseAs("agent", "approved_text_change", subject, projectB)).status]).toEqual([subject.path, 422]);
     expect((await raiseAs("agent", "approved_text_change", { path: ".claude/settings.json", sha256: sha("s") }, projectB)).status).toBe(200);
+    // another file name is not the constitution: the project's approver grants it (the folder of the constitution is a named case)
+    for (const path of ["docs/my-constitution.md", "docs/constitution.md.bak", "constitution.md/notes.md", "docs/constitution-md", "docs/constitutionxmd", "docs"]) {
+      const r = await raiseAs("agent", "approved_text_change", { path, sha256: sha(path) }, projectB);
+      expect([path, r.status, r.body.request?.granter]).toEqual([path, 200, approverB]);
+    }
     // the mark on another path only sends the request to S; a name with a space or a Vietnamese letter is a path too
     const elsewhere = await raiseAs("agent", "approved_text_change", { path: "docs/Hiến chương.md", sha256: sha("h"), constitution: true }, projectB);
     expect([elsewhere.status, elsewhere.body.request.granter]).toEqual([200, U.stephen]);
