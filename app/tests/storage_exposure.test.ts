@@ -151,6 +151,36 @@ describe("the database: what a client request can reach", () => {
     expect(await after(`${family} grant select on public.probe_p to anon;`)).toEqual([]);
     expect(await after(`${family} grant select, delete on public.probe_p to anon;`)).toEqual(at("inside.on_gone()"));
   });
+  // review of fd7e552ca, M-3, M-4 and L-4
+  it("a double quote inside a string does not hide a name, and a dollar quote with a letter outside ASCII is a string", async () => {
+    const view = `${hidden} create view inside.look as select inside.empty_it() is null as x;`;
+    const read = `perform replace('a', '"', ''); perform x from inside.look; perform replace('a', '"', '');`;
+    expect(await after(`${view} ${fn(read, "security definer")}`)).toEqual(at("inside.look"));
+    expect(await after(`${hidden} ${fn(`perform '"', inside.empty_it(), lower('"');`)}`)).toEqual(at("public.probe()"));
+    expect(withoutComments("$\u00e9$/*$\u00e9$ a")).toBe("$\u00e9$/*$\u00e9$ a");
+    expect(await after(fn("perform $\u00e9$/*$\u00e9$; truncate storage.objects;"))).toEqual(["public.probe() is open to a client role: its text names the schema storage"]);
+  });
+  it("the default of an argument is followed, also of a routine that a client's routine calls", async () => {
+    const head = hidden.replaceAll("returns void", "returns int").replace("end $f$", "return 1; end $f$");
+    expect(await after(`${head} create function public.probe(a int default inside.empty_it()) returns void language sql as 'select 1'; grant execute on function public.probe(int) to anon;`)).toEqual(at("public.probe(integer)"));
+    expect(await after(`${head} create function inside.step(a int default inside.empty_it()) returns void language sql as 'select 1'; ${fn("perform inside.step();")}`)).toEqual(at("inside.step(integer)"));
+  });
+  it("the condition of a trigger, the trigger of a partition and of an heir, and an index are followed", async () => {
+    const quiet = "revoke all on public.probe_t from anon, authenticated;", none = `create function inside.none() returns trigger language plpgsql as $f$ begin return new; end $f$;`;
+    const go = `create function inside.on_write() returns trigger language plpgsql as $f$ begin perform inside.empty_it(); return new; end $f$;`;
+    const seen = `create function inside.look(int) returns int immutable language plpgsql as $f$ begin perform inside.empty_it(); return 1; end $f$;`;
+    const when = `${hidden} ${none} ${seen} create table public.probe_t (id int); ${quiet} create trigger t before insert on public.probe_t for each row when (inside.look(new.id) = 1) execute function inside.none();`;
+    expect(await after(`${when} grant select on public.probe_t to anon;`)).toEqual([]);
+    expect(await after(`${when} grant insert on public.probe_t to anon;`)).toEqual(at("inside.look(integer)"));
+    const trigger = (t: string) => `create trigger t before insert or update on ${t} for each row execute function inside.on_write(); grant insert, update on public.probe_t to anon;`;
+    expect(await after(`${hidden} ${go} create table public.probe_t (id int) partition by list (id); ${quiet} create table inside.part partition of public.probe_t default; ${trigger("inside.part")}`)).toEqual(at("inside.on_write()"));
+    expect(await after(`${hidden} ${go} create table public.probe_t (id int); ${quiet} create table inside.heir () inherits (public.probe_t); ${trigger("inside.heir")}`)).toEqual(at("inside.on_write()"));
+    expect(await after(`${hidden} ${seen} create table public.probe_t (id int); ${quiet} create index on public.probe_t (inside.look(id)); grant insert on public.probe_t to anon;`)).toEqual(at("inside.look(integer)"));
+  });
+  it("a routine of each type that is called as a field is followed", async () => {
+    expect(await after(`${hidden} create table inside.q (id int); create function inside.go(anyelement) returns int language plpgsql as $f$ begin perform inside.empty_it(); return 1; end $f$;
+      ${fn("perform (x).go from (select null::inside.q as x) y;")}`)).toEqual(at("inside.go(anyelement)"));
+  });
   it("a view of the storage fails: in a served schema, through a second view, and also when no client role can use it", async () => {
     const view = `create schema inside; create view inside.files as select id from storage.objects;`, open = `create view public.files as select id from inside.files;`;
     const own = "a rule of inside.files reads storage.objects";
@@ -210,7 +240,7 @@ describe("readonly-checks.mjs and the limits of the check", () => {
     expect(script).toMatch(/for \(const n of NOT_SEEN\) console\.log\(/);
     expect(NOT_SEEN[0]).toMatch(/Exposed schemas/);
   });
-  it("a reviewed routine has a reason, and each part of its text that a person accepted is in the text now", async () => {
+  it("a reviewed routine has a reason, and each part of its text that the review accepted is in the text now", async () => {
     for (const [name, r] of Object.entries(REVIEWED_ROUTINES)) {
       expect(name).toMatch(/^[a-z_]+\.[a-z_]+\(.*\)$/); expect(r.reason).toMatch(/^[A-Z].{20,}\.$/);
       if (name.startsWith("public.")) {
