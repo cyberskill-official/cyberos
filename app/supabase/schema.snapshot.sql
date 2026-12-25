@@ -2726,7 +2726,7 @@ CREATE SEQUENCE public.projections_seq_seq AS bigint START 1 INCREMENT 1 MINVALU
 CREATE SEQUENCE public.proofs_seq_seq AS bigint START 1 INCREMENT 1 MINVALUE 1 MAXVALUE 9223372036854775807 OWNED BY proofs.seq;
 
 -- ==============================================================================================================
--- Functions (566 names, 580 signatures): final definitions after all migrations
+-- Functions (567 names, 581 signatures): final definitions after all migrations
 -- ==============================================================================================================
 
 -- acceptance_blockers
@@ -10054,12 +10054,28 @@ CREATE OR REPLACE FUNCTION public.god_standing_statement(p_text text)
  IMMUTABLE
  SET search_path TO 'public'
 AS $function$
-declare v text := nullif(btrim(coalesce(p_text, '')), '');
+declare v text := btrim(coalesce(p_text, ''));
 begin
-  if v is null or right(v, length(god_standing_risks())) = god_standing_risks() then return v; end if;
+  if god_standing_words(v) is null then return null; end if;
+  if right(v, length(god_standing_risks())) = god_standing_risks() then return v; end if;
   return v || E'\n\n' || god_standing_risks();
 end $function$;
 -- no EXECUTE beyond the owner: FUNCTION public.god_standing_statement(p_text text)
+
+-- god_standing_words
+CREATE OR REPLACE FUNCTION public.god_standing_words(p_text text)
+ RETURNS text
+ LANGUAGE plpgsql
+ IMMUTABLE
+ SET search_path TO 'public'
+AS $function$
+declare v text := btrim(coalesce(p_text, ''));
+begin
+  if right(v, length(god_standing_risks())) = god_standing_risks() then v := left(v, length(v) - length(god_standing_risks())); end if;
+  if v !~ ('[^[:space:]\u0001-\u0020\u00a0\u1680\u2000-\u200a\u202f\u205f\u3000' || god_hidden_class() || ']') then return null; end if;
+  return v;
+end $function$;
+-- no EXECUTE beyond the owner: FUNCTION public.god_standing_words(p_text text)
 
 -- god_statement
 CREATE OR REPLACE FUNCTION public.god_statement(p_holder uuid, p_operation text, p_rule_codes text[], p_kind text, p_id text, p_sha256 text, p_args jsonb, p_directing uuid, p_unattended boolean, p_input jsonb)
@@ -10097,7 +10113,7 @@ begin
   if op.change = 'delete' then v_plan := god_delete_files(p_kind, p_id); v_deps := v_plan->'removed'; end if;
   v_risks := god_act_risks(p_operation, p_rule_codes, p_kind, p_id, p_args, v_deps);
   if p_operation = 'approve_god_act' and cardinality(v_risks) > 0 then
-    v := v || 'The approval applies the act named as the subject. The warning below is about that act.' || E'\n';
+    v := v || 'The approval applies the act named as the subject. Each warning below is about that act.' || E'\n';
   end if;
   if 'lockOut' = any(v_risks) then
     v := v || 'Warning: this act can lock the organization owner out of the installation. The way back is the installer''s owner recovery, which the operator runs. It makes the person it names the only organization owner, and it ends every other holding of the override right.' || E'\n';
@@ -10105,8 +10121,11 @@ begin
   if 'auditLoss' = any(v_risks) then
     v := v || 'Warning: this act deletes a part of the audit trail: override acts, direction tokens or entries of the request log. The override record keeps its own entries, each with its statement and fingerprints, but the deleted rows are gone. The way back is a restore from a backup made before this act.' || E'\n';
   end if;
-  -- the grant to an agent: what grant_god adds to the standing statement of the inputs (REQ-GOD-03; 0243)
-  if p_operation = 'grant_god' and p_args ? 'p_standing_statement' then
+  -- the grant to an agent: the words of the inputs on one line, quoted as a name is, so that they cannot make a line of the statement;
+  -- then what grant_god adds to them (REQ-GOD-03; 0243). A grant to a person has no standing statement, and an input with no words is
+  -- refused by grant_god
+  if p_operation = 'grant_god' and is_service_user(v_sid) and god_standing_words(p_args->>'p_standing_statement') is not null then
+    v := v || 'The words of this grant''s standing statement: ' || god_quote(btrim(god_one_line(god_standing_words(p_args->>'p_standing_statement')))) || E'\n';
     v := v || 'The standing statement of this grant also names the two risks below.' || E'\n' || god_standing_risks() || E'\n';
   end if;
   if p_kind = 'job_route' then
