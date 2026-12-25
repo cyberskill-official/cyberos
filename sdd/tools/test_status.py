@@ -5121,13 +5121,13 @@ class SecretScanCommands(unittest.TestCase):
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
         version = subprocess.run([exe, "version"], capture_output=True, text=True).stdout.strip()
         if version == "8.30.1":   # the fixture really is one the sniff skips: without the prefix nothing is found
-            # likely cause: gitleaks sniffs the first bytes it reads, and under load a pipe can hand it fewer than "ustar" at 257
-            # needs, so it scans (gitleaks-tar-test-flaky); one skipping run of three shows the stream is one it can skip
-            for _ in range(3):
-                r = self.bash(cmd.replace("printf '%0999d\\n' $(seq 101)", ":"))
-                if "no leaks found" in r.stdout + r.stderr: break
-            # gitleaks stops reading a stream it skips, so a writer still running may get SIGPIPE (141 under pipefail)
-            self.assertIn(r.returncode, (0, 141), r.stdout + r.stderr); self.assertIn("no leaks found", r.stdout + r.stderr)
+            # gitleaks looks at the bytes of its first read only. git writes the header of a commit alone, so under load the
+            # first read of a pipe can end before byte 257: gitleaks then scans the stream and finds the 2 leaks. From a
+            # file, the first read has all bytes
+            bare = cmd.replace("printf '%0999d\\n' $(seq 101)", ":")
+            self.assertEqual(bare.count("| ./gitleaks stdin"), 1)
+            r = self.bash(bare.replace("| ./gitleaks stdin", '> "$scan/stream"; ./gitleaks stdin < "$scan/stream"'))
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr); self.assertIn("no leaks found", r.stdout + r.stderr)
 
     def test_an_extra_commit_header_is_scanned(self):   # L2, review 6066329394
         exe = shutil.which("gitleaks")
