@@ -11,7 +11,7 @@ import { useAction } from "@/ui/announce";
 import { api, type ApiResult } from "@/ui/api";
 import { when } from "@/ui/ItemList";
 import { readAnswer } from "@/ui/outcomes";
-import { flaggedWords, NOTE_LIMITS, VERSION_UNKNOWN, type Note, type NoteFlag, type NotePreview, type NoteSend, type NoteState, type NotesView } from "@/domain/noteText";
+import { exportWords, flaggedWords, NOTE_LIMITS, VERSION_UNKNOWN, type Note, type NoteFlag, type NotePreview, type NoteSend, type NoteState, type NotesView } from "@/domain/noteText";
 
 type ModuleName = { id: string; name: string };
 
@@ -112,12 +112,13 @@ export function saveText(name: string, text: string) {
   setTimeout(() => URL.revokeObjectURL(url), 10_000);   // revoking at once can cancel the download (Firefox)
 }
 
-/** What the person does after a send: he opens the prefilled issue in his own browser, or saves the export file. */
+/** What the person does after a send: he opens the prefilled issue in his own browser, or saves the export file and sends it by email. */
 export function SentText({ s }: { s: NoteSend }) {
   return (
     <div data-note-sent>
-      <p>{s.issue_url ? <><a href={s.issue_url} target="_blank" rel="noopener noreferrer">Open the prefilled issue</a>. It opens in your browser with your own account, and nothing is filed until you submit it there. If the page is not found, your account has no access to that repository: save the export file and send it to your supplier. </>
-        : `${s.no_issue === "too_long" ? "The text is too long for a prefilled issue." : "This installation names no origin repository, so there is no prefilled issue."} Save the export file and send it to your supplier. `}
+      <p>{s.issue_url ? <><a href={s.issue_url} target="_blank" rel="noopener noreferrer">Open the prefilled issue</a>. It opens in your browser with your own account, and nothing is filed until you submit it there. If the page is not found, your account has no access to that repository. Then use the export file. </>
+        : `${s.no_issue === "too_long" ? "The text is too long for a prefilled issue." : "This installation names no origin repository, so there is no prefilled issue."} `}
+        {exportWords(s.note_address)}{" "}
         <button onClick={() => saveText(s.file_name, s.text)}>Save the export file</button></p>
       <pre aria-label="The sent text">{s.text}</pre>
     </div>
@@ -129,7 +130,8 @@ export const canSend = (p: Pick<NotePreview, "flags">, sendStopped: string | nul
 
 /** The message for a settled send, from the server's answer: `unchanged` says that the notes were sent before. */
 export const sendWords = (r: ApiResult): string => ((r.data as { status?: string } | null)?.status === "unchanged"
-  ? "The notes were sent before, and their text is the same. Nothing changed." : "Marked as sent. Now open the prefilled issue, or save the export file. Both are below.");
+  ? "The notes were sent before, and their text is the same. Nothing changed."
+  : (r.data as { issue_url?: string | null } | null)?.issue_url ? "Marked as sent. Now open the prefilled issue, or save the export file. Both are below." : "Marked as sent. Now save the export file and send it by email. The words below say where to send it.");
 
 /** What the list says when the person selects more notes than one send has. */
 export const tooManyWords = (n: number): string => `You selected ${n} notes, and one send has ${NOTE_LIMITS.batch} notes at most. Select fewer notes.`;

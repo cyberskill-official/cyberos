@@ -9,7 +9,7 @@
 // the person opens it in his own browser. The only reads here are the database and the installation's own file storage.
 import { createHash } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { InstallationConfigError, moduleOrigin, releaseVersion } from "@/config/installation";
+import { InstallationConfigError, moduleOrigin, noteAddress, releaseVersion } from "@/config/installation";
 import { currentChannel } from "@/db/channel";
 import { DomainError, fromPostgres, SERVICE_CODES, serviceRefusal } from "./errors";
 import { GOD_NOT_A_RULE_CODES } from "./god";
@@ -30,12 +30,18 @@ type Fields = { module: string; moduleVersion: string; place: string; problem: s
 type Written = { status: "written" | "edited" | "unchanged"; note: NoteBrief };
 const fieldArgs = (f: Fields) => ({ p_module: f.module, p_module_version: f.moduleVersion, p_place: f.place, p_problem: f.problem, p_proposal: f.proposal, p_evidence: f.evidence });
 
-/** What the installation gives beside the notes. The page and the list say that the address of the origin is not correct before a
+/** The setting that stops each send while it is not correct, by its code, or null. */
+function sendStop(): "core:note_origin_malformed" | "core:note_address_malformed" | null {
+  for (const [read, code] of [[moduleOrigin, "core:note_origin_malformed"], [noteAddress, "core:note_address_malformed"]] as const) {
+    try { read(); } catch (e) { if (!(e instanceof InstallationConfigError)) throw e; return code; }
+  }
+  return null;
+}
+/** What the installation gives beside the notes. The page and the list say that a setting of the send is not correct before a
  *  person presses a control, and not only when he sends. */
 export function notesInstallation(): NotesInstallation {
-  let stopped: string | null = null;
-  try { moduleOrigin(); } catch (e) { if (!(e instanceof InstallationConfigError)) throw e; stopped = SERVICE_CODES["core:note_origin_malformed"]; }
-  return { release_version: releaseVersion(), send_stopped: stopped };
+  const stop = sendStop();
+  return { release_version: releaseVersion(), send_stopped: stop && SERVICE_CODES[stop] };
 }
 export const notesView = async (db: SupabaseClient, a: { actorId: string; projectId: string | null; before: string | null }): Promise<NotesView & NotesInstallation> =>
   ({ ...(await call<NotesView>(db, "notes_view", { p_actor: a.actorId, p_project: a.projectId, p_before: a.before })), ...notesInstallation() });
@@ -144,7 +150,7 @@ type Sent = { status: "sent" | "unchanged"; notes: Note[] };
 function sendAnswer(s: Sent, origin: string | null): NoteSend {
   const said = sentText(s.notes); const text = previewText(said); const { module, module_version } = s.notes[0];
   return { status: s.status, notes: s.notes.map(({ id, state, sent_at, sent_by_name, sent_channel }) => ({ id, state, sent_at, sent_by_name, sent_channel })), title: said.title, text,
-    text_sha256: sha256(text), ...issueAddress(origin, said), file_name: `improvement-note-${module}-${module_version}.txt` };
+    text_sha256: sha256(text), ...issueAddress(origin, said), note_address: noteAddress(), file_name: `improvement-note-${module}-${module_version}.txt` };
 }
 
 /** A person sends the notes: the text of the preview, when it still is the text and nothing flags it (REQ-NOTE-02). A repeated
@@ -153,7 +159,7 @@ function sendAnswer(s: Sent, origin: string | null): NoteSend {
  *  here holds for each other caller, before a stored answer. */
 export async function sendNotes(db: SupabaseClient, a: { noteIds: string[]; textSha256: string; actorId: string; requestId: string }): Promise<NoteSend> {
   if (currentChannel() !== "session") throw new DomainError("FORBIDDEN", `[core:note_send_needs_session] ${GOD_NOT_A_RULE_CODES["core:note_send_needs_session"]}`);
-  if (notesInstallation().send_stopped !== null) throw serviceRefusal("core:note_origin_malformed");   // before a note is marked
+  const stop = sendStop(); if (stop) throw serviceRefusal(stop);   // before a note is marked
   const origin = moduleOrigin();
   const first = () => replayed<Sent>(db, a.requestId, "send_notes", a.actorId);
   const before = await first(); if (before) return sendAnswer(before, origin);

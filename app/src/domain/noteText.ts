@@ -42,9 +42,10 @@ export type NoteFlag = { line: number; code: `secret:${string}` | "project-conte
 export type NotePreview = { notes: { id: string; content_sha256: string; state: NoteState }[]; module: string; module_version: string; title: string; text: string;
   text_sha256: string; flags: NoteFlag[]; unseen: { character: string; count: number }[]; files_left_out: number };
 /** The answer of a send. `issue_url` is null when the installation names no origin, or when the address is too long. `no_issue` then says
- *  which, and the export file holds the text. */
+ *  which, and the export file holds the text. `note_address` is the email address that receives the export file (MODULE_NOTE_ADDRESS), or
+ *  null when the installation has none. */
 export type NoteSend = { status: "sent" | "unchanged"; notes: Pick<Note, "id" | "state" | "sent_at" | "sent_by_name" | "sent_channel">[]; title: string; text: string;
-  text_sha256: string; issue_url: string | null; no_issue: "no_origin" | "too_long" | null; file_name: string };
+  text_sha256: string; issue_url: string | null; no_issue: "no_origin" | "too_long" | null; note_address: string | null; file_name: string };
 
 /** The characters that can hide a part of a text on a screen. A write and an edit refuse them.
  *  - Each control character, but not the tab and not the end of a line.
@@ -124,6 +125,10 @@ export function comparedLines(text: string): string[] {
   return withoutUnseen(text).split("\n").flatMap((l) => [l, ...(/^\s*\|/.test(l) ? l.split(/(?<!\\)\|/).map((c) => c.replaceAll("\\|", "|")) : [])])
     .map(comparedLine).filter((l) => [...l].length >= COMPARED_LINE_MIN);
 }
+
+/** What the person does with the export file (DEC-589). The kit's sdd_note.py says the same (by_email). */
+export const exportWords = (address: string | null): string => (address !== null ? `Save the export file and send it by email to ${address}.`
+  : "Save the export file. This installation names no email address for notes, so ask the person who operates it where to send the file.");
 
 /** The address of a prefilled issue at the origin repository (moduleOrigin in installation.ts), or why there is none. */
 export function issueAddress(origin: string | null, t: { title: string; body: string }): Pick<NoteSend, "issue_url" | "no_issue"> {

@@ -114,6 +114,28 @@ class Release(unittest.TestCase):
             self.assertEqual(t.extractfile("sdd/tools/kit-version").read(), b"0.1.0\n")
             self.assertTrue(all(m.isfile() and m.mtime == 0 and m.uid == 0 for m in t.getmembers()))
 
+    def test_a_release_carries_the_configuration_of_the_notes_that_the_build_gets(self):   # T-NOTE01-03; REQ-NOTE-02, DEC-589
+        member = "sdd/tools/note-release.json"
+        self.assertNotIn(member, names(self.archive), "without --note-config the kit names no origin and no address")
+        given = self.tmp / "notes.json"; given.write_text('{"address": "notes@example.com",\n "origins": {}}', encoding="utf-8")
+        archive = kit_release.build_archive(self.pub, "0.1.0", None, kit_release.note_config(given))
+        self.assertEqual(sorted(set(names(archive)) - set(names(self.archive))), [member])
+        with tarfile.open(fileobj=io.BytesIO(archive), mode="r:gz") as t: self.assertEqual(json.loads(t.extractfile(member).read()), {"address": "notes@example.com"})
+        # an installed kit: the send gives the export file and names the address of the release
+        kit_release.publish(self.reg, "0.1.0", archive, sign(self.keys, self.key, archive), self.pub); self.fake.tags.append("0.1.0")
+        a = self.tmp / "a"; a.mkdir()
+        kit.install(a, {"package": "ghcr.io/" + REPO, "version": "0.1.0", "sha256": hashlib.sha256(archive).hexdigest(), "signer": self.pub}, registry=self.reg)
+        r = subprocess.run([sys.executable, "-B", "-c", "import sys; sys.path.insert(0, sys.argv[1]); import sdd_note; print(sdd_note.release_config())", str(a / ".sdd/kit/sdd/tools")], capture_output=True, text=True)
+        self.assertEqual(r.stdout.strip(), "{'origins': {}, 'address': 'notes@example.com'}", r.stderr)
+        # a value that is not correct and a file in this repository are refused, and no refusal shows the value
+        for raw in ('{"address": "notes at example.com"}', "{", '{"mail": "notes@example.com"}'):
+            given.write_text(raw, encoding="utf-8")
+            with self.subTest(raw), self.assertRaises(SystemExit) as c: kit_release.note_config(given)
+            self.assertIn("--note-config", str(c.exception)); self.assertNotIn("example.com", str(c.exception))
+        for bad, said in ((self.tmp / "none.json", "cannot be read"), (HERE / "kit-version", "in the repository")):
+            with self.subTest(said), self.assertRaises(SystemExit) as c: kit_release.note_config(bad)
+            self.assertIn(said, str(c.exception))
+
     def test_only_committed_files_reach_a_release(self):   # review 6066329394, nit c
         stray = HERE / "templates" / "untracked-probe.txt"
         try:

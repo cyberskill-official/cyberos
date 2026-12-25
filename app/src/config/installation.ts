@@ -242,3 +242,18 @@ export function runningRelease(env: Env = process.env): string | null {
   const v = env[CYBEROS_RELEASE]?.trim() ?? "";
   return /^[1-9][0-9]{3}\.([1-9]|1[0-2])\.[1-9][0-9]{0,5}(-candidate\.[1-9][0-9]{0,5})?$/.test(v) ? v : null;
 }
+
+/** MODULE_NOTE_ADDRESS (T-NOTE01-03; spec REQ-NOTE-02; DEC-589, DEC-590): optional, no default. The one email address that receives the
+ *  export files of module-improvement notes. The person sends the file himself: the application sends no email to it. Null when unset (a
+ *  send then says to ask the person who operates the installation), and refused with its name, never its value, when of another form.
+ *  Never a value in the source, a record or a test (AC-DIST-06). The kit's sdd_note.py accepts the same form. */
+export const MODULE_NOTE_ADDRESS = "MODULE_NOTE_ADDRESS";
+const ATOM = "[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+";
+const ONE_ADDRESS = new RegExp(`^${ATOM}(?:\\.${ATOM})*@([^@\\s]+)$`);
+export function noteAddress(env: Env = process.env): string | null {
+  const raw = env[MODULE_NOTE_ADDRESS]?.trim();
+  if (!raw) return null;
+  const m = ONE_ADDRESS.exec(raw);
+  if (raw.length > 254 || !m || !isDomain(m[1].toLowerCase())) throw new InstallationConfigError(MODULE_NOTE_ADDRESS, "malformed", "one email address, with no name");
+  return raw;
+}

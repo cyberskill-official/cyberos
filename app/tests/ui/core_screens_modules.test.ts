@@ -50,6 +50,7 @@ const ROWS: Record<string, Row[]> = {
   "/god/acts/[actId]": [{ params: () => ({ actId: act }), shows: "<h1>Statement of the risks</h1>" }],
   "/help": [{ shows: "<h1>Help</h1>" }],
   "/inbox": [{ shows: "<h1>Approval inbox</h1>" }],
+  "/notes": [{ shows: "<h1>Module-improvement notes</h1>" }],
   "/runners": [{ shows: "<strong>Seeded runner</strong>" }],
 };
 const f = teamFixtures(() => state.db!);

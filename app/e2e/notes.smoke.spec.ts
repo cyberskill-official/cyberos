@@ -53,7 +53,8 @@ test("NOTES write, two flags, no send, edit, preview, send, export file", async 
   await check(page); await harness.shot(page, "preview");
 
   await page.getByRole("button", { name: "Send this text" }).click();
-  await said("Marked as sent. Now open the prefilled issue, or save the export file. Both are below.");
+  await said("Marked as sent. Now save the export file and send it by email. The words below say where to send it.");
+  await expect(page.locator("[data-note-sent]")).toContainText("This installation names no email address for notes, so ask the person who operates it where to send the file.");
   expect(await page.getByLabel("The sent text").textContent()).toBe(text);
   await expect(row).toHaveAttribute("data-note-state", "sent");
   await expect(row.getByRole("button", { name: "Edit the note" })).toHaveCount(0);
