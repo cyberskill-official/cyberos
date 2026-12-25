@@ -298,7 +298,8 @@ describe("the sweep's own deadline and per-call timeouts (below the 800 s functi
     try {
       const run = sweepMirror(client, w.stores, { now: clock });
       const seen = run.catch((e: Error) => e.message);
-      await waiting;   // the calls before this one get their answers in real time from a database over a network
+      // the calls before this one get their answers in real time from a database over a network; a sweep that ends early shows its error
+      await Promise.race([waiting, seen]);
       await vi.advanceTimersByTimeAsync(MIRROR_DB_CALL_TIMEOUT_MS);
       expect(await seen).toBe(`mirror: the database call mirror_parity_last did not answer within ${MIRROR_DB_CALL_TIMEOUT_MS} ms`);
     } finally { vi.useRealTimers(); }
