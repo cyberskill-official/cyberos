@@ -584,7 +584,9 @@ begin
      'It is not undone by this act: the note is edited until it is sent; it stays in the installation.'),
     ('edit_note', 'edit_note', 'improvement_notes', 'p_note', null, 'change',
      'Changes the text of the module-improvement note named as the subject to the text below.',
-     'The record changes in place: a later edit puts another text back until the note is sent; the GOD record keeps the fingerprint of what was there before.'),$a$)
+     'The record changes in place: a later edit puts another text back until the note is sent; the GOD record keeps the fingerprint of what was there before.'),$a$),
+    -- the warnings of a statement (0241; god.ts GOD_LOCK_OUT): a note cannot lock the organization owner out
+    ('god_lock_out_decision(text)', $a$'create_direction_token'$a$, $a$'create_direction_token', 'write_note', 'edit_note'$a$)
   loop
     v_def := pg_get_functiondef(v_fn::regprocedure);
     if (length(v_def) - length(replace(v_def, v_old, ''))) / length(v_old) <> 1 then raise exception '0251: anchor not found exactly once in %', v_fn; end if;

@@ -12,7 +12,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { boot, as, ctx, res, state, serverMock } from "./_harness";
 import { U } from "../db";
-import { APPROVAL_FUNCTIONS, OWNER_ACTS_OUTSIDE_RULE, SHARED_OWNER_FUNCTIONS } from "@/domain/channels";
+import { APPROVAL_FUNCTIONS, OWNER_ACTS_OUTSIDE_RULE, SESSION_SEND_FUNCTIONS, SHARED_OWNER_FUNCTIONS } from "@/domain/channels";
 import { credentialDigest, newCredential } from "@/domain/identities";
 import { isApprovalRoute, MODULES } from "@/domain/modules";
 import { newPairedCredential, newPairingCode, secretDigest } from "@/domain/pairing";
@@ -105,7 +105,7 @@ describe("the inventory: each writing function of S has a decision (REQ-CH-06; D
     return asksOwner.test(body) || [...body.matchAll(/\b([a-z_0-9]+)\s*\(/g)].some((m) => m[1] !== "is_org_admin" && bodies.has(m[1]) && reachesOwner(m[1], seen));
   };
   const ofOwner = [...bodies].filter(([name, body]) => granted.has(name) && writes.test(body) && reachesOwner(name)).map(([name]) => name).sort();
-  const decided: string[] = [...APPROVAL_FUNCTIONS, ...Object.keys(SHARED_OWNER_FUNCTIONS), ...Object.keys(OWNER_ACTS_OUTSIDE_RULE)];
+  const decided: string[] = [...APPROVAL_FUNCTIONS, ...SESSION_SEND_FUNCTIONS, ...Object.keys(SHARED_OWNER_FUNCTIONS), ...Object.keys(OWNER_ACTS_OUTSIDE_RULE)];
 
   it("each one is session-only, shared, or named as outside the rule with its reason", () => {
     expect(ofOwner.length).toBeGreaterThan(40);   // the reader finds them

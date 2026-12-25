@@ -398,7 +398,7 @@ export const GOD_LOCK_OUT = {
     "set_authorization", "set_full_separation", "set_maintenance", "set_member_keys", "set_module_state", "set_notice_setting",
     "turn_notices_off", "set_profile_enabled", "stage_attachment", "start_conversation", "submit_delivery", "set_runner_stop",
     "clear_runner_stop", "create_work_item", "stop_work_item", "claim_work_item", "heartbeat_runner", "report_work_item",
-    "report_runner_spend", "withdraw_request", "create_direction_token"],
+    "report_runner_spend", "withdraw_request", "create_direction_token", "write_note", "edit_note", "set_remote_mcp", "set_update_check"],
 } as const satisfies Record<string, readonly string[]>;
 /** What a change or a delete of a row of each kind can cause (REQ-GOD-04; T-GOD03-06). Every kind of GOD_RECORD_KIND_NAMES is in one
  *  list; tests/god_risks.test.ts fails for a new table in no list.
@@ -416,17 +416,17 @@ export const GOD_KIND_RISK = {
     "authorizations", "bootstrap_loads", "bootstrap_provenance", "capability_reconciliations", "context_selections", "contributions",
     "conversations", "coverage_units", "decisions", "deliveries", "device_attestations", "devices", "draft_versions", "drafts",
     "evidence_items", "evidence_reviewer_designations", "export_files", "export_runs", "exports", "finding_resolutions", "findings",
-    "generation_contracts", "handoffs", "independent_reviews", "inference_jobs", "installation", "installation_decisions", "journal",
-    "lessons", "maintenance_windows", "memberships", "mirror_parity_runs", "module_core_writers",
+    "generation_contracts", "handoffs", "improvement_notes", "independent_reviews", "inference_jobs", "installation", "installation_decisions", "journal",
+    "lessons", "maintenance_windows", "mcp_clients", "memberships", "mirror_parity_runs", "module_core_writers",
     "module_events",
     "module_record_kinds",
-    "module_switches", "notice_observations", "object_access_log", "object_bindings", "object_mirror_log", "object_uploads", "objects",
+    "module_switches", "notice_observations", "object_access_log", "object_bindings", "object_line_digests", "object_mirror_log", "object_uploads", "objects",
     "org_policy", "overrides", "package_revisions", "packages", "pairing_codes", "pairing_failures", "person_notice_settings",
     "profile_enablements", "profiles", "progress_reports", "project_profiles", "project_settings", "projections", "projects", "proofs",
     "proposals", "provider_key_events", "provider_keys", "questions", "recovery_claims", "recovery_imports", "release_items", "releases",
     "review_finding_resolutions", "reviews", "run_manifests", "runner_allowances", "runner_spend", "runner_spend_refused",
     "sent_notices", "separation_settings", "submission_declarations", "submission_reviews", "submission_runs", "submissions",
-    "work_items"],
+    "update_check_state", "update_check_switches", "work_items"],
 } as const satisfies Record<string, readonly string[]>;
 
 /** The god: codes that a GOD act sets aside (REQ-GOD-05; revision v0.29, DEC-427, DEC-507; T-GOD03-01), each with the sentence of
