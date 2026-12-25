@@ -257,3 +257,40 @@ describe.skipIf(REMOTE)("an agent's acts through the routes (AC-GOD-04)", () => 
     as(U.stephen);
   });
 });
+
+// T-GOD02-14 (AC-108): the act route refuses a whole string with the shape of a provider key before it calls the database.
+describe.skipIf(REMOTE)("a whole provider key in an input of an act (AC-108)", () => {
+  const KEY = ["sk", "test", "k".repeat(30)].join("-");
+  it("422 secret_in_input by the field's name, for a person and for an agent, at any depth; the database is not asked and keeps nothing", async () => {
+    as(U.stephen);
+    const calls: string[] = []; const db = state.db!, query = db.query.bind(db);
+    db.query = ((sql: string, p?: unknown[]) => { calls.push(sql); return query(sql, p); }) as typeof db.query;
+    try {
+      for (const [args, field] of [[{ p_on: KEY }, "p_on"], [{ p_fields: { model_id: KEY } }, "model_id"], [{ p_list: [["x", KEY]] }, "p_list"], [{ [KEY]: "x" }, "an input"]] as const) {
+        const r = await propose({ operation: "set_notice_setting", subjectKind: "users", subjectId: U.stephen, subjectSha256: "0".repeat(64), args });
+        expect(r, field).toMatchObject({ status: 422, body: { reason: "god:secret_in_input" } });
+        expect(JSON.stringify(r.body)).toContain(`Detail: ${field}`); expect(JSON.stringify(r.body)).not.toContain(KEY);
+      }
+      as(null);
+      expect(await propose({ operation: "probe", subjectKind: "users", subjectId: U.demo, subjectSha256: "0".repeat(64), args: { p_x: KEY } }, bearer(unattended.credential))).toMatchObject({ status: 422, body: { reason: "god:secret_in_input" } });
+      expect(calls.filter((c) => c.includes("propose_god_act"))).toEqual([]);
+    } finally { db.query = query; }
+  });
+  it("the approval of an act from before the migration that holds a secret value: 412 with the reason, nothing applied, and the view says it", async () => {
+    as(U.stephen);
+    const p = await propose({ operation: "probe", subjectKind: "users", subjectId: U.outsider, subjectSha256: await digestOf("users", U.outsider) });
+    expect(p).toMatchObject({ status: 201 });
+    await state.db!.exec(`alter table god_acts disable trigger user`);
+    await state.db!.query(`update god_acts set operation = 'rotate_service_credential', args = '{"p_credential_sha256": "a plain credential"}'::jsonb where id = $1`, [p.body.act_id]);
+    await state.db!.exec(`alter table god_acts enable trigger user`);
+    expect((await view(p.body.act_id)).body).toMatchObject({ state: "proposed", approval_state: "secret_in_input", can_approve: false });
+    const r = await approve(p.body.act_id, p.body.statement_sha256);
+    expect(r).toMatchObject({ status: 412, body: { reason: "god:secret_in_input" } }); expect(JSON.stringify(r.body)).not.toContain("a plain credential");
+    expect((await view(p.body.act_id)).body).toMatchObject({ state: "stale" });
+  });
+  it("the start of a key inside words, and a short value, are not refused for that", async () => {
+    as(U.stephen); const subjectSha256 = await digestOf("users", U.stephen);
+    for (const p_on of [`sk- is how the key starts ${"x".repeat(20)}`, "sk-short"])
+      expect((await propose({ operation: "set_notice_setting", subjectKind: "users", subjectId: U.stephen, subjectSha256, args: { p_on } })).body.reason, p_on).not.toBe("god:secret_in_input");
+  });
+});

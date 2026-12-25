@@ -127,6 +127,7 @@ export const ACT_APPROVAL_STATE_TEXT: Record<GodActApprovalState, string | null>
   not_approver: null,
   token_not_valid: null,
   holding_changed: "Its holder's override right changed after the proposal, so nobody can approve it. Cancel it, or propose it again.",
+  secret_in_input: "An input of this act holds a secret value, so nobody can approve it. Cancel it, and propose it again without that value.",
   waits: "It waits for your approval: approve the statement below, or cancel the act.",
 };
 export const isActState = (s: unknown): s is GodActState => typeof s === "string" && (GOD_ACT_STATES as readonly string[]).includes(s);

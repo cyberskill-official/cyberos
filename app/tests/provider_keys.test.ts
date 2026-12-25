@@ -244,7 +244,9 @@ describe("custody: no client reads a key, one function returns a ciphertext (ADR
     expect(r).toEqual([{ role: "public", ok: false }, { role: "anon", ok: false }, { role: "authenticated", ok: false }, { role: "service_role", ok: true }]);
     const readers = (await db.query<{ f: string }>(`select p.proname as f from pg_proc p join pg_namespace n on n.oid = p.pronamespace
       where n.nspname = 'public' and p.prosrc ~ '\\mciphertext\\M' order by 1`)).rows.map((x) => x.f);
-    expect(readers).toEqual(["provider_key_secret", "rotate_provider_key", "save_provider_key"]);   // one reads; two write
+    // one reads; two write; god_secret_fields (0247) is the list of the names of the secret fields: it is immutable and reads no table
+    expect(readers).toEqual(["god_secret_fields", "provider_key_secret", "rotate_provider_key", "save_provider_key"]);
+    expect((await db.query(`select provolatile as v, prosrc ~* '\\mfrom\\M\\s+provider_keys' as reads from pg_proc where proname = 'god_secret_fields'`)).rows).toEqual([{ v: "i", reads: false }]);
     expect((await db.query(`select viewname from pg_views where schemaname = 'public' and definition ~ 'provider_key'`)).rows).toEqual([]);
   });
   it("the history cannot be changed or truncated, whatever the role", async () => {

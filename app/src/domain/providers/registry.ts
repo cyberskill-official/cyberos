@@ -15,11 +15,17 @@ export type CloudAdapter = {
   readResponse(raw: unknown): { text: string | null; model: string | null; finishReason: string | null; usage: Record<string, number | null> };
 };
 
+/** The general shape of a provider key as it arrives (REQ-KEY-08): one line of printable ASCII without spaces, 20 to 512 characters. */
+export const KEY_SHAPE = /^[\x21-\x7e]{20,512}$/;
+
 export const ADAPTERS = { anthropic } as const satisfies Record<string, CloudAdapter>;
 export type AdapterName = keyof typeof ADAPTERS;
 export const ADAPTER_NAMES = Object.keys(ADAPTERS) as AdapterName[];
 export const adapterOf = (name: unknown): CloudAdapter | null =>
   typeof name === "string" && Object.hasOwn(ADAPTERS, name) ? ADAPTERS[name as AdapterName] : null;
+
+/** Whether a whole string looks like a provider key: the general shape, and the shape that one of the adapters declares. */
+export const isKeyShaped = (v: string): boolean => KEY_SHAPE.test(v) && Object.values(ADAPTERS).some((a) => a.keyShape.pattern.test(v));
 
 /** Why a cloud profile's adapter, endpoint or estimate is refused, declared once; add_catalog_profile (0114, 0121) raises the same
  *  codes. estimate_required: no estimated cost per request above zero (DEC-318). */
