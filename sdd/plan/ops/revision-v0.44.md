@@ -14,7 +14,7 @@ branch: analyst/revision-v044-2026-12-25
 
 Id REV-SDD-044. Proposed versions: spec v0.52, plan v0.54, tasks v0.58. The branch starts from the head of revision v0.43 after its Gate 1 (DEC-579, 20e70b22c), so spec v0.51, plan v0.53, tasks v0.57 and constitution v0.17 govern until this Gate 1. The constitution does not change.
 
-Proposed scope for the Gate 1 verdict, only the parts that section 2 names: SDD-GOD-02 (items A, B, C, D, E, G, H and the tasks T-GOD02-10 to -13), SDD-KEYS-01 (item F, T-KEYS01-10, and the end of keys by item G), SDD-GOD-03 (item D: T-GOD03-06 before the Gate 2 of SDD-GOD-02).
+Proposed scope for the Gate 1 verdict, only the parts that section 2 names: SDD-GOD-02 (items A, B, C, D, E, G, H and the tasks T-GOD02-10 to -13), SDD-KEYS-01 (item F, T-KEYS01-10, and the end of keys by item G), SDD-GOD-03 (item D: T-GOD03-06 before the Gate 2 of SDD-GOD-02; item I in T-GOD03-06).
 
 Each "Old" text is quoted from the approved texts at 20e70b22c, and occurs once there. The code named is the code at 133e6f568 unless a branch is named.
 
@@ -30,6 +30,7 @@ Each "Old" text is quoted from the approved texts at 20e70b22c, and occurs once 
 | F | Nothing stops the application from serving before `keys reset` after a restore (keys-reset-serving-interval) | No: REQ-KEY-08 settles the intent | T-KEYS01-10 |
 | G | A GOD change that ends an admission or an identity keeps the other rights (question 1 of the builder of the audit fixes) | DEC-584 | T-GOD02-12 |
 | H | An entry whose act's row and subject are both deleted loses its project (question 2 of the builder of the audit fixes) | No: REQ-GOD-08 (B) settles it | T-GOD02-13 |
+| I | A GOD change that overwrites a row of the audit trail has no warning (row god03-audit-change-warning) | No: REQ-GOD-04 already warns for the loss of this history | T-GOD03-06 |
 | V | Versions and headers | No | None |
 
 The build tasks are separate from the branch of the audit fixes (impl/god02-audit-2026-12-25, head 3d1b1f5a4): T-GOD02-12 replaces `end_god_holding` of migration 0242 when that branch has merged, and adds the end itself when it has not.
@@ -149,6 +150,16 @@ Text:
 | T-GOD02-13 | The entry's project (revision v0.44 item H): migration `god_entry_project` adds `god_record.subject_project`, written by `append_god_entry`, held in the canonical entry only when not null by `god_entry_canonical` and `godEntryCanonical`; `copyRows` and `copyChainBreak` read a copy without the column; `god_entry_project` reads it first | T-GOD02-09 | AC-107 (record part): plan §6 row 107 | QA → A | app/supabase/migrations, app/supabase/schema.snapshot.sql, app/src/domain/god.ts, app/src/domain/godActs.ts, app/src/app, app/src/ui, app/tests, app/installer/god-anchor.mjs, app/installer/backup.mjs |
 "
 
+### I. The audit-trail warning for a GOD change (row god03-audit-change-warning)
+
+Fact (the builder of T-GOD03-06, impl branch at 21370052f): REQ-GOD-04 gives the audit-trail sentence to a delete only, and `god_act_risks` adds `auditLoss` only when the operation's change is `delete`. A GOD change may change another act's row, a direction token or a request-log row (DEC-430), and a change that replaces or empties a value removes history too. What the act entry stores (checked in the schema at 21370052f): `before_sha256` is the digest of the whole subject row before the act, and the entry's `statement` holds the line "With:" and the act's inputs in canonical form, so the new values; no copy of the old value is kept. The built words of `GOD_RISK_TEXT.auditLoss` and `GOD_STANDING_RISKS.auditLoss` (god.ts:323 and :331 at 21370052f) agree with the approved sentences for a delete: they name act rows, direction tokens and request-log rows, say that the GOD record keeps its own entries with their statements and digests, and that the deleted rows are gone. The build of this item adds the sentence for a change in T-GOD03-06.
+
+Text:
+- sdd/specs/sdd-first-gui/spec.md. Old: "The statement of an act that deletes another act's row, a direction token or a request-log row carries a declared sentence on the audit trail and says what the GOD record keeps (REQ-GOD-06)." New: "The statement of an act that deletes another act's row, a direction token or a request-log row carries a declared sentence on the audit trail and says what the GOD record keeps (REQ-GOD-06). (Revision v0.44) A GOD change that replaces or empties a value of such a row also removes history, so its statement carries a declared sentence on the audit trail too. That sentence says that the old value is gone: the GOD record keeps the statement, which gives the new values, and the digest of the whole row before the change, and no copy of the old value."
+- sdd/specs/sdd-first-gui/spec.md. Old: "and the loss of act rows, direction tokens and request-log rows (R-78)." New: "and the loss of act rows, direction tokens and request-log rows (R-78), by a delete or (revision v0.44) by a change that replaces or empties a value."
+- sdd/tasks/tasks.md. Old: "An act that deletes another act's row, a direction token or a request-log row carries the sentence on the audit trail and says what the GOD record keeps." New: "An act that deletes another act's row, a direction token or a request-log row carries the sentence on the audit trail and says what the GOD record keeps. (Revision v0.44) A GOD change that replaces or empties a value of such a row carries its own declared sentence on the audit trail: the old value is gone, and the GOD record keeps the statement with the new values and the digest of the whole row before the change. `god_act_risks` gives the risk for such a change, and the standing statement's second risk names the change too."
+- sdd/plan/plan.md. Old: "another act's row and a direction token are subjects; a token that an act still names fails on the foreign key | SDD-GOD-02; SDD-GOD-03 | - |" New: "another act's row and a direction token are subjects; a token that an act still names fails on the foreign key; (revision v0.44) a GOD change that replaces or empties a value of another act's row, a direction token or a request-log row shows the audit-trail sentence of a change, and a change of a row of another kind does not | SDD-GOD-02; SDD-GOD-03 | - |"
+
 ### V. Versions and headers
 
 Spec 0.51 to 0.52 (the version line, a "Decided for SPEC v0.52" paragraph after the one of v0.51, a source table row); tasks 0.57 to 0.58 (the version line, derives_from, a changelog row); plan 0.53 to 0.54 (the version line, derives_from).
@@ -157,9 +168,9 @@ Spec 0.51 to 0.52 (the version line, a "Decided for SPEC v0.52" paragraph after 
 
 | File | Items |
 |---|---|
-| sdd/specs/sdd-first-gui/spec.md | A, B, E, F, G, H, AC-105 to AC-107, V |
-| sdd/plan/plan.md | A, B, rows 105 to 107, V |
-| sdd/tasks/tasks.md | D, F, T-GOD02-10 to -13, T-KEYS01-10, V |
+| sdd/specs/sdd-first-gui/spec.md | A, B, E, F, G, H, I, AC-105 to AC-107, V |
+| sdd/plan/plan.md | A, B, I, rows 105 to 107, V |
+| sdd/tasks/tasks.md | D, F, I, T-GOD02-10 to -13, T-KEYS01-10, V |
 | sdd/plan/adr/ADR-016-god-record.md | A, B, C, G, H |
 | sdd/plan/adr/ADR-012-turn-notices.md | E |
 | sdd/plan/adr/ADR-010-provider-keys.md | F |
@@ -175,6 +186,7 @@ Spec 0.51 to 0.52 (the version line, a "Decided for SPEC v0.52" paragraph after 
 | E | The kept numbers of the email and of the alert | (1) each declared with its start value; (3) one sender for the email, one for the alert; both numbers excepted from GOD change and delete |
 | F | The provider keys after a restore | (3) the guard keeps its lock order and skips only the window check, for one cause of one writer |
 | G | An admission or an identity ended by a GOD change | (3) every writer that ends it passes the same end; (4) S appoints the person again after a new admission |
+| I | None: a statement sentence | none |
 | H | The project of a GOD record entry | (1) declared once, when the entry is written; (2) one digest rule in both computations |
 
 ## 5. Questions for Stephen
@@ -203,4 +215,4 @@ No other question before the Gate 1 question. The Gate 1 question says in plain 
 ## 8. Review history
 
 - Candidate 1 (d1d3a966c): 0 high, 12 medium, 8 low in the package; 0 high, 2 medium, 3 low in the Gate 1 question.
-- Candidate 2: M-1 to M-12 and L-1 to L-8 corrected (M-1 G, M-2 G, M-3 G, M-4 F, M-5 F, M-6 E, M-7 E, M-8 A and E, M-9 A, M-10 A and B, M-11 H, M-12 the criteria, checks and tasks; L-1 and L-2 A, L-3 B, L-4 F, L-5 G, L-6 D, L-7 and L-8 the records); Q-1 to Q-5 in the question.
+- Candidate 2: M-1 to M-12 and L-1 to L-8 corrected (M-1 G, M-2 G, M-3 G, M-4 F, M-5 F, M-6 E, M-7 E, M-8 A and E, M-9 A, M-10 A and B, M-11 H, M-12 the criteria, checks and tasks; L-1 and L-2 A, L-3 B, L-4 F, L-5 G, L-6 D, L-7 and L-8 the records); Q-1 to Q-5 in the question. Item I added (row god03-audit-change-warning).
