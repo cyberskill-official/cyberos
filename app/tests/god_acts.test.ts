@@ -611,7 +611,7 @@ describe("states: proposed, cancelled, stale, applied; nothing changes until app
     // The row by its key of any type (T-GOD03-04).
     const helper = (await q<{ d: string }>(`select pg_get_functiondef('god_act_subject_lock(text, text, text, text, boolean)'::regprocedure) as d`))[0].d;
     expect(helper).toContain("execute format('select 1 from public.%I t, jsonb_populate_record(null::public.%I, $1) k where %s for '");
-    expect(helper).toContain("|| case when p_change = 'delete' or p_fn = 'end_admission' then 'update' else 'no key update' end || ' of t',");
+    expect(helper).toContain("|| case when p_change = 'delete' or v_person or p_kind = 'service_identities' then 'update' else 'no key update' end || ' of t',");
     expect(helper).not.toMatch(/for update', p_kind/);
     const propose = (await q<{ d: string }>(`select pg_get_functiondef('propose_god_act(text, jsonb, text, text, text, jsonb, text, text, uuid, uuid, text)'::regprocedure) as d`))[0].d;
     expect(propose).toContain("perform god_act_subject_lock(op.fn, op.change, case when v_table then p_subject_kind end, case when v_table then p_subject_id end, false);");
@@ -1740,7 +1740,7 @@ describe("v0.26.2: the canonical form and the use of an applied act (row GOD-02)
 });
 
 describe("the end of an admission and a GOD change of an admission (revision v0.27.3, DEC-457; T-CH01-01)", () => {
-  const UNDO = "The record changes in place: the organization owner's admit act admits the person again, and the revoked paired credentials stay revoked; the GOD record keeps the fingerprint of what was there before.";
+  const UNDO = "The record changes in place: the organization owner's admit act admits the person again, but it gives back none of what ended with the admission; the GOD record keeps the fingerprint of what was there before.";
   const endArgs = JSON.stringify({ p_reason: "Left the organization" });
   /** S proposes an act of end_admission for this person, with the channel code an approval needs (revision v0.27.1). */
   const proposeEnd = async (d: Pick<Db, "query">, x: string) => {
@@ -1748,7 +1748,7 @@ describe("the end of an admission and a GOD change of an admission (revision v0.
     return (await d.query<{ r: { act_id: string; statement_sha256: string; statement: string } }>(`select propose_god_act('end_admission', $1::jsonb, 'users', $2, $3, $4::jsonb, null, null, $5, $6) as r`,
       [JSON.stringify(["core:not_owner", "channel:approval_needs_session"]), x, subject, endArgs, U.stephen, rid()])).rows[0].r;
   };
-  it("the undo note of end_admission says that the admit act admits the person again and that the revoked credentials stay revoked; the act still ends the admission", async () => {
+  it("the undo note of end_admission says that the admit act admits the person again and that nothing that ended comes back; the act still ends the admission", async () => {
     expect(GOD_OPERATIONS.end_admission.undo).toBe(UNDO);
     await withRollback(db, async () => {
       const x = await f.person("Leaving Person");
