@@ -344,10 +344,10 @@ export const GOD_RISK_TEXT = {
  *  second part. `undo` is in the third part, in the place of the note of god_change, which says that a later act can change it back. */
 export const GOD_END_TEXT = {
   admission: {
-    effect: "Warning: this act ends the admission of the person. These end with it: the memberships, the approver and evidence reviewer roles, the override right, the paired workstations, the paired CLI and MCP credentials and the open pairing approvals, the waiting AI requests, and the person's own AI keys. An agent identity that the person answers for keeps that person.",
+    effect: "Warning: this act ends the admission of the person. These end with it: the memberships, the approver and evidence reviewer roles, the override right, the paired workstations and the unused pairing codes, the paired CLI and MCP credentials and the open pairing approvals, the direction tokens, the waiting AI requests, and the person's own AI keys. An agent identity that the person answers for keeps that person.",
     undo: "A later change can admit the person again, but it gives back none of what ended with the admission. Each of them must be given again. The override record keeps the fingerprint of the row as it was." },
   identity: {
-    effect: "Warning: this act ends the agent identity. These end with it: its credentials, its memberships, its override right and its waiting AI requests.",
+    effect: "Warning: this act ends the agent identity. These end with it: its credentials, its memberships, its override right, its direction tokens and its waiting AI requests.",
     undo: "A later change can bring the row back, but it gives back none of what ended with the identity. The override record keeps the fingerprint of the row as it was." },
   // one more line when the subject is the organization owner: no end reaches the holding of that role (REQ-GOD-01)
   owner: { effect: "This person or identity is the organization owner. The override right that comes with that role does not end.", undo: null },
@@ -904,7 +904,7 @@ export const GOD_OPERATIONS = {
     effect: "Discards the proposal named as the subject, so it is never applied.",
     undo: "The record changes in place: a discarded proposal is not applied again; the GOD record keeps the fingerprint of what was there before." },
   end_admission: { fn: "end_admission", subjectKind: "users", idArg: "p_user", change: "change",
-    effect: "Ends the admission of the person named as the subject, with the reason below. These end with it: the memberships, the approver and evidence reviewer roles, the override right, the paired workstations, the paired CLI and MCP credentials and the open pairing approvals, the waiting AI requests, and the person's own AI keys.",
+    effect: "Ends the admission of the person named as the subject, with the reason below. These end with it: the memberships, the approver and evidence reviewer roles, the override right, the paired workstations and the unused pairing codes, the paired CLI and MCP credentials and the open pairing approvals, the direction tokens, the waiting AI requests, and the person's own AI keys.",
     // revision v0.27.3 (T-CH01-01, review L5): a new admission does not bring back the revoked paired credentials
     undo: "The record changes in place: the organization owner's admit act admits the person again, but it gives back none of what ended with the admission; the GOD record keeps the fingerprint of what was there before." },
   export_project_archive: { fn: "export_project_archive", subjectKind: "projects", idArg: "p_project", change: "none",
@@ -1040,7 +1040,7 @@ export const GOD_OPERATIONS = {
     effect: "Records the resolution below of a finding of the review named as the subject.",
     undo: "It cannot be undone in the application: the record it adds is never changed or deleted, and stays." },
   retire_service_identity: { fn: "retire_service_identity", subjectKind: "service_identities", idArg: "p_identity", change: "change",
-    effect: "Retires the agent identity named as the subject. These end with it: its credentials, its memberships, its override right and its waiting AI requests.",
+    effect: "Retires the agent identity named as the subject. These end with it: its credentials, its memberships, its override right, its direction tokens and its waiting AI requests.",
     undo: "The record changes in place: a retired identity is not brought back; a new identity is registered; the GOD record keeps the fingerprint of what was there before." },
   revoke_attestation: { fn: "revoke_attestation", subjectKind: "device_attestations", idArg: "p_attestation", change: "change",
     effect: "Revokes the workstation confirmation named as the subject.",

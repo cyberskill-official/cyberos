@@ -275,17 +275,19 @@ describe.skipIf(!REMOTE).each(ENDING)("an act of %s that ends an admission, and 
   }, 120_000);
 });
 
-describe.skipIf(!REMOTE)("end_admission at the same time as an AI request (staging)", () => {
+describe.skipIf(!REMOTE)("an end at the same time as an AI request, a pairing code and a direction token (staging)", () => {
   const person = async () => {
     const x = randomUUID(); await db.query(`insert into users (id, email, admitted_at) values ($1, $2, now())`, [x, `n1-${x.slice(0, 8)}@example.test`]); return x;
   };
   const rpc = async (fn: string, args: unknown[]) => (await db.query<{ r: Record<string, string> }>(call(fn, args), args)).rows[0].r;
+  const hex = () => createHash("sha256").update(randomUUID()).digest("hex");
+  const agent = async (who: string) => (await rpc("register_service_identity", ["Race Agent", who, false, "agent", new Date(Date.now() + 86_400_000).toISOString(), hex(), U.stephen, randomUUID(), "session"])).identity_id;
+  const refused = (o: Settled, re: RegExp) => { expect(o.ok).toBe(false); if (!o.ok) expect(o.e.message).toMatch(re); };
   /** Session a ends the admission and keeps its transaction open. Session b starts `other` and waits for a. Then a commits. */
-  const during = async (x: string, other: [string, unknown[]]) => {
+  const during = async (x: string, other: [string, unknown[]], end: [string, unknown[]] = ["end_admission", [x, "race", U.stephen, randomUUID()]]) => {
     let o!: Settled;
     await withSessions(db, 2, async ([a, b]) => {
-      const end = [x, "race", U.stephen, randomUUID()];
-      await a.query("begin"); const e = await settle(a.query(call("end_admission", end), end)); if (!e.ok) throw e.e;
+      await a.query("begin"); const e = await settle(a.query(call(...end), end[1])); if (!e.ok) throw e.e;
       const pb = settle(b.query(call(...other), other[1])); await blockedOn(b, a, `${other[0]} to wait for the end`);
       await a.query("commit"); o = await pb; noDeadlock(o, other[0]);
     });
@@ -302,27 +304,54 @@ describe.skipIf(!REMOTE)("end_admission at the same time as an AI request (stagi
       : `insert into profiles (name, runtime, route_class, model_id, enabled, tier) values ($1, 'ollama', 'local', 'm-1', true, 'T1') returning id`, [`race-${p.slice(0, 8)}`])).rows[0].id;
     if (cloud) await db.query(`insert into provider_keys (id, profile_id, owner_kind, provider, state, ciphertext, nonce, kek_version, saved_by) values (gen_random_uuid(), $1, 'organization', 'anthropic', 'saved', repeat('A', 40), repeat('B', 16), 1, $2)`, [profile, U.stephen]);
     await db.query(`insert into project_profiles (project_id, profile_id, selected_by) values ($1, $2, $3)`, [p, profile, U.stephen]);
-    return { x, ask: ["create_inference_request", [conversation, profile, "discovery.propose", "gen-draft-v1", x, randomUUID()]] as [string, unknown[]] };
+    return { x, project: p, ask: ["create_inference_request", [conversation, profile, "discovery.propose", "gen-draft-v1", x, randomUUID()]] as [string, unknown[]] };
   };
   const workstation = async (x: string) => {
-    const hash = createHash("sha256").update(randomUUID()).digest("hex"); const { code } = await rpc("create_pairing_code", [x, randomUUID()]);
+    const hash = hex(); const { code } = await rpc("create_pairing_code", [x, randomUUID()]);
     expect(await rpc("pair_device", [code, "race laptop", hash])).toMatchObject({ status: "paired" }); return hash;
   };
-  it("an AI request that waits on the users row while the end runs is queued just after it, and the check before the send ends it", async () => {
-    const { x, ask } = await requester(true); const [{ cap }] = (await db.query<{ cap: string }>(`select cap_usd::text as cap from org_policy where id = 1`)).rows;
-    await db.query(`update org_policy set cap_usd = cap_usd + 1000 where id = 1`);   // room for one paid request; put back below
-    const o = await during(x, ask).finally(() => db.query(`update org_policy set cap_usd = $1 where id = 1`, [cap]));
-    expect(o.ok && o.r).toMatchObject({ status: "queued" });
-    const job = (o.ok ? o.r : {}).job_id as string;
-    expect(await rpc("cloud_claim", [job])).toEqual({ status: "refused", job_id: job, reason: "sdd:requester_not_member" });
-    expect((await db.query(`select status, refusal_reason from inference_jobs where id = $1`, [job])).rows).toEqual([{ status: "refused", refusal_reason: "requester_not_member" }]);
+  it("a cloud request that waits while the end runs is refused, and nothing is recorded or reserved", async () => {
+    const { x, ask } = await requester(true); refused(await during(x, ask), /\[C-06-membership\]/);
+    expect((await db.query(`select 1 from inference_jobs where created_by = $1`, [x])).rows).toEqual([]);
   }, 120_000);
-  it("the same for a workstation: the old one is refused, and one paired after a new admission does not get the request", async () => {
-    const { x, ask } = await requester(false); const old = await workstation(x); const o = await during(x, ask); expect(o.ok && o.r).toMatchObject({ status: "queued" });
-    await expect(rpc("connector_claim", [old])).rejects.toThrow(/\[sdd:record_missing\]/);
+  it("a request of an agent identity that waits while the agent is retired is refused", async () => {
+    const a = await agent(U.stephen); const { project, ask } = await requester(true); await db.query(`insert into memberships (project_id, user_id, created_by) values ($1, $2, $3)`, [project, a, U.stephen]);
+    refused(await during(a, [ask[0], [...ask[1].slice(0, 4), a, randomUUID()]], ["retire_service_identity", [a, U.stephen, randomUUID()]]), /\[C-06-membership\]/);
+    expect((await db.query(`select 1 from inference_jobs where created_by = $1`, [a])).rows).toEqual([]);
+  }, 120_000);
+  it("a request that comes first is ended by the end that waits for it", async () => {
+    const { x, ask } = await requester(false); const end = [x, "race", U.stephen, randomUUID()];
+    await withSessions(db, 2, async ([a, b]) => {
+      await a.query("begin"); const [{ r }] = (await a.query<{ r: Record<string, string> }>(call(...ask), ask[1])).rows; expect(r.status).toBe("queued");
+      const pb = settle(b.query(call("end_admission", end), end)); await blockedOn(b, a, "the end to wait for the request"); await a.query("commit");
+      const o = await pb; noDeadlock(o, "the end after the request"); expect(o.ok && o.r).toMatchObject({ status: "ended", requests_ended: 1 });
+      expect((await db.query(`select status, refusal_reason from inference_jobs where id = $1`, [r.job_id])).rows).toEqual([{ status: "refused", refusal_reason: "requester_not_member" }]);
+    });
+  }, 120_000);
+  it("a new pairing code, a redeemed code and a new direction token each wait for the end, and then are refused", async () => {
+    const x = await person(); refused(await during(x, ["create_pairing_code", [x, randomUUID()]]), /\[core:not_admitted\]/);
+    const z = await person(); refused(await during(z, ["create_direction_token", [await agent(U.stephen), "race", new Date(Date.now() + 3_600_000).toISOString(), hex(), z, randomUUID()]]), /\[god:direction_not_admitted\]/);
+    const y = await person(); const { code } = await rpc("create_pairing_code", [y, randomUUID()]);
+    const paired = await during(y, ["pair_device", [code, "race laptop", hex()]]);
+    expect(paired.ok && paired.r).toEqual({ status: "refused", reason: "sdd:pairing_invalid" });
+    expect((await db.query(`select 1 from pairing_codes where user_id = any($1) and used_at is null union all select 1 from devices where user_id = any($1) union all select 1 from god_direction_tokens where person = any($1)`, [[x, y, z]])).rows).toEqual([]);
+  }, 120_000);
+  it("a code that is redeemed after the end has the users row, and before it comes to the codes, makes no deadlock", async () => {
+    const x = await person(); const { code } = await rpc("create_pairing_code", [x, randomUUID()]); const end = [x, "race", U.stephen, randomUUID()];
+    await withSessions(db, 2, async ([a, b]) => {
+      await a.query("begin"); await a.query(`select 1 from users where id = $1 for update`, [x]);   // the first lock of the end
+      const p = [code, "race laptop", hex()]; const pb = settle(b.query(call("pair_device", p), p)); await blockedOn(b, a, "the pairing to wait for the users row");
+      const e = await settle(a.query(call("end_admission", end), end)); noDeadlock(e, "the end"); expect(e.ok && e.r).toMatchObject({ status: "ended" });
+      await a.query("commit"); const o = await pb; noDeadlock(o, "the pairing"); expect(o.ok && o.r).toEqual({ status: "refused", reason: "sdd:pairing_invalid" });
+    });
+  }, 120_000);
+  it("a workstation request that waits while the end runs does not wait for a new admission", async () => {
+    const { x, project, ask } = await requester(false); const o = await during(x, ask);
     await rpc("admit_user", [x, (await db.query<{ email: string }>(`select email from users where id = $1`, [x])).rows[0].email, U.stephen, randomUUID()]);
+    await db.query(`insert into memberships (project_id, user_id, created_by) values ($1, $2, $3)`, [project, x, U.stephen]);
     expect(await rpc("connector_claim", [await workstation(x)])).toEqual({ status: "none" });
-    expect((await db.query(`select device_id, attempts from inference_jobs where id = $1`, [(o.ok ? o.r : {}).job_id])).rows).toEqual([{ device_id: null, attempts: 0 }]);
+    refused(o, /\[C-06-membership\]/);
+    expect((await db.query(`select 1 from inference_jobs where created_by = $1`, [x])).rows).toEqual([]);
   }, 120_000);
 });
 

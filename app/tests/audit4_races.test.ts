@@ -306,8 +306,8 @@ describe.skipIf(!REMOTE)("audit: no grant outlives an admission end (0135, REQ-K
   it("pair_device waiting on an end is refused; no device is left", async () => {
     const x = await person(); const code = await pairingCode(x);
     await withSessions(db, 2, async ([a, b]) => {
-      const r = await race(a, b, endAdmission(x), pair(code));
-      expect(r.a.status).toBe("ended"); refusedNotAdmitted(r.b);
+      const r = await race(a, b, endAdmission(x), pair(code));   // the end ends the code too (0250), so the code is not valid now
+      expect(r.a.status).toBe("ended"); expect(ok(r.b)).toEqual({ status: "refused", reason: "sdd:pairing_invalid" });
     });
     expect(await liveDevices(x)).toBe(0);
   });
