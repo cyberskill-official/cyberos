@@ -128,7 +128,11 @@ describe("a declined request follows its act (DEC-573; AC-INB-01)", () => {
     await q(`update service_credentials set expires_at = now() + interval '30 days' where identity = $1`, [agent]);
   });
   it("a withdrawn request, a recorded stale one and a declined one of another digest or another revision do not change", async () => {
-    const rev = await f.revision(await newPackage(), member); const other = await f.revision(await newPackage(), member);
+    const rev = await f.revision(await newPackage(), member);
+    // another package with the same content, so its revision has the same digest: only the subject tells the two apart
+    const same = (await q<{ content: unknown }>(`select content from package_revisions where id = $1`, [rev.id]))[0].content;
+    const made = await rpc("create_revision", [await newPackage(), null, JSON.stringify(same), member, rid()]); const other: Rev = { id: made.revision_id, sha: made.content_sha256 };
+    expect(other.sha).toBe(rev.sha);
     const [withdrawn, stale, digest, elsewhere] = [await raise("gate1", { revision: rev.id }), await raise("gate1", { revision: rev.id }),
       await raise("gate1", { revision: rev.id }), await raise("gate1", { revision: other.id })];
     await rpc("withdraw_request", [withdrawn.id, member, rid()]);
@@ -246,6 +250,36 @@ describe("the migration on an installation that already has requests", () => {
         [rev.id, applied.act_id]);
       expect([await read(gate), await read(ra)]).toEqual([{ state: "granted", closed: at.gate }, { state: "granted", closed: at.act }]);
       expect([await read(rc), await read(other)]).toEqual(kept);
+    } finally { await old.close(); }
+  }, 120_000);
+  it("0252: a pending request for the constitution without its mark becomes stale, and each other request stays as it is (ADR-019 point 2)", async () => {
+    const dir = join(process.cwd(), "supabase", "migrations");
+    const file = readdirSync(dir).find((x) => x.endsWith("_inbox_constitution_path.sql"))!;
+    const old = await openLocalAt(String(Number(file.slice(0, 4)) - 1).padStart(4, "0")); const db = old as unknown as Db;
+    try {
+      await seed(db);
+      const g = teamFixtures(() => db);
+      const a = await g.person("A"); const m = await g.person("M"); const other = await g.person("O");
+      const { project: p } = await g.project(a, [m, other]);
+      const digest = createHash("sha256").update("text").digest("hex");
+      const ask = async (path: string, mark?: boolean, who = m) => (await g.rpc("raise_request", ["approved_text_change", p,
+        JSON.stringify({ path, sha256: digest, ...(mark === undefined ? {} : { constitution: mark }) }), ...words, who, rid()])).request.id as string;
+      const plain = await ask("docs/constitution.md"); const saysNo = await ask("Docs/Constitution.md", false);
+      const kept = [await ask("docs/constitution.md", true, other), await ask("docs/other.md"), await ask("DOCS/constitution.md")];
+      await g.rpc("decline_request", [kept[2], a, rid()]);
+      const read = async (id: string) => (await db.query<{ state: string; closed: boolean; granter: string }>(
+        `select r.state, r.closed_at is not null as closed, who_grants(r.id) as granter from approval_requests r where id = $1`, [id])).rows[0];
+      const before = await Promise.all(kept.map(read));
+      expect(await read(plain)).toMatchObject({ state: "pending", granter: a });   // the approver could grant it
+      const notices: string[] = [];
+      await old.exec(readFileSync(join(dir, file), "utf8"), { onNotice: (n) => { notices.push(n.message ?? ""); } });
+      expect(notices).toContain("inbox_constitution_path: 2 pending requests for the constitution without its mark are now stale; their raisers ask again");
+      for (const id of [plain, saysNo]) {
+        expect(await read(id)).toMatchObject({ state: "stale", closed: true });
+        expect(await g.rpc("grant_request", [id, a, rid()]).then((r) => r.status, () => "refused")).not.toBe("granted");
+      }
+      expect(await Promise.all(kept.map(read))).toEqual(before);
+      expect(before.map((x) => x.state)).toEqual(["pending", "pending", "declined"]);
     } finally { await old.close(); }
   }, 120_000);
 });
