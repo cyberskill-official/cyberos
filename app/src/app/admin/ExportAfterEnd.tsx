@@ -7,7 +7,7 @@ import { refusal } from "@/ui/refusal";
 import { EXPORT_WARNING, ExportSummary, type ExportManifest } from "@/ui/ExportSummary";
 /** What the archive has and what it does not have, as export_project_archive writes it. The records it lacks are an open item
  *  (ent01-06-archive-records): change both sentences, and docs/guide/org-admin.md, when the archive gets them. */
-export const ARCHIVE_HAS = "Each export has the package revisions, the decisions, the reviews, the independent reviews and the draft versions of the project, and the times of its decisions and saved drafts.";
+export const ARCHIVE_HAS = "Each export has the package revisions, the decisions, the reviews, the independent reviews and the draft versions of the project. It also has the times of the decisions and of the saved drafts.";
 export const ARCHIVE_LACKS = "It does not have the other records, for example deliveries, evidence, contributions, assessments, findings, proofs and members. It lists the attached files by fingerprint, without their content. In the summary of an export, \"Complete\" is only about these files.";
 /** The export after the end of the entitlement (T-ENT01-06; REQ-ENT-05, DEC-593) on the Modules tab: the organization owner exports each
  *  project, also one they are not a member of. The server gives the list (projects_for_final_export) and decides each export again. The
