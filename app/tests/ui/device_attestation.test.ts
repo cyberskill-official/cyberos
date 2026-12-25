@@ -72,7 +72,7 @@ describe("why a device has no current attestation", () => {
   it("a revoked device names who revoked it, or says that it is not recorded (state audit L-9)", () => {
     const text = (by: string | null) => revokedDeviceText({ revoked_at: "2026-10-05T00:00:00.000Z", revoked_by: by }, "me", at);
     expect(text("me")).toBe("revoked at 2026-10-05T00:00:00.000Z by you");
-    expect(text("s")).toBe("revoked at 2026-10-05T00:00:00.000Z by an organization owner or a GOD holder");
+    expect(text("s")).toBe("revoked at 2026-10-05T00:00:00.000Z by an organization owner or a holder of the override right");
     expect(text(null)).toBe("revoked at 2026-10-05T00:00:00.000Z; who did it is not recorded");
   });
   it("the owner's page says it per device", async () => {
