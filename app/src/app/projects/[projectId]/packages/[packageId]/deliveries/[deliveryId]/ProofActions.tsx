@@ -11,7 +11,7 @@ import { placedRun } from "@/ui/outcomes";
  *  and its generation contract is approved for the revision (REQ-TEAM-04, REQ-J05-08). */
 export type NamedRun = { id: string; kind: string; output_commit: string | null; recorded_by: string;
   proof: { verdict: string; assessor: string; at: string } | null; can_prove: boolean;
-  /** 0254: why no proof of this run counts at Gate 2, whoever records it, or null */
+  /** 0266: why no proof of this run counts at Gate 2, whoever records it, or null */
   contract_refusal: ProofContractRefusal | null;
   /** 0133 (review R2-M-1): full separation, the evidence reviewer's newest proof, recorded but not counted at Gate 2, and why */
   uncounted_proof: { verdict: string; assessor: string; at: string; reason: UncountedProofReason | null } | null };

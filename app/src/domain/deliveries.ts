@@ -16,7 +16,7 @@ export type SubmitInput = { packageId: string; deliveryId: string | null; title:
 /** Whose turn a blocker is on the stage of a package (StageFacts): the submitter's, with a new version; the person's who assesses;
  *  or, for a blocking finding, the project approver's or the raiser's, who resolve it (REQ-J05-02). */
 export type BlockerTurn = "submitter" | "evidence reviewer" | "finding resolver";
-/** Every code that acceptance_blockers returns (migration 0255, tested equal; REQ-J05-02, AC-101), with whose turn it is. A blocker is
+/** Every code that acceptance_blockers returns (migration 0267, tested equal; REQ-J05-02, AC-101), with whose turn it is. A blocker is
  *  `[<code>] <sentence>`. A screen decides by the code, never by the sentence: the sentence holds text that people write, and its words
  *  can change. `assess`: the blocker asks for an assessment of a criterion, so the delivery stays in review (REQ-DAY-10).
  *  - The two run codes are the submitter's: a new version of an output with no such run, or of a revision whose tasks include the work,

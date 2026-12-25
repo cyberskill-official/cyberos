@@ -125,7 +125,7 @@ begin
   if not found then raise exception 'ERR_NOT_FOUND: [sdd:record_missing] The record named does not exist.' using errcode = 'P0002'; end if;
   if not is_current_member(v_project, p_actor) then if not god_set_aside_record('C-06-membership', 'packages', p_package) then raise exception 'ERR_NOT_FOUND: [C-06-membership] This needs an admitted member of the project.' using errcode = 'P0002'; end if; end if;
   return coalesce((select jsonb_agg(jsonb_build_object('id', d.id, 'title', d.title, 'created_at', d.created_at,
-      'latest_at', (select max(s.created_at) from submissions s where s.delivery_id = d.id),   -- 0255: the stage follows the newest version
+      'latest_at', (select max(s.created_at) from submissions s where s.delivery_id = d.id),   -- 0267: the stage follows the newest version
       'latest_version', (select max(version) from submissions s where s.delivery_id = d.id),
       'latest_blockers', (select submission_blockers(s.id) from submissions s where s.delivery_id = d.id order by s.version desc limit 1)) order by d.created_at desc)
     from deliveries d where d.package_id = p_package), '[]'::jsonb);
