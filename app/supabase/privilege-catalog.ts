@@ -680,4 +680,8 @@ export const NO_CLIENT_ACCESS: readonly NoClientEntry[] = [
     reason: "S's switch of remote MCP in the signed-in session (REQ-CH-04, REQ-CH-06); the service role's, called with the actor" },
   { kind: "function", object: "public.owner_act_of_shared(text, uuid, jsonb)", since: "0257",
     reason: "whether a call of save_provider_key, remove_provider_key or add_member is the act of S (REQ-CH-06); called only by these functions and propose_god_act" },
+  { kind: "function", object: "public.pairing_code_open(pairing_codes)", since: "0265",
+    reason: "whether a workstation pairing code is open (DEC-248 clause 2); called only by pair_device, export_snapshot and has_open_pairing_code" },
+  { kind: "function", object: "public.has_open_pairing_code(uuid)", since: "0265",
+    reason: "whether the person has an open pairing code, for the page My workstation; the service role's, called with the signed-in person" },
 ];

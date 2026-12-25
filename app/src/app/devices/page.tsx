@@ -41,10 +41,10 @@ export default async function DevicesPage() {
   }
   const until = (a: CurrentAttestation) => when(attestationEnds(a));
   // the person's own pairing code still open (issued, unused, not expired): step 1 done before the device is paired
-  // (expiry compared here, as a time: only the person's unused codes are read, a handful at most)
-  const { data: codes, error: codeError } = await db.from("pairing_codes").select("expires_at").eq("user_id", actorId).is("used_at", null);
+  // the database decides whether a code is open, on its own clock (pairing_code_open, 0265)
+  const { data: open, error: codeError } = await db.rpc("has_open_pairing_code", { p_user: actorId });
   if (codeError) console.error("devices: pairing code read failed:", codeError.message);
-  const openCode = (codes ?? []).some((c) => new Date(c.expires_at as string).getTime() > Date.now());
+  const openCode = open === true;
   const active = (devices ?? []).filter((d) => !d.revoked_at);
   const steps = workstationSteps({ admitted: meError ? null : !!me?.admitted_at, openCode, paired: active.length > 0,
     confirmed: active.some((d) => current.has(d.id as string)) });
