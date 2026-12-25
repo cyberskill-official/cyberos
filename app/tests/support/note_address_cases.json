@@ -19,6 +19,8 @@
     "mailto:notes@example.com",
     "notes@example..com",
     "notes@-example.com",
+    "notes@example.xn---",
+    "notes@example.xn--a-",
     "notes@example-.com",
     ".notes@example.com",
     "notes.@example.com",

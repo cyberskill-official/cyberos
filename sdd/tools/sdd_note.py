@@ -75,7 +75,7 @@ ORIGIN_RE = re.compile(rf"https://{_LABEL}(?:\.{_LABEL})*(?::[0-9]{{1,5}})?(?:/[
 # the application has the same form (noteAddress in app/src/config/installation.ts); app/tests/support/note_address_cases.json has
 # the cases for both sides
 _ATOM = "[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+"
-EMAIL_RE = re.compile(rf"{_ATOM}(?:\.{_ATOM})*@(?:{_LABEL}\.)+(?:[A-Za-z]{{2,63}}|[Xx][Nn]--[A-Za-z0-9-]{{1,59}})")
+EMAIL_RE = re.compile(rf"{_ATOM}(?:\.{_ATOM})*@(?:{_LABEL}\.)+(?:[A-Za-z]{{2,63}}|[Xx][Nn]--[A-Za-z0-9-]{{0,58}}[A-Za-z0-9])")
 # The characters that can hide or reorder text in a terminal or on an issue page: the control characters without the tab and the
 # ends of a line, the line separator U+2028 and the paragraph separator U+2029 (nobody types them, a screen can show nothing for
 # them, and a key can hide in them), the direction embeddings, overrides and isolates, and the tag characters, which nobody can see. The marks
@@ -418,12 +418,13 @@ def by_email(address):
             else "This release names no email address for notes. Ask the operator of your installation where to send the file.")
 
 
-def _default_export(root, first, text):
+def _default_export(root, module, text):
     """The export file that `send` writes without --export: beside the notes, where the project-content rule does not read. Its
-    name holds a part of the SHA-256 of the text, so another text gets another file."""
+    name is the module and a part of the SHA-256 of the text, so another text gets another file. The name goes out with the file,
+    and the preview does not show it. So it holds nothing of the note file's name, which no check reads."""
     try: d = _notes_dir(Path(root))
     except OSError as e: raise Refused("export-not-written", f"{NOTES_DIR}: {e.strerror}") from None
-    return d / f"{Path(first).stem}-{hashlib.sha256(text.encode('utf-8')).hexdigest()[:12]}.txt"
+    return d / f"{module}-{hashlib.sha256(text.encode('utf-8')).hexdigest()[:12]}.txt"
 
 
 def _write_export(p, text):
@@ -464,7 +465,7 @@ def send(root, paths, export=None, out=print):
     origin, by = config["origins"].get(pv["module"]), by_email(config["address"])
     if export is None and origin is None:
         out("this release names no origin repository for the module, so there is no prefilled issue. The export file has the text.")
-        p = _default_export(root, paths[0], pv["text"])
+        p = _default_export(root, pv["module"], pv["text"])
         if p.is_file() and not p.is_symlink() and p.read_bytes() == pv["text"].encode("utf-8"):
             out(f"the export file is there already, with this text: {p}"); out(by); return pv
         export = p

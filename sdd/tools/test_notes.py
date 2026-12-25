@@ -10,7 +10,7 @@ version the kit pins (the gate puts it on PATH); without it they are skipped, an
 
   python3 -m unittest sdd/tools/test_notes.py
 """
-import contextlib, io, json, os, re, shutil, socket, subprocess, sys, tempfile, unittest, unittest.mock, urllib.parse, urllib.request
+import contextlib, hashlib, io, json, os, re, shutil, socket, subprocess, sys, tempfile, unittest, unittest.mock, urllib.parse, urllib.request
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -410,7 +410,7 @@ class Notes(unittest.TestCase):
                     pv, out, err = self.send(path); self.assertIsNone(err, out)
                     self.assertNotIn("http", out); self.assertIn("names no origin repository", out)
                     lines = out.splitlines(); self.assertEqual(lines[-1], last)
-                    (file,) = path.parent.glob("*.txt"); self.assertRegex(file.name, r"^sdd-1-[0-9a-f]{12}\.txt$")
+                    (file,) = path.parent.glob("*.txt"); self.assertRegex(file.name, r"^sdd-[0-9a-f]{12}\.txt$")
                     self.assertIn(f"export file written: {file}", lines[-2])
                     self.assertEqual(file.read_text(encoding="utf-8"), pv["text"])
                     # the same send again: the file is there, and it is not project content
@@ -428,6 +428,14 @@ class Notes(unittest.TestCase):
             self.assertIsNone(self.send(path, export=named)[2]); self.assertEqual(list(path.parent.glob("*.txt")), []); self.assertTrue(named.is_file())
             self.assertEqual(self.send(self.note(problem=PLAN_LINE))[2].code, "flagged"); self.assertEqual(list(path.parent.glob("*.txt")), [])
         self.assertEqual(self.calls, [], "the tool made a request")
+
+    def test_the_name_of_the_export_file_holds_nothing_of_the_note_files_name(self):   # the name goes out with the file (T-NOTE01-03)
+        path = self.note(); renamed = path.with_name("Example Client merger plan.md"); path.rename(renamed); self.config({"address": ADDRESS})
+        with unittest.mock.patch.object(sdd_note, "secret_flags", lambda t: []):
+            pv, out, err = self.send(renamed)
+        self.assertIsNone(err, out)
+        (file,) = renamed.parent.glob("*.txt")
+        self.assertEqual(file.name, f"sdd-{hashlib.sha256(pv['text'].encode('utf-8')).hexdigest()[:12]}.txt")
 
     def test_the_default_export_leaves_no_way_out_of_the_repository(self):
         out_dir = Path(tempfile.mkdtemp()); self.addCleanup(shutil.rmtree, out_dir, ignore_errors=True)
