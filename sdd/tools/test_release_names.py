@@ -9,6 +9,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
+import release_names
 from release_names import name_problems, operator_line, shell_tag, shell_version
 
 JAN = datetime(2027, 1, 15, 12, tzinfo=timezone.utc)
@@ -26,6 +27,7 @@ class Names(unittest.TestCase):
         cases = (("sdd", "2027.01.1", [], "bad_form"), ("sdd", "2025.1.1", [], "old_form"), ("sdd", "2027.13.1", [], "bad_month"),
                  ("kit", "2027.1.1-candidate.1", [], "no_candidates"), ("sdd", "2027.1.2", [], "wrong_build"),
                  ("sdd", "2027.2.1-candidate.2", ["sdd-v2027.1.1-candidate.1"], "wrong_name"), ("sdd", "2027.2.1", [], "wrong_month"),
+                 ("sdd", "2027.1.1-candidate.2", [], "wrong_candidate"),
                  ("web", "2027.1.1", [], "unknown_module"))
         for module, name, tags, code in cases:
             with self.subTest(name=name, code=code):
@@ -74,11 +76,28 @@ class Names(unittest.TestCase):
         self.bad("sdd", "2027.3.1", pub, "first published candidate is named 2027.1.1", march)
         self.bad("sdd", "2027.3.1-candidate.4", pub, "first published candidate is named 2027.1.1", march)
 
-    def test_a_refused_tag_uses_up_no_build_number(self):
-        # candidate.1 was refused (its run failed, so it is not in the published list): candidate.2 is the first
-        # candidate, named by its own build month; a refused release leaves the counter where it was
-        self.ok("sdd", "2027.1.1-candidate.2", [])
+    def test_a_refused_tag_uses_up_no_number(self):
+        # candidate.1 was refused or its run failed, so it is not in the published list: the owner deletes its tag and
+        # pushes candidate.1 again (REQ-VER-04, AC-102); a refused release leaves the counter where it was
+        self.ok("sdd", "2027.1.1-candidate.1", [])
+        self.bad("sdd", "2027.1.1-candidate.2", [], "the candidate number must be 1, because build 1 has no published candidate")
         self.ok("sdd", "2027.1.2", ["sdd-v2027.1.1"])
+
+    def test_a_candidate_number_is_exactly_one_above_the_newest_published_candidate(self):   # T-STATE02-07, AC-102, TOOL-10
+        pub = ["sdd-v2027.1.1-candidate.1", "sdd-v2027.1.1", "sdd-v2027.1.2-candidate.1", "sdd-v2027.1.2-candidate.2", "apps-v2027.1.2-candidate.8"]
+        self.ok("sdd", "2027.1.2-candidate.3", pub)
+        for n in (1, 4, 7, 999999):
+            self.bad("sdd", f"2027.1.2-candidate.{n}", pub, "[release:wrong_candidate] ")
+        self.bad("sdd", "2027.1.2-candidate.4", pub, "must be 3, one above the newest published candidate of build 2 (candidate 2)")
+        for module in ("sdd", "apps"):   # no published candidate: only number 1; the numbers compare as numbers, not as text
+            self.ok(module, "2027.1.1-candidate.1", [])
+            self.bad(module, "2027.1.1-candidate.7", [], "the candidate number must be 1")
+            self.ok(module, "2027.1.1-candidate.11", [f"2027.1.1-candidate.{n}" for n in (9, 10)])
+        self.ok("sdd", "2027.1.2-candidate.2", pub)   # a new run of the newest tag reads the same list
+        self.ok("sdd", "2027.1.2", pub)   # a release has no candidate number
+        # a refusal for another reason names no number that would mislead
+        self.assertNotIn("wrong_candidate", "".join(name_problems("sdd", "2027.1.5-candidate.3", pub, JAN)))
+        self.assertNotIn("wrong_candidate", "".join(name_problems("kit", "2027.1.1-candidate.3", [], JAN)))
 
     def test_the_list_is_per_module_and_ignores_the_name_itself(self):
         self.ok("kit", "2027.1.1", ["sdd-v2027.1.1", "sdd-v2027.1.2", "apps-v2027.1.1"])
@@ -101,6 +120,14 @@ class Shells(unittest.TestCase):   # T-VER01-04: the one parse of a shell tag
         self.assertEqual(shell_version("apps-v2027.1.3-candidate.2"), ("2027.1.3", "3.2"))
         for bad in ("apps-v2027.1.3", "apps-v2027.01.3-candidate.2", "sdd-v2027.1.3-candidate.2", "apps-v0.1.0-candidate.1"):
             with self.assertRaises(ValueError): shell_version(bad)
+
+    def test_the_docstring_says_how_a_candidate_is_pushed_again(self):   # T-STATE02-07 (R14)
+        doc = " ".join(release_names.__doc__.split())
+        shell = doc[doc.index("release_names.py shell-tag"):doc.index("release_names.py shell-version")]
+        for text in (doc[doc.index("The checks (name_problems)"):], shell):
+            self.assertIn("a refused candidate again under the number that the check expects", text)
+            self.assertIn("again under the same number", text)
+        self.assertNotIn("is retried as the next candidate number", doc)
 
     def test_a_retried_candidate_on_the_same_commit_is_the_one_taken(self):
         self.assertEqual(shell_tag(["apps-v2027.1.3-candidate.1", "apps-v2027.1.3-candidate.10", "apps-v2027.1.2", "kit-v2027.1.9-candidate.99"]),
@@ -134,8 +161,12 @@ class Cli(unittest.TestCase):
             (Path(d) / "p").write_text("apps-v2027.1.2\n")
             run = lambda tag, at: subprocess.run([sys.executable, str(HERE / "release_names.py"), "shell-version", "--tag", tag,
                                                   "--published", str(Path(d) / "p"), "--at", at], capture_output=True, text=True)
+            (Path(d) / "p").write_text("apps-v2027.1.2\napps-v2027.1.3-candidate.1\n")
             r = run("apps-v2027.1.3-candidate.2", "2027-01-20T00:00:00Z")
             self.assertEqual((r.returncode, r.stdout.strip()), (0, "MARKETING_VERSION=2027.1.3 CURRENT_PROJECT_VERSION=3.2"), r.stderr)
+            (Path(d) / "p").write_text("apps-v2027.1.2\n")
+            r = run("apps-v2027.1.3-candidate.2", "2027-01-20T00:00:00Z")   # the shells take the same number check (AC-102)
+            self.assertEqual((r.returncode, r.stdout), (1, "")); self.assertIn("[release:wrong_candidate] ", r.stderr)
             r = run("apps-v2027.1.3-candidate.1", "2027-02-01T00:00:00Z")
             self.assertEqual(r.returncode, 1); self.assertIn("the build's month in UTC, 2027.2", r.stderr)
 

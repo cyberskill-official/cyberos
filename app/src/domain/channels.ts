@@ -89,6 +89,16 @@ export const APPROVAL_FUNCTIONS = ["gate1_approve", "gate2_accept", "approve_god
  *  T-GOD03-02). */
 export const SESSION_ONLY_GOD_FUNCTIONS = ["grant_god", "revoke_god", "correct_god_entry", "set_answerable_person"] as const satisfies readonly (typeof APPROVAL_FUNCTIONS)[number][];
 
+/** The session-only functions that no GOD act runs (REQ-CH-06; ADR-017 point 4; revision v0.43, DEC-574, DEC-578; T-NOTE01-01): the
+ *  send of a note. Its route is an approval route, so the reader refuses a bearer with approval_needs_session. The function takes
+ *  `p_channel` and first refuses every channel but `session`, with `[core:note_send_needs_session]` (god.ts GOD_NOT_A_RULE_CODES).
+ *  That code is a fact, so no act sets it aside. */
+export const SESSION_SEND_FUNCTIONS = ["send_notes"] as const;
+
+/** The reads that say what the caller may do in its channel (DEC-248 clause 2; T-NOTE01-01): the list of the notes gives may_send
+ *  with the function that the send asks (note_sender), so it does not offer a send to a credential. */
+export const CHANNEL_READ_FUNCTIONS = ["notes_view"] as const;
+
 /** The functions a route reaches that ask whether the caller holds GOD (ADR-017 point 2): each takes `p_channel` and asks the
  *  two-argument is_current_god with it, so a paired credential is never a GOD holding (`paired_not_god`). */
 export const ACTOR_GOD_FUNCTIONS = ["delivery_view", "god_entries_for_project", "god_record_view", "god_subject_digest", "package_view",
@@ -117,7 +127,7 @@ export const ACTOR_GOD_FUNCTIONS = ["delivery_view", "god_entries_for_project", 
  *  Some functions ask is_current_god about another person: the subject of an act, the holder of an act, or a listed person.
  *  They pass the channel `session`, because they read that person's holding as it is. The connector's identity claim passes
  *  `agent`, because only the credential of an agent or a service identity reaches it. */
-export const CHANNEL_FUNCTIONS = [...APPROVAL_FUNCTIONS, ...ACTOR_GOD_FUNCTIONS] as const;
+export const CHANNEL_FUNCTIONS = [...APPROVAL_FUNCTIONS, ...SESSION_SEND_FUNCTIONS, ...CHANNEL_READ_FUNCTIONS, ...ACTOR_GOD_FUNCTIONS] as const;
 export const takesChannel = (fn: string): boolean => (CHANNEL_FUNCTIONS as readonly string[]).includes(fn);
 
 /** The parameters of the pairing flows that are never logged (REQ-CH-08): the reader removes them from what it logs. */

@@ -11,7 +11,9 @@ One check for every module's release tools: the SDD application (tags sdd-v*), t
 {published_list}      Exit 0 with no problem, 1 with one line per problem.
   python3 sdd/tools/release_names.py shell-tag < TAGS
       of the apps-v* tags on the commit checked out (stdin, one per line), the one a shell build takes: the highest
-      candidate number of the newest build, so a candidate retried on the same commit takes the retry (T-VER01-04)
+      candidate number of the newest build, so the next candidate on the same commit takes its own build (T-VER01-04).
+      The owner pushes a refused candidate again under the number that the check expects, after he deletes its tag; he
+      pushes a failed candidate of the SDD application again under the same number, after he deletes its tag (REQ-VER-04)
   python3 sdd/tools/release_names.py shell-version --tag TAG [--published FILE] [--at ISO]
       print the shells' build settings for an apps-v*-candidate.N tag: MARKETING_VERSION=YEAR.MONTH.BUILD (no candidate
       suffix) CURRENT_PROJECT_VERSION=BUILD.N; with --published, the name check first (REQ-VER-04)
@@ -30,8 +32,11 @@ YEAR.MONTH equal to the UTC month of `built_at` for the build's first candidate,
 published candidate (the kit builds no candidates: its release build is its first candidate), and otherwise equal to the
 name of that build's first published candidate, so every candidate and the release of a build share its name. Tags of
 the old form (X.Y.Z with X below FIRST_YEAR) are read and ignored for the counter; nothing is renamed. Because the
-counter reads published releases only, a refused tag uses up no BUILD number, and a refused candidate is retried as the
-next candidate number of the same build. Each refusal begins with its code, [release:<code>], before its sentence (DEC-540
+counter reads published releases only, a refused tag uses up no BUILD number. The number N of a candidate is exactly one
+above the newest published candidate of its build, or 1 when the build has none (T-STATE02-07, REQ-VER-04). The owner of
+the repository pushes a refused candidate again under the number that the check expects: the same number, unless that
+number caused the refusal. He pushes a candidate of the SDD application whose release run did not succeed again under the
+same number. He deletes the old tag first and records each deletion. Each refusal begins with its code, [release:<code>], before its sentence (DEC-540
 Q4; ver01-review-lows L-6). Standard library only (Python 3.10+).
 """
 import argparse, textwrap, re, sys
@@ -86,7 +91,7 @@ def name_problems(module, name, tags, built_at):
                    (f" (build {newest})" if newest else " (none yet)"))
     firsts = sorted((c, y, mo) for y, mo, b, c in seen if b == build and c is not None)
     if firsts:
-        _, y, mo = firsts[0]
+        _, y, mo = firsts[0]   # the lowest number: the first candidate gives the build its name
         if (year, month) != (y, mo):
             out.append(f"[release:wrong_name] {name}: build {build}'s first published candidate is named {y}.{mo}.{build}; its candidates and release keep that name")
     else:
@@ -94,6 +99,12 @@ def name_problems(module, name, tags, built_at):
         if (year, month) != (utc.year, utc.month):
             out.append(f"[release:wrong_month] {name}: YEAR.MONTH must be the build's month in UTC, {utc.year}.{utc.month}, for the first candidate of a build"
                        + (" (the kit's release build is its first candidate)" if module == "kit" else ""))
+    # the number is judged only for the build that the check expects: a wrong BUILD has no expected number of its own
+    if cand is not None and CANDIDATES[module] and build == newest + 1:
+        last = firsts[-1][0] if firsts else 0
+        if cand != last + 1:
+            out.append(f"[release:wrong_candidate] {name}: the candidate number must be {last + 1}, " +
+                       (f"one above the newest published candidate of build {build} (candidate {last})" if last else f"because build {build} has no published candidate"))
     return out
 
 
