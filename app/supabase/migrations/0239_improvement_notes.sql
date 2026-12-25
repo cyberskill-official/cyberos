@@ -159,6 +159,14 @@ $$;
 revoke execute on function note_field(text) from public, anon, authenticated, service_role;
 
 -- the shape of a note's fields, one definition for write_note and edit_note; notes.ts gives the same limits to the screens
+-- true when a text has a character that can hide a part of it on a screen: a control character (not the tab and not the end of a line),
+-- a direction character, or a tag character (it carries text that no screen shows). A person decides from the preview, so a write and an edit refuse such a text, and the preview flags a
+-- stored one (noteText.ts HIDING, tested equal). A stored note with such a character stays readable, and an edit removes it.
+create function note_hides(p_text text) returns boolean
+language sql immutable set search_path = public as $$
+  select coalesce(p_text ~ '[\u0001-\u0008\u000B-\u001F\u007F-\u009F\u202A-\u202E\u2066-\u2069\U000E0000-\U000E007F]', false)
+$$;
+revoke execute on function note_hides(text) from public, anon, authenticated, service_role;
 create function note_shape_check(p_module text, p_module_version text, p_place text, p_problem text, p_proposal text, p_evidence text) returns void
 language plpgsql immutable set search_path = public as $$
 begin
@@ -167,6 +175,9 @@ begin
      or coalesce(length(p_problem), 0) not between 1 and 8000 or coalesce(length(p_proposal), 0) not between 1 and 8000
      or coalesce(length(p_evidence), 0) not between 1 and 8000 then
     raise exception 'ERR_UNPROCESSABLE: [core:input_shape] An input is not of the shape the operation takes: a note names a module and its version, the place in one line of 1 to 500 characters, and gives what went wrong, the proposed change and the evidence (1 to 8000 characters each)' using errcode = 'P0001';
+  end if;
+  if note_hides(p_place) or note_hides(p_problem) or note_hides(p_proposal) or note_hides(p_evidence) then
+    raise exception 'ERR_UNPROCESSABLE: [core:input_shape] An input is not of the shape the operation takes: a note has no control character, no direction character and no tag character, because these can hide text in the preview' using errcode = 'P0001';
   end if;
 end $$;
 revoke execute on function note_shape_check(text, text, text, text, text, text) from public, anon, authenticated, service_role;
@@ -253,6 +264,14 @@ end $$;
 revoke execute on function edit_note(uuid, text, text, text, text, text, text, text, uuid, uuid) from public, anon, authenticated;
 grant execute on function edit_note(uuid, text, text, text, text, text, text, text, uuid, uuid) to service_role;
 
+-- who sends a note: an admitted person, in the signed-in browser session only (REQ-NOTE-02, REQ-CH-06). The send and the may_send of
+-- the list use this one function, so the list never offers a send that is refused for the actor or for the channel.
+create function note_sender(p_actor uuid, p_via text) returns boolean
+language sql stable security definer set search_path = public as $$
+  select coalesce(p_via = 'session' and is_admitted(p_actor) and (select u.kind = 'person' from users u where u.id = p_actor), false)
+$$;
+revoke execute on function note_sender(uuid, text) from public, anon, authenticated, service_role;
+
 -- The stored answer holds the sent text: the secret scan read it before, and a repeated request must get it again.
 -- p_sha256s names the digest of each note of p_notes, in the same order: the text that the application checked and showed
 create function send_notes(p_notes uuid[], p_sha256s text[], p_actor uuid, p_request_id uuid, p_channel text default 'session') returns jsonb
@@ -277,7 +296,7 @@ begin
       raise exception 'ERR_NOT_FOUND: [core:record_missing] The record named does not exist: no such note' using errcode = 'P0002';
     end if;
   end loop;
-  if not is_admitted(p_actor) or (select kind from users where id = p_actor) is distinct from 'person' then
+  if not note_sender(p_actor, p_channel) then
     raise exception 'ERR_FORBIDDEN: [core:note_sender_not_person] Only a person sends a note, after the preview of its text.' using errcode = 'P0001';
   end if;
   if (select count(distinct (module, module_version)) from improvement_notes where id = any(p_notes)) <> 1 then
@@ -300,21 +319,32 @@ grant execute on function send_notes(uuid[], text[], uuid, uuid, text) to servic
 -- ---------------------------------------------------------------------------------------------------------------------------------
 -- the reads of the screens and the API
 
--- the 200 newest notes that the actor reads (of one project, when p_project names it), if there are more, and where the actor writes one
-create function notes_view(p_actor uuid, p_project uuid) returns jsonb
-language sql stable security definer set search_path = public as $$
+-- the 200 newest notes that the actor reads (of one project, when p_project names it), if there are more, and where the actor writes one.
+-- p_before names a note that the actor reads: the answer then has the notes older than it, so each note can be reached
+create function notes_view(p_actor uuid, p_project uuid, p_before uuid default null, p_channel text default 'session') returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare b improvement_notes;
+begin
+  if p_before is not null then
+    select * into b from improvement_notes n where n.id = p_before and note_reader(n, p_actor);
+    if not found then
+      raise exception 'ERR_NOT_FOUND: [core:record_missing] The record named does not exist: no such note' using errcode = 'P0002';
+    end if;
+  end if;
+  return (with x as materialized (select n as note from improvement_notes n
+      where (p_project is null or n.project_id = p_project) and (p_before is null or (n.written_at, n.id) < (b.written_at, b.id)) and note_reader(n, p_actor)
+      order by n.written_at desc, n.id desc limit 201)
   select jsonb_build_object(
-    'notes', coalesce((select jsonb_agg(note_json(m) order by m.written_at desc, m.id)
-       from (select n.* from improvement_notes n where (p_project is null or n.project_id = p_project) and note_reader(n, p_actor)
-              order by n.written_at desc, n.id limit 200) m), '[]'::jsonb),
-    'more', (select count(*) from (select 1 from improvement_notes n where (p_project is null or n.project_id = p_project) and note_reader(n, p_actor) limit 201) x) > 200,
+    'notes', coalesce((select jsonb_agg(note_json(m.note) order by (m.note).written_at desc, (m.note).id desc)
+       from (select x.note from x order by (x.note).written_at desc, (x.note).id desc limit 200) m), '[]'::jsonb),
+    'more', (select count(*) from x) > 200,
     'projects', coalesce((select jsonb_agg(jsonb_build_object('id', p.project_id, 'name', p.name) order by p.name, p.project_id) from my_projects(p_actor) p), '[]'::jsonb),
     'reads_outside', coalesce(is_admitted(p_actor) and is_org_admin(p_actor), false),
     'may_write', coalesce(is_admitted(p_actor) or agent_account_current(p_actor), false),
-    'may_send', coalesce(is_admitted(p_actor) and (select u.kind = 'person' from users u where u.id = p_actor), false))
-$$;
-revoke execute on function notes_view(uuid, uuid) from public, anon, authenticated;
-grant execute on function notes_view(uuid, uuid) to service_role;
+    'may_send', note_sender(p_actor, p_channel)));
+end $$;
+revoke execute on function notes_view(uuid, uuid, uuid, text) from public, anon, authenticated;
+grant execute on function notes_view(uuid, uuid, uuid, text) to service_role;
 
 create function note_view(p_note uuid, p_actor uuid) returns jsonb
 language sql stable security definer set search_path = public as $$

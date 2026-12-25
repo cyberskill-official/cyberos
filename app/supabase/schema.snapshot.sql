@@ -2770,7 +2770,7 @@ CREATE SEQUENCE public.projections_seq_seq AS bigint START 1 INCREMENT 1 MINVALU
 CREATE SEQUENCE public.proofs_seq_seq AS bigint START 1 INCREMENT 1 MINVALUE 1 MAXVALUE 9223372036854775807 OWNED BY proofs.seq;
 
 -- ==============================================================================================================
--- Functions (578 names, 592 signatures): final definitions after all migrations
+-- Functions (580 names, 594 signatures): final definitions after all migrations
 -- ==============================================================================================================
 
 -- acceptance_blockers
@@ -12257,6 +12257,17 @@ AS $function$
 $function$;
 -- no EXECUTE beyond the owner: FUNCTION public.note_files(p_notes uuid[], p_actor uuid)
 
+-- note_hides
+CREATE OR REPLACE FUNCTION public.note_hides(p_text text)
+ RETURNS boolean
+ LANGUAGE sql
+ IMMUTABLE
+ SET search_path TO 'public'
+AS $function$
+  select coalesce(p_text ~ '[\u0001-\u0008\u000B-\u001F\u007F-\u009F\u202A-\u202E\u2066-\u2069\U000E0000-\U000E007F]', false)
+$function$;
+-- no EXECUTE beyond the owner: FUNCTION public.note_hides(p_text text)
+
 -- note_json
 CREATE OR REPLACE FUNCTION public.note_json(n improvement_notes)
  RETURNS jsonb
@@ -12434,6 +12445,17 @@ AS $function$
 $function$;
 -- no EXECUTE beyond the owner: FUNCTION public.note_records()
 
+-- note_sender
+CREATE OR REPLACE FUNCTION public.note_sender(p_actor uuid, p_via text)
+ RETURNS boolean
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  select coalesce(p_via = 'session' and is_admitted(p_actor) and (select u.kind = 'person' from users u where u.id = p_actor), false)
+$function$;
+-- no EXECUTE beyond the owner: FUNCTION public.note_sender(p_actor uuid, p_via text)
+
 -- note_sha256
 CREATE OR REPLACE FUNCTION public.note_sha256(n improvement_notes)
  RETURNS text
@@ -12459,6 +12481,9 @@ begin
      or coalesce(length(p_problem), 0) not between 1 and 8000 or coalesce(length(p_proposal), 0) not between 1 and 8000
      or coalesce(length(p_evidence), 0) not between 1 and 8000 then
     raise exception 'ERR_UNPROCESSABLE: [core:input_shape] An input is not of the shape the operation takes: a note names a module and its version, the place in one line of 1 to 500 characters, and gives what went wrong, the proposed change and the evidence (1 to 8000 characters each)' using errcode = 'P0001';
+  end if;
+  if note_hides(p_place) or note_hides(p_problem) or note_hides(p_proposal) or note_hides(p_evidence) then
+    raise exception 'ERR_UNPROCESSABLE: [core:input_shape] An input is not of the shape the operation takes: a note has no control character, no direction character and no tag character, because these can hide text in the preview' using errcode = 'P0001';
   end if;
 end $function$;
 -- no EXECUTE beyond the owner: FUNCTION public.note_shape_check(p_module text, p_module_version text, p_place text, p_problem text, p_proposal text, p_evidence text)
@@ -12508,23 +12533,33 @@ $function$;
 GRANT EXECUTE ON FUNCTION public.note_view(p_note uuid, p_actor uuid) TO service_role;
 
 -- notes_view
-CREATE OR REPLACE FUNCTION public.notes_view(p_actor uuid, p_project uuid)
+CREATE OR REPLACE FUNCTION public.notes_view(p_actor uuid, p_project uuid, p_before uuid DEFAULT NULL::uuid, p_channel text DEFAULT 'session'::text)
  RETURNS jsonb
- LANGUAGE sql
+ LANGUAGE plpgsql
  STABLE SECURITY DEFINER
  SET search_path TO 'public'
 AS $function$
+declare b improvement_notes;
+begin
+  if p_before is not null then
+    select * into b from improvement_notes n where n.id = p_before and note_reader(n, p_actor);
+    if not found then
+      raise exception 'ERR_NOT_FOUND: [core:record_missing] The record named does not exist: no such note' using errcode = 'P0002';
+    end if;
+  end if;
+  return (with x as materialized (select n as note from improvement_notes n
+      where (p_project is null or n.project_id = p_project) and (p_before is null or (n.written_at, n.id) < (b.written_at, b.id)) and note_reader(n, p_actor)
+      order by n.written_at desc, n.id desc limit 201)
   select jsonb_build_object(
-    'notes', coalesce((select jsonb_agg(note_json(m) order by m.written_at desc, m.id)
-       from (select n.* from improvement_notes n where (p_project is null or n.project_id = p_project) and note_reader(n, p_actor)
-              order by n.written_at desc, n.id limit 200) m), '[]'::jsonb),
-    'more', (select count(*) from (select 1 from improvement_notes n where (p_project is null or n.project_id = p_project) and note_reader(n, p_actor) limit 201) x) > 200,
+    'notes', coalesce((select jsonb_agg(note_json(m.note) order by (m.note).written_at desc, (m.note).id desc)
+       from (select x.note from x order by (x.note).written_at desc, (x.note).id desc limit 200) m), '[]'::jsonb),
+    'more', (select count(*) from x) > 200,
     'projects', coalesce((select jsonb_agg(jsonb_build_object('id', p.project_id, 'name', p.name) order by p.name, p.project_id) from my_projects(p_actor) p), '[]'::jsonb),
     'reads_outside', coalesce(is_admitted(p_actor) and is_org_admin(p_actor), false),
     'may_write', coalesce(is_admitted(p_actor) or agent_account_current(p_actor), false),
-    'may_send', coalesce(is_admitted(p_actor) and (select u.kind = 'person' from users u where u.id = p_actor), false))
-$function$;
-GRANT EXECUTE ON FUNCTION public.notes_view(p_actor uuid, p_project uuid) TO service_role;
+    'may_send', note_sender(p_actor, p_channel)));
+end $function$;
+GRANT EXECUTE ON FUNCTION public.notes_view(p_actor uuid, p_project uuid, p_before uuid, p_channel text) TO service_role;
 
 -- notice_mail_settings
 CREATE OR REPLACE FUNCTION public.notice_mail_settings()
@@ -17420,7 +17455,7 @@ begin
       raise exception 'ERR_NOT_FOUND: [core:record_missing] The record named does not exist: no such note' using errcode = 'P0002';
     end if;
   end loop;
-  if not is_admitted(p_actor) or (select kind from users where id = p_actor) is distinct from 'person' then
+  if not note_sender(p_actor, p_channel) then
     raise exception 'ERR_FORBIDDEN: [core:note_sender_not_person] Only a person sends a note, after the preview of its text.' using errcode = 'P0001';
   end if;
   if (select count(distinct (module, module_version)) from improvement_notes where id = any(p_notes)) <> 1 then

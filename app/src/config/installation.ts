@@ -154,6 +154,10 @@ function bareHttps(raw: string, name: string, expect: string): URL {
   return u;
 }
 
+/** The release version of this build, or null when it is not the build of a release. next.config.ts fixes it at the build, so it is read
+ *  by member access: Next.js replaces exactly that form with the value. */
+export const releaseVersion = (): string | null => process.env.CYBEROS_RELEASE || null;
+
 /** MODULE_ORIGIN (T-NOTE01-01; spec REQ-NOTE-02): optional, no default. The address of the origin repository of the modules of this
  *  release, with no slash at its end. A sent module-improvement note opens as a prefilled issue there, in the browser of the person
  *  who sends it. The application makes no request to it. Null when unset (a send then gives the export file only), and refused with

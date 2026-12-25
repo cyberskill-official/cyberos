@@ -27,7 +27,8 @@ const rpc = async <T = Record<string, unknown>>(fn: string, args: unknown[]): Pr
   return (await db.query<{ r: T }>(`select ${fn}(${ph}) as r`, args)).rows[0].r;
 };
 const rid = () => randomUUID();
-// note_content_lines (T-NOTE01-01) only reads: it compares a note with the records by dynamic SQL, so a preview works in a window too
+// note_content_lines (T-NOTE01-01) only reads: it compares a note with the records by dynamic SQL. A preview works in a window
+// when each stored file has its digests; if not, record_object_lines refuses with core:maintenance
 const EXEMPT = ["approve_god_act", "authorize_object_access", "cancel_god_act", "create_direction_token", "note_content_lines", "propose_god_act", "resolve_paired_credential", "revoke_direction_token", "revoke_paired_credential", "set_maintenance", "use_god_act"];
 /** Carries the guard after its act is used, not first (DEC-386): left out of the guard-first check only. */
 const GUARD_AFTER_ACT = ["pair_device"];

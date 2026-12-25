@@ -25,18 +25,44 @@ export type Note = {
 };
 /** A note without its four texts, as the answer of a write and of an edit gives it (note_brief). The request log keeps each answer. */
 export type NoteBrief = Omit<Note, "place" | "problem" | "proposal" | "evidence">;
-/** `notes` has the newest 200, and `more` says that the actor reads others. `projects` are those where the actor writes a note. `reads_outside`: the actor reads the notes written outside a project (S). */
+/** `notes` has 200 notes at most, the newest first, and `more` says that the actor reads older ones (`before` gives them). `projects` are those where the actor writes a note. `reads_outside`: the actor reads the notes written outside a project (S). */
 export type NotesView = { notes: Note[]; more: boolean; projects: { id: string; name: string }[]; reads_outside: boolean; may_write: boolean; may_send: boolean };
-/** What the preview flags on a line (counted from 1): a secret, with the rule that found it, or a line of project content. */
-export type NoteFlag = { line: number; code: `secret:${string}` | "project-content"; what: string };
+/** What the installation gives beside the notes: the version of its release, which is the version of each module (null when the build is not a
+ *  release), and why no send is possible now (null when nothing stops it). */
+export type NotesInstallation = { release_version: string | null; send_stopped: string | null };
+/** What a writer gives as the version when nobody can read it. */
+export const VERSION_UNKNOWN = "unknown";
+/** What the preview flags on a line (counted from 1): a secret, with the rule that found it, a line of project content, or a character
+ *  that can hide text. */
+export type NoteFlag = { line: number; code: `secret:${string}` | "project-content" | "hiding-character"; what: string };
 /** The preview. `text` is exactly the text that a send gives, when `flags` is empty. When the secret scan flags a line, `text` shows
- *  a mark in its place, so no secret goes to another screen or log. A send names `text_sha256`, the digest of the text itself. */
+ *  a mark in its place, so no secret goes to another screen or log. A character that can hide text is shown by its name. A send names `text_sha256`, the digest of the text itself. */
 export type NotePreview = { notes: { id: string; content_sha256: string; state: NoteState }[]; module: string; module_version: string; title: string; text: string;
   text_sha256: string; flags: NoteFlag[]; files_left_out: number };
 /** The answer of a send. `issue_url` is null when the installation names no origin, or when the address is too long. `no_issue` then says
  *  which, and the export file holds the text. */
 export type NoteSend = { status: "sent" | "unchanged"; notes: Pick<Note, "id" | "state" | "sent_at" | "sent_by_name" | "sent_channel">[]; title: string; text: string;
   text_sha256: string; issue_url: string | null; no_issue: "no_origin" | "too_long" | null; file_name: string };
+
+/** The characters that can hide a part of a text on a screen: each control character (not the tab and not the end of a line) and each
+ *  direction character, and each tag character, which carries text that no screen shows. The flags of some regions (Scotland) use tag
+ *  characters, so they are refused too. The marks of right-to-left languages hide nothing and are permitted (note_hides, tested equal; the kit's sdd_note.py refuses the same). A write and an edit refuse them. */
+const HIDING: readonly (readonly [number, number])[] = [[0x0, 0x8], [0xb, 0x1f], [0x7f, 0x9f], [0x202a, 0x202e], [0x2066, 0x2069], [0xe0000, 0xe007f]];
+const hides = (c: string): boolean => { const n = c.codePointAt(0)!; return HIDING.some(([from, to]) => n >= from && n <= to); };
+const codePoint = (c: string) => `U+${c.codePointAt(0)!.toString(16).toUpperCase().padStart(4, "0")}`;
+/** The names of these characters in a text, each one time, for example U+202E. */
+export const hidingCharacters = (text: string): string[] => [...new Set([...text].filter(hides).map(codePoint))];
+/** The text with each of these characters shown by its name, so that the preview hides nothing. */
+export const withoutHiding = (text: string): string => [...text].map((c) => (hides(c) ? `[${codePoint(c)}]` : c)).join("");
+
+/** What the person does about a flag. A note that was sent does not change, so its way out is a new note (DEC-248 clause 4). The page
+ *  and the refusal of the send give the same words. */
+export function flaggedWords(states: readonly NoteState[]): string {
+  const sent = states.filter((s) => s === "sent").length;
+  if (sent === 0) return "Edit the note, then make the preview again.";
+  if (sent < states.length) return "A note that was sent before cannot change. If a flagged line is in such a note, make the preview again without that note. If it is in another note, edit that note, then make the preview again.";
+  return `${sent === 1 ? "This note was sent before, and its text" : "These notes were sent before, and their text"} cannot change. The text is not given again while a line is flagged. If the origin did not get it, write a new note without the flagged lines.`;
+}
 
 /** The modules a note can be about: each one of the module declaration, with its name for the form. */
 export const noteModules = (): { id: string; name: string }[] => MODULES.map((m) => ({ id: m.id, name: m.name }));

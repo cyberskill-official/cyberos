@@ -18,8 +18,10 @@ import { runWithChannel } from "@/db/channel";
 import { channelRefusal, type Channel } from "@/domain/channels";
 import { GOD_NOT_A_RULE_CODES } from "@/domain/god";
 import { newPairedCredential, newPairingCode, secretDigest } from "@/domain/pairing";
+import hidingCases from "../support/note_hiding_cases.json";
+import cases from "../support/note_line_cases.json";
 import { COMPARED_FILE_MAX, HIDDEN_LINE, previewNotes, sendNotes } from "@/domain/notes";
-import { comparedLines, NOTE_LIMITS, NOTE_STATES, noteOfLine, previewText, sentText, SENT_TEXT_MAX, type NotePreview } from "@/domain/noteText";
+import { comparedLines, flaggedWords, hidingCharacters, NOTE_LIMITS, NOTE_STATES, noteOfLine, previewText, sentText, SENT_TEXT_MAX, type NotePreview } from "@/domain/noteText";
 vi.mock("@/db/server", () => serverMock());
 import { GET as list, POST as write } from "@/app/api/v1/notes/route";
 import { GET as one, PUT as edit } from "@/app/api/v1/notes/[noteId]/route";
@@ -40,7 +42,7 @@ const FIELDS = { module: "sdd", moduleVersion: "2026.12.1", place: "the /admin s
 const writeAs = (who: Who, o: Record<string, unknown> = {}) => by(who, (headers) => res(write(new Request(at, { method: "POST", headers, body: JSON.stringify({ projectId: project, ...FIELDS, requestId: randomUUID(), ...o }) }))));
 const editAs = (who: Who, id: string, expectedSha256: string, o: Record<string, unknown> = {}) => by(who, (headers) =>
   res(edit(new Request(`${at}/${id}`, { method: "PUT", headers, body: JSON.stringify({ expectedSha256, ...FIELDS, requestId: randomUUID(), ...o }) }), ctx({ noteId: id }))));
-const listAs = (who: Who, p?: string) => by(who, (headers) => res(list(new Request(p ? `${at}?projectId=${p}` : at, { headers }))));
+const listAs = (who: Who, p?: string, before?: string) => by(who, (headers) => res(list(new Request(`${at}?${new URLSearchParams({ ...(p ? { projectId: p } : {}), ...(before ? { before } : {}) })}`, { headers }))));
 const oneAs = (who: Who, id: string) => by(who, (headers) => res(one(new Request(`${at}/${id}`, { headers }), ctx({ noteId: id }))));
 const previewAs = (who: Who, ...ids: string[]) => by(who, (headers) => res(preview(new Request(`${at}/preview?notes=${ids.join(",")}`, { headers }))));
 const sendAs = (who: Who, ids: string[], textSha256: string, requestId: string = randomUUID()) => by(who, (headers) =>
@@ -98,6 +100,9 @@ describe("the declaration equals the database (DEC-248 clause 1)", () => {
       "a line\r\nwith a carriage return at its end\r\n", "\u{1F600}".repeat(19), "\u{1F600}".repeat(20), "Ti\u1ebfng Vi\u1ec7t c\u00f3 d\u1ea5u trong m\u1ed9t d\u00f2ng",
       ...["> ", ">", "- ", "* ", "+ ", "# ", "###### ", "1. ", "12) ", "> - ", ">> 3. ", "  -\t", "| - ", "####### ", "1234. ", "-", "--- ", "#"].map((m) => `${m}the synthetic text after the mark | - a second cell with some text`)];
     for (const t of texts) expect([t, (await q<{ l: string }>(`select l from note_lines($1) l`, [t])).map((x) => x.l).sort()]).toEqual([t, comparedLines(t).sort()]);
+    // the list of cases that the kit's test_notes.py also reads, so the two previews have one rule (T-NOTE01-02)
+    expect(cases.length).toBeGreaterThan(50);
+    for (const c of cases) expect([c.name, comparedLines(c.text), (await q<{ l: string }>(`select l from note_lines($1) l`, [c.text])).map((x) => x.l).sort()]).toEqual([c.name, c.lines, [...c.lines].sort()]);
   });
 });
 
@@ -158,6 +163,18 @@ describe("who writes and who reads (REQ-NOTE-01)", () => {
     await copy(199); const a = (await listAs(writer, p1)).body; expect([a.notes.length, a.more]).toEqual([200, false]);
     await copy(1); const b = (await listAs(writer, p1)).body; expect([b.notes.length, b.more]).toEqual([200, true]);
     expect(b.notes.length + 1).toBe((await q(`select 1 from improvement_notes where project_id = $1`, [p1])).length); expect((await oneAs(writer, first.id)).status).toBe(200);
+    // each older note can be reached: the answer after the last note of this one, one time each and in one order, also for one time of writing
+    await copy(205); const seen: string[] = []; let before: string | undefined; let more = true;
+    while (more) { const r = (await listAs(writer, p1, before)).body; seen.push(...r.notes.map((n: { id: string }) => n.id)); before = seen.at(-1); more = r.more; }
+    expect([seen.length, new Set(seen).size, seen.at(-1)]).toEqual([406, 406, first.id]);
+    expect((await listAs(writer, p1, first.id)).body).toMatchObject({ notes: [], more: false });
+    for (const b of [randomUUID(), (await note(U.stephen, { projectId: null })).id]) expect((await listAs(writer, p1, b)).status).toBe(404);   // no such note, and a note that he does not read
+    expect((await listAs(writer, p1, "x")).status).toBeGreaterThanOrEqual(400);
+  });
+  it("the list gives the release version of the build, and may_send only to a person in the signed-in session", async () => {
+    expect((await listAs(writer)).body).toMatchObject({ release_version: null, send_stopped: null, may_send: true });
+    try { process.env.CYBEROS_RELEASE = "2026.12.4"; expect((await listAs(agent)).body.release_version).toBe("2026.12.4"); } finally { delete process.env.CYBEROS_RELEASE; }
+    for (const who of [paired, agent]) expect((await listAs(who)).body).toMatchObject({ may_send: false, may_write: true });
   });
   it("no client role and not the service role reads or writes the two tables", async () => {
     for (const role of ["anon", "authenticated", "service_role"] as const) for (const t of ["improvement_notes", "object_line_digests"])
@@ -481,10 +498,48 @@ describe("the send (REQ-NOTE-02, AC-NOTE-01)", () => {
     const n = await note(writer, { evidence: "long evidence ".repeat(500) }); const p = await previewAs(writer, n.id); const s = await sendAs(writer, [n.id], p.body.text_sha256);
     expect([s.status, s.body.issue_url, s.body.no_issue, s.body.text]).toEqual([200, null, "too_long", p.body.text]); expect(s.body.file_name).toBe("improvement-note-sdd-2026.12.1.txt");
   });
+  it("a character that can hide text is refused at the write and the edit; in a stored note the preview shows and flags it, and an edit is the way out", async () => {
+    // the application and the database have one list: each character, but not the halves of a two-part character
+    const own = Array.from({ length: 0x10ffff }, (_, i) => i + 1).filter((i) => (i < 0xd800 || i > 0xdfff) && hidingCharacters(String.fromCodePoint(i)).length > 0);
+    expect((await q<{ i: number }>(`select i from generate_series(1, 1114111) i where i not between 55296 and 57343 and note_hides(chr(i)) order by i`)).map((x) => x.i)).toEqual(own);
+    expect(own).toEqual(expect.arrayContaining([0x08, 0x1b, 0x7f, 0x9b, 0x202e, 0x2066, 0xe0041, 0xe007f])); for (const c of [0x09, 0x0a, 0x0d, 0x20, 0xa0, 0x61c, 0x200b, 0x200e, 0x2028, 0xe0080]) expect([c, own.includes(c)]).toEqual([c, c === 0x0d]);
+    // the list of cases of the kit: its preview and this one refuse the same characters
+    expect(hidingCases.length).toBeGreaterThan(20);
+    for (const c of hidingCases) {
+      expect([c.name, hidingCharacters(c.text.replace(/\r\n?/g, "\n"))]).toEqual([c.name, c.characters]);
+      if (!c.text.includes("\0")) expect([c.name, (await q<{ h: boolean }>(`select note_hides(note_field($1)) as h`, [c.text]))[0].h]).toEqual([c.name, c.characters.length > 0]);
+    }
+    const hide = "A short one \u001b[8mthat a terminal conceals\u001b[28m and more"; const n = await note(writer);
+    for (const v of [hide, "first\nsecond \u202e reversed", "back\b\bspace"]) {
+      const w = await writeAs(writer, { problem: v }); expect([w.status, w.body.reason]).toEqual([422, "core:input_shape"]); expect(w.body.message).toMatch(/problem has a character that can hide text \(line [12]: U\+(001B|202E|0008)\)/);
+      expect((await editAs(writer, n.id, n.content_sha256, { evidence: v })).status).toBe(422);
+      await expect(f.rpc("write_note", [project, "sdd", "1", "p", v, "p", "p", writer, randomUUID()])).rejects.toThrow(/core:input_shape.*can hide text/);
+    }
+    expect((await writeAs(writer, { problem: "a tab\tand\r\ntwo lines \u{1F468}\u200d\u{1F469}" })).status).toBe(200);
+    await q(`update improvement_notes set problem = $2 where id = $1`, [n.id, hide]);   // as a row from before the rule
+    expect((await oneAs(writer, n.id)).body.problem).toBe(hide);
+    const p = await previewAs(writer, n.id); const line = p.body.text.split("\n").findIndex((l: string) => l.includes("conceals")) + 1;
+    expect(codes(p.body)).toEqual([`${line}:hiding-character`]); expect(p.body.text).toContain("A short one [U+001B][8mthat a terminal conceals[U+001B][28m and more"); expect(hidingCharacters(p.body.text.replaceAll("\n", ""))).toEqual([]);
+    expect((await sendAs(writer, [n.id], p.body.text_sha256)).body.reason).toBe("core:note_flagged");
+    const e = await editAs(writer, n.id, (await oneAs(writer, n.id)).body.content_sha256); expect([e.status, codes((await previewAs(writer, n.id)).body)]).toEqual([200, []]);
+  });
+  it("a sent note that gets a flag later: the refusal says that a new note is the way out, not an edit", async () => {
+    const line = `A line that a record holds later ${randomUUID()}`; const n = await note(writer, { problem: line }); const p = await previewAs(writer, n.id); const id = randomUUID();
+    expect((await sendAs(writer, [n.id], p.body.text_sha256, id)).status).toBe(200); await conversation(project, line);
+    const again = await previewAs(writer, n.id); expect(again.body.flags.length).toBeGreaterThan(0);
+    const r = await sendAs(writer, [n.id], p.body.text_sha256); expect([r.status, r.body.reason]).toEqual([409, "core:note_flagged"]);
+    expect(r.body.message).toContain(flaggedWords(["sent"])); expect(r.body.message).toContain("write a new note"); expect(r.body.message).not.toContain("Edit the note");
+    expect((await sendAs(writer, [n.id], p.body.text_sha256, id)).body.text).toBe(p.body.text);   // the first request, repeated, gives the text
+    const open = await note(writer, { problem: line }); const o = await previewAs(writer, open.id);
+    expect((await sendAs(writer, [open.id], o.body.text_sha256)).body.message).toContain(flaggedWords(["written"]));
+    const both = await previewAs(writer, open.id, n.id); expect((await sendAs(writer, [open.id, n.id], both.body.text_sha256)).body.message).toContain("make the preview again without that note");
+  });
   it("with no origin set, a send gives the export file only; a malformed origin refuses before a note is marked", async () => {
     const n = await note(writer); const p = await previewAs(writer, n.id); const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
     try {
-      process.env.MODULE_ORIGIN = "http://code.example.test/x"; expect((await sendAs(writer, [n.id], p.body.text_sha256)).status).toBeGreaterThanOrEqual(500);
+      process.env.MODULE_ORIGIN = "http://code.example.test/x"; const r = await sendAs(writer, [n.id], p.body.text_sha256);
+      expect([r.status, r.body.reason]).toEqual([503, "core:note_origin_malformed"]); expect(r.body.message).toContain("MODULE_ORIGIN");
+      expect((await listAs(writer)).body.send_stopped).toContain("MODULE_ORIGIN");   // the reason shows before a send
       expect((await oneAs(writer, n.id)).body.state).toBe("written");
       delete process.env.MODULE_ORIGIN; const s = await sendAs(writer, [n.id], p.body.text_sha256); expect([s.status, s.body.issue_url, s.body.no_issue]).toEqual([200, null, "no_origin"]);
     } finally { process.env.MODULE_ORIGIN = ORIGIN; log.mockRestore(); }

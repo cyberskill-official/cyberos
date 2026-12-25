@@ -5,12 +5,13 @@
 // or saves the export file: this page makes no request to the origin.
 // Each action uses the shared action hook: busy until settled, one request id for each intent, and the result read back from the
 // server's answer and announced.
+import Link from "next/link";
 import { useState } from "react";
 import { useAction } from "@/ui/announce";
 import { api, type ApiResult } from "@/ui/api";
 import { when } from "@/ui/ItemList";
 import { readAnswer } from "@/ui/outcomes";
-import { NOTE_LIMITS, type Note, type NoteFlag, type NotePreview, type NoteSend, type NoteState, type NotesView } from "@/domain/noteText";
+import { flaggedWords, NOTE_LIMITS, VERSION_UNKNOWN, type Note, type NoteFlag, type NotePreview, type NoteSend, type NoteState, type NotesView } from "@/domain/noteText";
 
 type ModuleName = { id: string; name: string };
 
@@ -18,7 +19,7 @@ type ModuleName = { id: string; name: string };
 export const NOTE_STATE_WORDS = { written: "Not sent", sent: "Sent" } as const satisfies Record<NoteState, string>;
 
 export type NoteFields = { module: string; moduleVersion: string; place: string; problem: string; proposal: string; evidence: string };
-const EMPTY = { moduleVersion: "", place: "", problem: "", proposal: "", evidence: "" };
+const EMPTY = { place: "", problem: "", proposal: "", evidence: "" };
 export const fieldsOf = (n: Note): NoteFields => ({ module: n.module, moduleVersion: n.module_version, place: n.place, problem: n.problem, proposal: n.proposal, evidence: n.evidence });
 /** True when each field has text, so the server can accept the note. */
 export const isComplete = (f: NoteFields): boolean => Object.values(f).every((v) => v.trim() !== "");
@@ -30,7 +31,7 @@ function Fields({ f, set, modules }: { f: NoteFields; set: (f: NoteFields) => vo
     <>
       <p><label>Module <select value={f.module} onChange={(e) => set({ ...f, module: e.target.value })}>
           {modules.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</select></label>{" "}
-        <label>Module version <input value={f.moduleVersion} maxLength={NOTE_LIMITS.version} placeholder="for example 2026.12.1" onChange={(e) => set({ ...f, moduleVersion: e.target.value })} /></label></p>
+        <label>Module version <input value={f.moduleVersion} maxLength={NOTE_LIMITS.version} onChange={(e) => set({ ...f, moduleVersion: e.target.value })} /></label></p>
       <p><label>Place found (a screen, a file or a command) <input value={f.place} maxLength={NOTE_LIMITS.place} onChange={(e) => set({ ...f, place: e.target.value })} /></label></p>
       {area("problem", "What went wrong")}
       {area("proposal", "The proposed change")}
@@ -40,10 +41,10 @@ function Fields({ f, set, modules }: { f: NoteFields; set: (f: NoteFields) => vo
 }
 
 /** Writes a note, in a project of the person or outside a project. */
-export function NoteForm({ projects, modules, readsOutside }: { projects: NotesView["projects"]; modules: ModuleName[]; readsOutside: boolean }) {
+export function NoteForm({ projects, modules, readsOutside, version }: { projects: NotesView["projects"]; modules: ModuleName[]; readsOutside: boolean; version: string | null }) {
   const { run, region, busy } = useAction({ lead: "Not written: " });
   const [projectId, setProjectId] = useState(projects[0]?.id ?? "");
-  const [f, setF] = useState<NoteFields>({ module: modules[0]?.id ?? "", ...EMPTY });
+  const [f, setF] = useState<NoteFields>({ module: modules[0]?.id ?? "", moduleVersion: version ?? VERSION_UNKNOWN, ...EMPTY });
   return (
     <div>
       <p><label>Project <select value={projectId} onChange={(e) => setProjectId(e.target.value)}>
@@ -52,8 +53,10 @@ export function NoteForm({ projects, modules, readsOutside }: { projects: NotesV
       <p data-note-readers>{projectId !== "" ? "The current members of this project read the note."
         : readsOutside ? "Only the organization owner reads a note with no project." : "Only the organization owner reads a note with no project. You do not see it on this page after you write it."}</p>
       <Fields f={f} set={setF} modules={modules} />
+      <p data-note-version>{version !== null ? `The modules of this installation have the version ${version}. Change the version only when the note is about another one.`
+        : `This installation does not know the version of its modules. The operator can read it in the installation report. If nobody can tell you, keep the word "${VERSION_UNKNOWN}".`}</p>
       <button disabled={busy || !isComplete(f)} onClick={() => void run({ url: "/api/v1/notes", key: "note-write", body: { projectId: projectId === "" ? null : projectId, ...f } },
-        "The note is written. It stays in this installation until a person sends it.", { onOk: () => setF({ ...f, ...EMPTY, moduleVersion: f.moduleVersion }) })}>Write the note</button>
+        "The note is written. It stays in this installation until a person sends it.", { onOk: () => setF({ ...f, ...EMPTY }) })}>Write the note</button>
       {region}
     </div>
   );
@@ -84,7 +87,7 @@ export function PreviewText({ p }: { p: NotePreview }) {
   return (
     <div data-note-preview>
       <p>{p.flags.length === 0 ? "This is exactly the text that leaves when you send. Nothing is flagged."
-        : "Nothing is sent while a line is flagged, and nobody can ignore a flag. Edit the note, then make the preview again."}</p>
+        : `Nothing is sent while a line is flagged, and nobody can ignore a flag. ${flaggedWords(p.notes.map((n) => n.state))}`}</p>
       {p.flags.length > 0 ? <ul data-note-flags>{p.flags.map((f, i) => <li key={i} data-note-flag={f.code}>{flagWords(f)}</li>)}</ul> : null}
       {p.files_left_out > 0 ? <p>The check for project content did not read {p.files_left_out === 1 ? "1 attachment" : `${p.files_left_out} attachments`} that
         {p.files_left_out === 1 ? " is" : " are"} too large, not text, or not in the file storage. Read the text with care.</p> : null}
@@ -104,7 +107,7 @@ export function saveText(name: string, text: string) {
 export function SentText({ s }: { s: NoteSend }) {
   return (
     <div data-note-sent>
-      <p>{s.issue_url ? <><a href={s.issue_url} target="_blank" rel="noopener noreferrer">Open the prefilled issue</a>. It opens in your browser with your own account, and nothing is filed until you submit it there. </>
+      <p>{s.issue_url ? <><a href={s.issue_url} target="_blank" rel="noopener noreferrer">Open the prefilled issue</a>. It opens in your browser with your own account, and nothing is filed until you submit it there. If the page is not found, your account has no access to that repository: save the export file and send it to your supplier. </>
         : `${s.no_issue === "too_long" ? "The text is too long for a prefilled issue." : "This installation names no origin repository, so there is no prefilled issue."} Save the export file and send it to the origin of the module yourself. `}
         <button onClick={() => saveText(s.file_name, s.text)}>Save the export file</button></p>
       <pre aria-label="The sent text">{s.text}</pre>
@@ -123,17 +126,19 @@ export const tooManyWords = (n: number): string => `You selected ${n} notes, and
 const readPreview = async (notes: Note[]): Promise<ApiResult> => readAnswer(await api(`/api/v1/notes/preview?notes=${notes.map((n) => n.id).join(",")}`));
 
 /** The notes that the person reads. He selects one, or more of one module and version, and makes the preview. Then he can send. */
-export function NoteList({ notes, more, modules, maySend }: { notes: Note[]; more: boolean; modules: ModuleName[]; maySend: boolean }) {
+export function NoteList({ notes, more, older = false, modules, maySend, sendStopped = null }: { notes: Note[]; more: boolean; older?: boolean; modules: ModuleName[]; maySend: boolean; sendStopped?: string | null }) {
   const { run, region, busy } = useAction({ lead: "Not done: " });
   const [picked, setPicked] = useState<string[]>([]); const [editing, setEditing] = useState<string | null>(null);
   const [preview, setPreview] = useState<NotePreview | null>(null); const [sent, setSent] = useState<NoteSend | null>(null);
-  if (notes.length === 0) return <p>There is no note that you read.</p>;
+  const newest = older ? <p><Link href="/notes">Show the newest notes</Link></p> : null;
+  if (notes.length === 0) return <><p>{older ? "There is no older note that you read." : "There is no note that you read."}</p>{newest}</>;
   const clear = () => { setPreview(null); setSent(null); };
   const chosen = notes.filter((n) => picked.includes(n.id));
   const oneRelease = new Set(chosen.map((n) => `${n.module} ${n.module_version}`)).size === 1;
   const ids = preview?.notes.map((n) => n.id) ?? [];
   return (
     <div>
+      {sendStopped !== null ? <p data-note-send-stopped>{sendStopped}</p> : null}
       <ul data-notes>{notes.map((n) => (
         <li key={n.id} data-note-state={n.state}>
           <label><input type="checkbox" checked={picked.includes(n.id)} disabled={busy} onChange={(e) => { clear(); setPicked(e.target.checked ? [...picked, n.id] : picked.filter((x) => x !== n.id)); }} />{" "}
@@ -143,7 +148,8 @@ export function NoteList({ notes, more, modules, maySend }: { notes: Note[]; mor
           {editing === n.id && n.state === "written" ? <NoteEdit key={n.content_sha256} note={n} modules={modules} done={() => { clear(); setEditing(null); }} />
             : n.state === "written" ? <button disabled={busy} aria-describedby={`note-${n.id}`} onClick={() => { clear(); setEditing(n.id); }}>Edit the note</button> : null}
         </li>))}</ul>
-      {more ? <p data-notes-more>This page shows the newest {notes.length} notes. You also read older notes, which are not on this page.</p> : null}
+      {newest}
+      {more ? <p data-notes-more>This page shows {notes.length} notes. <Link href={`/notes?before=${notes[notes.length - 1].id}`}>Show the older notes</Link></p> : null}
       <p>{chosen.length === 0 ? "Select a note to make its preview. You can select more than one note of the same module and version."
         : !oneRelease ? "One send has the notes of one module and one version. Change your selection." : chosen.length > NOTE_LIMITS.batch ? tooManyWords(chosen.length) : `Selected: ${chosen.length}.`}</p>
       <button disabled={busy || !oneRelease || chosen.length > NOTE_LIMITS.batch} onClick={() => { clear(); void run(readPreview(chosen),
@@ -151,8 +157,8 @@ export function NoteList({ notes, more, modules, maySend }: { notes: Note[]; mor
         { refresh: false, onOk: (r) => setPreview(r.data as NotePreview) }); }}>Make the preview</button>
       {preview && !sent ? <>
         <PreviewText p={preview} />
-        {maySend ? <button disabled={busy || preview.flags.length > 0} onClick={() => void run({ url: "/api/v1/notes/send", key: `note-send:${ids.join(",")}`, body: { notes: ids, textSha256: preview.text_sha256 } },
-          sendWords, { onOk: (r) => setSent(r.data as NoteSend) })}>{preview.notes.every((n) => n.state === "sent") ? "Get the sent text again" : "Send"}</button> : <p>Only a person sends a note.</p>}
+        {maySend ? <button disabled={busy || preview.flags.length > 0 || sendStopped !== null} onClick={() => void run({ url: "/api/v1/notes/send", key: `note-send:${ids.join(",")}`, body: { notes: ids, textSha256: preview.text_sha256 } },
+          sendWords, { onOk: (r) => setSent(r.data as NoteSend) })}>{preview.notes.every((n) => n.state === "sent") ? "Get the sent text again" : "Send this text"}</button> : <p>Only a person sends a note.</p>}
       </> : null}
       {sent ? <SentText s={sent} /> : null}
       {region}

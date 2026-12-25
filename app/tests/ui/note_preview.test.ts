@@ -11,6 +11,7 @@ vi.mock("next/navigation", async (orig) => ({ ...(await orig<object>()), useRout
 import { rulesText } from "../../scripts/gitleaks-rules.mjs";
 import rules from "@/domain/noteSecretRules.json";
 import { InstallationConfigError, moduleOrigin } from "@/config/installation";
+import { releaseOfBuild } from "@/config/release";
 import { MODULES } from "@/domain/modules";
 import { secretFlags } from "@/domain/noteScan";
 import { ISSUE_ADDRESS_MAX, issueAddress, NOTE_STATES, noteModules, sentText, SENT_TEXT_MAX, type Note, type NotePreview, type NoteSend } from "@/domain/noteText";
@@ -133,7 +134,10 @@ describe("the screens (REQ-NOTE-02; DEC-248 clauses 4 and 5)", () => {
     expect(h.match(/Edit the note/g)).toHaveLength(1);   // a sent note has no edit control
     expect(h).not.toContain(">Send<");                   // no send before a preview
     expect(h).not.toContain("data-notes-more");
-    expect(html(createElement(NoteList, { notes: [aNote()], more: true, modules, maySend: true }))).toContain("You also read older notes, which are not on this page.");
+    expect(html(createElement(NoteList, { notes: [aNote()], more: true, modules, maySend: true }))).toContain('<a href="/notes?before=n1">Show the older notes</a>');
+    const old = html(createElement(NoteList, { notes: [aNote()], more: false, older: true, modules, maySend: true })); expect(old).toContain('<a href="/notes">Show the newest notes</a>'); expect(old).not.toContain("data-notes-more");
+    expect(html(createElement(NoteList, { notes: [], more: false, older: true, modules, maySend: true }))).toContain('<a href="/notes">Show the newest notes</a>');
+    expect(html(createElement(NoteList, { notes: [aNote()], more: false, modules, maySend: true, sendStopped: "The setting is not correct." }))).toContain("<p data-note-send-stopped=\"true\">The setting is not correct.</p>");
     expect(tooManyWords(21)).toBe("You selected 21 notes, and one send has 20 notes at most. Select fewer notes.");
   });
   it("the preview shows the exact text and each flag, and no control that sets a flag aside", () => {
@@ -141,18 +145,30 @@ describe("the screens (REQ-NOTE-02; DEC-248 clauses 4 and 5)", () => {
     const h = html(createElement(PreviewText, { p: aPreview({ files_left_out: 1, flags: [{ line: 3, code: "secret:aws-access-token", what: "The secret scan finds a possible secret." }, { line: 4, code: "project-content", what: "A project record or an attachment holds this line." }] }) }));
     expect(h).toContain("Line 3: The secret scan finds a possible secret. Rule: aws-access-token."); expect(h).toContain("Line 4: A project record");
     expect(h).toContain("nobody can ignore a flag"); expect(h).toContain("did not read 1 attachment"); expect(h).toContain("too large, not text, or not in the file storage"); expect(h).not.toMatch(/<button|<input|<a /);
+    expect(h).toContain("Edit the note, then make the preview again.");
+    const sent = html(createElement(PreviewText, { p: aPreview({ notes: [{ id: "n1", content_sha256: "0".repeat(64), state: "sent" }], flags: [{ line: 4, code: "project-content", what: "X." }] }) }));
+    expect(sent).toContain("This note was sent before, and its text cannot change."); expect(sent).toContain("write a new note"); expect(sent).not.toContain("Edit the note");
     expect(flagWords({ line: 2, code: "project-content", what: "X." })).toBe("Line 2: X.");
   });
   it("after a send: a link that the person opens in his own browser, and the export file; too long gives the file only", () => {
     const s: NoteSend = { status: "sent", notes: [], title: "T", text: "T\n\nb\n", text_sha256: "1", issue_url: "https://code.example.test/origin/modules/issues/new?title=T", no_issue: null, file_name: "f.txt" };
-    const h = html(createElement(SentText, { s })); expect(h).toMatch(/<a href="https:\/\/code\.example\.test[^"]+" target="_blank" rel="noopener noreferrer">/); expect(h).toContain("Save the export file"); expect(h).toContain("nothing is filed until you submit it");
+    const h = html(createElement(SentText, { s })); expect(h).toMatch(/<a href="https:\/\/code\.example\.test[^"]+" target="_blank" rel="noopener noreferrer">/); expect(h).toContain("Save the export file"); expect(h).toContain("nothing is filed until you submit it"); expect(h).toContain("If the page is not found, your account has no access to that repository: save the export file and send it to your supplier.");
     const long = html(createElement(SentText, { s: { ...s, issue_url: null, no_issue: "too_long" } })); expect(long).toContain("too long"); expect(long).not.toContain("<a "); expect(long).toContain("Save the export file");
     expect(html(createElement(SentText, { s: { ...s, issue_url: null, no_issue: "no_origin" } }))).toContain("names no origin repository");
     expect(sendWords({ ok: true, status: 200, data: { status: "unchanged" } })).toContain("sent before"); expect(sendWords({ ok: true, status: 200, data: { status: "sent" } })).toContain("Marked as sent");
   });
+  it("the form has the version of the release of the build, or says where to read it (REQ-NOTE-01)", () => {
+    const form = (version: string | null) => html(createElement(NoteForm, { projects: [], modules, readsOutside: false, version }));
+    expect(form("2026.12.4")).toContain('value="2026.12.4"'); expect(form("2026.12.4")).toContain("The modules of this installation have the version 2026.12.4.");
+    expect(form(null)).toContain('value="unknown"'); expect(form(null)).toContain("installation report");
+    const tag = (name: string, type = "tag") => releaseOfBuild({ GITHUB_REF_TYPE: type, GITHUB_REF_NAME: name });
+    expect([tag("sdd-v2026.12.4"), tag("sdd-v2026.12.4-candidate.2")]).toEqual(["2026.12.4", "2026.12.4-candidate.2"]);
+    expect([tag("sdd-v2026.12.4", "branch"), tag("kit-v2026.12.4"), tag("sdd-v2026.12"), tag("sdd-v2026.12.4 x"), releaseOfBuild({})]).toEqual([null, null, null, null, null]);
+    expect(readFileSync("next.config.ts", "utf8")).toContain("CYBEROS_RELEASE: releaseOfBuild(process.env)");
+  });
   it("the form says who reads the note, and an empty field stops the write", () => {
-    expect(html(createElement(NoteForm, { projects: [{ id: "p1", name: "Example project" }], modules, readsOutside: false }))).toContain("The current members of this project read the note.");
-    expect(html(createElement(NoteForm, { projects: [], modules, readsOutside: false }))).toContain("You do not see it on this page after you write it.");
+    expect(html(createElement(NoteForm, { projects: [{ id: "p1", name: "Example project" }], modules, readsOutside: false, version: null }))).toContain("The current members of this project read the note.");
+    expect(html(createElement(NoteForm, { projects: [], modules, readsOutside: false, version: null }))).toContain("You do not see it on this page after you write it.");
     expect(isComplete(fieldsOf(aNote()))).toBe(true); expect(isComplete({ ...fieldsOf(aNote()), evidence: " \n" })).toBe(false);
   });
 });

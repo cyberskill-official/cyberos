@@ -9,12 +9,12 @@
 // the person opens it in his own browser. The only reads here are the database and the installation's own file storage.
 import { createHash } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { moduleOrigin } from "@/config/installation";
+import { InstallationConfigError, moduleOrigin, releaseVersion } from "@/config/installation";
 import { currentChannel } from "@/db/channel";
-import { DomainError, fromPostgres, serviceRefusal } from "./errors";
+import { DomainError, fromPostgres, SERVICE_CODES, serviceRefusal } from "./errors";
 import { GOD_NOT_A_RULE_CODES } from "./god";
 import { secretFlags } from "./noteScan";
-import { comparedLines, issueAddress, noteOfLine, previewText, sentText, SENT_TEXT_MAX, type Note, type NoteBrief, type NoteFlag, type NotePreview, type NotesView,
+import { comparedLines, flaggedWords, hidingCharacters, issueAddress, noteOfLine, previewText, sentText, SENT_TEXT_MAX, withoutHiding, type Note, type NoteBrief, type NoteFlag, type NotePreview, type NotesInstallation, type NotesView,
   type NoteSend } from "./noteText";
 import { replayed } from "./projections";
 import { EVIDENCE_BUCKET, logStorageError, storageUnavailable } from "./readpaths";
@@ -30,8 +30,15 @@ type Fields = { module: string; moduleVersion: string; place: string; problem: s
 type Written = { status: "written" | "edited" | "unchanged"; note: NoteBrief };
 const fieldArgs = (f: Fields) => ({ p_module: f.module, p_module_version: f.moduleVersion, p_place: f.place, p_problem: f.problem, p_proposal: f.proposal, p_evidence: f.evidence });
 
-export const notesView = (db: SupabaseClient, a: { actorId: string; projectId: string | null }) =>
-  call<NotesView>(db, "notes_view", { p_actor: a.actorId, p_project: a.projectId });
+/** What the installation gives beside the notes. The page and the list say that the address of the origin is not correct before a
+ *  person presses a control, and not only when he sends. */
+export function notesInstallation(): NotesInstallation {
+  let stopped: string | null = null;
+  try { moduleOrigin(); } catch (e) { if (!(e instanceof InstallationConfigError)) throw e; stopped = SERVICE_CODES["core:note_origin_malformed"]; }
+  return { release_version: releaseVersion(), send_stopped: stopped };
+}
+export const notesView = async (db: SupabaseClient, a: { actorId: string; projectId: string | null; before: string | null }): Promise<NotesView & NotesInstallation> =>
+  ({ ...(await call<NotesView>(db, "notes_view", { p_actor: a.actorId, p_project: a.projectId, p_before: a.before })), ...notesInstallation() });
 export const noteView = (db: SupabaseClient, a: { noteId: string; actorId: string }) =>
   call<Note | null>(db, "note_view", { p_note: a.noteId, p_actor: a.actorId });
 export const writeNote = (db: SupabaseClient, a: Fields & { projectId: string | null; actorId: string; requestId: string }) =>
@@ -120,11 +127,12 @@ async function check(db: SupabaseClient, a: { noteIds: string[]; actorId: string
   const flags: NoteFlag[] = [
     ...secrets.flatMap((s) => Array.from({ length: s.to - s.from + 1 }, (_, i): NoteFlag => ({ line: s.from + i, code: `secret:${s.rule}`, what: "The secret scan finds a possible secret." }))),
     ...compared.flatMap((c, i): NoteFlag[] => (c.some((x) => found[of[i]!].has(x)) ? [{ line: i + 1, code: "project-content", what: "A project record or an attachment holds this line." }] : [])),
+    ...lines.flatMap((l, i): NoteFlag[] => { const c = hidingCharacters(l); return c.length > 0 ? [{ line: i + 1, code: "hiding-character", what: `This line has a character that can hide text: ${c.join(", ")}. Write the line again.` }] : []; }),
   ].sort((x, y) => x.line - y.line);
   const hidden = new Set(secrets.flatMap((s) => Array.from({ length: s.to - s.from + 1 }, (_, i) => s.from + i)));
-  const shown = hidden.size === 0 ? text : `${lines.map((l, i) => (hidden.has(i + 1) ? HIDDEN_LINE : l)).join("\n")}\n`;
+  const shown = flags.length === 0 ? text : `${lines.map((l, i) => (hidden.has(i + 1) ? HIDDEN_LINE : withoutHiding(l))).join("\n")}\n`;
   return { notes, preview: { notes: notes.map((n) => ({ id: n.id, content_sha256: n.content_sha256, state: n.state })), module, module_version,
-    title: hidden.has(1) ? HIDDEN_LINE : said.title, text: shown, text_sha256: sha256(text), flags, files_left_out: Number(content.files_left_out) + lost } };
+    title: hidden.has(1) ? HIDDEN_LINE : withoutHiding(said.title), text: shown, text_sha256: sha256(text), flags, files_left_out: Number(content.files_left_out) + lost } };
 }
 /** What the preview shows in the place of a line that the secret scan flags. */
 export const HIDDEN_LINE = "[this line is hidden: the secret scan flags it]";
@@ -145,13 +153,14 @@ function sendAnswer(s: Sent, origin: string | null): NoteSend {
  *  here holds for each other caller, before a stored answer. */
 export async function sendNotes(db: SupabaseClient, a: { noteIds: string[]; textSha256: string; actorId: string; requestId: string }): Promise<NoteSend> {
   if (currentChannel() !== "session") throw new DomainError("FORBIDDEN", `[core:note_send_needs_session] ${GOD_NOT_A_RULE_CODES["core:note_send_needs_session"]}`);
-  const origin = moduleOrigin();   // read first: a malformed address refuses the send before a note is marked
+  if (notesInstallation().send_stopped !== null) throw serviceRefusal("core:note_origin_malformed");   // before a note is marked
+  const origin = moduleOrigin();
   const first = () => replayed<Sent>(db, a.requestId, "send_notes", a.actorId);
   const before = await first(); if (before) return sendAnswer(before, origin);
   const refuse = async (e: DomainError): Promise<NoteSend> => { const done = await first(); if (done) return sendAnswer(done, origin); throw e; };
   const { preview, notes } = await check(db, a);
   if (preview.flags.length > 0) {
-    return refuse(new DomainError("CONFLICT", `[core:note_flagged] ${GOD_NOT_A_RULE_CODES["core:note_flagged"]} Edit the note until nothing is flagged. Detail: ${
+    return refuse(new DomainError("CONFLICT", `[core:note_flagged] ${GOD_NOT_A_RULE_CODES["core:note_flagged"]} ${flaggedWords(preview.notes.map((n) => n.state))} Detail: ${
       preview.flags.map((f) => `line ${f.line}: ${f.code}`).join("; ").slice(0, 500)}`));
   }
   if (preview.text_sha256 !== a.textSha256) return refuse(new DomainError("STALE", `[core:note_changed] ${GOD_NOT_A_RULE_CODES["core:note_changed"]} Make the preview again and check the text.`));

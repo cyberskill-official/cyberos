@@ -108,7 +108,7 @@ const input = (properties: Record<string, ToolInputField>, required: readonly st
 /** The fields of a module-improvement note, for the tools that write and edit one (T-NOTE01-01; the limits of noteText.ts). */
 const NOTE_FIELDS_IN: Record<string, ToolInputField> = {
   module: textIn("The module the note is about.", { enum: ["core", "sdd", "evolve"] }),   // the ids of MODULES below, tested equal
-  moduleVersion: textIn("The version of the module.", { minLength: 1, maxLength: 100 }),
+  moduleVersion: textIn("The version of the module: the release_version that notes_list gives. If that is null and nobody can tell you the version, give the word unknown.", { minLength: 1, maxLength: 100 }),
   place: textIn("Where you found it: a screen, a file or a command, in one line.", { minLength: 1, maxLength: 500 }),
   problem: textIn("What went wrong. Give no project content and no secret.", { minLength: 1, maxLength: 8000 }),
   proposal: textIn("The proposed change.", { minLength: 1, maxLength: 8000 }),
@@ -226,8 +226,8 @@ const CORE: ModuleEntry = {
       inputSchema: input({ actId: uuidIn("The GOD act."), requestId: REQUEST_ID }) },
     // the module-improvement notes (REQ-NOTE-01; T-NOTE01-01). No tool sends a note: a person sends it, after its preview (REQ-NOTE-02)
     { name: "notes_list", kind: "read", method: "GET", route: "/api/v1/notes", rights: "admitted_or_agent",
-      summary: "Lists the module-improvement notes that you may read.",
-      inputSchema: input({ projectId: uuidIn("The project, to list its notes only.") }, []) },
+      summary: "Lists the module-improvement notes that you may read, the newest 200 first, and the version of the modules.",
+      inputSchema: input({ projectId: uuidIn("The project, to list its notes only."), before: uuidIn("The id of the last note of an answer, to list the notes older than it.") }, []) },
     { name: "note_preview", kind: "read", method: "GET", route: "/api/v1/notes/preview", rights: "admitted_or_agent",
       summary: "Shows the exact text that a send of a module-improvement note gives and each flagged line, and sends nothing.",
       inputSchema: input({ notes: textIn("The ids of the notes, with a comma between them. The notes are of one module and one version.") }) },

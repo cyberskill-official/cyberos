@@ -5,6 +5,8 @@
 // - 404 when the actor does not read each note. 422 `core:input_shape` for notes of two modules or versions, or a text that is too long.
 // - 503 `core:storage_unavailable` when the file storage does not answer. A file that the storage does not have is counted in
 //   files_left_out.
+// - 503 `core:maintenance` in a maintenance window, only when a stored file has no digests yet: the preview must store them. When each
+//   file has them, the preview works in a window too.
 // - 503 `core:note_files_unread` when the first read of the attachments takes more than one request: the next preview goes on from there.
 // - 503 `core:note_check_too_slow` when the database stops the comparison because of its time limit.
 import { NextResponse } from "next/server";
