@@ -271,10 +271,12 @@ describe("no builder reads provider_keys (source check)", () => {
    *    (pg_depend). Thus it reads the triggers and the column defaults of the base table of an updatable view (review of
    *    3c4fc55f8, M-1).
    *  - The walk follows a trigger on a view as a trigger of the table name.
-   *  - It skips some literals in three functions. These are the same kind of named exception as export_excluded_tables in the
+   *  - It skips some literals in four functions. These are the same kind of named exception as export_excluded_tables in the
    *    check below.
    *    - In god_set_aside (by name), it skips the text = 'god_delete'. There god_set_aside compares an act's operation with
    *      that value. The comparison calls nothing.
+   *    - In end_god_holding (by name, 0240), it skips the texts g.operation = 'god_change' and g.operation = 'god_delete', for the
+   *      same reason: the function compares the applying act's operation with them, and calls nothing.
    *    - In installation_decisions_owner_fixed (by name), it skips the text a.operation = 'hand_over_org_admin'. There the
    *      trigger compares the applying act's operation with that value (revision v0.30, R23; migration 0204). The comparison
    *      calls nothing.
@@ -349,6 +351,7 @@ describe("no builder reads provider_keys (source check)", () => {
         expect(body.trim().length, `${name} has a body`).toBeGreaterThan(0);
         seen.set(name, body);
         if (name === "god_set_aside") follow(body.replace(/(?<![:<>!])=\s*'god_delete'/g, "= ''"));
+        else if (name === "end_god_holding") follow(body.replace(/\bg\.operation\s*=\s*'god_(?:change|delete)'/g, "g.operation = ''"));
         else if (name === "installation_decisions_owner_fixed") follow(body.replace(/\ba\.operation\s*=\s*'hand_over_org_admin'/g, "a.operation = ''"));
         else if (name === "god_acts_guard" && guard) { follow(guardText(guard)); if (follows.has(name)) follow(lex(follows.get(name)!)); }
         else follow(body);

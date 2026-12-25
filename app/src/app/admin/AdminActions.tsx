@@ -191,7 +191,7 @@ export function OwnerHandover({ users, identities = [] }: { users: AdminUser[]; 
   return (
     <div>
       <p>People who may record rule overrides now: {holders.length ? holders.join(", ") : "nobody"}. A handover leaves this right as it is:
-        each keeps it, you too, until the new owner revokes it, and the new owner holds it as owner from the handover.</p>
+        each keeps it, you too, until it is revoked, and the new owner holds it as owner from the handover.</p>
       {candidates.length === 0 ? <p>No other admitted person can take the role; admit them first.</p> : <>
         <p><label>New organization owner <select value={toId} onChange={(e) => { setChosen(e.target.value); setTyped(""); }}>
           {candidates.map((c) => <option key={c.user_id} value={c.user_id}>{c.email}</option>)}</select></label></p>

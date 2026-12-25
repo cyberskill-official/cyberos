@@ -182,6 +182,20 @@ describe("an open maintenance window (DEC-386, DEC-387)", () => {
       await closeWindow();
     });
   });
+  it("approval of an act whose operation has no window check of its own is refused too: a GOD read and a run of a scheduled job (the audit of SDD-GOD-02, GO-9)", async () => {
+    await withRollback(db, async () => {
+      const subject = await f.person("Read Person"); const route = "/api/v1/cron/export";
+      for (const [op, code, kind, id] of [["god_read", "C-26", "users", subject], ["run_job", "job:scheduler_only", "job_route", route]] as const) {
+        const [{ s }] = await q<{ s: string }>(`select god_act_subject_sha256($1, $2, $3, god_operation_input($1, '{}'::jsonb)) as s`, [op, kind, id]);
+        const r = await rpc("propose_god_act", [op, JSON.stringify([code]), kind, id, s, "{}", null, null, holder, rid()]);
+        await openWindow(); const before = await head();
+        expect(await refused(() => rpc("approve_god_act", [r.act_id, r.statement_sha256, holder, rid()])), op).toMatch(MAINT);
+        expect(await actState(r.act_id), op).toBe("proposed"); expect(await head(), op).toBe(before);
+        await closeWindow();
+        expect(await rpc("approve_god_act", [r.act_id, r.statement_sha256, holder, rid()]), op).toMatchObject({ status: "applied" });
+      }
+    });
+  });
   it("an unattended identity's proposal, applied at once, is refused during the window unless it names core:maintenance", async () => {
     await withRollback(db, async () => {
       await declareProbe();

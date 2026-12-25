@@ -301,7 +301,7 @@ address, with no password and no other sign-in method; any other sign-in changes
 seven days after the command; run the command again to start a new one. A wrong address is replaced by running the command again
 with the right one (only the latest is honoured); an owner who can still sign in cancels it on Organization (Maintenance tab), in the
 "Owner recovery" panel, or ends it by a handover. Diagnostics (section 8) show a pending owner recovery by its time and method, never its
-email. It grants nothing else: the people who may record rule overrides keep that right until the new owner changes it.
+email. It grants nothing else. It ends the rule-override right of each other person, agent and service identity, and the new owner can grant it again.
 
 ## 6. Upgrade
 

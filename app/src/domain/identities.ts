@@ -71,7 +71,8 @@ export const retireIdentity = (db: SupabaseClient, a: { identityId: string; acto
 
 /** The organization owner gives an identity that is not retired another admitted answerable person (REQ-GOD-02; revision v0.26.8,
  *  DEC-414). The database updates the identity and keeps one change record in the same transaction; the same person answers
- *  `unchanged`. Its refusals carry god: codes no GOD act sets aside. */
+ *  `unchanged`. A GOD act that names god:not_answerable_changer or
+ *  god:session_only sets that refusal aside; none sets god:identity_retired aside. */
 export const setAnswerablePerson = (db: SupabaseClient, a: { identityId: string; personId: string; actorId: string; requestId: string }) =>
   call<{ status: "changed"; identity_id: string; from_user_id: string; to_user_id: string; change_id: string }
     | { status: "unchanged"; identity_id: string; answerable_user_id: string }>(db, "set_answerable_person",

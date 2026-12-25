@@ -5,6 +5,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { REQUEST_KIND_WORDS } from "@/app/inbox/words";
 import { ACT_REQUEST_KINDS, IDENTITY_NAMES } from "@/domain/agents";
+import { isGodCode } from "@/domain/god";
 
 const root = join(__dirname, "..", "..");
 const guide = readFileSync(join(root, "docs", "guide", "org-admin.md"), "utf8");
@@ -48,5 +49,38 @@ describe("the guides to agent accounts, the approval inbox and granting (T-AGT01
   });
   it("the approver's section names each kind that a project's approver grants, in the inbox's words", () => {
     for (const k of [...ACT_REQUEST_KINDS, "approved_text_change", "open_choice", "refused_action"] as const) expect(granting, k).toContain(`"${REQUEST_KIND_WORDS[k]}"`);
+  });
+});
+
+// The audit of SDD-GOD-02, GO-4: the owner's guide and the operator's guide say what holds since revision v0.29 (SPEC v0.38): a holder
+// who is not S does the acts of S on the override right, the identities and the record by an override act, and an owner recovery ends
+// each other holding.
+describe("the guides on the override right (REQ-GOD-01, REQ-GOD-02, REQ-GOD-05, REQ-GOD-06, REQ-DIST-15)", () => {
+  const operator = readFileSync(join(root, "docs", "guide", "operator.md"), "utf8");
+  const bullet = (start: string) => { const i = guide.indexOf(start); expect(i, start).toBeGreaterThan(-1); return guide.slice(i, guide.indexOf("\n", i)); };
+  it.each([
+    ['- The "Owner recovery" section', "The recovery ends the override right of each other holder, the former owner included."],
+    ["- **Agents and service identities**", "It is not admitted and is not the organization owner, unless an override act makes it so."],
+    ["- **Agents and service identities**", "An act that registers an identity or rotates a credential names `god:not_owner` and `channel:approval_needs_session`. An act that retires an identity that holds the override right names these two and `core:not_owner`."],
+    ["- **Agents and service identities**", "An identity that runs unattended proposes no override act while it is the organization owner, because no person approved a standing statement for that (`god:owner_identity_unattended`)."],
+    ["- **Agents and service identities**", "The first grants the override right to the identity with a standing statement (`grant_god`; it names `god:not_owner` and `god:session_only`). The second hands the owner's role over to an admitted person (`hand_over_org_admin`; it names `god:not_owner` and `channel:approval_needs_session`)."],
+    ["- **Granting the override right**", "Another holder can also grant and revoke by an override act, your own holding included;"],
+    ["- **Granting the override right**", "A new admission does not give the right back."],
+    // until the code changes (god02-outgoing-owner)
+    ["- **Granting the override right**", "There is one exception now: when an override act hands the role over from an owner whose admission ended, that former owner gets an override right as a holder, and a new admission makes it valid."],
+    ["- **The person who answers for an agent**", "No control changes or deletes them; only an override act on such a record can."],
+    ["- **The person who answers for an agent**", "by an override act that names `god:not_answerable_changer` and `god:session_only`"],
+    ["- **Direction tokens**", "It lasts at most 90 days, unless an override act sets that limit aside."],
+    ["- **Correcting an override record entry**", "by an override act that names `god:not_corrector` and `god:session_only`"],
+    ["**GOD (C-32)**", "No act changes the entitlement or cancels a pending owner recovery."],
+  ])("%s: %s", (start, sentence) => expect(bullet(start)).toContain(sentence));
+  it("the rules before revision v0.29 are gone", () => {
+    for (const wrong of ["also not by an override act", "stays until they revoke it", "never admitted or the organization owner", "Only you record a correction", "Only you make this change", "never content access without membership"])
+      expect(guide).not.toContain(wrong);
+    expect(operator).toContain("It ends the rule-override right of each other person, agent and service identity");
+    expect(operator).not.toContain("keep that right until the new owner changes it");
+  });
+  it("each code that these sections name is declared", () => {
+    for (const [, c] of guide.matchAll(/`god:([a-z_]+)`/g)) expect(isGodCode(c), c).toBe(true);
   });
 });

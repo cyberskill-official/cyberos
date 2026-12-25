@@ -128,7 +128,7 @@ describe("the declaration equals the database (AC-89 declaration part; DEC-248 c
     expect(Object.keys(GOD_CODES).sort()).toEqual(["act_not_proposed", "act_not_usable", "credential_expired", "direction_expiry_too_far", "direction_missing",
       "direction_not_admitted", "god_record_append_only", "holder_not_admitted", "identity_retired", "identity_unattended",
       "not_act_party", "not_answerable_changer", "not_corrector", "not_direction_maker", "not_god_holder", "not_owner", "not_token_revoker",
-      "recovery_cancel_not_owner", "session_only", "standing_statement_missing", "statement_not_approved", "statement_not_for_person",
+      "owner_identity_unattended", "recovery_cancel_not_owner", "session_only", "standing_statement_missing", "statement_not_approved", "statement_not_for_person",
       "statement_stale", "subject_stale", "token_created_fixed"]);
     for (const [code, c] of Object.entries(GOD_CODES)) {
       expect(c.sentence, code).toMatch(/^[A-Z].*\.$/);
@@ -192,6 +192,7 @@ describe("the declaration equals the database (AC-89 declaration part; DEC-248 c
     expect([...GOD_NEVER_SET_ASIDE].sort()).toEqual(["god:act_not_proposed", "god:act_not_usable", "god:credential_expired", "god:direction_missing",
       "god:direction_not_admitted", "god:god_record_append_only", "god:holder_not_admitted", "god:identity_retired", "god:identity_unattended",
       "god:not_act_party", "god:not_direction_maker", "god:not_god_holder",
+      "god:owner_identity_unattended",   // the audit of SDD-GOD-02, GO-6
       // queue_holder_not_identity went with T-GOD03-05 (DEC-422 option 2, under DEC-427)
       "god:recovery_cancel_not_owner", "god:standing_statement_missing", "god:statement_not_approved",
       "god:statement_not_for_person", "god:statement_stale", "god:subject_stale", "god:token_created_fixed"]);
