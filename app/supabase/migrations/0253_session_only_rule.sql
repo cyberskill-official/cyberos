@@ -1,6 +1,6 @@
 -- CyberOS SDD - schema v0, part 257: the strong acts of the organization owner in the browser, and off in a window (T-CH01-07, revision
 -- v0.46 items C and D, DEC-592; spec section 27 REQ-CH-04 and REQ-CH-06, section 29 REQ-UPD-03, REQ-KEY-02; ADR-017 point 4; plan section 6
--- row CH-01; DEC-248 clauses 1 to 4). It depends on 0175, 0207, 0237 and 0241. The number is provisional: it is taken as the next free
+-- row CH-01; DEC-248 clauses 1 to 4). It depends on 0175, 0207, 0237 and 0252. The number is provisional: it is taken as the next free
 -- one at merge. Security-sensitive (key handling and access rules): reviewed at high effort.
 --
 -- rule     Each act of the organization owner that changes who has access, a secret, where data is sent, or whether the installation runs
@@ -58,7 +58,7 @@ begin
     ('add_member(uuid, uuid, uuid, uuid)', $a$jsonb_build_object('p_user', p_user)$a$)) x(fn, args) loop
     v_def := pg_get_functiondef(p.fn::regprocedure);
     if (length(v_def) - length(replace(v_def, E'p_request_id uuid)\n RETURNS ', ''))) / length(E'p_request_id uuid)\n RETURNS ') <> 1 then
-      raise exception '0257: the parameters of % are not in the form expected', p.fn; end if;
+      raise exception '0253: the parameters of % are not in the form expected', p.fn; end if;
     v_def := replace(v_def, E'p_request_id uuid)\n RETURNS ', E'p_request_id uuid, p_channel text DEFAULT ''session''::text)\n RETURNS ');
     if p.args is null then   -- the owner's function: the channel before all else
       v_anchor := E'\nbegin\n';
@@ -67,11 +67,11 @@ begin
       v_anchor := E'\nbegin\n  perform maintenance_guard();\n';
       v_guard := v_anchor || format($a$  if p_channel is distinct from 'session' and owner_act_of_shared(%L, p_actor, %s)$a$, split_part(p.fn, '(', 1), p.args) || c_raise;
     end if;
-    if (length(v_def) - length(replace(v_def, v_anchor, ''))) / length(v_anchor) <> 1 then raise exception '0257: anchor not found exactly once in %', p.fn; end if;
+    if (length(v_def) - length(replace(v_def, v_anchor, ''))) / length(v_anchor) <> 1 then raise exception '0253: anchor not found exactly once in %', p.fn; end if;
     v_def := replace(v_def, v_anchor, v_guard);
     if p.fn like 'add_catalog_profile(%' and p.fn not like '%numeric%' then   -- the short form calls the long one: it passes the channel on
       if (length(v_def) - length(replace(v_def, 'null, null, null, p_actor, p_request_id)', ''))) / length('null, null, null, p_actor, p_request_id)') <> 1 then
-        raise exception '0257: the call of the long form is not found exactly once in %', p.fn; end if;
+        raise exception '0253: the call of the long form is not found exactly once in %', p.fn; end if;
       v_def := replace(v_def, 'null, null, null, p_actor, p_request_id)', 'null, null, null, p_actor, p_request_id, p_channel)');
     end if;
     execute format('drop function %s', p.fn::regprocedure);
@@ -101,7 +101,7 @@ $a$),
 $a$),
     ('set_entitlement_fetch(text, uuid, uuid, text)', 'return log_and_return(', 'return god_log_and_return(')) x(fn, old, new) loop
     v_def := pg_get_functiondef(p.fn::regprocedure);
-    if (length(v_def) - length(replace(v_def, p.old, ''))) / length(p.old) <> 1 then raise exception '0257: anchor not found exactly once in %', p.fn; end if;
+    if (length(v_def) - length(replace(v_def, p.old, ''))) / length(p.old) <> 1 then raise exception '0253: anchor not found exactly once in %', p.fn; end if;
     execute replace(v_def, p.old, p.new);
   end loop;
 end $patch$;
@@ -119,7 +119,7 @@ $a$, $a$'clear_runner_stop',
                      'remove_member_by_owner', 'record_release'])
          or owner_act_of_shared(op.fn, p_actor, v_args))
 $a$)) x(old, new) loop
-    if (length(v_def) - length(replace(v_def, p.old, ''))) / length(p.old) <> 1 then raise exception '0257: anchor not found exactly once in propose_god_act'; end if;
+    if (length(v_def) - length(replace(v_def, p.old, ''))) / length(p.old) <> 1 then raise exception '0253: anchor not found exactly once in propose_god_act'; end if;
     v_def := replace(v_def, p.old, p.new);
   end loop;
   execute v_def;

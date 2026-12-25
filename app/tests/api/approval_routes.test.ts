@@ -150,8 +150,8 @@ describe("S's own credential does none of these acts (REQ-CH-06, DEC-592)", () =
       { h: removeMemberKey, m: "DELETE", path: `${p}/member-keys/${U.demo}`, params: { profileId: profile, userId: U.demo }, body: {}, fn: "remove_provider_key", args: [profile, "member", U.demo, "removed_by_s", U.stephen, r()] },
       { h: recoveryImport, m: "POST", path: "/api/v1/admin/recovery-imports", body: { projectId: project, archive: "UEsDBA==" }, fn: "import_project_archive", args: [project, "{}", "{}", null, U.stephen, r()] },
       { h: ownerRemove, m: "DELETE", path: `/api/v1/admin/projects/${project}/members/${leaving}`, params: { projectId: project, userId: leaving }, body: {}, fn: "remove_member_by_owner", args: [project, leaving, U.stephen, r()] },
-      { h: release, m: "POST", path: `/api/v1/projects/${project}/releases`, params: { projectId: project }, body: { versionLabel: "v1", deployedRef: "abc", schemaVersion: "0257", configSha256: "a".repeat(64), submissionIds: [] },
-        fn: "record_release", args: [project, "v1", "abc", "0257", "a".repeat(64), "[]", null, U.stephen, r()] },
+      { h: release, m: "POST", path: `/api/v1/projects/${project}/releases`, params: { projectId: project }, body: { versionLabel: "v1", deployedRef: "abc", schemaVersion: "0253", configSha256: "a".repeat(64), submissionIds: [] },
+        fn: "record_release", args: [project, "v1", "abc", "0253", "a".repeat(64), "[]", null, U.stephen, r()] },
       { h: addMember, m: "POST", path: `/api/v1/projects/${project}/members`, params: { projectId: project }, body: { userId: (await agentAccount()).id }, fn: "add_member", args: [project, (await agentAccount()).id, U.stephen, r()] },
     ];
   };
