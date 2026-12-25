@@ -5,17 +5,20 @@
 // calls. It is in the dangerous set (governed_paths.py GRANT_ROUTES), as each route of this folder is: it holds the calls
 // of grant_request and decline_request. Security-sensitive (access rules).
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { AGENT_CODES, type GrantDecision, type RequestKind, type RequestState } from "@/domain/agents";
+import { AGENT_CODES, type GrantDecision, type RequestKind, type RequestState, type StaleCode } from "@/domain/agents";
 import { DomainError, fromPostgres } from "@/domain/errors";
 
 /** One request as its raiser and the person who grants it read it (request_json). `state` is the derived state
  *  (request_state): a pending request whose subject changed, whose raiser no longer passes the checks, or whose gate
- *  refuses its subject because a newer approved revision exists, reads `stale`. `granter` is who_grants's answer, null when no one grants it now (no current approver, for example). */
+ *  refuses its subject because the subject is no longer the newest, reads `stale`, and `stale_code` says why. `granter` is who_grants's answer, null when no one grants it now (no current approver, for example). */
 export type ApprovalRequest = {
   id: string; kind: RequestKind; project_id: string | null; subject: Record<string, unknown>; subject_sha256: string;
   package_id: string | null; delivery_id: string | null;
   reason: string; if_granted: string; if_declined: string; raised_by: string; raised_by_name: string | null; raised_at: string;
-  state: RequestState; closed_at: string | null; granter: string | null;
+  state: RequestState;
+  /** Why the request is stale, else null (STALE_CODES). */
+  stale_code: StaleCode | null;
+  closed_at: string | null; granter: string | null;
   /** person is the person the grant is recorded for; holder_id the GOD holder who granted it for S, else null (D-083). */
   grants: { id: string; decision: GrantDecision; person: string; holder_id: string | null; at: string; corrects: string | null }[];
   /** Only in the inbox: true when the reader is a current GOD holder who sees the request because S grants it (D-083). The reader

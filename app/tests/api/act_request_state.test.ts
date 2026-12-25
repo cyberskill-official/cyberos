@@ -10,6 +10,7 @@ import { boot, as, ctx, res, state, serverMock } from "./_harness";
 import { openLocalAt, seed, U, type Db } from "../db";
 import { teamFixtures, rid } from "../team-fixtures";
 import { credentialDigest, newCredential } from "@/domain/identities";
+import { STALE_CODES } from "@/domain/agents";
 vi.mock("@/db/server", () => serverMock());
 import { GET as list } from "@/app/api/v1/requests/route";
 import { POST as decline } from "@/app/api/v1/requests/[requestId]/decline/route";
@@ -26,7 +27,7 @@ type Rev = { id: string; sha: string };
 let approver: string; let member: string; let reviewer: string; let project: string; let agent: string;
 const newPackage = async () => (await rpc("create_package", [project, `Package ${randomUUID()}`, approver, rid()])).package_id as string;
 const raise = async (kind: string, subject: unknown, who = member) =>
-  (await rpc("raise_request", [kind, null, JSON.stringify(subject), ...words, who, rid()])).request as { id: string; state: string };
+  (await rpc("raise_request", [kind, null, JSON.stringify(subject), ...words, who, rid()])).request as { id: string; state: string; stale_code?: string | null };
 const row = async (id: string) => (await q<{ stored: string; reads: string; closed: Date | null }>(
   `select r.state as stored, request_state(r) as reads, r.closed_at as closed from approval_requests r where id = $1`, [id]))[0];
 const states = async (id: string) => { const r = await row(id); return [r.stored, r.reads]; };
@@ -200,15 +201,85 @@ describe("a gate request whose revision a newer approved one replaced is stale (
   });
   it("the gates and request_state read one function for each gate, and no client role runs the new functions", async () => {
     const body = async (fn: string) => (await q<{ b: string }>(`select prosrc as b from pg_proc where proname = $1`, [fn]))[0].b;
-    expect(await body("gate1_approve")).toContain("revision_out_of_date(p_revision)");
-    expect(await body("gate2_accept")).toContain("submission_revision_superseded(p_submission)");
+    expect(await body("gate1_approve")).toContain("any(gate_superseded_codes(1, p_revision))");
+    for (const code of ["sdd:revision_superseded", "sdd:version_superseded"]) expect(await body("gate2_accept")).toContain(`'${code}' = any(gate_superseded_codes(2, p_submission))`);
     expect(await body("gate2_accept")).not.toContain("current_approved_revision");
-    for (const fn of ["revision_out_of_date(", "submission_revision_superseded("]) expect(await body("request_superseded")).toContain(fn);
-    expect(await body("request_state")).toContain("request_superseded(r)");
-    for (const fn of ["submission_revision_superseded(uuid)", "request_invalid(approval_requests)", "request_superseded(approval_requests)",
+    for (const fn of ["revision_out_of_date(", "submission_revision_superseded(", "submission_version_superseded("]) expect(await body("gate_superseded_codes")).toContain(fn);
+    expect(await body("request_superseded_code")).toContain("gate_superseded_codes(");
+    for (const fn of ["request_state", "request_stale_code"]) expect(await body(fn)).toContain("request_superseded_code(r)");
+    // the codes of the database are STALE_CODES, and the first two are refusals of a gate
+    const codes = [...(await body("gate_superseded_codes") + await body("request_stale_code")).matchAll(/'((?:sdd|agent):[a-z_]+)'/g)].map((m) => m[1]);
+    expect([...new Set(codes)].sort()).toEqual([...STALE_CODES].sort());
+    for (const fn of ["submission_revision_superseded(uuid)", "submission_version_superseded(uuid)", "gate_superseded_codes(integer, uuid)", "request_invalid(approval_requests)",
+      "request_superseded_code(approval_requests)", "request_stale_code(approval_requests)",
       "request_state_after_act(approval_requests, text)"])
       for (const role of ["anon", "authenticated", "service_role"])
         expect([fn, role, (await q<{ x: boolean }>(`select has_function_privilege($1, $2, 'execute') as x`, [role, fn]))[0].x]).toEqual([fn, role, false]);
+  });
+});
+
+describe("a gate request whose delivery has a later version is stale (T-AGT01-05; revision v0.46, item F)", () => {
+  /** An approved revision with a delivery; `next` submits a later version of the same delivery, `accept` prepares the version for Gate 2. */
+  const delivered = async () => {
+    const pkg = await newPackage(); const rev = await f.revision(pkg, member); await f.approve(rev, approver);
+    const first = await f.submit(pkg, rev, member); await f.assess(first, reviewer);
+    return { pkg, rev, first, next: () => f.submit(pkg, rev, member, { delivery: first.delivery }) };
+  };
+  const seen = async (who: string, id: string) => (await inbox(who)).find((x) => x.id === id) as { state: string; stale_code?: string | null } | undefined;
+  it("gate2 and acceptance: each leaves the waiting list and the count, with the code of the gate's refusal; the newest version still waits", async () => {
+    const d = await delivered(); const n = await waiting(approver);
+    const [gate, acceptance] = [await raise("gate2", { submission: d.first.id }), await raise("acceptance", { submission: d.first.id })];
+    const plan = await raise("gate1", { revision: d.rev.id });   // granted at once: a later version of the delivery does not touch it
+    expect([await states(gate.id), await states(acceptance.id), await waiting(approver)]).toEqual([["pending", "pending"], ["pending", "pending"], n + 2]);
+    expect(await seen(approver, gate.id)).toMatchObject({ state: "pending", stale_code: null });
+    const later = await d.next(); await f.assess(later, reviewer);
+    // the delivery page calls the same version the latest one (is_latest)
+    const versions = (await rpc("delivery_view", [d.first.delivery, approver])).submissions as { id: string; is_latest: boolean }[];
+    for (const v of versions) expect((await q<{ old: boolean }>(`select submission_version_superseded($1) as old`, [v.id]))[0].old).toBe(!v.is_latest);
+    expect(versions.map((v) => v.is_latest)).toEqual([true, false]);
+    for (const r of [gate, acceptance]) {
+      expect(await states(r.id)).toEqual(["pending", "stale"]);
+      expect(await seen(approver, r.id)).toMatchObject({ state: "stale", stale_code: "sdd:version_superseded" });
+    }
+    expect((await states(plan.id))[1]).toBe("granted");
+    expect(await waiting(approver)).toBe(n);
+    expect(await failure(f.accept(d.first, approver))).toBe("sdd:version_superseded");
+    // the raiser asks for the old version again: the answer says at once why it is stale
+    expect(await raise("gate2", { submission: d.first.id })).toMatchObject({ state: "stale", stale_code: "sdd:version_superseded" });
+    const now = await raise("gate2", { submission: later.id });
+    expect(await states(now.id)).toEqual(["pending", "pending"]);
+    expect((await f.accept(later, approver)).status).toBe("accepted");
+    expect([await states(now.id), await states(gate.id)]).toEqual([["granted", "granted"], ["pending", "stale"]]);
+    // the decline of a stale request records no decision, and the code stays
+    expect((await declineAs(approver, gate.id)).body).toMatchObject({ status: "unchanged", request: { state: "stale", stale_code: "sdd:version_superseded" } });
+    expect(await records(gate.id)).toEqual([]);
+  });
+  it("a later version of another delivery of the package does not make a request stale", async () => {
+    const d = await delivered(); const r = await raise("gate2", { submission: d.first.id });
+    const other = await f.submit(d.pkg, d.rev, member); await f.submit(d.pkg, d.rev, member, { delivery: other.delivery });
+    expect(await states(r.id)).toEqual(["pending", "pending"]);
+  });
+  it("a GOD act that sets the rule aside makes the waiting request granted, and a declined one too; both rules: the first refusal of the gate is the code", async () => {
+    const d = await delivered();
+    const [open, declined] = [await raise("gate2", { submission: d.first.id }), await raise("gate2", { submission: d.first.id })];
+    await declineAs(approver, declined.id);
+    await d.next();
+    const version = await rpc("coverage_inventory_version", [project]);
+    const act = await propose("gate2_accept", ["sdd:version_superseded", "channel:approval_needs_session"], "submissions", d.first.id,
+      { p_submission_sha256: d.first.sha, p_generated_scope: { applies: false, changed_units: ["app/src/hand.ts"], coverage_version: version } });
+    expect([await states(open.id), await states(declined.id)]).toEqual([["pending", "stale"], ["declined", "declined"]]);
+    expect(await applyAct(act)).toMatchObject({ status: "applied", result: { status: "accepted" } });
+    expect([await states(open.id), await states(declined.id)]).toEqual([["granted", "granted"], ["granted", "granted"]]);
+    expect(await seen(approver, open.id)).toMatchObject({ state: "granted", stale_code: null });
+    const e = await delivered(); const both = await raise("gate2", { submission: e.first.id });
+    await e.next(); await f.approve(await f.revision(e.pkg, member, { predecessor: e.rev.id }), approver);
+    expect(await seen(approver, both.id)).toMatchObject({ state: "stale", stale_code: "sdd:revision_superseded" });
+    expect(await failure(f.accept(e.first, approver))).toBe("sdd:revision_superseded");
+  });
+  it("each other reason gives agent:request_stale, also when the subject is not the newest too", async () => {
+    const d = await delivered(); const r = await raise("gate2", { submission: d.first.id }); await d.next();
+    await q(`update approval_requests set subject_sha256 = $2 where id = $1`, [r.id, createHash("sha256").update("changed").digest("hex")]);
+    expect(await seen(approver, r.id)).toMatchObject({ state: "stale", stale_code: "agent:request_stale" });
   });
 });
 
@@ -283,6 +354,27 @@ describe("the migration on an installation that already has requests", () => {
       }
       expect(await Promise.all(kept.map(read))).toEqual(before);
       expect(before.map((x) => x.state)).toEqual(["pending", "pending", "declined"]);
+    } finally { await old.close(); }
+  }, 120_000);
+  it("0256: a waiting request for an old version reads stale at once, and its row does not change (T-AGT01-05)", async () => {
+    const dir = join(process.cwd(), "supabase", "migrations");
+    const file = readdirSync(dir).find((x) => x.endsWith("_request_newest_subject.sql"))!;
+    const old = await openLocalAt(String(Number(file.slice(0, 4)) - 1).padStart(4, "0")); const db = old as unknown as Db;
+    try {
+      await seed(db);
+      const g = teamFixtures(() => db);
+      const a = await g.person("A"); const m = await g.person("M");
+      const { pkg } = await g.project(a, [m]);
+      const rev = await g.revision(pkg, m); await g.review(rev, m); await g.approve(rev, a);
+      const v1 = await g.submit(pkg, rev, m); const other = await g.submit(pkg, rev, m);
+      const ask = async (id: string) => (await g.rpc("raise_request", ["gate2", null, JSON.stringify({ submission: id }), ...words, m, rid()])).request.id as string;
+      const [r, waits] = [await ask(v1.id), await ask(other.id)];
+      await g.submit(pkg, rev, m, { delivery: v1.delivery });
+      const read = async (id: string) => (await db.query<{ row: string; reads: string }>(`select r::text as row, request_state(r) as reads from approval_requests r where id = $1`, [id])).rows[0];
+      const before = [await read(r), await read(waits)];
+      expect(before.map((x) => x.reads)).toEqual(["pending", "pending"]);
+      await old.exec(readFileSync(join(dir, file), "utf8"));
+      expect([await read(r), await read(waits)]).toEqual([{ row: before[0].row, reads: "stale" }, before[1]]);
     } finally { await old.close(); }
   }, 120_000);
 });
