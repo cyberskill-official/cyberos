@@ -576,9 +576,9 @@ export const NO_CLIENT_ACCESS: readonly NoClientEntry[] = [
   // 0245 (T-ENT01-04; ADR-018 point 7): the update check. Only its two writers write the two tables
   { kind: "table", object: "public.update_check_switches", since: "0245",
     reason: "the history of the owner's switch of the update check (REQ-UPD-01); append-only, written only by set_update_check" },
-  { kind: "table", object: "public.update_check_results", since: "0245",
-    reason: "the last good and the last failed result of the update check; written only by record_update_check" },
-  { kind: "function", object: "public.update_check_state()", since: "0245",
+  { kind: "table", object: "public.update_check_state", since: "0245",
+    reason: "the one row of the update check's result; written only by record_update_check, and emptied by set_update_check" },
+  { kind: "function", object: "public.update_check_switch()", since: "0245",
     reason: "the state of the update check's switch, read by the job as the service role (REQ-UPD-01)" },
   { kind: "function", object: "public.set_update_check(text, uuid, uuid, text)", since: "0245",
     reason: "the owner's switch of the update check, session-only (REQ-UPD-01, REQ-CH-06); called by the route as the service role" },

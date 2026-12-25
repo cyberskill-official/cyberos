@@ -122,6 +122,7 @@ describe.each(["0092", "0093"])("upgrade from the installation of the release up
     expect((await db.query<{ reason: string }>(`select reason from maintenance_windows`)).rows.map((x) => x.reason)).toEqual([`upgrade to sdd 1.0.0-candidate.1, run ${r.report.run}`]);
     expect(r.report.run).toMatch(/^[0-9a-f]{8}$/);
     expect(w.state.deployed).toBe(true);
+    expect(w.calls.vercel.map((c) => c.release)).toEqual(["1.0.0-candidate.1"]);   // CYBEROS_RELEASE at an upgrade (T-ENT01-04)
     expect(r.report.backup.manifest_sha256).toMatch(/^[0-9a-f]{64}$/);
     expect(r.report.target).toBe("1.0.0-candidate.1");
     expect(r.report.recovery_flag_on).toBe(false);
@@ -160,6 +161,7 @@ describe("a fault after apply, and the restore procedure", () => {
     expect(code).toBe(0);
     expect(await tableRows(target)).toEqual(original);
     expect(w2.state.deployed).toBe(true);   // the release's own application, onto the restored database
+    expect(w2.calls.vercel.map((c) => c.release)).toEqual(["0.9.0-candidate.1"]);   // and its own name (CYBEROS_RELEASE)
     // the sign-in accounts (same ids) and the stored files, from the backup's objects/ (restore-auth-storage)
     const people = (await target.query<{ id: string; email: string }>(`select id::text as id, email from users`)).rows;
     expect([...w2.state.accounts].sort()).toEqual(people.map((p) => [p.id, p.email]).sort());

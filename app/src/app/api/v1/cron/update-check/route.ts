@@ -2,9 +2,10 @@
 // T-ENT01-04), scheduled by app/vercel.json at a fixed time. Vercel Cron sends `Authorization: Bearer <CRON_SECRET>`; any other caller
 // is 401. A service identity is 403 `[job:scheduler_only]`, unless it names a GOD act that runs this job.
 //
-// While the switch is off (update_check_state), or no usable feed is configured, no request leaves and the run answers `skipped`.
+// While the switch is off (update_check_switch), or no usable feed is configured, no request leaves and the run answers `skipped`.
 // 503 while recovery is in progress, before any request. Else the run asks the feed (src/ops/update_check.ts says what leaves and
-// how each answer is read) and stores the newest release, or the reason of the failure beside the last good result. The answer and
+// how each answer is read) and record_update_check writes the one row of the result: the newest release, or only the failure and its
+// time. When the switch goes off during the run, nothing is written. The answer and
 // the log line hold only the outcome, never the address, the token or a text of the feed.
 // Security-sensitive (a credential and an outbound request): reviewed at high effort.
 import { NextResponse } from "next/server";
@@ -30,7 +31,7 @@ export const GET = (req: Request) => handle(req, async () => {
   };
   const { error: me } = await db.rpc("maintenance_guard", {});   // the result could not be stored, so nothing is asked
   if (me) throw fromPostgres(me);
-  const { data: state, error: se } = await db.rpc("update_check_state", {});
+  const { data: state, error: se } = await db.rpc("update_check_switch", {});
   if (se) throw fromPostgres(se);
   if (state !== "on") return done({ outcome: "skipped", reason: "the update check is off" });
   let feed: ReleaseFeed | null;
@@ -39,5 +40,5 @@ export const GET = (req: Request) => handle(req, async () => {
   if (!feed) return done({ outcome: "skipped", reason: "RELEASE_FEED is not set" });
   const answer = await askFeed(feed);
   if (await recordCheck(db, answer) === "off") return done({ outcome: "skipped", reason: "the update check was turned off during the run" });
-  return done(answer.failure === null ? { outcome: "checked", newest: answer.newest } : { outcome: "failed", reason: answer.failure });
+  return done(answer.outcome === "ok" ? { outcome: "checked", newest: answer.newest } : { outcome: "failed", reason: answer.outcome });
 });

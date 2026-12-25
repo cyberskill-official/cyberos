@@ -275,7 +275,7 @@ export function ModuleSwitch({ id, name, state }: { id: string; name: string; st
 export function updateCheckSwitched(data: unknown): string {
   const d = (data ?? {}) as { status?: unknown; state?: unknown };
   if (d.state !== "on" && d.state !== "off") return "The update check: the server did not say its state; the page shows it as stored.";
-  return d.status === "unchanged" ? `The update check was already ${d.state}; nothing changed.` : `The update check is now ${d.state}.`;
+  return d.status === "unchanged" ? `The update check was already ${d.state}; nothing changed.` : `The update check is now ${d.state}.${d.state === "off" ? " The result of the last check is deleted." : ""}`;
 }
 
 /** The owner turns the update check on or off (REQ-UPD-01, REQ-UPD-03; T-ENT01-04) on the Maintenance tab, its state loaded from the

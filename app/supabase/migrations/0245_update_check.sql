@@ -1,20 +1,24 @@
--- CyberOS SDD - schema v0, part 245: the update check (T-ENT01-04; spec section 29 REQ-UPD-01, REQ-UPD-03, AC-UPD-01; section 27
+-- CyberOS SDD - schema v0, part 245: the update check (T-ENT01-04, revision v0.44; spec section 29 REQ-UPD-01, REQ-UPD-03, AC-UPD-01; section 27
 -- REQ-CH-06; ADR-018 point 7; ADR-009 point 5; ADR-017 point 4; plan section 6 rows UPD-01 and CH-01; DEC-248 clauses 1 to 4). It
 -- depends on 0175 and 0244. The number is provisional: it is taken as the next free one at merge. Security-sensitive (access rules):
 -- reviewed at high effort.
 --
 -- switch   update_check_switches keeps the switch of the organization owner as history: append-only and immutable, as
---          module_switches is. update_check_state() gives the latest state, and off when there is no row. set_update_check writes it.
+--          module_switches is. update_check_switch() gives the latest state, and off when there is no row. set_update_check writes it.
 --          It refuses every channel but the session first (approval_needs_session), then the maintenance window, then anyone but the
---          organization owner (core:not_owner, which a GOD act that names it sets aside: the update check is not one of the three
---          terms that the constitution keeps outside a GOD act). A repeated request gets its first answer, also when it waited at
+--          organization owner (core:not_owner, which a GOD act that names it sets aside: the update check is not one of the terms
+--          that the constitution keeps outside a GOD act, C-32). A repeated request gets its first answer, also when it waited at
 --          the lock.
--- result   update_check_results holds one row: the newest release of the last check that got an answer, with its time, and the last
---          check that failed, with its reason and time. So a failure never replaces a good result, and the screen shows both. The
---          daily job alone writes it (record_update_check). Two values can enter from the feed: a release name of the form
---          YEAR.MONTH.BUILD, which the table itself checks, and nothing else. While the switch is off, record_update_check stores
---          nothing: a run that the switch overtook leaves no result.
--- read     update_check_view gives the Maintenance tab the switch and the result, for the organization owner only.
+-- result   update_check_state holds one row: the newest release, the time of the last successful check, the time of the last try and
+--          its outcome. A success writes all four. A failure writes only the time of the try and the outcome, so the newest release
+--          and its time stay. Two functions change the row: record_update_check, which the daily job calls, and set_update_check,
+--          which empties it when the switch goes off.
+-- lock     The row of update_check_state is also the lock of the switch. Both functions take it (for update) before they read the
+--          switch, and keep it to the end of their transaction. record_update_check writes only while the switch is on. So a check
+--          that ends after the switch off writes nothing, and one that ends before it is emptied. The row can be missing (a new
+--          installation), so each function makes it first when it is not there.
+-- feed     One text can enter from the feed: a release name of the form YEAR.MONTH.BUILD, which the table itself checks.
+-- read     update_check_view gives the Maintenance tab the switch and the row, for the organization owner only.
 -- GOD act  set_update_check is a declared operation (god.ts GOD_OPERATIONS), and the job is one of god_job_routes(). god_operations(),
 --          god_job_routes(), god_kind_names() and the list of approval functions of propose_god_act change by patch.
 --
@@ -35,25 +39,26 @@ revoke all on update_check_switches from public, anon, authenticated, service_ro
 create trigger update_check_switches_immutable before update or delete on update_check_switches for each row execute function forbid_change();
 create trigger update_check_switches_no_truncate before truncate on update_check_switches for each statement execute function forbid_truncate();
 
-create table update_check_results (
+create table update_check_state (
   id smallint primary key default 1 check (id = 1),
-  newest text check (newest ~ '^[1-9][0-9]{3}\.([1-9]|1[0-2])\.[1-9][0-9]{0,5}$'),
-  succeeded_at timestamptz,
-  failure text check (failure in ('unreachable', 'timed_out', 'access_refused', 'feed_error', 'too_large', 'malformed', 'no_release')),
-  failed_at timestamptz,
-  check ((newest is null) = (succeeded_at is null)),
-  check ((failure is null) = (failed_at is null)),
-  check (newest is not null or failure is not null)
+  newest_release text check (newest_release ~ '^[1-9][0-9]{3}\.([1-9]|1[0-2])\.[1-9][0-9]{0,5}$'),
+  checked_at timestamptz,
+  tried_at timestamptz,
+  outcome text check (outcome in ('ok', 'feed_unreachable', 'feed_refused', 'feed_invalid')),
+  check ((newest_release is null) = (checked_at is null)),
+  check ((outcome is null) = (tried_at is null)),
+  check (outcome is not null or newest_release is null),
+  check (outcome is distinct from 'ok' or checked_at = tried_at)
 );
-alter table update_check_results enable row level security;
-revoke all on update_check_results from public, anon, authenticated, service_role;
+alter table update_check_state enable row level security;
+revoke all on update_check_state from public, anon, authenticated, service_role;
 
-create function update_check_state() returns text
+create function update_check_switch() returns text
 language sql stable security definer set search_path = public as $$
   select coalesce((select state from update_check_switches order by set_at desc, seq desc limit 1), 'off')
 $$;
-revoke execute on function update_check_state() from public, anon, authenticated;
-grant execute on function update_check_state() to service_role;
+revoke execute on function update_check_switch() from public, anon, authenticated;
+grant execute on function update_check_switch() to service_role;
 
 create function set_update_check(p_state text, p_actor uuid, p_request_id uuid, p_channel text default 'session') returns jsonb
 language plpgsql security definer set search_path = public as $$
@@ -70,29 +75,37 @@ begin
   if p_state is null or p_state not in ('on', 'off') then
     raise exception 'ERR_UNPROCESSABLE: [core:input_shape] An input is not of the shape the operation takes: state must be on or off' using errcode = 'P0001';
   end if;
-  perform pg_advisory_xact_lock(hashtextextended('update_check:switch', 0));
+  insert into update_check_state (id) values (1) on conflict (id) do nothing;
+  perform 1 from update_check_state where id = 1 for update;   -- the lock of the switch, before the switch is read
   v_resp := replay(p_request_id, 'set_update_check', p_actor); if v_resp is not null then return v_resp; end if;   -- a second copy of this request that waited here gets the first answer
-  if update_check_state() = p_state then
+  if update_check_switch() = p_state then
     return jsonb_build_object('status', 'unchanged', 'state', p_state);   -- writes nothing
   end if;
   insert into update_check_switches (state, set_by, request_id) values (p_state, p_actor, p_request_id) returning * into s;
+  if p_state = 'off' then
+    update update_check_state set newest_release = null, checked_at = null, tried_at = null, outcome = null where id = 1;   -- nothing of an old check stays
+  end if;
   return log_and_return(p_request_id, 'set_update_check', p_actor, jsonb_build_object('status', 'set', 'state', s.state, 'set_at', s.set_at));
 end $$;
 revoke execute on function set_update_check(text, uuid, uuid, text) from public, anon, authenticated;
 grant execute on function set_update_check(text, uuid, uuid, text) to service_role;
 
-create function record_update_check(p_newest text, p_failure text) returns jsonb
+create function record_update_check(p_newest text, p_outcome text) returns jsonb
 language plpgsql security definer set search_path = public as $$
 begin
   perform maintenance_guard();
-  if (p_newest is null) = (p_failure is null) then
-    raise exception 'ERR_UNPROCESSABLE: [core:input_shape] An input is not of the shape the operation takes: a check gives the newest release or the reason of its failure, one of the two' using errcode = 'P0001';
+  if p_outcome is null or (p_outcome = 'ok') <> (p_newest is not null) then
+    raise exception 'ERR_UNPROCESSABLE: [core:input_shape] An input is not of the shape the operation takes: a check gives an outcome, and the newest release with the outcome ok only' using errcode = 'P0001';
   end if;
-  if update_check_state() <> 'on' then return jsonb_build_object('status', 'off'); end if;   -- the switch went off during the run
-  insert into update_check_results as r (id, newest, succeeded_at, failure, failed_at)
-    values (1, p_newest, case when p_newest is not null then now() end, p_failure, case when p_failure is not null then now() end)
-    on conflict (id) do update set newest = coalesce(excluded.newest, r.newest), succeeded_at = coalesce(excluded.succeeded_at, r.succeeded_at),
-      failure = coalesce(excluded.failure, r.failure), failed_at = coalesce(excluded.failed_at, r.failed_at);
+  if update_check_switch() <> 'on' then return jsonb_build_object('status', 'off'); end if;   -- off writes nothing, not even an empty row
+  insert into update_check_state (id) values (1) on conflict (id) do nothing;
+  perform 1 from update_check_state where id = 1 for update;   -- waits for a switch under way
+  if update_check_switch() <> 'on' then return jsonb_build_object('status', 'off'); end if;    -- the switch went off during the wait
+  if p_outcome = 'ok' then
+    update update_check_state set newest_release = p_newest, checked_at = now(), tried_at = now(), outcome = 'ok' where id = 1;
+  else
+    update update_check_state set tried_at = now(), outcome = p_outcome where id = 1;
+  end if;
   return jsonb_build_object('status', 'recorded');
 end $$;
 revoke execute on function record_update_check(text, text) from public, anon, authenticated;
@@ -100,13 +113,13 @@ grant execute on function record_update_check(text, text) to service_role;
 
 create function update_check_view(p_actor uuid) returns jsonb
 language plpgsql stable security definer set search_path = public as $$
-declare r update_check_results;
+declare r update_check_state;
 begin
   if p_actor is null or not is_admitted(p_actor) or not is_org_admin(p_actor) then
     if not god_set_aside('core:not_owner', 'installation', god_installation_id()) then raise exception 'ERR_FORBIDDEN: [core:not_owner] Only the organization owner does this.' using errcode = 'P0001'; end if;
   end if;
-  select * into r from update_check_results where id = 1;
-  return jsonb_build_object('state', update_check_state(), 'newest', r.newest, 'succeeded_at', r.succeeded_at, 'failure', r.failure, 'failed_at', r.failed_at);
+  select * into r from update_check_state where id = 1;
+  return jsonb_build_object('state', update_check_switch(), 'newest_release', r.newest_release, 'checked_at', r.checked_at, 'tried_at', r.tried_at, 'outcome', r.outcome);
 end $$;
 revoke execute on function update_check_view(uuid) from public, anon, authenticated;
 grant execute on function update_check_view(uuid) to service_role;
@@ -127,7 +140,7 @@ begin
     ('god_kind_names()', $a$"module_switches": "module switches",$a$,
      $a$"module_switches": "module switches",
     "update_check_switches": "switches of the update check",
-    "update_check_results": "results of the update check",$a$),
+    "update_check_state": "result of the update check",$a$),
     ('propose_god_act(text, jsonb, text, text, text, jsonb, text, text, uuid, uuid, text)', $a$'set_entitlement_fetch', $a$,
      $a$'set_entitlement_fetch', 'set_update_check', $a$)) x(fn, old, new) loop
     v_def := pg_get_functiondef(p.fn::regprocedure);

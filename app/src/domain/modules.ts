@@ -237,7 +237,7 @@ const CORE: ModuleEntry = {
     "approval_requests", "request_grants",         // the approval inbox's requests and grant records (migration approval_inbox; T-AGT01-02)
     "installation", "entitlement_signers", "entitlement_files",   // the installation id and the entitlement (migration entitlement; T-ENT01-01)
     "entitlement_fetch_switches",                                // S's switch of the entitlement fetch (T-ENT01-03)
-    "update_check_switches", "update_check_results",             // the update check: the owner's switch and the last results (T-ENT01-04)
+    "update_check_switches", "update_check_state",               // the update check: the owner's switch and the row of the last result (T-ENT01-04)
     "runners", "work_items", "runner_spend", "runner_spend_refused", "runner_allowances",   // the runner contract (migration runners; T-RUN01-01)
   ],
   eventKinds: [

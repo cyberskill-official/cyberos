@@ -9,6 +9,7 @@ import { parseKeysArgs } from "../installer/keys.mjs";
 import { parseNoticesArgs } from "../installer/notices.mjs";
 import { parseEntitlementArgs } from "../installer/entitlement.mjs";
 import { FIELDS } from "../installer/config.mjs";
+import { RELEASE_VARIABLE } from "../installer/deploy.mjs";
 import { NODE_MAJOR_MIN, TOOLS } from "../installer/preflight.mjs";
 import { configuredKeks } from "@/domain/keys";
 
@@ -73,7 +74,7 @@ describe("the operator guide names what exists (REQ-DIST-13)", () => {
     expect(guide).toMatch(/every 15 minutes/);
   });
   it("every setting it names is a configuration value or a hosting variable, and every configuration value is in it", () => {
-    const known = new Set([...FIELDS.map((f) => f.name), ...ENV, ...REFUSED, ...VERCEL_ADDED]);
+    const known = new Set([...FIELDS.map((f) => f.name), ...ENV, ...REFUSED, ...VERCEL_ADDED, RELEASE_VARIABLE]);
     // the key-encryption keys are a family, V<n> for each version (installer/config.mjs KEK_VERSION, T-KEYS01-01)
     expect([...new Set(backticked)].filter((n) => !known.has(n) && !/^PROVIDER_KEY_ENCRYPTION_KEY_V[1-9][0-9]*$/.test(n))).toEqual([]);
     expect(FIELDS.map((f) => f.name).filter((n) => !backticked.includes(n))).toEqual([]);

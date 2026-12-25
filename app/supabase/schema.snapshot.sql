@@ -2648,21 +2648,22 @@ CREATE TRIGGER submissions_publish AFTER INSERT OR UPDATE ON public.submissions 
 GRANT SELECT ON TABLE public.submissions TO authenticated;
 GRANT DELETE, INSERT, SELECT, UPDATE ON TABLE public.submissions TO service_role;
 
-CREATE TABLE public.update_check_results (
+CREATE TABLE public.update_check_state (
   id smallint DEFAULT 1 NOT NULL,
-  newest text,
-  succeeded_at timestamp with time zone,
-  failure text,
-  failed_at timestamp with time zone,
-  CONSTRAINT update_check_results_check CHECK (((newest IS NULL) = (succeeded_at IS NULL))),
-  CONSTRAINT update_check_results_check1 CHECK (((failure IS NULL) = (failed_at IS NULL))),
-  CONSTRAINT update_check_results_check2 CHECK (((newest IS NOT NULL) OR (failure IS NOT NULL))),
-  CONSTRAINT update_check_results_failure_check CHECK ((failure = ANY (ARRAY['unreachable'::text, 'timed_out'::text, 'access_refused'::text, 'feed_error'::text, 'too_large'::text, 'malformed'::text, 'no_release'::text]))),
-  CONSTRAINT update_check_results_id_check CHECK ((id = 1)),
-  CONSTRAINT update_check_results_newest_check CHECK ((newest ~ '^[1-9][0-9]{3}\.([1-9]|1[0-2])\.[1-9][0-9]{0,5}$'::text)),
-  CONSTRAINT update_check_results_pkey PRIMARY KEY (id)
+  newest_release text,
+  checked_at timestamp with time zone,
+  tried_at timestamp with time zone,
+  outcome text,
+  CONSTRAINT update_check_state_check CHECK (((newest_release IS NULL) = (checked_at IS NULL))),
+  CONSTRAINT update_check_state_check1 CHECK (((outcome IS NULL) = (tried_at IS NULL))),
+  CONSTRAINT update_check_state_check2 CHECK (((outcome IS NOT NULL) OR (newest_release IS NULL))),
+  CONSTRAINT update_check_state_check3 CHECK (((outcome IS DISTINCT FROM 'ok'::text) OR (checked_at = tried_at))),
+  CONSTRAINT update_check_state_id_check CHECK ((id = 1)),
+  CONSTRAINT update_check_state_newest_release_check CHECK ((newest_release ~ '^[1-9][0-9]{3}\.([1-9]|1[0-2])\.[1-9][0-9]{0,5}$'::text)),
+  CONSTRAINT update_check_state_outcome_check CHECK ((outcome = ANY (ARRAY['ok'::text, 'feed_unreachable'::text, 'feed_refused'::text, 'feed_invalid'::text]))),
+  CONSTRAINT update_check_state_pkey PRIMARY KEY (id)
 );
-ALTER TABLE public.update_check_results ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.update_check_state ENABLE ROW LEVEL SECURITY;
 
 CREATE TABLE public.update_check_switches (
   id uuid DEFAULT gen_random_uuid() NOT NULL,
@@ -8745,7 +8746,7 @@ AS $function$
     "module_record_kinds": "record kinds of modules",
     "module_switches": "module switches",
     "update_check_switches": "switches of the update check",
-    "update_check_results": "results of the update check",
+    "update_check_state": "result of the update check",
     "notice_observations": "notice observations",
     "object_access_log": "the access log of stored files",
     "object_bindings": "attachments",
@@ -14730,7 +14731,7 @@ end $function$;
 GRANT EXECUTE ON FUNCTION public.record_submission_review(p_submission uuid, p_submission_sha256 text, p_examined text, p_actor uuid, p_request_id uuid) TO service_role;
 
 -- record_update_check
-CREATE OR REPLACE FUNCTION public.record_update_check(p_newest text, p_failure text)
+CREATE OR REPLACE FUNCTION public.record_update_check(p_newest text, p_outcome text)
  RETURNS jsonb
  LANGUAGE plpgsql
  SECURITY DEFINER
@@ -14738,17 +14739,21 @@ CREATE OR REPLACE FUNCTION public.record_update_check(p_newest text, p_failure t
 AS $function$
 begin
   perform maintenance_guard();
-  if (p_newest is null) = (p_failure is null) then
-    raise exception 'ERR_UNPROCESSABLE: [core:input_shape] An input is not of the shape the operation takes: a check gives the newest release or the reason of its failure, one of the two' using errcode = 'P0001';
+  if p_outcome is null or (p_outcome = 'ok') <> (p_newest is not null) then
+    raise exception 'ERR_UNPROCESSABLE: [core:input_shape] An input is not of the shape the operation takes: a check gives an outcome, and the newest release with the outcome ok only' using errcode = 'P0001';
   end if;
-  if update_check_state() <> 'on' then return jsonb_build_object('status', 'off'); end if;   -- the switch went off during the run
-  insert into update_check_results as r (id, newest, succeeded_at, failure, failed_at)
-    values (1, p_newest, case when p_newest is not null then now() end, p_failure, case when p_failure is not null then now() end)
-    on conflict (id) do update set newest = coalesce(excluded.newest, r.newest), succeeded_at = coalesce(excluded.succeeded_at, r.succeeded_at),
-      failure = coalesce(excluded.failure, r.failure), failed_at = coalesce(excluded.failed_at, r.failed_at);
+  if update_check_switch() <> 'on' then return jsonb_build_object('status', 'off'); end if;   -- off writes nothing, not even an empty row
+  insert into update_check_state (id) values (1) on conflict (id) do nothing;
+  perform 1 from update_check_state where id = 1 for update;   -- waits for a switch under way
+  if update_check_switch() <> 'on' then return jsonb_build_object('status', 'off'); end if;    -- the switch went off during the wait
+  if p_outcome = 'ok' then
+    update update_check_state set newest_release = p_newest, checked_at = now(), tried_at = now(), outcome = 'ok' where id = 1;
+  else
+    update update_check_state set tried_at = now(), outcome = p_outcome where id = 1;
+  end if;
   return jsonb_build_object('status', 'recorded');
 end $function$;
-GRANT EXECUTE ON FUNCTION public.record_update_check(p_newest text, p_failure text) TO service_role;
+GRANT EXECUTE ON FUNCTION public.record_update_check(p_newest text, p_outcome text) TO service_role;
 
 -- recover_owner
 CREATE OR REPLACE FUNCTION public.recover_owner(p_actor uuid, p_request_id uuid, p_display_name text DEFAULT NULL::text)
@@ -17666,12 +17671,16 @@ begin
   if p_state is null or p_state not in ('on', 'off') then
     raise exception 'ERR_UNPROCESSABLE: [core:input_shape] An input is not of the shape the operation takes: state must be on or off' using errcode = 'P0001';
   end if;
-  perform pg_advisory_xact_lock(hashtextextended('update_check:switch', 0));
+  insert into update_check_state (id) values (1) on conflict (id) do nothing;
+  perform 1 from update_check_state where id = 1 for update;   -- the lock of the switch, before the switch is read
   v_resp := replay(p_request_id, 'set_update_check', p_actor); if v_resp is not null then return v_resp; end if;   -- a second copy of this request that waited here gets the first answer
-  if update_check_state() = p_state then
+  if update_check_switch() = p_state then
     return jsonb_build_object('status', 'unchanged', 'state', p_state);   -- writes nothing
   end if;
   insert into update_check_switches (state, set_by, request_id) values (p_state, p_actor, p_request_id) returning * into s;
+  if p_state = 'off' then
+    update update_check_state set newest_release = null, checked_at = null, tried_at = null, outcome = null where id = 1;   -- nothing of an old check stays
+  end if;
   return log_and_return(p_request_id, 'set_update_check', p_actor, jsonb_build_object('status', 'set', 'state', s.state, 'set_at', s.set_at));
 end $function$;
 GRANT EXECUTE ON FUNCTION public.set_update_check(p_state text, p_actor uuid, p_request_id uuid, p_channel text) TO service_role;
@@ -18514,8 +18523,8 @@ AS $function$
 $function$;
 GRANT EXECUTE ON FUNCTION public.unresolved_blocking_findings(p_revision uuid, p_sha text) TO service_role;
 
--- update_check_state
-CREATE OR REPLACE FUNCTION public.update_check_state()
+-- update_check_switch
+CREATE OR REPLACE FUNCTION public.update_check_switch()
  RETURNS text
  LANGUAGE sql
  STABLE SECURITY DEFINER
@@ -18523,7 +18532,7 @@ CREATE OR REPLACE FUNCTION public.update_check_state()
 AS $function$
   select coalesce((select state from update_check_switches order by set_at desc, seq desc limit 1), 'off')
 $function$;
-GRANT EXECUTE ON FUNCTION public.update_check_state() TO service_role;
+GRANT EXECUTE ON FUNCTION public.update_check_switch() TO service_role;
 
 -- update_check_view
 CREATE OR REPLACE FUNCTION public.update_check_view(p_actor uuid)
@@ -18532,13 +18541,13 @@ CREATE OR REPLACE FUNCTION public.update_check_view(p_actor uuid)
  STABLE SECURITY DEFINER
  SET search_path TO 'public'
 AS $function$
-declare r update_check_results;
+declare r update_check_state;
 begin
   if p_actor is null or not is_admitted(p_actor) or not is_org_admin(p_actor) then
     if not god_set_aside('core:not_owner', 'installation', god_installation_id()) then raise exception 'ERR_FORBIDDEN: [core:not_owner] Only the organization owner does this.' using errcode = 'P0001'; end if;
   end if;
-  select * into r from update_check_results where id = 1;
-  return jsonb_build_object('state', update_check_state(), 'newest', r.newest, 'succeeded_at', r.succeeded_at, 'failure', r.failure, 'failed_at', r.failed_at);
+  select * into r from update_check_state where id = 1;
+  return jsonb_build_object('state', update_check_switch(), 'newest_release', r.newest_release, 'checked_at', r.checked_at, 'tried_at', r.tried_at, 'outcome', r.outcome);
 end $function$;
 GRANT EXECUTE ON FUNCTION public.update_check_view(p_actor uuid) TO service_role;
 

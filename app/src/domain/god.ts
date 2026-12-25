@@ -1154,7 +1154,7 @@ export const GOD_RECORD_KIND_NAMES = {
   module_record_kinds: "record kinds of modules",
   module_switches: "module switches",
   update_check_switches: "switches of the update check",
-  update_check_results: "results of the update check",
+  update_check_state: "result of the update check",
   notice_observations: "notice observations",
   object_access_log: "the access log of stored files",
   object_bindings: "attachments",
@@ -1357,7 +1357,7 @@ export const GOD_OUTSIDE_OPERATIONS = {
     // the runner contract's reads and the API reader's write check (T-RUN01-01)
     "runners_view", "work_items_view", "work_item_view", "runner_write_check",
     // the update check's switch and result (T-ENT01-04)
-    "update_check_state", "update_check_view"],
+    "update_check_switch", "update_check_view"],
   signIn: ["first_owner", "recover_owner", "shell_handover_issue", "shell_handover_take"],
   noActor: ["pair_device", "cloud_claim", "cloud_fail", "cloud_result", "record_object_mirror"],
   connector: ["connector_claim", "connector_renew", "connector_result", "connector_fail"],

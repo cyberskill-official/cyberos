@@ -22,7 +22,7 @@ import { SOURCE_TEXT, STATE_TEXT } from "../connect/text";
 import type { PairedCredentialAdminRow } from "@/domain/pairing";
 import { MODULES, PART_OPERATIONS, hiddenAt, moduleLabel, shownState } from "@/domain/modules";
 import { ModuleOffStatement, offScreen } from "@/ui/ModuleOff";
-import { CHECK_FAILURE_TEXT, openFailure, updateState, type UpdateCheckView } from "@/ops/update_check";
+import { CHECK_FAILURE_TEXT, lastFailure, updateState, type UpdateCheckView } from "@/ops/update_check";
 import { when } from "@/ui/ItemList";
 import type { AgentAccountChoice, ProjectMember } from "@/domain/agents";
 import type { SeparationView, TeamStatementView } from "@/domain/team";
@@ -350,19 +350,19 @@ export default async function AdminPage(props?: AdminProps) {
   );
 }
 
-/** The Updates panel (REQ-UPD-01, AC-UPD-01; T-ENT01-04): the newest release of the last check that got an answer, with its time; a
- *  later failure beside it; the switch. An older result stays on the screen while the check is off, and the panel says that it does
- *  not change. Each value comes from the server; the comparison is updateState's. */
+/** The Updates panel (REQ-UPD-01, AC-UPD-01; T-ENT01-04): the newest release with the time of the last successful check, a failure of
+ *  the last try beside it, and the switch. It reads only the stored row and CYBEROS_RELEASE, never the feed, so a slow feed cannot
+ *  delay the tab. The comparison is updateState's. */
 function Updates({ v, running, feed }: { v: UpdateCheckView; running: string | null; feed: string | null }) {
-  const state = updateState(v, running), failed = openFailure(v);
+  const state = updateState(v, running), failed = lastFailure(v);
   return <>
-    {state === "update_available" ? <p><strong>Update available: release {v.newest}.</strong> This installation runs release {running}. Your operator installs an update with the installer (operator guide, section 6). CyberOS never installs it by itself.</p>
-      : state === "up_to_date" ? <p>No newer release: this installation runs release {running}, and the newest release in the feed is {v.newest}.</p>
-      : state === "own_release_unknown" ? <p>The newest release in the feed is <strong>{v.newest}</strong>. This installation does not know its own release, so it cannot say whether that release is newer. Your operator finds the installed release in the report of the last install or upgrade.</p>
-      : <p>No check has a result yet.</p>}
-    {v.succeeded_at ? <p>Result of the check of {when(v.succeeded_at)}.{v.state === "off" ? " The check is off, so this result does not change." : ""}</p> : null}
-    {failed ? <p>The check of {when(v.failed_at)} failed: {CHECK_FAILURE_TEXT[failed]}.{v.state === "on" && !feed ? " The next check is within one day." : ""}</p> : null}
-    <p>The update check is <strong>{v.state}</strong>. While it is on, this installation asks the release feed one time each day for the newest release. It sends the grant token of your release access, and nothing about this installation: no name, no id, no installed release, no usage and no record.</p>
+    {state === "update_available" ? <p><strong>Update available: release {v.newest_release}.</strong> This installation runs release {running}. Your operator installs an update with the installer (operator guide, section 6). CyberOS never installs it by itself.</p>
+      : state === "up_to_date" ? <p>Up to date: this installation runs release {running}, and the newest release in the feed is {v.newest_release}.</p>
+      : state === "own_release_unknown" ? <p>The newest release in the feed is <strong>{v.newest_release}</strong>. This installation does not know its own release, so it cannot say whether that release is newer. Your operator finds the installed release in the report of the last install or upgrade.</p>
+      : failed ? <p>No check has succeeded yet.</p> : <p>No check has run yet.</p>}
+    {v.checked_at ? <p>Last successful check: {when(v.checked_at)}.</p> : null}
+    {failed ? <p>The check of {when(v.tried_at)} failed: {CHECK_FAILURE_TEXT[failed]}.{feed ? "" : " The next check is within one day."}</p> : null}
+    <p>The update check is <strong>{v.state}</strong>. While it is on, this installation asks the release feed one time each day for the newest release. It sends the grant token of your release access, and nothing about this installation: no name, no id, no installed release, no usage and no record. When you turn it off, the result of the last check is deleted.</p>
     {feed ? <p>{feed}</p> : null}
     <UpdateCheckSwitch state={v.state} />
   </>;

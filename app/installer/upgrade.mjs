@@ -195,7 +195,7 @@ export async function upgrade({ release, values, catalog, connect, runCli, runVe
       ok("installation id", id === entitlement.id ? `${id} made` : `${id}, held already`);
     }
     try {
-      const d = await deployBuild({ files: release.files, links: release.links, values, runVercel, fetch, ambient, log, ...(wait ? { wait } : {}) });
+      const d = await deployBuild({ files: release.files, links: release.links, release: releaseName(release.manifest), values, runVercel, fetch, ambient, log, ...(wait ? { wait } : {}) });
       ok("deploy", deployedDetail(d));
     } catch (e) {
       failed("deploy", e instanceof DeployError ? e.message : `failed (${code(e) || "unexpected"})`);
@@ -335,7 +335,7 @@ export async function restore({ release, values, catalog, connect, runCli, runVe
   if (!checks.every((c) => c.ok)) return { steps, checks, lost: [...lost], unconfirmed, outcome: "restore failed verify; the application was not deployed" };
   // the release's own application, onto the restored database (the hosting project already points at it, step 2)
   try {
-    const d = await deployBuild({ files: release.files, links: release.links, values, runVercel, fetch, ambient, log, ...(wait ? { wait } : {}) });
+    const d = await deployBuild({ files: release.files, links: release.links, release: releaseName(release.manifest), values, runVercel, fetch, ambient, log, ...(wait ? { wait } : {}) });
     steps.push({ step: "deploy", result: "ok", detail: deployedDetail(d), at: at() });
   } catch (e) {
     steps.push({ step: "deploy", result: "failed", detail: e instanceof DeployError ? e.message : `failed (${code(e) || "unexpected"})`, at: at() });

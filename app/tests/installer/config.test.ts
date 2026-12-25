@@ -95,7 +95,7 @@ describe("the release feed of the update check (T-ENT01-04; ADR-018 point 7; REQ
     for (const env of [{ RELEASE_FEED: FEED }, { RELEASE_FEED_TOKEN: TOKEN }]) expect(releaseFeedState(env)).toBe("malformed");
     expect(await problems(loadConfig({ file: { ...values(), RELEASE_FEED: "https://registry.example.org/releases", RELEASE_FEED_TOKEN: TOKEN } }))).toEqual([expect.stringMatching(/RELEASE_FEED is a reserved example name/)]);
   });
-  it("CYBEROS_RELEASE is read by the application only: the installer does not take it (ADR-009 point 2, DEC-540)", () => {
+  it("CYBEROS_RELEASE is no value of the configuration file: the installer writes it from the release (ADR-009 point 2; tests/installer/release_env.test.ts)", () => {
     expect(FIELDS.map((f) => f.name)).not.toContain(CYBEROS_RELEASE);
     for (const v of ["2027.1.1", "2026.12.408", "2026.12.408-candidate.2"]) expect(runningRelease({ CYBEROS_RELEASE: v })).toBe(v);
     for (const v of [undefined, "", "latest", "v2027.1.1", "2027.01.1", "2027.13.1", "2027.1.0", "2027.1.1 <b>"]) expect(runningRelease({ CYBEROS_RELEASE: v }), String(v)).toBeNull();

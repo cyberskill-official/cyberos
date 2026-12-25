@@ -344,7 +344,7 @@ const fixtures = () => {
       p_deciding_checks: ["check"], p_actor: user, ...id() };
   };
   /** The other state of the update check. */
-  const updateSwitch = async (): Promise<Json> => ({ p_state: (await q<{ s: string }>(`select update_check_state() as s`))[0].s === "on" ? "off" : "on", ...S, ...id() });
+  const updateSwitch = async (): Promise<Json> => ({ p_state: (await q<{ s: string }>(`select update_check_switch() as s`))[0].s === "on" ? "off" : "on", ...S, ...id() });
   /** The other state of the entitlement fetch. */
   const fetchSwitch = async (): Promise<Json> => ({ p_state: (await q<{ s: string }>(`select entitlement_fetch_state() as s`))[0].s === "on" ? "off" : "on", ...S, ...id() });
   /** The approval of a proposed act by a channel that is no browser session: it uses an act that names it. */

@@ -189,9 +189,10 @@ export function releaseFeedState(env: Env = process.env): EndpointState {
   catch (e) { if (e instanceof InstallationConfigError) return "malformed"; throw e; }
 }
 
-/** CYBEROS_RELEASE (T-ENT01-04): the name of the release that runs here, YEAR.MONTH.BUILD or a candidate of it. No part of the product
- *  sets it yet, so null is the normal answer: the installation then does not know its own release, and the screen says that. A value
- *  of another form also gives null, never a guess. */
+/** CYBEROS_RELEASE (T-ENT01-04): the name of the release that runs here, YEAR.MONTH.BUILD or a candidate of it. The installer writes
+ *  it into the environment of the functions at each install, upgrade and restore (installer/deploy.mjs; ADR-009 point 2). Null when it
+ *  is not set, as in an installation that deploys from its repository: the installation then does not know its own release, and the
+ *  screen says that. A value of another form also gives null, never a guess. */
 export const CYBEROS_RELEASE = "CYBEROS_RELEASE";
 export function runningRelease(env: Env = process.env): string | null {
   const v = env[CYBEROS_RELEASE]?.trim() ?? "";
