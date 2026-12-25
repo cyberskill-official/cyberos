@@ -141,7 +141,8 @@ function sendAnswer(s: Sent, origin: string | null): NoteSend {
 
 /** A person sends the notes: the text of the preview, when it still is the text and nothing flags it (REQ-NOTE-02). A repeated
  *  request gets the first answer, so the stored answer is looked for before the checks and again before each refusal of them.
- *  Only the signed-in browser session sends. A credential is refused first, so it does not get a stored answer either. */
+ *  Only the signed-in browser session sends (REQ-CH-06, DEC-574). The reader refuses a credential on the route before this. The check
+ *  here holds for each other caller, before a stored answer. */
 export async function sendNotes(db: SupabaseClient, a: { noteIds: string[]; textSha256: string; actorId: string; requestId: string }): Promise<NoteSend> {
   if (currentChannel() !== "session") throw new DomainError("FORBIDDEN", `[core:note_send_needs_session] ${GOD_NOT_A_RULE_CODES["core:note_send_needs_session"]}`);
   const origin = moduleOrigin();   // read first: a malformed address refuses the send before a note is marked

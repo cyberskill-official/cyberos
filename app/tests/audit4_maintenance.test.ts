@@ -27,7 +27,8 @@ const rpc = async <T = Record<string, unknown>>(fn: string, args: unknown[]): Pr
   return (await db.query<{ r: T }>(`select ${fn}(${ph}) as r`, args)).rows[0].r;
 };
 const rid = () => randomUUID();
-const EXEMPT = ["approve_god_act", "authorize_object_access", "cancel_god_act", "create_direction_token", "propose_god_act", "resolve_paired_credential", "revoke_direction_token", "revoke_paired_credential", "set_maintenance", "use_god_act"];
+// note_content_lines (T-NOTE01-01) only reads: it compares a note with the records by dynamic SQL, so a preview works in a window too
+const EXEMPT = ["approve_god_act", "authorize_object_access", "cancel_god_act", "create_direction_token", "note_content_lines", "propose_god_act", "resolve_paired_credential", "revoke_direction_token", "revoke_paired_credential", "set_maintenance", "use_god_act"];
 /** Carries the guard after its act is used, not first (DEC-386): left out of the guard-first check only. */
 const GUARD_AFTER_ACT = ["pair_device"];
 /** The write functions that carry the guard (god_change and god_delete since 0157; migration 0060; resolve_review_finding since 0083; the two mirror records since 0089;
@@ -36,16 +37,16 @@ const GUARD_AFTER_ACT = ["pair_device"];
 const GUARDED = `add_catalog_profile add_member admit_user answer_question apply_adapter_migration apply_proposal appoint_approver approve_pairing ask_question
   bind_attachment bootstrap_load bootstrap_prov cancel_inference_job cancel_owner_recovery claim_work_item clear_runner_stop cloud_claim cloud_fail cloud_result connector_claim connector_claim
   connector_renew create_draft create_generation_contract create_inference_request create_package create_pairing_code create_project
-  create_revision create_work_item declare_contribution deselect_context designate_evidence_reviewer discard_proposal end_admission expire_jobs
+  create_revision create_work_item declare_contribution deselect_context designate_evidence_reviewer discard_proposal edit_note end_admission expire_jobs
   export_review_bundle export_snapshot export_task_bundle first_owner gate1_approve gate2_accept god_change god_delete grant_god grant_god heartbeat_runner import_project_archive install_entitlement
   log_and_return mark_provider_key_invalid mark_ready pair_device propose queue_inference raise_finding raise_request reconcile_capability record_assessment
   record_assumption record_attestation record_coverage_unit record_export_run record_handoff record_independent_review record_lesson record_mail_state record_mail_verification record_migration_dry_run
-  record_mirror_parity record_notice_reach record_object_mirror record_override record_projection record_proof record_release record_review record_run_manifest
+  record_mirror_parity record_notice_reach record_object_lines record_object_mirror record_override record_projection record_proof record_release record_review record_run_manifest
   record_submission_review recover_owner redeem_pairing_code register_service_identity remove_member remove_member_by_owner remove_provider_key report_progress report_runner_spend report_work_item reserve_allowance resolve_finding
   resolve_review_finding retire_service_identity revoke_attestation revoke_device revoke_god rollback_adapter_migration rotate_provider_key rotate_service_credential
-  save_provider_key select_context select_project_profile set_adapter_config set_ai_pause set_answerable_person set_assumption_status set_authorization
+  save_provider_key select_context select_project_profile send_notes set_adapter_config set_ai_pause set_answerable_person set_assumption_status set_authorization
   set_entitlement_fetch set_first_owner_email set_full_separation set_member_keys set_module_state set_notice_setting set_profile_enabled set_runner set_runner_stop settle_job_reservation settle_reservation shell_handover_issue shell_handover_take stage_attachment start_conversation
-  start_owner_recovery stop_work_item submit_delivery withdraw_request`.split(/\s+/);
+  start_owner_recovery stop_work_item submit_delivery withdraw_request write_note`.split(/\s+/);
 /** A body that writes: insert, update (with only, an alias or a quoted name), delete, merge, or dynamic SQL through execute, which
  *  may write anything (agent review 6130228167 low 3: the first pattern, update <name> set, missed all but the plain forms). */
 const WRITES = String.raw`(insert\s+into|update\s+(only\s+)?[a-z_."]+(\s+(as\s+)?[a-z_]+)?\s+set\M|delete\s+from|merge\s+into|\mexecute\M)`;
@@ -159,7 +160,7 @@ describe("DEC-126 maintenance flag (spec section 13 'Recovery in progress')", ()
     expect((await rpc<Record<string, unknown>>("maintenance_view", [U.demo])).history).toBeUndefined();   // history is S's
   });
 
-  it("every write function carries the guard as its first statement, pair_device after its act; the exemptions are exactly the ten named", async () => {
+  it("every write function carries the guard as its first statement, pair_device after its act; the exemptions are exactly the eleven named", async () => {
     const fns = await writeFunctions();
     const names = fns.map((f) => f.proname);
     expect(names.filter((n) => EXEMPT.includes(n)).sort()).toEqual(EXEMPT);

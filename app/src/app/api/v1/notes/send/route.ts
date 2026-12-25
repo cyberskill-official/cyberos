@@ -5,8 +5,11 @@
 // (MODULE_ORIGIN) or the address is too long; no_issue then says which.
 // - 409 `core:note_flagged` while the preview flags a line. No input sets a flag aside.
 // - 412 `core:note_changed` when the text is not the previewed text (textSha256 is the preview's text_sha256).
-// - 403 `core:note_send_needs_session` for a paired credential and for an agent account's credential, also when the request is a
-//   repeated one: the person sends in the signed-in browser session. Both can still write a note and make the preview. 404 when the actor does not read each note.
+// - This is an approval route (REQ-CH-06; revision v0.43, DEC-574). The reader refuses any bearer 403 `channel:approval_needs_session`
+//   before this runs, also when the request is a repeated one. A paired credential and an agent account's credential can still write a
+//   note and make the preview. send_notes also refuses a channel that is not the session (`core:note_send_needs_session`), and no GOD
+//   act sends a note (DEC-578).
+// - 404 when the actor does not read each note.
 import { NextResponse } from "next/server";
 import { transitionClient } from "@/db/server";
 import { requireUuid } from "@/domain/membership";

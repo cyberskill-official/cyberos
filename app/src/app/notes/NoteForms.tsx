@@ -9,6 +9,7 @@ import { useState } from "react";
 import { useAction } from "@/ui/announce";
 import { api, type ApiResult } from "@/ui/api";
 import { when } from "@/ui/ItemList";
+import { readAnswer } from "@/ui/outcomes";
 import { NOTE_LIMITS, type Note, type NoteFlag, type NotePreview, type NoteSend, type NoteState, type NotesView } from "@/domain/noteText";
 
 type ModuleName = { id: string; name: string };
@@ -118,6 +119,9 @@ export const sendWords = (r: ApiResult): string => ((r.data as { status?: string
 /** What the list says when the person selects more notes than one send has. */
 export const tooManyWords = (n: number): string => `You selected ${n} notes, and one send has ${NOTE_LIMITS.batch} notes at most. Select fewer notes.`;
 
+/** Reads the preview of the notes. A cut answer is a refusal with words (readAnswer). */
+const readPreview = async (notes: Note[]): Promise<ApiResult> => readAnswer(await api(`/api/v1/notes/preview?notes=${notes.map((n) => n.id).join(",")}`));
+
 /** The notes that the person reads. He selects one, or more of one module and version, and makes the preview. Then he can send. */
 export function NoteList({ notes, more, modules, maySend }: { notes: Note[]; more: boolean; modules: ModuleName[]; maySend: boolean }) {
   const { run, region, busy } = useAction({ lead: "Not done: " });
@@ -142,7 +146,7 @@ export function NoteList({ notes, more, modules, maySend }: { notes: Note[]; mor
       {more ? <p data-notes-more>This page shows the newest {notes.length} notes. You also read older notes, which are not on this page.</p> : null}
       <p>{chosen.length === 0 ? "Select a note to make its preview. You can select more than one note of the same module and version."
         : !oneRelease ? "One send has the notes of one module and one version. Change your selection." : chosen.length > NOTE_LIMITS.batch ? tooManyWords(chosen.length) : `Selected: ${chosen.length}.`}</p>
-      <button disabled={busy || !oneRelease || chosen.length > NOTE_LIMITS.batch} onClick={() => { clear(); void run(api(`/api/v1/notes/preview?notes=${chosen.map((n) => n.id).join(",")}`),
+      <button disabled={busy || !oneRelease || chosen.length > NOTE_LIMITS.batch} onClick={() => { clear(); void run(readPreview(chosen),
         (r) => { const f = (r.data as NotePreview).flags.length; return f === 0 ? "The preview is below. Nothing is flagged." : `The preview is below. It has ${f} ${f === 1 ? "flag" : "flags"}, so it cannot be sent.`; },
         { refresh: false, onOk: (r) => setPreview(r.data as NotePreview) }); }}>Make the preview</button>
       {preview && !sent ? <>

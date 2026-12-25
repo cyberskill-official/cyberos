@@ -1205,7 +1205,7 @@ describe("the schema scan (DEC-385 S1 and S3; T-GOD02-04a)", () => {
       "set_runner#3": "profiles", "set_runner#4": "runners", "set_runner_stop#1": "runners", "stop_work_item#1": "work_items",
       "install_entitlement#1": "entitlement_files", "set_entitlement_fetch#1": "entitlement_fetch_switches",   // T-ENT01-01, -03
       "owner_lock#1": "org_admins", "approve_god_act#2": "org_admins",   // T-OWNER01-03
-      ...Object.fromEntries(["edit_note#1", "edit_note#2", "edit_note#3", "note_content_lines#1", "note_preview_guard#1", "note_preview_guard#2", "note_shape_check#1", "send_notes#1", "send_notes#2", "send_notes#3",
+      ...Object.fromEntries(["edit_note#1", "edit_note#2", "edit_note#3", "improvement_notes_send_fixed#1", "note_content_lines#1", "note_preview_guard#1", "note_preview_guard#2", "note_shape_check#1", "send_notes#1", "send_notes#2", "send_notes#3",
         "send_notes#4", "send_notes#5", "send_notes#6", "send_notes#7"].map((r) => [r, "improvement_notes"])), "record_object_lines#1": "object_line_digests",   // T-NOTE01-01
       "request_decide#1": "approval_requests", "request_decide#2": "approval_requests", "withdraw_request#1": "approval_requests",
     };

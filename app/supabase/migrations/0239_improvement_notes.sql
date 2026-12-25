@@ -6,9 +6,10 @@
 --
 -- improvement_notes  one row for each note: the module and its version, the place found, what went wrong, the proposed change and the
 --                    evidence. A note is a core record. It is no finding: no function here changes a project's state or a gate.
---                    project_id is null for a note written outside a project. Plan section 26 gives the columns. Three are added:
---                    edited_by and edited_at show that another person changed the text. edited_by_other stays true after that,
---                    and the project-content rule then reads no project of the writer (note_sources).
+--                    project_id is null for a note written outside a project. Plan section 26 gives the columns. Four are added:
+--                    sent_channel is the channel of the send. edited_by and edited_at show that another person changed the text.
+--                    edited_by_other stays true after that, and the project-content rule then reads no project of the writer
+--                    (note_sources).
 -- object_line_digests
 --                    the digests of the lines of one stored file, so the preview compares a note with the files too. The
 --                    application reads each file one time and stores the digests here. left_out is true for a file that the rule does
@@ -47,8 +48,10 @@
 --                    The rule reads the records as they are at the preview, so a record that changed a moment ago counts.
 -- GOD                god_operations() declares write_note and edit_note (god.ts GOD_OPERATIONS). send_notes is outside a GOD act: an act
 --                    has no preview, and a note leaves only after one. god_not_a_rule_codes() adds the five facts of notes, and
---                    god_kind_names() names the two tables. A GOD change of the row can still write each column of a note, also
---                    after the send. D-082 gives an act no limit there, and the GOD record keeps the change.
+--                    god_kind_names() names the two tables. No GOD act sends a note (DEC-578): the send is the third term of
+--                    the product outside a GOD act. So improvement_notes_send_fixed also refuses a GOD act that marks a note as
+--                    sent, or that writes another sender, time or channel of a send. A GOD act can write the other columns, also after
+--                    the send, and it can take the mark away. D-082 gives an act no limit there, and the GOD record keeps the change.
 -- Privileges: no function has EXECUTE for PUBLIC, anon or authenticated. The route functions have EXECUTE for service_role. No client
 -- role and not the service role holds a privilege on the two tables: only the functions of this file write them.
 
@@ -72,6 +75,20 @@ create table improvement_notes (
   constraint improvement_notes_edited check ((edited_at is null) = (edited_by is null)),
   constraint improvement_notes_sent check ((sent_at is null) = (sent_by is null) and (sent_at is null) = (sent_channel is null))
 );
+-- No GOD act sends a note (REQ-GOD-05, REQ-CH-06, DEC-578). The mark of a send names a person who sent the note in his own session, so
+-- inside a GOD act no row gets a mark, and no mark changes. Only write_note adds a row, always without a mark, so an update is the one
+-- way to a mark. The code is a fact, so no act sets it aside.
+create function improvement_notes_send_fixed() returns trigger
+language plpgsql set search_path = public as $$
+begin
+  if coalesce(current_setting('cyberos.god_act', true), '') <> '' and num_nonnulls(new.sent_at, new.sent_by, new.sent_channel) > 0
+     and (new.sent_at, new.sent_by, new.sent_channel) is distinct from (old.sent_at, old.sent_by, old.sent_channel) then
+    raise exception 'ERR_FORBIDDEN: [core:note_send_needs_session] A note is sent only in the person''s signed-in browser session, never with a credential. Open the Notes page and send it there.' using errcode = 'P0001';
+  end if;
+  return new;
+end $$;
+revoke execute on function improvement_notes_send_fixed() from public, anon, authenticated, service_role;
+create trigger improvement_notes_send_fixed before update on improvement_notes for each row execute function improvement_notes_send_fixed();
 create index improvement_notes_project on improvement_notes (project_id, written_at desc);
 alter table improvement_notes enable row level security;
 revoke all on improvement_notes from public, anon, authenticated, service_role;

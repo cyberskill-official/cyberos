@@ -1099,6 +1099,7 @@ CREATE TABLE public.improvement_notes (
 );
 ALTER TABLE public.improvement_notes ENABLE ROW LEVEL SECURITY;
 CREATE INDEX improvement_notes_project ON public.improvement_notes USING btree (project_id, written_at DESC);
+CREATE TRIGGER improvement_notes_send_fixed BEFORE UPDATE ON public.improvement_notes FOR EACH ROW EXECUTE FUNCTION improvement_notes_send_fixed();
 
 CREATE TABLE public.independent_reviews (
   id uuid DEFAULT gen_random_uuid() NOT NULL,
@@ -2769,7 +2770,7 @@ CREATE SEQUENCE public.projections_seq_seq AS bigint START 1 INCREMENT 1 MINVALU
 CREATE SEQUENCE public.proofs_seq_seq AS bigint START 1 INCREMENT 1 MINVALUE 1 MAXVALUE 9223372036854775807 OWNED BY proofs.seq;
 
 -- ==============================================================================================================
--- Functions (577 names, 591 signatures): final definitions after all migrations
+-- Functions (578 names, 592 signatures): final definitions after all migrations
 -- ==============================================================================================================
 
 -- acceptance_blockers
@@ -10880,6 +10881,21 @@ begin
   return log_and_return(p_request_id, 'import_project_archive', p_actor, v_resp);
 end $function$;
 GRANT EXECUTE ON FUNCTION public.import_project_archive(p_project uuid, p_archive jsonb, p_identity_map jsonb, p_origin text, p_actor uuid, p_request_id uuid) TO service_role;
+
+-- improvement_notes_send_fixed
+CREATE OR REPLACE FUNCTION public.improvement_notes_send_fixed()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SET search_path TO 'public'
+AS $function$
+begin
+  if coalesce(current_setting('cyberos.god_act', true), '') <> '' and num_nonnulls(new.sent_at, new.sent_by, new.sent_channel) > 0
+     and (new.sent_at, new.sent_by, new.sent_channel) is distinct from (old.sent_at, old.sent_by, old.sent_channel) then
+    raise exception 'ERR_FORBIDDEN: [core:note_send_needs_session] A note is sent only in the person''s signed-in browser session, never with a credential. Open the Notes page and send it there.' using errcode = 'P0001';
+  end if;
+  return new;
+end $function$;
+-- no EXECUTE beyond the owner: FUNCTION public.improvement_notes_send_fixed()
 
 -- independent_review_names
 CREATE OR REPLACE FUNCTION public.independent_review_names(p_identity text, p_user uuid)

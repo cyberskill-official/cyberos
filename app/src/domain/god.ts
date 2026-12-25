@@ -1023,7 +1023,7 @@ export const GOD_OPERATIONS = {
   submit_delivery: { fn: "submit_delivery", subjectKind: "packages", idArg: "p_package", change: "none",
     effect: "Submits the delivered version below for the package named as the subject.",
     undo: "It cannot be undone in the application: the record it adds is never changed or deleted, and stays." },
-  // the module-improvement notes (T-NOTE01-01). send_notes is outside a GOD act: an act has no preview (REQ-NOTE-02)
+  // the module-improvement notes (T-NOTE01-01). send_notes is outside a GOD act (REQ-CH-06, DEC-578)
   write_note: { fn: "write_note", subjectKind: "projects", idArg: "p_project", change: "none",
     effect: "Writes the module-improvement note below in the project named as the subject.",
     undo: "It is not undone by this act: the note is edited until it is sent; it stays in the installation." },
@@ -1342,8 +1342,9 @@ export const GOD_JOB_ROUTE_NAME = "a scheduled job";
  *    section 24a).
  *  - the functions that only the job routes call.
  *  - the reads of the approval inbox (T-AGT01-02).
- *  - the reads, the preview and the send of the module-improvement notes (T-NOTE01-01). A GOD act has no preview, and a note leaves
- *    the installation only after one (REQ-NOTE-02), so no act sends a note.
+ *  - the reads, the preview and the send of the module-improvement notes (T-NOTE01-01). No GOD act sends a note
+ *    (REQ-GOD-05, REQ-CH-06; revision v0.43, DEC-578). The trigger improvement_notes_send_fixed also refuses a GOD act that marks a
+ *    note as sent.
  *  tests/god_declaration.test.ts fails on a called function that is in neither GOD_OPERATIONS nor this list (with keys.ts
  *  KEY_FUNCTIONS_WITHOUT_ACTOR). It also fails on a function in both. */
 export const GOD_OUTSIDE_OPERATIONS = {

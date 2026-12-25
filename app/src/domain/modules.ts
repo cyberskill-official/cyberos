@@ -214,6 +214,7 @@ const CORE: ModuleEntry = {
     "POST /connect/authorize",                                              // approve_pairing (ADR-017 point 4; T-CH01-02)
     "POST /api/v1/runners",                                                 // set_runner: a runner's caps (REQ-CH-06; T-RUN01-01)
     "POST /api/v1/runners/[runnerId]/stop/clearance",                       // clear_runner_stop
+    "POST /api/v1/notes/send",                                              // send_notes (REQ-CH-06, revision v0.43, DEC-574; T-NOTE01-01)
   ],
   tools: [
     { name: "god_act_view", kind: "read", method: "GET", route: "/api/v1/god/acts/[actId]", rights: "admitted",

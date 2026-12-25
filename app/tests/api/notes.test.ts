@@ -14,6 +14,7 @@ import { asRole, U } from "../db";
 import { teamFixtures } from "../team-fixtures";
 import { credentialDigest, newCredential } from "@/domain/identities";
 import { EVIDENCE_BUCKET } from "@/domain/readpaths";
+import { channelRefusal } from "@/domain/channels";
 import { GOD_NOT_A_RULE_CODES } from "@/domain/god";
 import { newPairedCredential, newPairingCode, secretDigest } from "@/domain/pairing";
 import { COMPARED_FILE_MAX, HIDDEN_LINE, previewNotes, sendNotes } from "@/domain/notes";
@@ -377,7 +378,8 @@ describe("the preview (REQ-NOTE-02, REQ-NOTE-04)", () => {
 
 describe("the send (REQ-NOTE-02, AC-NOTE-01)", () => {
   it("only the signed-in session sends: a paired credential and an agent account write and preview, and are refused, also with a used request id", async () => {
-    const refused = [403, "core:note_send_needs_session", `[core:note_send_needs_session] ${GOD_NOT_A_RULE_CODES["core:note_send_needs_session"]}`];
+    // the send is an approval route, so the reader refuses the credential before the route runs (REQ-CH-06; revision v0.43, DEC-574)
+    const refused = [403, "channel:approval_needs_session", channelRefusal("approval_needs_session")];
     for (const who of [agent, paired]) {
       const n = await note(who); const p = await previewAs(who, n.id); expect(p.status).toBe(200); const id = randomUUID();
       const r = await sendAs(who, [n.id], p.body.text_sha256, id); expect([r.status, r.body.reason, r.body.message]).toEqual(refused);
@@ -396,6 +398,28 @@ describe("the send (REQ-NOTE-02, AC-NOTE-01)", () => {
     expect((await f.rpc("send_notes", [...args(writer, id), "session"])).status).toBe("sent");
     await expect(f.rpc("send_notes", [...args(writer, id), "paired"])).rejects.toThrow(/core:note_send_needs_session/);
     await expect(q(`update improvement_notes set sent_channel = 'paired' where id = $1`, [n.id])).rejects.toThrow(/sent_channel/);
+  });
+  it("no GOD act sends a note: no operation runs send_notes, and a GOD change does not mark a note as sent or change the mark (DEC-578)", async () => {
+    const holder = await f.person("Note holder"); await f.rpc("grant_god", [holder, U.stephen, randomUUID()]);
+    const propose = async (op: string, codes: string[], id: string, args: Record<string, unknown>) => f.rpc("propose_god_act", [op, JSON.stringify(codes), "improvement_notes", id,
+      (await q<{ s: string }>(`select god_subject_sha256('improvement_notes', $1) as s`, [id]))[0].s, JSON.stringify(args), null, null, holder, randomUUID()]);
+    const change = async (id: string, fields: Record<string, unknown>) => {
+      const a = await propose("god_change", ["C-26"], id, { p_fields: fields }); return f.rpc("approve_god_act", [a.act_id, a.statement_sha256, holder, randomUUID()]); };
+    const refused = `ERR_FORBIDDEN: [core:note_send_needs_session] ${GOD_NOT_A_RULE_CODES["core:note_send_needs_session"]}`;
+    const mark = async (id: string) => (await q(`select sent_at::text, sent_by, sent_channel from improvement_notes where id = $1`, [id]))[0];
+    const n = await note(writer); const now = new Date().toISOString();
+    await expect(propose("send_notes", ["C-26"], n.id, {})).rejects.toThrow(/ERR_UNPROCESSABLE/);
+    await expect(propose("god_change", ["C-26", "core:note_send_needs_session"], n.id, { p_fields: { place: "x" } })).rejects.toThrow(/ERR_UNPROCESSABLE/);
+    await expect(change(n.id, { sent_at: now, sent_by: writer, sent_channel: "session" })).rejects.toThrow(refused);
+    await expect(change(n.id, { sent_at: now, sent_by: holder, sent_channel: "session", problem: "Other." })).rejects.toThrow(refused);
+    expect(await mark(n.id)).toEqual({ sent_at: null, sent_by: null, sent_channel: null });
+    // the other columns stay open to a GOD change
+    expect((await change(n.id, { place: "the /notes screen" })).status).toBe("applied");
+    const p = await previewAs(writer, n.id); expect((await sendAs(writer, [n.id], p.body.text_sha256)).body.status).toBe("sent"); const sent = await mark(n.id);
+    await expect(change(n.id, { sent_by: holder })).rejects.toThrow(refused);
+    await expect(change(n.id, { sent_at: now })).rejects.toThrow(refused);
+    expect(await mark(n.id)).toEqual(sent);
+    expect((await change(n.id, { place: "the /home screen" })).status).toBe("applied"); expect(await mark(n.id)).toEqual(sent);
   });
   it("gives exactly the previewed text and the prefilled issue, and marks the note; it is never changed after that", async () => {
     const n = await note(agent, { problem: "A quote's (mark) & 100% #1\nand T\u00edn hi\u1ec7u." }); const p = await previewAs(member, n.id); const r = await sendAs(member, [n.id], p.body.text_sha256);

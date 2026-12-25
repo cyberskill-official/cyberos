@@ -210,11 +210,13 @@ describe("a route never asks about the actor's GOD holding without the channel (
 });
 
 describe("each route that calls an approval function is an approval route (REQ-CH-06; ADR-017 point 4)", () => {
+  // the send of a note is session-only too, so its route is marked (revision v0.43, DEC-574; T-NOTE01-01)
+  const SESSION_FUNCTIONS: readonly string[] = [...APPROVAL_FUNCTIONS, ...SESSION_SEND_FUNCTIONS];
   // every route file of the application: the pairing routes are under /connect, outside /api (T-CH01-02)
   const routeFiles = srcFiles.filter((f) => f.startsWith(join(APP, "src/app")) && f.endsWith(`${sep}route.ts`));
   it("each approval function is called in src by one exported wrapper or by a route", () => {
-    const calls = srcCalls().filter((c) => (APPROVAL_FUNCTIONS as readonly string[]).includes(c.fn));
-    expect(new Set(calls.map((c) => c.fn))).toEqual(new Set(APPROVAL_FUNCTIONS));
+    const calls = srcCalls().filter((c) => SESSION_FUNCTIONS.includes(c.fn));
+    expect(new Set(calls.map((c) => c.fn))).toEqual(new Set(SESSION_FUNCTIONS));
     for (const c of calls) expect(c.holder ?? c.file, `${c.fn} in ${c.file}`).toBeTruthy();
   });
   /** Each exported method handler of a route file with its text, up to the next export. */
@@ -229,16 +231,16 @@ describe("each route that calls an approval function is an approval route (REQ-C
     return s.slice(0, s.search(/^export (?:const|async function) (GET|POST|PUT|PATCH|DELETE)\b/m));
   };
   it("each method handler that names such a wrapper is marked with its method, and each mark names one (revision v0.27.1)", () => {
-    const wrappers = new Set(srcCalls().filter((c) => (APPROVAL_FUNCTIONS as readonly string[]).includes(c.fn) && c.holder).map((c) => c.holder!));
+    const wrappers = new Set(srcCalls().filter((c) => SESSION_FUNCTIONS.includes(c.fn) && c.holder).map((c) => c.holder!));
     const callers = new Set<string>();
     for (const file of routeFiles) {
       // a call of an approval outside every handler would reach no mark: so none is allowed there (review of e10bed65c, L2)
       const pre = preamble(file).replace(/^import\b[^;]*;/gm, "").replace(/^\s*\/\/.*$/gm, "");
       expect([...wrappers].filter((w) => new RegExp(`\\b${w}\\s*\\(`).test(pre)), file).toEqual([]);
-      expect((APPROVAL_FUNCTIONS as readonly string[]).filter((fn) => pre.includes(`"${fn}"`)), file).toEqual([]);
+      expect(SESSION_FUNCTIONS.filter((fn) => pre.includes(`"${fn}"`)), file).toEqual([]);
       for (const h of handlers(file)) {
         const usesWrapper = [...wrappers].some((w) => new RegExp(`\\b${w}\\s*\\(`).test(h.text));
-        const callsDirect = (APPROVAL_FUNCTIONS as readonly string[]).some((fn) => h.text.includes(`"${fn}"`));
+        const callsDirect = SESSION_FUNCTIONS.some((fn) => h.text.includes(`"${fn}"`));
         if (usesWrapper || callsDirect) callers.add(`${h.method} ${routePath(file)}`);
       }
     }

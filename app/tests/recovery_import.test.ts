@@ -289,6 +289,9 @@ describe("AC-23 forged authority: imported assertions remain claims and never gr
       god_delete: "the subject row, inside its act",
       god_delete_row: "a row the delete's statement lists",
       god_subject_row: "the subject row for god_read, inside its act",
+      // T-NOTE01-01: the preview of an improvement note reads the text of the kinds that note_records() names, to flag a copied line.
+      // The claim tables are not in note_records(). It decides no permission.
+      note_content_lines: "the records of the declared kinds, compared with the lines of a note",
     };
     const dynamic = (await db.query<{ proname: string }>(`select distinct p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
       where n.nspname = 'public' and p.prosrc ~* '\\mexecute\\M' and p.prosrc ~ '%I' order by 1`)).rows.map((r) => r.proname);
