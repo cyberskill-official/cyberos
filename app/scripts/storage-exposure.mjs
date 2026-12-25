@@ -241,7 +241,7 @@ export async function databaseExposure(db, configSchemas, searchPath = []) {
     const [name, value] = [setting.slice(0, setting.indexOf("=")).toLowerCase(), setting.slice(setting.indexOf("=") + 1)];
     if (["pgrst.db_schemas", "pgrst.db_schema", "pgrst.db_extra_search_path"].includes(name)) {
       if (hasStorage(value.split(","))) problems.push(`the setting ${name} of ${role} has the schema storage`);
-      for (const s of splitList(value)) (name === "pgrst.db_extra_search_path" ? new Set() : schemas).add(s);
+      for (const s of splitList(value)) (name === "pgrst.db_extra_search_path" ? extra : schemas).add(s);
     }
     // this routine makes the configuration when PostgREST starts, so the served schemas are not known from the settings
     if (name === "pgrst.db_pre_config") problems.push(`the setting ${name} of ${role} names a routine that can change the served schemas`);
