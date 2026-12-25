@@ -196,6 +196,14 @@ describe("existing installations (CyberSkill's main and pilot already have an S)
       expect(await recorded()).toEqual(before);
     });
   });
+  it("an installation with an S and no first-owner decision has had an S: its owner recovery starts (T-GOD03-02)", async () => {
+    await withRollback(db, async () => {
+      await seed(db);   // the bootstrap wrote the org_admins row and no decision
+      expect(await count(`installation_decisions where method = 'first-owner'`)).toBe(0);
+      expect(await rpc("start_owner_recovery", ["new.owner@first-owner.example.test", "Operator", "The owner left", randomUUID()]))
+        .toMatchObject({ status: "started" });
+    });
+  });
 });
 
 describe("AC-DIST-08 two concurrent first sign-ins yield one S", () => {
