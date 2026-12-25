@@ -2482,7 +2482,8 @@ def names_checks(line):
     placeholder such as checks:x or checks:tbd does not (review 6130228167 lows)"""
     return any(re.search(r"\d", m.group(1)) and re.search(r"[A-Za-z]", m.group(1))
                for m in re.finditer(r"checks:(?!" + FIELD_TOKENS + r")([^|]*?)(?=" + FIELD_TOKENS + r"|\||$)", line))
-ends_after = lambda n: next((num(j) for j, c_, l_ in prg if mark(c_) == "end" and num(j) > n), None)
+SESSION_ENDS = [num(j) for j, c_, l_ in prg if mark(c_) == "end"]   # in the order of the rows, read one time for all completion rows
+ends_after = lambda n: next((x for x in SESSION_ENDS if x > n), None)
 complete_tasks = {}
 # The four status words AGENTS.md declares for a task row's status cell; a qualifier may follow the word. Every completion rule
 # below keys on the prefix "reported complete", so a row under any other word ("done", "Reported complete") would skip them all
