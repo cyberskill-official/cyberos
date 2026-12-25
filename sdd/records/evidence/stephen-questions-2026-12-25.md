@@ -49,9 +49,9 @@ Options:
 
 Answer: impl/first-wave
 
-## AskUserQuestion of the Gate 1 of revision v0.43: answered 09:19:28 +07 (02:19:28 UTC)
+## AskUserQuestion toolu_013eoSa9YgcPH5c47rtdUabV: shown 04:31:04, answered 09:19:28 +07 (21:31:04 UTC on 2026-12-24 and 02:19:28 UTC)
 
-The coordinator reports the time of the answer; the transcript of the coordinator session holds the question and the answer.
+The question, the options and the answer are read from the coordinator session transcript.
 
 ### Question (Gate 1 v0.43): DEC-579, DEC-580
 

@@ -309,4 +309,4 @@ No other question before the Gate 1 question. The Gate 1 question says that the 
 
 ## 9. The Gate 1 question (Vietnamese, as Stephen saw it)
 
-Header: Gate 1 v0.43. Asked by AskUserQuestion in the coordinator session and answered at 09:19:28 +07 on 2026-12-25; the answer: Duyệt (Recommended) (DEC-579, DEC-580). The coordinator filled in the review. The verbatim text, with the three options, is in sdd/records/evidence/stephen-questions-2026-12-25.md.
+Header: Gate 1 v0.43. Asked by AskUserQuestion toolu_013eoSa9YgcPH5c47rtdUabV in the coordinator session, shown 04:31:04 +07 and answered 09:19:28 +07 on 2026-12-25; the answer: Duyệt (Recommended) (DEC-579, DEC-580). The coordinator filled in the review. The verbatim text, with the three options, is in sdd/records/evidence/stephen-questions-2026-12-25.md.
