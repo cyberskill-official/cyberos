@@ -17,9 +17,9 @@ The approved paths of sdd/sdd.toml at main 46a9eb131 hold about 1.7 MB:
 
 | File | Size | Notes |
 |---|---|---|
-| sdd/specs/sdd-first-gui/spec.md | 537 KB | 32 sections |
+| sdd/specs/sdd-first-gui/spec.md | 537 KB | 33 sections (§0 to §32) |
 | sdd/tasks/tasks.md | 399 KB | `status.py` reads its task rows and status words |
-| sdd/plan/plan.md | 361 KB | 29 sections |
+| sdd/plan/plan.md | 361 KB | 32 sections (§1 to §31, and §24a) |
 | sdd/plan/adr/ADR-001 to ADR-019 | 284 KB | ADR-016 76 KB, ADR-007 30 KB, ADR-019 27 KB, ADR-013 25 KB, ADR-017 21 KB; the others 1 to 17 KB |
 | docs/constitution.md | 60 KB | adoption under C-31 as well as Gate 1 |
 | sdd/plan/architecture.md | 17 KB | |
@@ -30,12 +30,12 @@ The four standards (DEC-409) and the lows rule (DEC-408) are a change of content
 
 ## 3. File groups and their order
 
-The rule for the order: a group takes only text that no open branch and no revision in flight changes, and only sections that no task in flight cites (the freeze rule of the draft, section 4). Today no open implementation branch changes an approved file; revision v0.47 changes spec, plan, tasks and ADR-019. The lanes in flight cite these ADRs: ADR-010 (KEYS), ADR-012 (DAY, the notices), ADR-013 and ADR-007 (TEAM and STATE-02, the proofs), ADR-014 (MOD), ADR-016 (GOD-02 and GOD-03), ADR-017 (CH), ADR-018 (ENT) and ADR-019 (AGT, NOTE).
+The rule for the order: a group takes only text that no open branch and no revision in flight changes, and only sections that no task in flight cites (the freeze rule of the draft, section 4). Today no open implementation branch changes an approved file; revision v0.47 changes the constitution, spec, plan, tasks and ADR-019. The open tasks cite these ADRs: ADR-009 (ENT, T-ENT01-04), ADR-015 (MOD, T-MOD01-05, until the Gate 2 of SDD-MOD-01), ADR-010 (KEYS), ADR-012 (DAY, the notices), ADR-013 and ADR-007 (TEAM and STATE-02, the proofs), ADR-014 (MOD), ADR-016 (GOD-02 and GOD-03), ADR-017 (CH), ADR-018 (ENT) and ADR-019 (AGT, NOTE).
 
 1. Group 0, the word list (`sdd/plan/ops/ste-word-list.md`, not approved text), and the check tool of section 4. Both come before any group.
-2. Group 1, the quiet ADRs and the architecture: ADR-001 to ADR-006, ADR-008, ADR-009, ADR-011, ADR-015 and architecture.md, about 67 KB. No lane in flight cites them, so they are the first Gate 1 of the rewrite and the test of the method.
+2. Group 1, the quiet ADRs and the architecture: ADR-001 to ADR-006, ADR-008, ADR-011 and architecture.md, about 48 KB. No open task cites them, so they are the first Gate 1 of the rewrite and the test of the method.
 3. Group 2, the constitution, after the Gate 1 of v0.47 (constitution v0.20). 60 KB, its own Gate 1 and adoption.
-4. Group 3, the ADRs of the lanes, each after the binding rows of its lane land: ADR-007, ADR-010, ADR-012, ADR-013, ADR-014, ADR-016, ADR-017, ADR-018, ADR-019. About 217 KB; ADR-016 last, because most GOD branches cite it.
+4. Group 3, the ADRs of the lanes, each after the binding rows of its lane land: ADR-007, ADR-009, ADR-010, ADR-012, ADR-013, ADR-014, ADR-015, ADR-016, ADR-017, ADR-018, ADR-019. About 253 KB; ADR-016 last, because most GOD branches cite it.
 5. Group 4, the specification, section by section: first the sections that no task in flight cites (a citation map, made from the task rows of the lanes in flight, names them), then the others as their tasks land. One Gate 1 for the whole file when every section is done.
 6. Group 5, the plan, in the same way as the specification.
 7. Group 6, the tasks, in the same way. Its task rows, status words and every token that `status.py` reads stay byte for byte.
@@ -55,7 +55,7 @@ The method of the draft's section 3 stays, with these points made exact:
 
 ## 5. What the version numbers need (DEC-372, DEC-373)
 
-Each counter continues in the form `yyyy.m.n`: the next version of each document takes the month in which it is written and its own next counter. At main 46a9eb131 that is: spec `yyyy.m.55` (after v0.54), plan `yyyy.m.57`, tasks `yyyy.m.61`, constitution `yyyy.m.20`, architecture `yyyy.m.5`; each ADR has no version line today and gets one. If v0.47 passes Gate 1 first, each counter moves one up. The numbers that DEC-373 gave as examples were the counters of 2026-12-04, not of today.
+Each counter continues in the form `yyyy.m.n`: the next version of each document takes the month in which it is written and its own next counter. At main 46a9eb131 that is: spec `yyyy.m.55` (after v0.54), plan `yyyy.m.57`, tasks `yyyy.m.61`, constitution `yyyy.m.20`, architecture `yyyy.m.5`; each ADR has no version line today and gets one. If v0.47 passes Gate 1 first, the counters of the spec, the plan, the tasks and the constitution move one up. The numbers that DEC-373 gave as examples were the counters of 2026-12-04, not of today.
 
 Before the first file changes its version line:
 
