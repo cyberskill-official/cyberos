@@ -1,22 +1,29 @@
 import { offScreen } from "@/ui/ModuleOff";
 import { currentUserId } from "@/db/server";
-import { frameData } from "@/ui/load";
+import { frameData, loadView } from "@/ui/load";
+import { when } from "@/ui/ItemList";
 import { Gate, Panel, Shell } from "@/ui/Shell";
-import { pairingRequestOf, type FlowParams } from "@/domain/pairing";
+import { waitingRequest } from "@/domain/connectReturn";
+import { one, pairingRequestOf, type FlowParams, type PairedCredentialRow } from "@/domain/pairing";
 import { ApprovePairing } from "../ConnectActions";
 export const dynamic = "force-dynamic";
 
 // Pair the CLI (T-CH01-02; spec REQ-CH-03, REQ-CH-06; ADR-017 points 2, 4 and 5): `cyberos login` opens this address with the
 // flow's values (RFC 6749 section 4.1.1, RFC 7636, RFC 8252). The signed-in person sees which device asks and where the code goes,
-// and approves in this browser session; the approval is session-only. A signed-out person gets the sign-in screen: after the
-// sign-in, they open the address that the CLI printed again. The page checks the values as /connect/authorize does, so it never
+// and approves in this browser session; the approval is session-only. A signed-out person gets the sign-in screen, and
+// comes back here after the sign-in (domain/connectReturn.ts). The page checks the values as /connect/authorize does, so it never
 // offers an approval that the route refuses. A request that is not valid is the page's state when it loads, not the result of an
 // action, so it has no live region (the shared announce regions are for action results).
 export default async function PairCliPage({ searchParams }: { searchParams?: Promise<FlowParams> }) {
   const moduleOff = await offScreen("/connect/cli"); if (moduleOff) return moduleOff;   // the module gate; the core's screen is never off
-  if (!(await currentUserId())) return <Gate state="signed-out" />;
+  const p = (await searchParams) ?? {};
+  if (!(await currentUserId())) return <Gate state="signed-out" waiting={waitingRequest("cli", p)} signin={one(p, "signin") ?? undefined} />;
   const frame = await frameData();
-  const r = pairingRequestOf((await searchParams) ?? {});
+  const r = pairingRequestOf(p);
+  // the redemption ends the person's valid credential with the same device name (REQ-CH-03: pairing the same device again replaces
+  // it), so the control names it while the name in the field is that one (T-CH01-06, audit CH-7)
+  const mine = "invalid" in r ? null : await loadView<PairedCredentialRow[]>("my_paired_credentials", {});
+  const valid = mine && "data" in mine ? mine.data.filter((c) => c.state === "valid" && c.source === "cli").map((c) => ({ label: c.device_label, paired: when(c.created_at) })) : null;
   return (
     <Shell frame={frame}>
       <h1>Pair the CLI</h1>
@@ -25,7 +32,7 @@ export default async function PairCliPage({ searchParams }: { searchParams?: Pro
         <Panel title="Approve a pairing you started">
           <p>Device: <strong>{r.deviceLabel}</strong>. The one-time code goes to <code>{new URL(r.redirectUri).host}</code> on this device.</p>
           <p>If you did not run <code>cyberos login</code> just now, close this page.</p>
-          <ApprovePairing request={r} />
+          <ApprovePairing request={r} valid={valid} />
         </Panel>)}
     </Shell>
   );

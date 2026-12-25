@@ -72,7 +72,7 @@ Give the path of the private key file, `/srv/cyberos-runner/key/signing`, as `si
 
 The runner runs the coding agent and the review session as a separate OS user, or in a container (REQ-RUN-06, REQ-RUN-08; DEC-522). The agent cannot read the runner's files, its process environment or its memory, and cannot write the runner's files or its git directory. The agent gets the work item's instructions and the AI key, and nothing else of the runner: not the agent account's credential, not the code-host token and not the signing key.
 
-**What the host needs.** Node.js 22 or later, git 2.38 or later (the runner uses `git merge-tree --write-tree`), Python 3.11 or later (the runner reads `sdd/sdd.toml` with `tomllib`), `ssh-keygen` and `tar`. The CLI package is the folder `app/cli`, and its command is `cyberos`. The release archive does not hold `app/cli` or this guide, so take `app/cli` from the source tree at the release tag.
+**What the host needs.** Node.js 22 or later, git 2.38 or later (the runner uses `git merge-tree --write-tree`), Python 3.11 or later (the runner reads `sdd/sdd.toml` with `tomllib`), `ssh-keygen` and `tar`. The CLI package is the folder `cli` of the release archive, and its command is `cyberos`. Take the folder from the release that your installation runs. The archive does not hold this guide.
 
 **Four config keys run the isolation (`node` is optional).** Each of the first three is a command as a list of strings, with no shell:
 

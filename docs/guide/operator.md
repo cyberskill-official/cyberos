@@ -195,6 +195,8 @@ cd installer && npm ci --omit=dev --ignore-scripts && cd ..
 The installer itself checks the whole archive later; the archive also holds this guide (`guide/operator.md`), the release
 notes (`release-notes.md`) and the licence notice (`licence-notice.md`).
 
+**The CLI for your people.** The archive also holds the folder `cli`, the CyberOS CLI. The people of your organization cannot download it from the installation, so you give it to them. Unpack it with `tar -xzf sdd-YEAR.MONTH.BUILD.tar.gz cli`, after the signature check above. Give the folder `cli`, and nothing else of the archive, to each person who asks for it, or put it on a shared drive of your organization. It holds no key and no address of your installation. Each person needs Node.js 22 or later and runs `npm install --global .` in the folder one time. After an upgrade, give the folder of the new release.
+
 Run the installer from a shell where no database or certificate setting is set: no `DATABASE_URL`, no variable starting with
 `PG`, no `NODE_TLS_REJECT_UNAUTHORIZED`, `NODE_EXTRA_CA_CERTS`, `SSL_CERT_FILE`, `SSL_CERT_DIR`, `OPENSSL_CONF` or
 `OPENSSL_MODULES`, and no TLS or OpenSSL flag in `NODE_OPTIONS`. The installer refuses to start otherwise and names the
@@ -217,7 +219,8 @@ overwritten). What happens, in order, each step printed:
 4. **Apply**: the release's database migrations, through the pinned Supabase CLI over a verified TLS connection, then the first
    owner's email is written into the database.
 5. **Verify**, read-only: the database holds exactly the release's migrations; every table has row-level security; the database
-   grants exactly the release's privilege catalog to the public roles and nothing more; the first owner's email is set; Google
+   grants exactly the release's privilege catalog to the public roles and nothing more; no role of the API has access to the
+   schema `cyberos_private`; the first owner's email is set; Google
    sign-in is enabled and new users may sign up in the Supabase project.
 6. **Deploy**: only onto a verified database, the release's prebuilt application to your Vercel project's production.
 7. **Report**: `install-report.json` with the release version, every file's digest, the schema version, the configuration
@@ -316,6 +319,8 @@ test installations only, is named with its number, `YEAR.MONTH.BUILD-candidate.N
 node installer/cli.mjs upgrade --archive sdd-YEAR.MONTH.BUILD.tar.gz --signature sdd-YEAR.MONTH.BUILD.tar.gz.sig --operator admin@example.org --target YEAR.MONTH.BUILD --backup backups/before-YEAR.MONTH.BUILD --config install.env
 ```
 
+Use the installer of the new release: unpack it as section 4 says. An installer of an earlier release refuses an archive that has a part it does not know, for example the folder `cli`.
+
 `--backup` names a new directory for the backup taken before anything changes; `--report FILE` names the report (default
 `upgrade-report.json`). The order is fixed:
 
@@ -401,6 +406,8 @@ node installer/cli.mjs keys reset --cause restored --config restore.env
 
 Run it on the restored project before you point hosting at that project. If you point hosting first, the application can use those keys before the reset. With this cause the command also runs while recovery is in progress, because a backup that was taken during a recovery brings that state back. The command does not end the recovery. With the cause `kek_unavailable` it is refused while recovery is in progress.
 
+An MCP client that a person approved before the restore works as before. A client that no person approved yet must register again, because the new project makes its own key for the registrations: start the connection again in the client.
+
 The database's tables; each person's sign-in account, re-created with the same identity and
 email, which their next Google sign-in with that email reaches (shown on a live project in the 2026-11-13 recovery drill, check
 6.1: two members signed in to the restored project with clean data); and the attachment files. An upgrade's backup holds the files in its `objects/` folder and the
@@ -423,7 +430,7 @@ again after fixing the cause.
 
 **Override acts and direction tokens during a maintenance window (REQ-GOD-05, REQ-GOD-09; DEC-386, DEC-387).** A maintenance window is open while the recovery flag is on: during an upgrade or a restore, and while the administrator keeps "Recovery mode" on. In a window, the application refuses every write with `core:maintenance`. Some writes stay open. A person or an agent can propose an override act and cancel one. A person can make a direction token and revoke one. An override act that names `core:maintenance` among the rules it sets aside can write. Only an act that names `core:maintenance` is applied or used during a window. The application refuses another act at its approval, at its use, and at its proposal by an agent that runs unattended. Such a refusal writes nothing. A proposed act stays proposed, and an approved act stays not used. The application keeps no record of the refused proposal of an agent that runs unattended. A restore can lose or overwrite the write of an act applied during a window, so read the record and the act's subject after the restore. A proposal, a cancellation, a direction token and a revocation made during a window can also be lost to the restore that the window prepares. After such a restore, the restored database does not hold them: an act cancelled during the window reads as not cancelled, and a token revoked during the window reads as not revoked. Ask the person who made the change, or the organization owner, to make it again: on the act's statement screen, on My account or on the Organization screen.
 
-**Revoking a paired credential during a maintenance window (REQ-CH-03; DEC-452).** A person can revoke their own paired credential for the CLI or MCP during a maintenance window. The organization owner can revoke the credential of any person during a window too. The application does not refuse this write. The credential is refused at its next request. A restore from a backup that was made before the revocation undoes it. Then the credential is valid again until someone revokes it again or it expires. So after such a restore, ask each person who revoked a credential during the window to revoke it again. As the organization owner, you can also revoke it yourself. The screens for this do not exist yet.
+**Revoking a paired credential during a maintenance window (REQ-CH-03; DEC-452).** A person can revoke their own paired credential for the CLI or MCP during a maintenance window. The organization owner can revoke the credential of any person during a window too. The application does not refuse this write. The credential is refused at its next request. A restore from a backup that was made before the revocation undoes it. Then the credential is valid again until someone revokes it again or it expires. So after such a restore, ask each person who revoked a credential during the window to revoke it again. As the organization owner, you can also revoke it yourself. The person does this on Connected devices (`/connect`). The organization owner does it on the Organization screen, People tab, "Paired credentials".
 
 **A secret value in an override act (REQ-GOD-05; T-GOD02-14).** The migration `god_secret_inputs` refuses a new override act whose inputs hold a secret value: an AI key, or a credential, a code or a token in a field for its fingerprint. An act that was proposed before the migration can still hold one, in its row and in its entry of the override record. After the upgrade that brings this migration, do these steps on each installation, on staging first and then on production:
 

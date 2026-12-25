@@ -16,10 +16,11 @@
 // exports of the module (modules.ts `exports`) pass, and the route then makes its own checks. Security-sensitive (access rules).
 import { AsyncLocalStorage } from "node:async_hooks";
 import { NextResponse } from "next/server";
+import { requestOriginFrom } from "@/config/installation";
 import { currentUserId, transitionClient } from "@/db/server";
 import { runWithChannel, setChannel } from "@/db/channel";
 import { runWithRequestHash } from "@/db/requestHashInputs";
-import { channelRefusal, loggableUrl, PAIRED_CREDENTIAL_PREFIX, type Channel } from "@/domain/channels";
+import { channelClears, channelRefusal, loggableUrl, PAIRED_CREDENTIAL_PREFIX, type Channel } from "@/domain/channels";
 import { bearer, deviceTokenValid, type Claimant } from "@/domain/connector";
 import { AGENT_CODES, isAgentCode, RUNNER_SPENDING_REQUEST_REFUSALS, type RequestKind } from "@/domain/agents";
 import { DomainError, fromPostgres } from "@/domain/errors";
@@ -27,6 +28,7 @@ import { CREDENTIAL_PREFIX, resolveCredential } from "@/domain/identities";
 import { isApprovalRoute, isExportRoute, moduleOf, moduleOffMessage, moduleStates, pathMatches, servedPath, type ModuleEntry } from "@/domain/modules";
 import { entitlementMessage, isEntitlementState } from "@/domain/entitlement";
 import { resolvePairedCredential, secretDigest } from "@/domain/pairing";
+import { REMOTE_MCP_ENDPOINT, requireRemoteMcpOn, resourceMetadataUrl } from "@/domain/remoteMcp";
 import { jobGate } from "./_jobGate";
 import { refusalWords } from "../../../connector/refusal.ts";
 
@@ -37,13 +39,15 @@ import { refusalWords } from "../../../connector/refusal.ts";
  *  tests/api/modules_off.test.ts checks these against the route files: a route that never calls actor() is listed here. */
 export const SIGN_IN_BY: { device: readonly string[]; none: readonly string[] } = {
   device: ["/api/v1/connector/claim", "/api/v1/connector/jobs/*"],
-  none: ["/api/v1/connector/pair", "/connect/token"],   // the token endpoint of the paired credential: its one-time code proves the approval (T-CH01-02)
+  none: ["/api/v1/connector/pair", "/connect/token",   // the token endpoint of the paired credential: its one-time code proves the approval (T-CH01-02)
+    // the start of the MCP authorization flow, before any person signs in: the metadata and a client's registration (T-CH01-05)
+    "/connect/mcp/register", "/.well-known/oauth-authorization-server", "/.well-known/oauth-protected-resource/api/v1/mcp"],
 };
 
 /** The request's actor, read once per request: the guard's sign-in and the route's own call to actor() share it. `bearer` is set
  *  when the actor was signed in by a bearer: `agent` for a service identity's credential (REQ-GOD-02), `paired` for a person's
  *  paired credential (REQ-CH-03; bearerActor below). */
-const signedIn = new AsyncLocalStorage<{ actor?: string | null; bearer?: Exclude<Channel, "session">; pairedDigest?: string }>();
+const signedIn = new AsyncLocalStorage<{ actor?: string | null; bearer?: Exclude<Channel, "session">; pairedDigest?: string; mcpAuthorization?: string }>();
 
 export async function actor(): Promise<string> {
   const store = signedIn.getStore();
@@ -61,6 +65,10 @@ export const actorIsBearer = (): boolean => signedIn.getStore()?.bearer !== unde
  *  route compares it, so that a bearer revokes only the credential that signs the request (T-CH01-02). The credential itself
  *  is never kept. */
 export const signingPairedDigest = (): string | null => signedIn.getStore()?.pairedDigest ?? null;
+
+/** The Authorization header of a request to the endpoint of remote MCP, else null (T-CH01-05). The endpoint gives it to the route of a
+ *  tool, which signs the caller in again. It is kept only on that path and only while the request runs. */
+export const mcpAuthorization = (): string | null => signedIn.getStore()?.mcpAuthorization ?? null;
 
 /** The one bearer on the request (`Authorization: Bearer <value>`), else null. The reader reads it once and tells its kind by its
  *  prefix (ADR-017 point 1): `cyos_svc_` a service identity's credential, `cyos_pat_` a paired credential. Any other value is the
@@ -109,7 +117,7 @@ async function namesUsedAct(req: Request, path: string): Promise<boolean> {
  *  connector (connectorCaller, never hashed as a device token), on a job route the shared gate refuses it `[job:scheduler_only]`
  *  (_jobGate.ts, never compared with the scheduler's secret). Pairing takes no bearer: one on it, whatever it holds, plays no part
  *  and is removed before anything runs. Refused 401: with a person's session on the same request (ambiguous: whose act it is
- *  would be a guess); an unknown credential; an expired or ended one, or one of a retired identity, `[god:credential_expired]`.
+ *  would be a guess), `[channel:session_and_credential]`; an unknown credential, `[channel:agent_credential_unknown]`; an expired or ended one, or one of a retired identity, `[god:credential_expired]`.
  *  Returns whether the request was signed in this way. */
 async function bearerActor(req: Request): Promise<boolean> {
   const path = servedPath(req.url);
@@ -122,7 +130,7 @@ async function bearerActor(req: Request): Promise<boolean> {
   const kind = presented?.startsWith(CREDENTIAL_PREFIX) ? "agent" : presented?.startsWith(PAIRED_CREDENTIAL_PREFIX) ? "paired" : null;
   if (!presented || !kind) return false;   // a device token or the scheduler's secret: their routes read it
   stripCredential(req);
-  if (await currentUserId()) throw new DomainError("UNAUTHENTICATED", "a request carries either a session or a credential, not both");
+  if (await currentUserId()) throw new DomainError("UNAUTHENTICATED", channelRefusal("session_and_credential"));
   let id: string;
   if (kind === "agent") id = await resolveCredential(transitionClient(), presented);
   else {
@@ -138,6 +146,26 @@ async function bearerActor(req: Request): Promise<boolean> {
   if (store) { store.actor = id; store.bearer = kind; if (kind === "paired") store.pairedDigest = secretDigest(presented); }
   setChannel(kind);
   return true;
+}
+
+/** The reader's checks of the endpoint of remote MCP, before any sign-in (T-CH01-05; ADR-017 point 6; REQ-CH-04). While S's switch is
+ *  off, every request gets 403 `[channel:remote_mcp_off]`, whatever it carries. A request that a page of another site sends gets 403
+ *  `[channel:foreign_origin]` (the transport's rule on Origin). */
+async function remoteMcpGuard(req: Request): Promise<void> {
+  if (servedPath(req.url) !== REMOTE_MCP_ENDPOINT) return;
+  await requireRemoteMcpOn(transitionClient());
+  const from = req.headers.get("origin");
+  if (from !== null && from !== requestOriginFrom(req.headers)) throw new DomainError("FORBIDDEN", channelRefusal("foreign_origin"));
+  const store = signedIn.getStore();
+  if (store) store.mcpAuthorization = req.headers.get("authorization") ?? undefined;   // bearerActor removes it from the request
+}
+/** The headers of the endpoint's answers: no cache keeps one, and a 401 names the address of the endpoint's metadata, where a client
+ *  starts the authorization flow (RFC 9728 section 5.1). */
+function remoteMcpHeaders(req: Request, res: NextResponse): NextResponse {
+  if (servedPath(req.url) !== REMOTE_MCP_ENDPOINT) return res;
+  res.headers.set("cache-control", "no-store");
+  if (res.status === 401) res.headers.set("www-authenticate", `Bearer resource_metadata="${resourceMetadataUrl(requestOriginFrom(req.headers))}"`);
+  return res;
 }
 
 /** The routes that a runner's agent account writes to in every state of its runner (T-RUN01-01; ADR-019 point 4, revisions v0.30
@@ -177,6 +205,9 @@ async function runnerWriteGuard(req: Request): Promise<void> {
   if (!actorIsService() || !WRITE_METHODS.has(req.method)) return;
   const path = servedPath(req.url);
   if (RUNNER_CHECK_EXEMPT.some((p) => pathMatches(p, path))) return;
+  // remote MCP carries each message in a POST and writes nothing itself. A tool's own route makes this check for its own method,
+  // so a tool gets exactly the checks of its route (REQ-CH-02; T-CH01-05)
+  if (path === REMOTE_MCP_ENDPOINT) return;
   const { data, error } = await transitionClient().rpc("runner_write_check", { p_actor: await actor() });
   if (error) throw fromPostgres(error);
   const check = data as { runner: string | null; may_write: boolean; refusal: string | null } | null;
@@ -246,28 +277,35 @@ async function moduleGuard(req: Request): Promise<NextResponse | null> {
   throw new DomainError("UNPROCESSABLE", moduleOffMessage(m));
 }
 
+/** The JSON body of a refusal, as each route answers it. GET /api/v1/tools gives the same body for a tool of a module that is off. */
+export function refusalBody(e: DomainError): Record<string, unknown> {
+  const clears = channelClears(e.reason);
+  return { error: e.code, message: e.message,
+    ...(e.reason ? { reason: e.reason } : {}),   // the refusal's declared code, qualified (REQ-UI-02, AC-92); absent otherwise, and never on a 404
+    ...(clears !== null ? { clears } : {}),   // a channel refusal's declared next step (T-CH01-06, audit CH-1)
+    ...(e.module ? { module: e.module, state: "off" } : {}),   // an off module's refusal names the module and its state (AC-85)
+    ...(e.entitlement ? { entitlement: e.entitlement } : {}),   // and, when it is not entitled, the reason (REQ-ENT-04)
+    ...(e.tokenState ? { token_state: e.tokenState } : {}),   // a refused direction token's state (REQ-GOD-09; audit L-1)
+    // agent:lease_lost: the work item's state and the membership (state audit L-2 of 598bb4c6f)
+    ...(e.workItemState ? { work_item_state: e.workItemState, current_member: e.currentMember } : {}),
+    // a request id used again with other inputs (migration 0230; T-STATE02-08): the screen ends the form's intent on it
+    ...(e.conflict ? { conflict: e.conflict } : {}) };
+}
+
 /** Every route's wrapper: the sign-in by a bearer, the runner check, the module guard, then the route, its errors answered with the fixed codes. The
  *  route runs with the reader's channel (`session` unless a bearer signed the request in). Every call of a channel function
  *  carries it to the database (app/src/db/channel.ts). Every database call of a write request also carries the hash of its
  *  inputs, which replay compares (app/src/db/requestHash.ts; migration 0230). */
 export function handle(req: Request, fn: () => Promise<NextResponse>): Promise<NextResponse> {
-  return runWithChannel("session", () => runWithRequestHash(req, () => signedIn.run({}, async () => { await bearerActor(req); await runnerWriteGuard(req); return (await moduleGuard(req)) ?? (await fn()); }))).catch((e: unknown) => {
+  return runWithChannel("session", () => runWithRequestHash(req, () => signedIn.run({}, async () => { await remoteMcpGuard(req); await bearerActor(req); await runnerWriteGuard(req); return (await moduleGuard(req)) ?? (await fn()); }))).catch((e: unknown) => {
     if (e instanceof DomainError) {
       const extra = "diagnostics" in e ? { diagnostics: (e as { diagnostics: unknown }).diagnostics } : {};   // attributed diagnostics (e.g. a refused projection)
-      const reason = e.reason ? { reason: e.reason } : {};   // the refusal's declared code, qualified (REQ-UI-02, AC-92); absent otherwise, and never on a 404
-      const module = e.module ? { module: e.module, state: "off" } : {};   // an off module's refusal names the module and its state (AC-85)
-      const entitlement = e.entitlement ? { entitlement: e.entitlement } : {};   // and, when it is not entitled, the reason (REQ-ENT-04)
-      const token = e.tokenState ? { token_state: e.tokenState } : {};   // a refused direction token's state (REQ-GOD-09; audit L-1)
-      // agent:lease_lost: the work item's state and the membership (state audit L-2 of 598bb4c6f)
-      const held = e.workItemState ? { work_item_state: e.workItemState, current_member: e.currentMember } : {};
-      // a request id used again with other inputs (migration 0230; T-STATE02-08): the screen ends the form's intent on it
-      const conflict = e.conflict ? { conflict: e.conflict } : {};
-      return NextResponse.json({ error: e.code, message: e.message, ...reason, ...module, ...entitlement, ...token, ...held, ...conflict, ...extra }, { status: e.status });
+      return NextResponse.json({ ...refusalBody(e), ...extra }, { status: e.status });
     }
     // the address without the flow's parameters (REQ-CH-08); the bearer's header is never logged and was removed by bearerActor
     console.error(`internal error: ${req.method} ${loggableUrl(req.url)}`, e);
     return NextResponse.json({ error: "INTERNAL" }, { status: 500 });
-  });
+  }).then((res) => remoteMcpHeaders(req, res));
 }
 
 /** A connector route's refusal in the words a workstation installed before migration 0156 reads (review of 29e77c747, M2): the

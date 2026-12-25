@@ -6,6 +6,7 @@
 // finds the stored digest by the presented one's and compares the two in constant time (credentialMatches) before it trusts it.
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import type { IdentityPurpose } from "./agents";
+import { channelRefusal } from "./channels";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { DomainError, fromPostgres } from "./errors";
 
@@ -78,16 +79,16 @@ export const setAnswerablePerson = (db: SupabaseClient, a: { identityId: string;
     | { status: "unchanged"; identity_id: string; answerable_user_id: string }>(db, "set_answerable_person",
     { p_identity: a.identityId, p_person: a.personId, p_actor: a.actorId, p_request_id: a.requestId });
 
-/** The identity a presented credential names, or why it is refused: unknown (401, no reason), or expired, ended or of a retired
+/** The identity a presented credential names, or why it is refused: unknown (401 `[channel:agent_credential_unknown]`), or expired, ended or of a retired
  *  identity (401 `[god:credential_expired]`). Looked up by digest, then compared in constant time. */
 export async function resolveCredential(db: SupabaseClient, credential: string): Promise<string> {
-  if (!isCredentialShaped(credential)) throw new DomainError("UNAUTHENTICATED");
+  if (!isCredentialShaped(credential)) throw new DomainError("UNAUTHENTICATED", channelRefusal("agent_credential_unknown"));
   const digest = credentialDigest(credential);
   const { data, error } = await db.rpc("resolve_service_credential", { p_credential_sha256: digest });
   if (error) throw fromPostgres(error);
   const rows = (Array.isArray(data) ? data : data ? [data] : []) as Array<{ identity: string; credential_sha256: string; usable: boolean }>;
   const row = rows.find((x) => credentialMatches(x.credential_sha256, digest));
-  if (!row) throw new DomainError("UNAUTHENTICATED");
+  if (!row) throw new DomainError("UNAUTHENTICATED", channelRefusal("agent_credential_unknown"));
   if (!row.usable) throw new DomainError("UNAUTHENTICATED", "[god:credential_expired] This credential has expired or was ended.");
   return row.identity;
 }

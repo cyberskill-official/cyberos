@@ -45,6 +45,7 @@ const ROWS: Record<string, Row[]> = {
   "/admin": ["people", "projects", "ai", "maintenance", "modules"].map((tab) => ({ search: { tab }, shows: "data-tab-panel" })),
   "/connect": [{ shows: "<strong>Paired laptop</strong>" }],
   "/connect/cli": [{ shows: "data-app-frame" }],
+  "/connect/mcp": [{ shows: "<h1>Connect an MCP client</h1>" }],   // remote MCP is off here; tests/api/mcp_remote.test.ts renders the page while it is on
   "/god": [{ shows: "<h1>Override record</h1>" }],
   "/god/acts/[actId]": [{ params: () => ({ actId: act }), shows: "<h1>Statement of the risks</h1>" }],
   "/help": [{ shows: "<h1>Help</h1>" }],

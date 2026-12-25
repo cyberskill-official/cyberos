@@ -90,8 +90,10 @@ export function redirectWithCode(redirectUri: string, code: string, state: strin
 }
 
 /** The paired credentials as the screens read them (my_paired_credentials, paired_credentials_admin_view; migration 0174). The
- *  state comes from paired_credential_state(), the one function that decides it. No row holds the credential or its hash. */
-export type PairedCredentialRow = { id: string; device_label: string; source: CredentialSource; created_at: string; expires_at: string;
+ *  state comes from paired_credential_state(), the one function that decides it. No row holds the credential or its hash. `name`
+ *  is what a person reads (paired_credential_name; migration mcp_clients): the label of a CLI credential, or the name of the MCP
+ *  client. The `device_label` of a remote MCP credential is the short id of its client, which no screen shows. */
+export type PairedCredentialRow = { id: string; name: string; device_label: string; source: CredentialSource; created_at: string; expires_at: string;
   last_used_at: string | null; revoked_at: string | null; revoked_by_email: string | null; state: CredentialState };
 export type PairedCredentialAdminRow = PairedCredentialRow & { user_id: string; email: string };
 
@@ -99,11 +101,23 @@ export type PairedCredentialAdminRow = PairedCredentialRow & { user_id: string; 
 export type PairingRequest = { clientId: string; redirectUri: string; codeChallenge: string; codeChallengeMethod: "S256"; state: string | null; deviceLabel: string };
 /** The query of the approval page, as Next gives it. */
 export type FlowParams = Record<string, string | string[] | undefined>;
-const one = (p: FlowParams, k: string): string | null => (typeof p[k] === "string" ? p[k] as string : null);
+/** One value of the flow, or null when it is absent. The pages, /connect/authorize and /connect/token read each value here, after
+ *  repeatedParameter refused a request that gives a value more than once. */
+export const one = (p: FlowParams, k: string): string | null => (typeof p[k] === "string" ? p[k] as string : null);
+/** Why a request that gives a parameter more than once is refused, else null (RFC 6749 sections 3.1 and 3.2). Two values of one
+ *  parameter have no one meaning. A repeated `resource` is refused too: this installation serves one resource (RFC 8707 section 2). */
+export const repeatedParameter = (p: FlowParams): string | null =>
+  Object.values(p).some(Array.isArray) ? "it gives a parameter more than once" : null;
+/** The parameters of a form body. A repeated one is a list, as in the query that Next gives a page. */
+export function flowParamsOf(q: URLSearchParams): FlowParams {
+  return Object.fromEntries([...new Set(q.keys())].map((k) => { const all = q.getAll(k); return [k, all.length === 1 ? all[0] : all]; }));
+}
 
 /** The CLI's pairing request that the address of /connect/cli gives, or the reason it is not valid. The page checks the values as
  *  /connect/authorize does, so it never offers an approval that the route refuses. */
 export function pairingRequestOf(p: FlowParams): PairingRequest | { invalid: string } {
+  const repeated = repeatedParameter(p);
+  if (repeated) return { invalid: repeated };
   const clientId = one(p, "client_id"), redirectUri = one(p, "redirect_uri"), codeChallenge = one(p, "code_challenge");
   const codeChallengeMethod = one(p, "code_challenge_method"), state = one(p, "state"), device = (one(p, "device") ?? "").trim();
   if (clientId !== CLI_CLIENT_ID) return { invalid: `the client is not the CyberOS CLI (${CLI_CLIENT_ID})` };

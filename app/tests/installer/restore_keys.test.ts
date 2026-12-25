@@ -8,6 +8,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { buildExport, type Snapshot } from "@/domain/export";
+import { fingerprint } from "../../installer/backup.mjs";
 import { main } from "../../installer/cli.mjs";
 import { dirSource, restoreExport } from "../../installer/restore-export.mjs";
 import { openLocal, seed, U, openRestoreTarget } from "../db";
@@ -48,6 +49,25 @@ describe("an export taken with seeded keys restores with an empty key table", ()
     const target = await openRestoreTarget();
     await restoreExport({ ...RESTORE_TARGET(), source: dirSource(dir), db: target, log: () => {}, manifestSha256: await sha(join(dir, "manifest.json")) });
     expect((await target.query(`select count(*)::int as n from provider_keys`)).rows).toEqual([{ n: 0 }]);
+  });
+  it("the client key of remote MCP is in no export: the target keeps its own key, and a client that a person approved still works (T-CH01-05)", async () => {
+    const db = await openLocal(); await seed(db);
+    const q = async <T,>(on: { query<X>(sql: string, p?: unknown[]): Promise<{ rows: X[] }> }, sql: string, p: unknown[] = []) => (await on.query<T>(sql, p)).rows[0];
+    const KEY = `select encode(key, 'hex') as k from cyberos_private.mcp_client_key`, CLIENT = `select mcp_client($1) as c`;
+    const issue = async (name: string) => (await q<{ c: { client_id: string; id: string } }>(db, `select mcp_client(mcp_client_issue($1, array['https://client.example.test/cb'])) as c`, [name])).c;
+    const approved = await issue("Approved"), waiting = await issue("Waiting");
+    await db.query(`select approve_pairing(repeat('a', 64), $1, $2, 'remote_mcp', repeat('c', 43), 'https://client.example.test/cb', $3, gen_random_uuid())`, [approved.client_id, approved.id, U.demo]);
+    const snap = (await db.query<{ s: Snapshot }>(`select export_snapshot() as s`)).rows[0].s;
+    expect(JSON.stringify(snap)).not.toContain((await q<{ k: string }>(db, KEY)).k);
+    expect(Object.keys(await fingerprint(db as never)).filter((x) => x.includes("mcp_client_key"))).toEqual([]);   // the backup covers public only too
+    const dir = join(tmp(), "export-mcp"); writeExport(dir, snap);
+    const target = await openRestoreTarget();
+    await target.query(`update cyberos_private.mcp_client_key set key = sha256('the target makes its own')`);   // the test databases are copies of one build, so they start with one key
+    const own = await q<{ k: string }>(target, KEY);
+    await restoreExport({ ...RESTORE_TARGET(), source: dirSource(dir), db: target, log: () => {}, manifestSha256: await sha(join(dir, "manifest.json")) });
+    expect(await q(target, KEY)).toEqual(own);
+    expect((await q<{ c: unknown }>(target, CLIENT, [approved.client_id])).c).toEqual(approved);
+    expect((await q<{ c: unknown }>(target, CLIENT, [waiting.client_id])).c).toBeNull();
   });
   it("an export that holds provider_keys was not made by this application and is refused, the target left empty", async () => {
     const db = await openLocal(); await seed(db); await withKeys(db);

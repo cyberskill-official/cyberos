@@ -15,6 +15,10 @@ const ACLDEFAULT_CODE = { r: "r", S: "s", f: "f" };   // pg_default_acl objtype 
 const GRANTEE_SQL = `case when a.grantee = 0 then 'PUBLIC' else pg_get_userbyid(a.grantee) end`;
 const GRANTEE_FILTER = `(a.grantee = 0 or a.grantee in (select oid from pg_roles where rolname in ('anon', 'authenticated')))`;
 
+/** The schema of the values that no role of the API reads: today the key of the MCP client ids (0252). The catalog, the export and
+ *  a GOD act cover `public` only, so this schema has its own check, privateSchemaAccess. */
+export const PRIVATE_SCHEMA = "cyberos_private";
+
 export const key = (e) => `${e.kind}|${e.grantee}|${e.object}|${e.privilege}`;
 
 /** Everything the three grantees hold in schema public, read from the system catalog. */
@@ -91,6 +95,28 @@ export async function effectivePrivileges(db) {
     cross join (select rolname from pg_roles where rolname in ('anon', 'authenticated')) g
     where n.nspname = 'public' and has_function_privilege(g.rolname, pr.oid, 'EXECUTE')`, [tablePrivs]);
   return r.rows.map((x) => ({ grantee: x.grantee, kind: x.relkind === "F" ? "function" : KIND[x.relkind], object: x.object, privilege: x.privilege, source: "effective" }));
+}
+
+/** Each privilege that anon, authenticated or service_role holds, directly or through PUBLIC or a role, on the private schema,
+ *  its tables, their columns and its functions. The correct answer is an empty list: only the owner has access. */
+export async function privateSchemaAccess(db) {
+  const v = Number((await db.query(`select current_setting('server_version_num')::int as n`)).rows[0].n);
+  const tablePrivs = ["SELECT", "INSERT", "UPDATE", "DELETE", "TRUNCATE", "REFERENCES", "TRIGGER", ...(v >= 170000 ? ["MAINTAIN"] : [])];
+  const r = await db.query(`
+    with g as (select oid, rolname from pg_roles where rolname in ('anon', 'authenticated', 'service_role')),
+         n as (select oid, nspname from pg_namespace where nspname = $2)
+    select g.rolname as grantee, 'schema' as kind, n.nspname::text as object, p.priv as privilege
+    from g cross join n cross join unnest(array['USAGE', 'CREATE']) as p(priv) where has_schema_privilege(g.oid, n.oid, p.priv)
+    union all
+    select g.rolname, 'table', n.nspname || '.' || c.relname, p.priv
+    from g cross join n join pg_class c on c.relnamespace = n.oid and c.relkind in ('r', 'p', 'v', 'm', 'f') cross join unnest($1::text[]) as p(priv)
+    where has_table_privilege(g.oid, c.oid, p.priv)
+       or (p.priv in ('SELECT', 'INSERT', 'UPDATE', 'REFERENCES') and has_any_column_privilege(g.oid, c.oid, p.priv))
+    union all
+    select g.rolname, 'function', n.nspname || '.' || f.proname || '(' || oidvectortypes(f.proargtypes) || ')', 'EXECUTE'
+    from g cross join n join pg_proc f on f.pronamespace = n.oid where has_function_privilege(g.oid, f.oid, 'EXECUTE')
+    order by 1, 2, 3, 4`, [tablePrivs, PRIVATE_SCHEMA]);
+  return r.rows.map((x) => ({ grantee: x.grantee, kind: x.kind, object: x.object, privilege: x.privilege, source: "effective" }));
 }
 
 /** Compare what the database grants with the declared catalog: {undeclared, missing}, each sorted. */

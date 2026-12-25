@@ -32,8 +32,8 @@ export type CredentialSource = (typeof CREDENTIAL_SOURCES)[number];
 export const isCredentialSource = (s: unknown): s is CredentialSource => typeof s === "string" && (CREDENTIAL_SOURCES as readonly string[]).includes(s);
 
 /** The channel refusal codes (REQ-CH-03, REQ-CH-04, REQ-CH-06; ADR-017 points 2 and 4). Each has its plain sentence and who
- *  clears it. The reader answers three codes itself: `credential_invalid` (401), `credential_wrong_route` (401) and
- *  `remote_mcp_off` (403). It answers `remote_mcp_off` when resolve_paired_credential gives that reason: the credential is
+ *  clears it. The reader answers five codes itself: `credential_invalid`, `credential_wrong_route`, `session_and_credential` and
+ *  `agent_credential_unknown` (401), and `remote_mcp_off` (403). It answers `remote_mcp_off` when resolve_paired_credential gives that reason: the credential is
  *  valid in every other way, and S's switch is off. `approval_needs_session` is
  *  answered by the reader on an approval route and raised by the functions behind those routes as `[channel:approval_needs_session]`.
  *  `paired_not_god` is the answer of the two-argument is_current_god for a paired credential: it raises nothing, so it is not a
@@ -58,6 +58,16 @@ export const CHANNEL_CODES = {
    *  credential that signs the request. A browser session keeps the rules of revoke_paired_credential. */
   credential_not_self: { sentence: "A credential revokes only itself.",
     clears: "Revoke another device in the browser, on the Connected devices screen." },
+  /** T-CH01-05: the endpoint of remote MCP refuses a request that a page of another site sends (the transport's rule on Origin). */
+  foreign_origin: { sentence: "A web page of another site sent this request.",
+    clears: "Use an MCP client that is not a web page of another site." },
+  /** T-CH01-06 (audit CH-1): the reader refuses a request with a browser session and a credential, 401. It does not guess whose act it is. */
+  session_and_credential: { sentence: "A request carries a browser session or a credential, not both.",
+    clears: "Send the credential without the cookies of the browser, or use the browser without a credential." },
+  /** T-CH01-06 (audit CH-1): the credential of an agent account or a service identity that no identity holds, 401. One that
+   *  expired or was ended keeps its own code, `god:credential_expired`. */
+  agent_credential_unknown: { sentence: "This credential of an agent account or a service identity is not known here.",
+    clears: "Check that the whole credential is sent, and to its own installation. If it is lost, the organization owner makes a new one on the Organization screen." },
 } as const satisfies Record<string, { sentence: string; clears: string }>;
 export type ChannelCode = keyof typeof CHANNEL_CODES;
 export const isChannelCode = (c: unknown): c is ChannelCode => typeof c === "string" && Object.hasOwn(CHANNEL_CODES, c);
@@ -65,14 +75,20 @@ export const isChannelCode = (c: unknown): c is ChannelCode => typeof c === "str
 export const CHANNEL_RULE_CODES = ["approval_needs_session", "not_credential_party"] as const satisfies readonly ChannelCode[];
 /** A channel refusal as the reader and the database write it: `[channel:<code>] <sentence>`. */
 export const channelRefusal = (c: ChannelCode) => `[channel:${c}] ${CHANNEL_CODES[c].sentence}`;
+/** The declared next step of a refusal's reason (`channel:<code>`), else null. Each answer with a channel code carries it as `clears`
+ *  (state rule clause 4; T-CH01-06, audit CH-1). */
+export function channelClears(reason: string | undefined): string | null {
+  const code = reason?.startsWith("channel:") ? reason.slice("channel:".length) : null;
+  return isChannelCode(code) ? CHANNEL_CODES[code].clears : null;
+}
 
 /** The functions behind an approval or a session-only act (REQ-CH-06; ADR-017 point 4). Each takes `p_channel` and refuses
  *  every channel but `session`. Each refuses with `[channel:approval_needs_session]`, except those in
  *  SESSION_ONLY_GOD_FUNCTIONS. The last ten are the session-only acts of revision v0.27.1 (DEC-448, DEC-449): a workstation
  *  pairing code, the owner's handover, an admission and its end, an approver, a module switch, the cancel of an owner
  *  recovery, a new project, an evidence reviewer and full separation. Then come the inbox's grant and decline (T-AGT01-02),
- *  and a runner's caps and the clear of its stop switch (T-RUN01-01). Later packages add their functions to this list. Examples
- *  are the switches of remote MCP, the update check and the entitlement fetch. */
+ *  and a runner's caps and the clear of its stop switch (T-RUN01-01). Later packages add their functions to this list. An
+ *  example is the switch of the update check. */
 export const APPROVAL_FUNCTIONS = ["gate1_approve", "gate2_accept", "approve_god_act", "create_direction_token", "revoke_direction_token",
   "approve_pairing", "register_service_identity", "retire_service_identity", "rotate_service_credential",
   "grant_god", "revoke_god", "correct_god_entry", "set_answerable_person",
@@ -81,6 +97,8 @@ export const APPROVAL_FUNCTIONS = ["gate1_approve", "gate2_accept", "approve_god
   "grant_request", "decline_request",
   // T-ENT01-03: S's switch of the entitlement fetch (REQ-UPD-02, ADR-018 point 6)
   "set_entitlement_fetch",
+  // T-CH01-05: S's switch of remote MCP (REQ-CH-04, REQ-CH-06)
+  "set_remote_mcp",
   // T-RUN01-01: S sets a runner and its caps, and clears its stop switch (REQ-CH-06)
   "set_runner", "clear_runner_stop"] as const;
 /** The functions that refuse with the `god:` code `session_only` in place of approval_needs_session: these acts are session-only

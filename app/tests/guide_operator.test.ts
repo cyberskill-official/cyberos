@@ -480,8 +480,7 @@ describe("the guides' GOD parts name what exists (T-GOD02-08)", () => {
     for (const s of ["The application does not refuse this write", "The credential is refused at its next request",
       "A restore from a backup that was made before the revocation undoes it",
       "Then the credential is valid again until someone revokes it again or it expires",
-      // T-CH01-02 changes this sentence when it adds the screens (review round 2 of 603b1f2f1, N1)
-      "As the organization owner, you can also revoke it yourself. The screens for this do not exist yet."])
+      "As the organization owner, you can also revoke it yourself. The person does this on Connected devices (`/connect`). The organization owner does it on the Organization screen, People tab, \"Paired credentials\"."])
       expect(r, s).toContain(s);
   });
 

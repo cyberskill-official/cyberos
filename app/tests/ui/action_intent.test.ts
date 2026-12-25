@@ -13,7 +13,7 @@ import { join, relative } from "node:path";
 import { intentIds, intentSender, putStored } from "@/ui/outcomes";
 import { areaVersion } from "@/ui/announce";
 import { CREDENTIAL_LOST, credentialShown } from "@/app/admin/AdminActions";
-import { approvalSettled, approveOnce } from "@/app/connect/ConnectActions";
+import { approvalSettled, approveOnce, mcpApprovalBody } from "@/app/connect/ConnectActions";
 
 const SRC = join(__dirname, "..", "..", "src");
 const files = (dir: string): string[] => readdirSync(dir).sort().flatMap((n) => {
@@ -103,6 +103,7 @@ const STATEFUL = [
   "app/admin/AdminActions.tsx \"/api/v1/admin/separation\"",
   "app/admin/AdminActions.tsx `/api/v1/admin/modules/${id}`",
   "app/admin/AdminActions.tsx \"/api/v1/admin/entitlement/fetch\"",
+  "app/admin/AdminActions.tsx \"/api/v1/admin/remote-mcp\"",
   "app/admin/AdminActions.tsx `/api/v1/projects/${projectId}/approver`",
   "app/admin/AdminActions.tsx `/api/v1/projects/${projectId}/members`",   // AddAgentAccount (REQ-AGT-02)
   "app/admin/AdminActions.tsx `/api/v1/projects/${projectId}/evidence-reviewer`",
@@ -348,6 +349,10 @@ describe("a retry after a lost answer gets the first answer (AC-93)", () => {
   it("the pairing approval and the revocation use the intent form; a 409 ends the approval's intent (T-CH01-02 screens)", async () => {
     const src = readFileSync(join(SRC, "app/connect/ConnectActions.tsx"), "utf8");
     expect(src).toMatch(/approveOnce\(sendIntent, \{ url: "\/connect\/authorize", body: \{ \.\.\.request, deviceLabel: label\.trim\(\) \}, settled: approvalSettled \}\)/);
+    // the approval of a remote MCP client sends the checked request to the same route, with no name (T-CH01-05)
+    expect(src).toMatch(/approveOnce\(sendIntent, \{ url: "\/connect\/authorize", body: mcpApprovalBody\(request\), settled: approvalSettled \}\)/);
+    const mcp = { clientId: "id", redirectUri: "https://client.example.test/cb", codeChallenge: "c", codeChallengeMethod: "S256" as const, state: "s", resource: null };
+    expect(mcpApprovalBody({ ...mcp, label: "l", clientName: "n" })).toEqual(mcp);
     expect(src).toMatch(/sendIntent\(\{ url: `\/connect\/credentials\/\$\{credentialId\}`, body: \{\}, method: "DELETE", idIn: "query" \}\)/);
     // busy stays on across both sends of one click: it goes off only after approveOnce gives its answer
     expect(src).toMatch(/s\.begin\(\); setBusy\(true\);\n\s*const r = await approveOnce\(/);

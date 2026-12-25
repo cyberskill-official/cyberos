@@ -296,6 +296,27 @@ export function EntitlementFetchSwitch({ state }: { state: "on" | "off" }) {
   );
 }
 
+/** The answer of S's switch of remote MCP in words (REQ-CH-04; T-CH01-05): the state the route answers. Exported for the test. */
+export function remoteMcpSwitched(data: unknown): string {
+  const d = (data ?? {}) as { status?: unknown; state?: unknown };
+  if (d.state !== "on" && d.state !== "off") return "Remote MCP: the server did not say its state; the page shows it as stored.";
+  return d.status === "unchanged" ? `Remote MCP was already ${d.state}; nothing changed.` : `Remote MCP is now ${d.state}.`;
+}
+
+/** S turns remote MCP on or off (REQ-CH-04; T-CH01-05) on the Maintenance tab, its state loaded from the server
+ *  (remote_mcp_state); a session-only act (REQ-CH-06), through the shared action hook as ModuleSwitch. */
+export function RemoteMcpSwitch({ state }: { state: "on" | "off" }) {
+  const { run, region, busy } = useAdminAction();
+  const next = state === "on" ? "off" : "on";
+  return (
+    <div>
+      <button disabled={busy} onClick={() => void run({ url: "/api/v1/admin/remote-mcp", key: `remote-mcp:${next}`, stateful: true, body: { state: next }, method: "PUT" }, (r) => remoteMcpSwitched(r.data))}>
+        {`Turn remote MCP ${next}`}</button>
+      {region}
+    </div>
+  );
+}
+
 /** The words of a role change, shown before it is sent (W1-F1, DEC-346, DEC-347), as the server does it (appoint_approver,
  *  designate_evidence_reviewer): who takes the role, who it replaces, that the person replaced stays a member, and that a chosen
  *  approver who is not a member becomes one. Exported for the test. */

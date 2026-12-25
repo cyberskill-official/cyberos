@@ -67,6 +67,28 @@ export function appOrigin(env: Env = process.env): string {
 export function configuredAppOrigin(env: Env = process.env): string | undefined {
   return env[ENV.appOrigin]?.trim() ? appOrigin(env) : undefined;
 }
+const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]", "::1"]);
+/** True for localhost origins (development and in-process tests); `host` may be a URL, an origin or a host[:port]. */
+export function isLocalhost(host: string | URL): boolean {
+  let h: string;
+  try { h = (host instanceof URL ? host : new URL(/^[a-z]+:\/\//i.test(host) ? host : `http://${host}`)).hostname; }
+  catch { return false; }
+  return LOCAL_HOSTS.has(h) || h.endsWith(".localhost");
+}
+
+/** The installation's own origin for a request: the Secure decision (AC-37; REC-AUDIT-004 F-041), and the metadata, the pages and the
+ *  routes of remote MCP (T-CH01-05). Client-supplied forwarded headers are never trusted on their own: a configured APP_ORIGIN wins (a
+ *  malformed one is refused by name); X-Forwarded-Host/-Proto count only behind a proxy that sets them itself (Vercel, or
+ *  TRUST_PROXY_HEADERS=1 for a self-hosted proxy that strips client copies); otherwise the Host header, https unless localhost. */
+export function requestOriginFrom(h: { get(name: string): string | null }, env: Env = process.env): string {
+  const configured = configuredAppOrigin(env);
+  if (configured) return configured;
+  const trusted = env.VERCEL === "1" || env.TRUST_PROXY_HEADERS === "1";
+  const host = (trusted ? h.get("x-forwarded-host") : null) ?? h.get("host") ?? "localhost";
+  const fwdProto = trusted ? h.get("x-forwarded-proto") : null;
+  const proto = fwdProto === "http" || fwdProto === "https" ? fwdProto : isLocalhost(host) ? "http" : "https";
+  return `${proto}://${host}`;
+}
 /** GOOGLE_WORKSPACE_DOMAIN — required, lower-cased; sent to Google as `hd` at sign-in. */
 export function signInDomain(env: Env = process.env): string {
   const d = read(env, "signInDomain").toLowerCase();

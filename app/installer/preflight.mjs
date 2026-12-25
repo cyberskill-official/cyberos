@@ -65,7 +65,7 @@ const NAME = "[A-Za-z0-9_@()\\[\\]+,=~-][A-Za-z0-9_@()\\[\\]+.,=~-]*";
 const OUTPUT = "[^/\\x00-\\x1f\\x7f]+";
 const ALLOW = [
   "app/(config|flags)\\.json", `app/(static|functions)(/${OUTPUT})+`, `app-files(/${OUTPUT})+`,
-  "migrations/\\d{4}_[a-z0-9_]+\\.sql", `installer(/${NAME})+`,
+  "migrations/\\d{4}_[a-z0-9_]+\\.sql", `installer(/${NAME})+`, `cli(/${NAME})+`,
   "schema\\.snapshot\\.sql", "privilege-catalog\\.json", "kit\\.json", "guide/operator\\.md",
   "release-notes\\.md", "licence-notice\\.md", "release\\.json",
 ].map((p) => new RegExp(`^(?:${p})$`));

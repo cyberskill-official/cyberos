@@ -38,6 +38,61 @@ deletes it.
   (for example after a suspected compromise), or ends your admission; your history says which. A key never moves to another
   person or profile, and nobody can read it back.
 
+## The CLI and MCP clients (SDD-CH-01)
+
+A program on your device can use CyberOS for you: the CLI (`cyberos`), or an MCP client, for example a coding assistant. You pair the device one time in the browser. The program then holds a credential that acts with your rights. What it does is recorded as done by you.
+
+**Get the CLI.** The CLI is the folder `cli` of the CyberOS release. The person who runs your installation has the release: ask that person for the folder. You need Node.js 22 or later, on macOS or on Linux with the Secret Service (`secret-tool`). In the folder, run `npm install --global .` one time. Keep the folder: the CLI runs from it. This step downloads nothing.
+
+**Pair the CLI.**
+
+1. Run `cyberos login` with the address of your installation, for example `cyberos login https://cyberos.example.org`. Your browser opens the page "Pair the CLI".
+2. Sign in, if the page asks. You come back to the same request after the sign-in. If you do not come back to it, stop the command and run it again.
+3. Read the page. It shows the name of the device and the address that gets the one-time code. The address is always on your own device. If you did not start this pairing, close the page.
+4. If you already have a valid credential for a device with this name, the page says so. The approval ends that credential. If that device is another computer, give another name to keep both. A computer keeps one credential: its next `cyberos login` revokes the earlier one, also with another name.
+5. Press "Approve the pairing of ...". The terminal then says that the device is paired. You have 10 minutes for all steps.
+
+The CLI keeps the credential in the keychain of your system, never in a file. It holds one installation at a time. When you pair it with another installation, it tells you first, and it revokes the credential of the first one after you approve.
+
+**Connect an MCP client on this device.** Pair the CLI first. Then add a server to the client that runs the command `cyberos mcp`. The client uses the credential of the CLI, and it needs no address and no key.
+
+**Connect an MCP client on another machine.** This works only while the organization owner has turned remote MCP on. Open **Connected devices** (`/connect`): it then shows the address to add to the client. The client opens the page "Connect an MCP client" in your browser. The page shows the name that the client gives itself, which CyberOS does not check, and the host that gets the code. Approve only a connection that you started, to a host that you know.
+
+**What a credential can do.** It reads and writes what you can read and write, and each request gets the same checks as in the browser. `cyberos tools` lists the tools that are open to you now.
+
+**What a credential can never do.** It never gives an approval: no plan approval (Gate 1), no acceptance (Gate 2), no grant of a request, no pairing of another device. It never acts as a GOD holding. For these acts, sign in in the browser.
+
+**How long it lasts.** A credential lasts at most 90 days. Then pair the device again.
+
+**See and revoke your credentials.** Open **Connected devices** (`/connect`). The list shows each device, when you paired it, when the credential ends and when it was last used. Press "Revoke the credential of ...": the next request of the device is refused. On the device itself, `cyberos logout` revokes the credential and removes it from the keychain.
+
+**A lost or stolen device.** Revoke its credential on **Connected devices** immediately, from any browser where you can sign in. Do the same when you are not sure that a pairing was yours. If you cannot sign in, ask the organization owner to revoke it.
+
+**What a refusal means.** Each refusal gives a code and the next step.
+
+| Code | What it means | What to do |
+|---|---|---|
+| `channel:credential_invalid` | The credential is unknown, expired or revoked, or your admission ended. | Pair the device again: `cyberos login` with your address. |
+| `channel:approval_needs_session` | The act is an approval. | Sign in in the browser and do it there. |
+| `channel:remote_mcp_off` | Remote MCP is off on this installation. | Ask the organization owner. The CLI and `cyberos mcp` still work. |
+| `channel:session_and_credential` | The request had a credential and also the cookies of your browser session. | Send the credential without the cookies. |
+| `channel:credential_wrong_route` | The address is for workstation connectors or scheduled jobs only. | Use the tools that `cyberos tools` lists. |
+| `channel:foreign_origin` | A web page of another site sent the request to the MCP endpoint. | Use an MCP client that is not a web page. |
+| `module:module_off` | The module of the tool is off. | Ask the organization owner. |
+| `entitlement:entitlement_missing` | The licence of your organization does not include the module. | Ask the organization owner. |
+| `No tool ... is open to you now` | No tool has this name, or it is not for your role. | Run `cyberos tools`. |
+
+### For developers: call a tool from a script
+
+`cyberos call <tool> [JSON input]` calls one tool and prints its answer as JSON on standard output. A refusal goes to standard error. For example, `cyberos call my_turn` gives the number of items that wait for you. `cyberos tools` prints one line for each tool, with tabs between the name, the kind (`read` or `write`), the method and route, and the summary.
+
+- **Exit codes.** 0: done. 1: refused or failed, with the code in the text on standard error. 2: not a command of the CLI.
+- **Local MCP.** `cyberos mcp` speaks MCP over standard input and output, one JSON message on each line. It reads the list of tools again at each `tools/list`. A tool that is refused gives a result with `isError`, and its text has the same code and next step as in the table above.
+- **The API.** Each tool is a route of the API, for the same person and with the same checks. A refusal of the API is JSON with `error`, `message` and `reason`. For a code that starts with `channel:`, it also has `clears`, the next step.
+- **An input with a key or a password.** Do not put one in an input: some tools store the text that you give.
+
+The CLI also has `cyberos runner`, for the person who runs an agent account: see [runner.md](runner.md).
+
 ## First day (SDD-DAY-01)
 
 - **Your roles** — My work opens with this panel. For each of your projects it names your roles in words, each with one sentence, who
