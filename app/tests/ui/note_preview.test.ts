@@ -11,11 +11,12 @@ vi.mock("next/navigation", async (orig) => ({ ...(await orig<object>()), useRout
 import { rulesText } from "../../scripts/gitleaks-rules.mjs";
 import rules from "@/domain/noteSecretRules.json";
 import unseen from "../support/note_unseen_cases.json";
-import { InstallationConfigError, moduleOrigin } from "@/config/installation";
+import addressCases from "../support/note_address_cases.json";
+import { InstallationConfigError, moduleOrigin, noteAddress } from "@/config/installation";
 import { releaseOfBuild } from "@/config/release";
 import { MODULES } from "@/domain/modules";
 import { secretFlags } from "@/domain/noteScan";
-import { ISSUE_ADDRESS_MAX, issueAddress, NOTE_STATES, noteModules, sentText, SENT_TEXT_MAX, type Note, type NotePreview, type NoteSend } from "@/domain/noteText";
+import { exportWords, ISSUE_ADDRESS_MAX, issueAddress, NOTE_STATES, noteModules, sentText, SENT_TEXT_MAX, type Note, type NotePreview, type NoteSend } from "@/domain/noteText";
 import { canSend, fieldsOf, flagWords, isComplete, NOTE_STATE_WORDS, NoteForm, NoteList, PreviewText, SentText, sendWords, tooManyWords, unseenWords } from "@/app/notes/NoteForms";
 
 const { renderToStaticMarkup } = createRequire(import.meta.url)("react-dom/server") as { renderToStaticMarkup: (el: ReactElement) => string };
@@ -117,6 +118,15 @@ describe("the address of the prefilled issue", () => {
     expect(moduleOrigin({})).toBeNull(); expect(moduleOrigin({ MODULE_ORIGIN: ` ${origin}/ ` })).toBe(origin);
     for (const bad of ["http://code.example.test/x", "javascript:alert(1)", `${origin}?a=1`, `${origin}#a`, "https://u:p@code.example.test/x", "origin", "https://code.example.test", "https://code.example.test/", "https://code.example.test//"]) expect(() => moduleOrigin({ MODULE_ORIGIN: bad }), bad).toThrow(InstallationConfigError);
   });
+  it("the email address for notes is installation configuration: one address, none by default (T-NOTE01-03; REQ-NOTE-02)", () => {
+    expect(noteAddress({})).toBeNull(); expect(noteAddress({ MODULE_NOTE_ADDRESS: "  " })).toBeNull(); expect(noteAddress({ MODULE_NOTE_ADDRESS: " notes@example.com " })).toBe("notes@example.com");
+    // the cases that the kit's test_notes.py also reads
+    for (const a of addressCases.accepted) expect(noteAddress({ MODULE_NOTE_ADDRESS: a })).toBe(a);
+    for (const a of addressCases.refused) {
+      const refused = () => noteAddress({ MODULE_NOTE_ADDRESS: a });
+      expect(refused, a).toThrow(InstallationConfigError); expect(refused, a).toThrow("installation configuration: MODULE_NOTE_ADDRESS is malformed (one email address, with no name)");
+    }
+  });
   it("the address holds the exact text", () => {
     const t = sentText([said]); const u = new URL(issueAddress(origin, t).issue_url!); expect(`${u.origin}${u.pathname}`).toBe(`${origin}/issues/new`);
     expect([u.searchParams.get("title"), u.searchParams.get("body")]).toEqual([t.title, t.body]);
@@ -166,11 +176,17 @@ describe("the screens (REQ-NOTE-02; DEC-248 clauses 4 and 5)", () => {
     expect([canSend(aPreview(), null), canSend(aPreview(), "The setting is not correct."), canSend(aPreview({ flags: [flag] }), null)]).toEqual([true, false, false]);
   });
   it("after a send: a link that the person opens in his own browser, and the export file; too long gives the file only", () => {
-    const s: NoteSend = { status: "sent", notes: [], title: "T", text: "T\n\nb\n", text_sha256: "1", issue_url: "https://code.example.test/origin/modules/issues/new?title=T", no_issue: null, file_name: "f.txt" };
-    const h = html(createElement(SentText, { s })); expect(h).toMatch(/<a href="https:\/\/code\.example\.test[^"]+" target="_blank" rel="noopener noreferrer">/); expect(h).toContain("Save the export file"); expect(h).toContain("nothing is filed until you submit it"); expect(h).toContain("If the page is not found, your account has no access to that repository: save the export file and send it to your supplier.");
-    const long = html(createElement(SentText, { s: { ...s, issue_url: null, no_issue: "too_long" } })); expect(long).toContain("too long"); expect(long).not.toContain("<a "); expect(long).toContain("Save the export file and send it to your supplier.");
-    expect(html(createElement(SentText, { s: { ...s, issue_url: null, no_issue: "no_origin" } }))).toMatch(/names no origin repository.*Save the export file and send it to your supplier\./);
-    expect(sendWords({ ok: true, status: 200, data: { status: "unchanged" } })).toContain("sent before"); expect(sendWords({ ok: true, status: 200, data: { status: "sent" } })).toContain("Marked as sent");
+    const s: NoteSend = { status: "sent", notes: [], title: "T", text: "T\n\nb\n", text_sha256: "1", issue_url: "https://code.example.test/origin/modules/issues/new?title=T", no_issue: null, note_address: "notes@example.com", file_name: "f.txt" };
+    const h = html(createElement(SentText, { s })); expect(h).toMatch(/<a href="https:\/\/code\.example\.test[^"]+" target="_blank" rel="noopener noreferrer">/); expect(h).toContain("Save the export file"); expect(h).toContain("nothing is filed until you submit it"); expect(h).toContain("If the page is not found, your account has no access to that repository. Then use the export file.");
+    const long = html(createElement(SentText, { s: { ...s, issue_url: null, no_issue: "too_long" } })); expect(long).toContain("too long"); expect(long).not.toContain("<a "); expect(long).toContain("Save the export file and send it by email to notes@example.com.");
+    expect(html(createElement(SentText, { s: { ...s, issue_url: null, no_issue: "no_origin" } }))).toMatch(/names no origin repository.*Save the export file and send it by email to notes@example\.com\./);
+    // with no address, each form says to ask the person who operates the installation (T-NOTE01-03, DEC-590)
+    for (const over of [{}, { issue_url: null, no_issue: "too_long" as const }, { issue_url: null, no_issue: "no_origin" as const }]) {
+      const none = html(createElement(SentText, { s: { ...s, ...over, note_address: null } }));
+      expect(none).toContain("This installation names no email address for notes, so ask the person who operates it where to send the file."); expect(none).not.toContain("@"); expect(none).toContain("Save the export file</button>");
+    }
+    expect(exportWords("notes@example.com")).toBe("Save the export file and send it by email to notes@example.com.");
+    expect(sendWords({ ok: true, status: 200, data: { status: "unchanged" } })).toContain("sent before"); expect(sendWords({ ok: true, status: 200, data: { status: "sent" } })).toContain("save the export file and send it by email"); expect(sendWords({ ok: true, status: 200, data: { status: "sent", issue_url: "https://code.example.test/x" } })).toContain("open the prefilled issue");
   });
   it("the form has the version of the release of the build, or says where to read it (REQ-NOTE-01)", () => {
     const form = (version: string | null) => html(createElement(NoteForm, { projects: [], modules, readsOutside: false, version }));

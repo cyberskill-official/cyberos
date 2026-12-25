@@ -14,6 +14,7 @@ export const SERVICE_CODES = {
   "core:note_files_unread": "The preview reads the attachments of the projects for the first time, and this takes more than one try; make the preview again to go on.",
   "core:note_check_too_slow": "The check for project content took longer than the database permits, so there is no preview.",
   "core:note_origin_malformed": "The setting MODULE_ORIGIN, the address of the origin repository, is not correct, so no note is sent. Tell the operator.",
+  "core:note_address_malformed": "The setting MODULE_NOTE_ADDRESS, the email address that receives notes, is not correct, so no note is sent. Tell the operator.",
 } as const;
 export type ServiceCode = keyof typeof SERVICE_CODES;
 const isServiceCode = (c: string): c is ServiceCode => Object.hasOwn(SERVICE_CODES, c);

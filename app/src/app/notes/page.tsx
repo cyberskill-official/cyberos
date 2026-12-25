@@ -21,7 +21,7 @@ export default async function NotesPage({ searchParams }: { searchParams?: Promi
       <h1>Module-improvement notes</h1>
       <p data-purpose>A note says what to improve in a CyberOS module. It stays in this installation until a person sends it. Before a
         send, you see the exact text that leaves. The installation sends nothing by itself: you open the issue in your own browser, or
-        you save the text as a file.</p>
+        you save the text as a file and send it by email.</p>
       {v.data.may_write ? <Panel title="Write a note">
         <NoteForm projects={v.data.projects} modules={noteModules()} readsOutside={v.data.reads_outside} version={release_version} />
       </Panel> : null}

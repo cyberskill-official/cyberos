@@ -23,6 +23,7 @@ import { newPairedCredential, newPairingCode, secretDigest } from "@/domain/pair
 import hidingCases from "../support/note_hiding_cases.json";
 import cases from "../support/note_line_cases.json";
 import unseenCases from "../support/note_unseen_cases.json";
+import { SERVICE_CODES } from "@/domain/errors";
 import { COMPARED_FILE_MAX, HIDDEN_LINE, previewNotes, sendNotes } from "@/domain/notes";
 import { comparedLines, flaggedWords, hidingCharacters, NOTE_LIMITS, NOTE_STATES, noteOfLine, previewText, sentText, SENT_TEXT_MAX, unseenCharacters, withoutUnseen, type NotePreview } from "@/domain/noteText";
 vi.mock("@/db/server", () => serverMock());
@@ -583,7 +584,18 @@ describe("the send (REQ-NOTE-02, AC-NOTE-01)", () => {
       expect((await listAs(writer)).body.send_stopped).toContain("MODULE_ORIGIN");   // the reason shows before a send
       expect((await oneAs(writer, n.id)).body.state).toBe("written");
       delete process.env.MODULE_ORIGIN; const s = await sendAs(writer, [n.id], p.body.text_sha256); expect([s.status, s.body.issue_url, s.body.no_issue]).toEqual([200, null, "no_origin"]);
-    } finally { process.env.MODULE_ORIGIN = ORIGIN; log.mockRestore(); }
+      expect(s.body.note_address).toBeNull();
+      // T-NOTE01-03 (DEC-589): the address of the installation comes with the export file, also in the answer of a repeated send
+      process.env.MODULE_NOTE_ADDRESS = "notes@example.com"; const again = await sendAs(writer, [n.id], p.body.text_sha256);
+      expect([again.status, again.body.status, again.body.no_issue, again.body.note_address]).toEqual([200, "unchanged", "no_origin", "notes@example.com"]);
+      process.env.MODULE_ORIGIN = ORIGIN; const both = await sendAs(writer, [n.id], p.body.text_sha256); expect(both.body.issue_url).toContain("/issues/new?"); expect(both.body.note_address).toBe("notes@example.com");
+      // an address that is not correct stops the send before a note is marked, and no answer shows the value
+      process.env.MODULE_NOTE_ADDRESS = "notes at example.com"; const m = await note(writer, { place: "A second place" }); const mp = await previewAs(writer, m.id);
+      const bad = await sendAs(writer, [m.id], mp.body.text_sha256); expect([bad.status, bad.body.reason]).toEqual([503, "core:note_address_malformed"]);
+      expect(bad.body.message).toContain("MODULE_NOTE_ADDRESS"); expect(JSON.stringify(bad.body)).not.toContain("example.com");
+      const seen = (await listAs(writer)).body; expect(seen.send_stopped).toContain("MODULE_NOTE_ADDRESS"); expect(JSON.stringify(seen)).not.toContain("notes at"); expect(seen.send_stopped).toBe(SERVICE_CODES["core:note_address_malformed"]);
+      expect(seen.notes.find((x: { id: string }) => x.id === m.id).state).toBe("written");
+    } finally { process.env.MODULE_ORIGIN = ORIGIN; delete process.env.MODULE_NOTE_ADDRESS; log.mockRestore(); }
   });
   it("the installation makes no request while a note is written, previewed and sent (AC-NOTE-01)", async () => {
     const seen: string[] = []; const no = (what: string) => ((...a: unknown[]) => { seen.push(`${what} ${String(a[0])}`); throw new Error("no network in this test"); }) as never;
