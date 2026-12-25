@@ -2,10 +2,11 @@
 -- independent_review_ok is the one function that says which independent review counts. gate1_approve and gate2_accept read it, and so
 -- does review_condition_met. This migration does two things:
 -- 1. independent_review_ok gives the full answer. Before, its callers added the rule that only a one-person package counts such a
---    review. Now the function has that rule. For a decided subject it gives the review that the decision names in its label, so a
---    later change (a new member, a removed report, a new review) does not change the answer about a recorded decision.
+--    review. Now the function has that rule. For a decided subject it gives the review that the decision names in its label. So a new
+--    member, a removed report or a new review does not change the answer about a recorded decision.
 -- 2. revision_view, delivery_view and the trace (trace_revision and trace_submission; the exports carry it) give `counts` for each
---    independent review. They read it from independent_review_ok, and no view computes it again.
+--    independent review. They read it from independent_review_ok, and no view computes it again. The two views also give the setting
+--    full_separation_required, which is one reason why no independent review counts.
 -- No table changes, no stored row changes and no privilege changes. The gates accept and refuse as before: they read the function only
 -- for a one-person package and before the decision. Each body is a copy of the body in the schema snapshot of migration 0255, with only
 -- these changes.
@@ -82,6 +83,7 @@ begin
     'current_approved_revision', (select current_approved_revision from packages where id = v_package),
     -- 0123 (REQ-TEAM-05, AC-81): the package's case and this revision's independent reviews
     'team_case', team_case(v_package)->>'case',
+    'full_separation_required', team_case(v_package)->'full_separation_required',   -- 0256: the page says why no independent review counts
     'independent_reviews', coalesce((select jsonb_agg(jsonb_build_object('id', ir.id, 'kind', ir.reviewer_kind, 'identity', ir.identity, 'examined', ir.examined,
                           'report_sha256', ir.report_sha256, 'subject_sha256', ir.subject_sha256, 'recorded_by', (select email from users where id = ir.recorded_by),
                           'recorded_at', ir.recorded_at,
@@ -113,6 +115,7 @@ begin
     'evidence_reviewer', current_evidence_reviewer(v.project_id),
     'is_evidence_reviewer', is_current_evidence_reviewer(v.project_id, p_actor),
     'is_god', is_current_god(p_actor, p_channel),
+    'full_separation_required', team_case(v.package_id)->'full_separation_required',   -- 0256: the page says why no independent review counts
     'team_case', team_case(v.package_id)->>'case',   -- 0123 (REQ-TEAM-05): the package's case
     'override_rules', to_jsonb(override_rules()),
     'submissions', coalesce((select jsonb_agg(jsonb_build_object(

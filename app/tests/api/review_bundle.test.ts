@@ -108,7 +108,7 @@ describe("who may export it (AC-84)", () => {
 });
 
 describe("the control beside the independent-review form", () => {
-  const form = (canRecord: boolean) => renderToStaticMarkup(createElement(IndependentReviewForm, { projectId: solo.project, kind: "delivery", subjectId: sub.id, subjectSha: sub.sha, reviews: [], canRecord }));
+  const form = (canRecord: boolean) => renderToStaticMarkup(createElement(IndependentReviewForm, { projectId: solo.project, kind: "delivery", subjectId: sub.id, subjectSha: sub.sha, reviews: [], canRecord, teamCase: "one", fullSeparation: false, decided: false, otherNeeded: false }));
   it("shown with the form (the approver, one person), absent without it", () => {
     expect(form(true)).toContain("Download for the independent reviewer");
     expect(form(false)).not.toContain("Download for the independent reviewer");

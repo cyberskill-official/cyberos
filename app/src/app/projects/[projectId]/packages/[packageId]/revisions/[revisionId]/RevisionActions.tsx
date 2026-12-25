@@ -21,7 +21,7 @@ import { IndependentReviewForm } from "@/ui/IndependentReviewForm";
 import type { IndependentReview } from "@/domain/independentReviews";
 import type { TeamCase } from "@/domain/team";
 import { TeamLabel, type TeamLabelView } from "@/ui/TeamLabel";
-import { verdictText } from "@/ui/verdict";
+import { needsOtherReview, verdictText } from "@/ui/verdict";
 import { PRIMARY } from "@/ui/primary";
 
 export type RevisionView = {
@@ -41,7 +41,7 @@ export type RevisionView = {
   decisions: Array<{ id: string; gate: number; verdict: string; actor_id: string; actor_email: string | null; decided_at: string; subject_sha256: string; override_id: string | null; override: Override | null; rationale: string | null; team_label: TeamLabelView | null }>;
   overrides: Override[]; override_rules: string[];
   current_approved_revision: string | null; members: Array<{ user_id: string; email: string }>;
-  team_case: TeamCase; independent_reviews: IndependentReview[];   // 0123 (REQ-TEAM-05, AC-81)
+  team_case: TeamCase; full_separation_required: boolean; independent_reviews: IndependentReview[];   // 0123 (REQ-TEAM-05, AC-81)
 };
 
 /** The revision screen's sections (T-UX01-06; REQ-UI-04): before approval (readiness, contributors, review), the plan approval, exports
@@ -106,6 +106,9 @@ export function RevisionActions({ projectId, packageId, view: v, actorId, trace 
   // the gate's own condition by the case (review_condition_met): one person, the independent review of this exact content
   const oneCase = v.team_case === "one";
   const needsReview = !v.review_condition_met;
+  const gate1Decided = v.decisions.some((d) => d.gate === 1);
+  const otherNeeded = needsOtherReview({ forOwner: !!v.for_owner, oneCase, met: v.review_condition_met, decided: gate1Decided, reviews: v.independent_reviews });
+  const noReview = `No independent review of this exact content${otherNeeded ? " that does not name you" : ""}`;
   // an out-of-date revision is refused by gate1_approve through the same revision_out_of_date (0109), so it offers no Approve: the
   // panel says why and the way on instead (spec section 13 "reconciled resubmission path shown"; REC-AUDIT-005 db-gates-1#5)
   const decidable = !rev.out_of_date && (rev.status === "ready" || (rev.status === "draft" && readinessOverride !== null));
@@ -176,7 +179,7 @@ export function RevisionActions({ projectId, packageId, view: v, actorId, trace 
       </section>
       {/* the independent review (REQ-TEAM-05): listed wherever recorded; recorded by the approver while the case is one person */}
       {(v.team_case === "one" || v.independent_reviews.length > 0) && <IndependentReviewForm projectId={projectId} kind="revision" subjectId={rev.id} subjectSha={subject}
-        reviews={v.independent_reviews} canRecord={v.is_approver && v.team_case === "one"} onePerson={v.team_case === "one"} decided={v.decisions.some((d) => d.gate === 1)} />}
+        reviews={v.independent_reviews} canRecord={v.is_approver && v.team_case === "one"} teamCase={v.team_case} fullSeparation={v.full_separation_required} decided={gate1Decided} otherNeeded={otherNeeded} />}
       </Panel>
       {/* the override list and the override control moved to "More" below */}
       <Panel title="Plan approval">
@@ -189,8 +192,8 @@ export function RevisionActions({ projectId, packageId, view: v, actorId, trace 
         {askResolver && <p>{openCount === 1 ? `1 unresolved blocking finding stops this plan approval: ask the project approver${raiserCan ? " or the member who raised it" : ""} to resolve it.`
           : `${openCount} unresolved blocking findings stop this plan approval: ask the project approver to resolve each finding${raiserCan ? ", or a member who raised one to resolve that one" : ""}.`}</p>}
         {decides && decidable && (
-          <p>{needsReview && !reviewOverride && <span>{oneCase ? "No independent review of this exact content is recorded: record one first." : "You contributed to this content: a review by another member is required first."} </span>}
-            {needsReview && reviewOverride && !twoOverrides && <span>{oneCase ? "No independent review of this exact content" : "You contributed to this content; no review by another member"} — a recorded override of that review by {reviewOverride.actor_email} stands in for it. </span>}
+          <p>{needsReview && !reviewOverride && <span>{otherNeeded ? `${noReview} is recorded: the organization owner records one first.` : oneCase ? `${noReview} is recorded: record one first.` : "You contributed to this content: a review by another member is required first."} </span>}
+            {needsReview && reviewOverride && !twoOverrides && <span>{oneCase ? noReview : "You contributed to this content; no review by another member"} — a recorded override of that review by {reviewOverride.actor_email} stands in for it. </span>}
             {rev.status === "draft" && readinessOverride && <span>Not ready ({v.readiness_blockers.length} blocker(s)); a recorded override of the readiness condition by {readinessOverride.actor_email} stands in for it. </span>}
             <label>Rationale (one line){" "}<input aria-label="Gate 1 rationale (one line)" value={gateRationale} onChange={(e) => setGateRationale(e.target.value.replace(/[\r\n]+/g, " "))} maxLength={500} className="app-w-md" /></label><br />
             {(() => { const cite = rev.status === "draft" ? readinessOverride : (needsReview ? reviewOverride : null); return (

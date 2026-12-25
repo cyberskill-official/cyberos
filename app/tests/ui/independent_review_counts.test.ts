@@ -88,9 +88,44 @@ describe("one answer to whether an independent review counts (AC-81)", () => {
     const html = renderToStaticMarkup(await DeliveryPage({ params: Promise.resolve({ ...p, deliveryId: sub.delivery }) }) as ReactElement);
     expect(marks(html).filter(([, c]) => c)).toEqual([[irSub, true, reviewCounts(true)]]);
     expect(marks(html)).toContainEqual([old, false, reviewCounts(false)]);
-    // the section says what is true for a package with two people
-    expect(html).toContain("More than one person is counted for this package now.");
-    expect(html).not.toContain("One person is counted for this package, so");
+    // the section speaks of the recorded decision, not of the gate now (review of 02a059036, L-2)
+    expect(html).toContain("The decision on this subject is recorded. The list says which review that decision counted.");
+    for (const now of ["More than one person is counted", "One person is counted for this package, so", "requires full separation"]) expect(html).not.toContain(now);
+  });
+  it("an undecided subject whose package needs another member's review: the section gives the true reason, two people or the setting (L-1)", async () => {
+    const A = await t.person("Ann Lee"); const { project, pkg } = await t.project(A); const rev = await t.revision(pkg, A); await t.independentReview(project, rev, A);
+    const done = await t.project(A); const base = await t.revision(done.pkg, A); await t.independentReview(done.project, base, A); await t.approve(base, A);
+    const sub = await t.submit(done.pkg, base, A); await t.independentReview(done.project, sub, A, "Reviewer Bot 2.1", "delivery");
+    as(A);
+    const pages = async () => [renderToStaticMarkup(await RevisionPage({ params: Promise.resolve({ projectId: project, packageId: pkg, revisionId: rev.id }) }) as ReactElement),
+      renderToStaticMarkup(await DeliveryPage({ params: Promise.resolve({ projectId: done.project, packageId: done.pkg, deliveryId: sub.delivery }) }) as ReactElement)];
+    const one = "One person is counted for this package, so"; const two = "More than one person is counted for this package now."; const setting = "The organization owner requires full separation.";
+    const says = (html: string) => [one, two, setting].map((x) => html.includes(x));
+    for (const html of await pages()) expect(says(html)).toEqual([true, false, false]);
+    await t.setting(true);
+    try { for (const html of await pages()) { expect(says(html)).toEqual([false, false, true]); expect(marks(html).map((m) => m[1])).toEqual([false]); } } finally { await t.setting(false); }
+    for (const p of [project, done.project]) await join(p, await t.person("Bo Kim"));
+    for (const html of await pages()) expect(says(html)).toEqual([false, true, false]);
+  });
+  it("a holder with a part in the subject, whom the only review names: each page says that another review is necessary, and the gate refuses (L-3)", async () => {
+    const holder = await t.person("Hana Holder"); const { project, pkg } = await t.project(U.stephen); const rev = await t.revision(pkg, U.stephen);
+    await q(`insert into god_holders (user_id, granted_by) values ($1, $2)`, [holder, U.stephen]);
+    const raised = (kind: string, subject: Record<string, string>) => q(`insert into approval_requests (kind, project_id, subject, subject_sha256, reason, if_granted, if_declined, raised_by)
+      values ($1, $2, $3, repeat('c', 64), 'r', 'g', 'd', $4)`, [kind, project, JSON.stringify(subject), holder]);
+    const page = async (sub?: { delivery: string }) => renderToStaticMarkup(await (sub ? DeliveryPage({ params: Promise.resolve({ projectId: project, packageId: pkg, deliveryId: sub.delivery }) })
+      : RevisionPage({ params: Promise.resolve({ projectId: project, packageId: pkg, revisionId: rev.id }) })) as ReactElement);
+    const form = "the review that counts for the organization owner names you"; const other = "that does not name you";
+    await raised("gate1", { revision: rev.id }); await t.independentReview(project, rev, U.stephen, "Hana Holder of Example");
+    as(holder); let html = await page();
+    expect(html).toContain(form); expect(html).toContain("No independent review of this exact content that does not name you is recorded"); expect(html).not.toContain("this exact content is recorded");
+    await expect(t.approve(rev, holder)).rejects.toThrow(/C-11/);
+    as(U.stephen); expect(await page()).not.toContain(other);   // the owner has no such condition
+    await t.independentReview(project, rev, U.stephen); as(holder); expect(await page()).not.toContain(other);
+    await t.approve(rev, U.stephen); const sub = await t.submit(pkg, rev, U.stephen); await t.assess(sub, U.stephen);
+    await raised("gate2", { submission: sub.id }); await t.independentReview(project, sub, U.stephen, "Hana Holder of Example", "delivery");
+    html = await page(sub);
+    expect(html).toContain(form); expect(html).toContain("No independent review of this exact version that does not name you is recorded."); expect(html).not.toContain("takes the place of the review by another member");
+    await t.independentReview(project, sub, U.stephen, "Reviewer Bot 2.1", "delivery"); expect(await page(sub)).not.toContain(other);
   });
   it("a revision approved with an override of the review counts none, also when a review comes later", async () => {
     const A = await t.person("Ann Lee"); const { project, pkg } = await t.project(A); const rev = await t.revision(pkg, A);
@@ -108,9 +143,9 @@ describe("the words of the list and of the trace", () => {
   const review = (id: string, counts: boolean) => ({ id, kind: "agent" as const, identity: "Bot", examined: "x", report_sha256: "c".repeat(64), subject_sha256: "a".repeat(64), recorded_by: "x@example.test", recorded_at: "2026-11-28T10:00:00Z", counts });
   const list = (counts: boolean[], decided = false) => renderToStaticMarkup(createElement(IndependentReviewList, { reviews: counts.map((c, i) => review(`r${i}`, c)), subjectSha: "a".repeat(64), decided }));
   it("when no review counts, the list says the conditions; when one counts, it does not", () => {
-    expect(list([false, false])).toContain("The gate counts none of these reviews. It counts the newest review");
+    expect(list([false, false])).toContain("The gate counts none of these reviews. A review counts when it names exactly this content");
     expect(list([false, true])).not.toContain("counts none");
-    expect(list([false], true)).not.toContain("It counts the newest review");
+    expect(list([false], true)).not.toContain("The gate counts the newest such review");
     expect(marks(list([false, true]))).toEqual([["r0", false, "does not count at the gate"], ["r1", true, "counts at the gate"]]);
   });
   it("the trace says it for each review", () => {

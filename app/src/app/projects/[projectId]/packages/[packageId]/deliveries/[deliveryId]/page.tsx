@@ -24,7 +24,7 @@ import { TeamLabel, type TeamLabelView } from "@/ui/TeamLabel";
 import { offScreen } from "@/ui/ModuleOff";
 import type { GodEntry, GodProjectEntries } from "@/ops/godRecord";
 import { GodBadges } from "@/app/god/GodEntries";
-import { verdictText } from "@/ui/verdict";
+import { needsOtherReview, verdictText } from "@/ui/verdict";
 import { PRIMARY } from "@/ui/primary";
 export const dynamic = "force-dynamic";
 type Sub = { id: string; version: number; revision_id: string; revision_rev: number; revision_sha256: string; is_current_revision: boolean; output_ref: string; output_sha256: string | null;
@@ -45,7 +45,7 @@ type Sub = { id: string; version: number; revision_id: string; revision_rev: num
     history: Array<{ version: number; status: string; rationale: string; by: string; at: string }> }> };
 type View = { delivery: { id: string; project_id: string; title: string; created_at: string }; package: { id: string; title: string }; is_approver: boolean; can_add_version: boolean;
   evidence_reviewer: EvidenceReviewer; is_evidence_reviewer: boolean;
-  is_god: boolean; override_rules: string[]; submissions: Sub[]; team_case: TeamCase;
+  is_god: boolean; override_rules: string[]; submissions: Sub[]; team_case: TeamCase; full_separation_required: boolean;
   /** 0185 (D-083): true when the reader is a current GOD holder and the organization owner is the approver. The reader accepts
    *  for the owner, and the decision names both; each version's review_condition_met is then the owner's, as gate2_accept decides
    *  for the owner. reader_member is false for a holder who is no member: the members' controls are not offered. */
@@ -125,6 +125,7 @@ export default async function DeliveryPage({ params }: { params: Promise<{ proje
   // the verdict's controls: the approver's, or a GOD holder's for the organization owner (D-083); the members' controls need a member
   const decides = v.is_approver || !!v.for_owner;
   const member = v.reader_member !== false;
+  const otherNeeded = (s: Sub) => needsOtherReview({ forOwner: !!v.for_owner, oneCase: v.team_case === "one", met: s.review_condition_met, decided: s.decision !== null, reviews: s.independent_reviews });
   const needsReviewOf = (s: Sub) => v.team_case !== "one" && !s.review_condition_met && !v.is_approver && member && !s.decision;
   const reviewPrimary = (s: Sub) => s === latest && needsReviewOf(s) && !newVersionPrimary && !primaryCriterion(s) && !primaryProof(s);
   // the assessments first for whoever records them in the package's case (REQ-DAY-02; T-DAY01-03); every part stays on the screen
@@ -174,21 +175,21 @@ export default async function DeliveryPage({ params }: { params: Promise<{ proje
               decides only an undecided version; a decided one lists its reviews, since its reviewer may be appointed approver later */}
           {/* one person (REQ-TEAM-03): the independent review of this exact version stands in for the other member's review */}
           {v.team_case === "one" && !s.decision && <p><strong><Term offered={OWN_MODULE_SCREEN}>Independent review</Term> of this exact version:</strong> {s.review_condition_met ? "recorded — it takes the place of the review by another member"
-            : <em>required — {TEAM_CODES.independent_review_missing.sentence}</em>}</p>}
+            : <em>required — {otherNeeded(s) ? "No independent review of this exact version that does not name you is recorded." : TEAM_CODES.independent_review_missing.sentence}</em>}</p>}
           {v.team_case !== "one" && s.approver_contributed && <p><strong>Own-contribution review (by another member):</strong> {(s.decision ? s.reviews.length === 0 : !s.review_present) ? <em>required — the approver contributed to this delivery
             {s.reviews.length > 0 && " (the review on record is by the current approver, so it does not count)"}</em>
             : s.reviews.map((r) => `${r.reviewer}: ${r.examined}`).join("; ")}</p>}
           {s.overrides.length > 0 && <details><summary>Rule overrides on version {s.version} ({s.overrides.length})</summary><OverrideList overrides={s.overrides} title={`Rule overrides on version ${s.version}`} /></details>}
           {/* the independent review (REQ-TEAM-05): listed wherever recorded; recorded by the approver while the case is one person */}
           {(v.team_case === "one" || s.independent_reviews.length > 0) && <IndependentReviewForm projectId={v.delivery.project_id} kind="delivery" subjectId={s.id}
-            subjectSha={s.content_sha256} reviews={s.independent_reviews} canRecord={v.is_approver && v.team_case === "one"} onePerson={v.team_case === "one"} decided={s.decision !== null} />}
+            subjectSha={s.content_sha256} reviews={s.independent_reviews} canRecord={v.is_approver && v.team_case === "one"} teamCase={v.team_case} fullSeparation={v.full_separation_required} decided={s.decision !== null} otherNeeded={otherNeeded(s)} />}
           <h3>Decision</h3>
           {v.for_owner && <p>You act for the organization owner, who is the approver here. You record the acceptance for the owner, and the decision names the owner and you.</p>}
           <ReviewActions deliveryId={deliveryId} submissionId={s.id} submissionSha={s.content_sha256} outputRef={s.output_ref} criteria={s.criteria} findings={s.findings.filter((f) => f.can_resolve).map((f) => ({ id: f.id, code: f.code, status: f.status }))}
             isApprover={decides} canAccept={decides && decidable} member={member}
             needsReview={needsReviewOf(s)} reviewPrimary={reviewPrimary(s)} blockers={s.acceptance_blockers} scopeBlockers={s.scope_blockers}
             projectId={v.delivery.project_id} isGod={v.is_god && decidable} overrideRules={v.override_rules}
-            reviewRequired={!s.review_condition_met} oneCase={v.team_case === "one"} overrides={s.overrides.filter((o) => o.subject_sha256 === s.content_sha256)}
+            reviewRequired={!s.review_condition_met} oneCase={v.team_case === "one"} otherNeeded={otherNeeded(s)} overrides={s.overrides.filter((o) => o.subject_sha256 === s.content_sha256)}
             generatedScope={s.generated_scope} attributed={s.declarations.some((d) => d.role === "contributor")} />
           {s.note && <p><small>Note: {s.note}</small></p>}
   </>); };

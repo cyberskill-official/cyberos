@@ -5739,6 +5739,7 @@ begin
     'evidence_reviewer', current_evidence_reviewer(v.project_id),
     'is_evidence_reviewer', is_current_evidence_reviewer(v.project_id, p_actor),
     'is_god', is_current_god(p_actor, p_channel),
+    'full_separation_required', team_case(v.package_id)->'full_separation_required',   -- 0256: the page says why no independent review counts
     'team_case', team_case(v.package_id)->>'case',   -- 0123 (REQ-TEAM-05): the package's case
     'override_rules', to_jsonb(override_rules()),
     'submissions', coalesce((select jsonb_agg(jsonb_build_object(
@@ -16108,6 +16109,7 @@ begin
     'current_approved_revision', (select current_approved_revision from packages where id = v_package),
     -- 0123 (REQ-TEAM-05, AC-81): the package's case and this revision's independent reviews
     'team_case', team_case(v_package)->>'case',
+    'full_separation_required', team_case(v_package)->'full_separation_required',   -- 0256: the page says why no independent review counts
     'independent_reviews', coalesce((select jsonb_agg(jsonb_build_object('id', ir.id, 'kind', ir.reviewer_kind, 'identity', ir.identity, 'examined', ir.examined,
                           'report_sha256', ir.report_sha256, 'subject_sha256', ir.subject_sha256, 'recorded_by', (select email from users where id = ir.recorded_by),
                           'recorded_at', ir.recorded_at,
