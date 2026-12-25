@@ -38,7 +38,7 @@ export const unboundedNames = (title: StatementSection["title"] | null, line: st
     : `names the screen can bound on the ${title === null ? (line.startsWith(GOD_STATEMENT_LINE_PREFIXES.first) ? "first" : "approver") : "people"} line`;
 
 /** The lines the database writes stored names on, each name quoted by god_quote (review round 11, B-L1): the first line (the
- *  holder), the approver line naming the directing person, and part 4's People line (the project and its members, or the person).
+ *  holder), the approver line naming the directing person or the approver of record, and part 4's People line (the project and its members, or the person).
  *  Part 2's line with the granter's words of a standing statement has the same quoting (T-GOD03-06), so the same bound shows
  *  where the words start and end. */
 export function isNameLine(title: StatementSection["title"] | null, line: string): boolean {

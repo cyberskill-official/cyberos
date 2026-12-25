@@ -71,9 +71,10 @@ export const GOD_ACT_USE_STATES = ["none", "used", "lapsed", "holding_changed", 
 export type GodActUseState = (typeof GOD_ACT_USE_STATES)[number];
 /** An act's approval state for one actor (DEC-248 clauses 2 and 4; state audit of T-GOD02-08, M-2, and its review round 1, M-1), in
  *  the order the database's god_act_approval_state() decides them: not_proposed (the act is not proposed, or it runs unattended);
- *  not_approver (the actor is not its approver, or is not admitted); token_not_valid (its direction token is not valid); holding_changed
- *  (its holder's holding is not the holding at the proposal); else waits. Only an act in the state waits can be approved. */
-export const GOD_ACT_APPROVAL_STATES = ["not_proposed", "not_approver", "token_not_valid", "holding_changed", "waits"] as const;
+ *  holding_changed (its holder's holding is not the holding at the proposal; for each reader, because nobody can approve the act);
+ *  not_approver (the actor is not its approver, or is not admitted); token_not_valid (its direction token is not valid); else waits.
+ *  Only an act in the state waits can be approved. */
+export const GOD_ACT_APPROVAL_STATES = ["not_proposed", "holding_changed", "not_approver", "token_not_valid", "waits"] as const;
 export type GodActApprovalState = (typeof GOD_ACT_APPROVAL_STATES)[number];
 /** The only changes of an act's state, each made by an act function (ADR-016 point 3; review round 2, N6). */
 export const GOD_ACT_TRANSITIONS = {
@@ -196,9 +197,10 @@ export const GOD_CODES = {
   // not-found answer (REQ-GOD-11). grant_god answers identity_retired 422 with its code.
   not_act_party: { sentence: "Only a GOD act's holder, its approver and the organization owner see the act.",
     clears: "The act's holder or its approver, signed in.",
-    // revision v0.26.8: the organization owner also cancels a directed act whose direction token is no longer valid
-    also: [{ sentence: "Only a GOD act's holder and the person directing it cancel the act, and the organization owner a directed act whose direction token is no longer valid.",
-      clears: "The act's holder or the person directing it, signed in; the organization owner once the act's direction token is no longer valid." }] },
+    // revision v0.26.8: the organization owner also cancels a directed act whose direction token is no longer valid; revision
+    // v0.44: and a proposed act whose holding changed
+    also: [{ sentence: "Only a GOD act's holder and the person directing it cancel the act, and the organization owner a directed act whose direction token is no longer valid or a proposed act whose holding changed.",
+      clears: "The act's holder or the person directing it, signed in; the organization owner once the act's direction token is no longer valid or its holder's override right changed." }] },
   act_not_proposed: { sentence: "Only a proposed GOD act is approved or cancelled.",
     clears: "The holder proposes the act again." },
   subject_stale: { sentence: "The subject fingerprint does not match the record as it is now.",
@@ -1161,7 +1163,7 @@ export const GOD_STATEMENT_PARTS = [
   "What the record keeps",
 ] as const;
 export const GOD_STATEMENT_TEXT = {
-  keeps: "One entry naming this act, the rules it sets aside, the approver, the holder (for an agent, also the person who granted it the role), the time, the subject by its fingerprint, and this statement with its fingerprint. It keeps no copy of the content.",
+  keeps: "One entry naming this act, the rules it sets aside, the approver, the holder (for an agent, also the holder who granted it the role), the time, the subject by its fingerprint, and this statement with its fingerprint. It keeps no copy of the content.",
   keepsBefore: "The entry also keeps the fingerprint of what was there before, and says that the act deleted the content.",
   noDependents: "No other record depends on it.",
   dependents: "Also deleted, each named with its fingerprint:",
@@ -1173,7 +1175,8 @@ export const GOD_STATEMENT_TEXT = {
   queueUnattested: "The job needs an attested workstation. No attestation covers an agent. This act names inference:identity_unattested, so the agent's own connector may claim the job. The job then runs with no attestation.",
   approverPerson: "The holder approves it, in their own session.",
   approverDirected: "The person directing this agent's session approves it, in their own signed-in session.",
-  approverUnattended: "No person directs this session: the person who granted this agent the override right approves it through the standing statement approved at the grant, and it applies at once.",
+  /** Then " That person: " and the name of the approver of record (god_unattended_grant; revision v0.44, T-GOD02-10). */
+  approverUnattended: "No person directs this session: the approver of record of this agent's override right approves it through the standing statement approved at the grant, and it applies at once.",
 } as const;
 /** Each record kind the statement may name (its fourth part's "Records:" line), in plain words (REQ-GOD-04; review round 6, L4):
  *  every kind a GOD act may name as its subject (a table of schema public with a primary key of any type; T-GOD03-04) and every

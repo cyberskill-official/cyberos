@@ -15,6 +15,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { DomainError, fromPostgres } from "@/domain/errors";
 import { GOD_RECORD_SELECT, NO_IDENTITY, breakText, checkRecord, databaseInput, godCheckInput, listBackups, recordRows, warningText, type AnchorStore, type CheckInput,
   type CheckResult, type RecordRow, type RetainOptions, type StoredBackup } from "../../installer/god-anchor.mjs";
+import type { WaitingAct } from "@/domain/godActs";
 import type { Alert, Notifier } from "./alerts";
 
 export type { CheckInput, CheckResult, GodWarning, RestoreWarning } from "../../installer/god-anchor.mjs";
@@ -43,8 +44,10 @@ export type GodEntry = {
    *  this entry names after the corrections before it in the group. */
   root_seq: number; chain_subject_kind: string | null; chain_subject_id: string | null;
 };
-/** `can_correct`: the reader is the organization owner, who alone records a correction (revision v0.26.8, T-GOD02-09). */
-export type GodRecordView = { head: { seq: number; entry_sha256: string }; entries: GodEntry[]; can_correct?: boolean };
+/** `can_correct`: the reader is the organization owner, who alone records a correction (revision v0.26.8, T-GOD02-09).
+ *  `changed_acts`: the proposed acts whose holding changed, for the organization owner, who cancels them; empty for each other
+ *  reader (revision v0.44, T-GOD02-10). */
+export type GodRecordView = { head: { seq: number; entry_sha256: string }; entries: GodEntry[]; can_correct?: boolean; changed_acts?: WaitingAct[] };
 export type GodProjectEntries = { project_id: string; entries: GodEntry[] };
 
 /** The whole record, for the owner and the holders; anyone else 403 `[god:not_god_holder]`. */
