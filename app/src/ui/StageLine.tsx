@@ -26,6 +26,9 @@ export function linkTerms(text: string) {
   return <>{parts}</>;
 }
 
+/** The line in place of the stage when its read failed (loadPackageStage gives null): the screen says so and never hides it. */
+export const StageUnavailable = () => <p>The stage is unavailable right now.</p>;
+
 export function StageLine({ stage, projectId, packageId, viewer, primary = false, label = null }: { stage: StageStatement; projectId: string; packageId: string; label?: TeamLabelView | null;
   viewer: { member: boolean; approver: boolean; evidenceReviewer: boolean; submitter: boolean }; primary?: boolean }) {
   const you = takesNextStep(stage, viewer) && stage.target && stage.action;

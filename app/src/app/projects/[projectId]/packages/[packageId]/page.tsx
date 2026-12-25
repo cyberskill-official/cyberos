@@ -6,7 +6,7 @@ import { loadView, trailNames, frameData, viewerRoles } from "@/ui/load";
 import { Gate, OverrideBadge, OverrideList, Panel, Shell, sha, type Override } from "@/ui/Shell";
 import { ExternalWork, LessonForm, ProgressReport } from "./PackageActions";
 import { Tabs } from "@/ui/Tabs";
-import { StageLine } from "@/ui/StageLine";
+import { StageLine, StageUnavailable } from "@/ui/StageLine";
 import { loadPackageStage } from "@/ui/stage";
 import { RevisionForm } from "./RevisionForm";
 import { HandoffPanel, type HandoffRow } from "./HandoffPanel";
@@ -61,7 +61,7 @@ export default async function PackagePage({ params, searchParams }: { params: Pr
     <Shell frame={frame} trail={[{ href: `/projects/${projectId}`, label: names.project }, { href: base, label: v.package.title }]}>
       <h1>{v.package.title}</h1>
       <p data-purpose>One package from its plan to its accepted delivery.</p>
-      {st && viewer ? <StageLine stage={st.stage} label={st.label} projectId={projectId} packageId={packageId} viewer={viewer} primary={!revise && !(resumeIsNext && tab === "work")} /> : <p>The stage is unavailable right now.</p>}
+      {st && viewer ? <StageLine stage={st.stage} label={st.label} projectId={projectId} packageId={packageId} viewer={viewer} primary={!revise && !(resumeIsNext && tab === "work")} /> : <StageUnavailable />}
       <div className="app-spaced">Current approved revision: {sha(v.package.current_approved_revision)} · <Term offered={OWN_MODULE_SCREEN}>External work</Term>: <strong>{v.authorization === "active" ? "allowed" : v.authorization}</strong>{v.authorization === "paused" ? " — handoffs are stopped; drafting continues" : ""}</div>
       <Tabs label="Package" tabs={TABS.map(([k, label]) => ({ label, href: tabHref(k) }))} current={tabHref(tab)} upFront={arrange("package", (await viewerRoles(projectId)).roles).upFront} />
       {/* the four tabs (plan §16) are all rendered on the server, the others hidden: what the screen offered before stays in its markup */}

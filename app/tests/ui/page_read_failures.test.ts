@@ -23,6 +23,8 @@ import DraftPage from "@/app/projects/[projectId]/drafts/[draftId]/page";
 import DiscoveryPage from "@/app/projects/[projectId]/discovery/[conversationId]/page";
 import ProjectPage from "@/app/projects/[projectId]/page";
 import PackagePage from "@/app/projects/[projectId]/packages/[packageId]/page";
+import RevisionPage from "@/app/projects/[projectId]/packages/[packageId]/revisions/[revisionId]/page";
+import DeliveryPage from "@/app/projects/[projectId]/packages/[packageId]/deliveries/[deliveryId]/page";
 import { GET as getDraft } from "@/app/api/v1/projects/[projectId]/drafts/[draftId]/route";
 
 const { renderToStaticMarkup } = createRequire(import.meta.url)("react-dom/server") as { renderToStaticMarkup: (el: ReactElement) => string };
@@ -110,5 +112,29 @@ describe("package page: a failed optional read is said, not shown as empty (ui-s
     expect(ho).toContain("Handoff for a coding agent");   // T-UX01-06: the glossary's name
     broken.rpc = "project_view";
     expect((await page()).html).toContain("The project&#x27;s drafts are unavailable right now.");
+  });
+});
+
+describe("the package's stage could not be read (ux01-evidence-nb NB-2; REQ-UI-03 (5))", () => {
+  it("the revision and the delivery screens say so, as the package screen does", async () => {
+    as(U.demo);
+    const pkg = (await q("create_package", [state.project, "Stage unread", U.demo, randomUUID()])).package_id;
+    const content = { spec_set: { title: "S", text: "t" }, policy_version: "CONST-SDD-001 v0.4", adr_refs: ["ADR-007"], criteria: [{ id: "AC-1", text: "renders", check: "smoke" }],
+      plan: { text: "p" }, tasks: [{ id: "T-1", title: "t", criteria: ["AC-1"] }] };
+    const rev = await q("create_revision", [pkg, null, JSON.stringify(content), U.demo, randomUUID()]);
+    await q("declare_contribution", [rev.revision_id, U.demo, "authored", null, U.demo, randomUUID()]);
+    await q("mark_ready", [rev.revision_id, rev.content_sha256, U.demo, randomUUID()]);
+    await q("gate1_approve", [rev.revision_id, rev.content_sha256, U.stephen, randomUUID(), null]);
+    const d = await q("submit_delivery", [pkg, null, "Stage unread delivery", rev.revision_id, rev.content_sha256, "commit 1", null, "tool",
+      JSON.stringify([{ human_id: U.demo, role: "contributor" }]), JSON.stringify([{ criterion_id: "AC-1", result: "pass", summary: "ok" }]), null, U.demo, randomUUID()]);
+    const ids = { projectId: state.project, packageId: pkg };
+    for (const page of [() => PackagePage({ ...p(ids), searchParams: Promise.resolve({}) }), () => RevisionPage(p({ ...ids, revisionId: rev.revision_id })), () => DeliveryPage(p({ ...ids, deliveryId: d.delivery_id }))]) {
+      broken.rpc = "";
+      const ok = (await render(page())).html;
+      expect(ok).toContain("data-stage="); expect(ok).not.toContain("The stage is unavailable right now.");
+      broken.rpc = "package_deliveries";
+      const html = (await render(page())).html;
+      expect(html).not.toContain("data-stage="); expect(html).toContain("<p>The stage is unavailable right now.</p>");
+    }
   });
 });

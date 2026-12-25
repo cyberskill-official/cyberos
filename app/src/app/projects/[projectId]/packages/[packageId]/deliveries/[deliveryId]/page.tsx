@@ -3,8 +3,8 @@ import Link from "next/link";
 import { Term } from "@/ui/Term";
 import { OWN_MODULE_SCREEN } from "@/ui/terms";
 import { loadView, trailNames, frameData, viewerRoles } from "@/ui/load";
-import { StageLine } from "@/ui/StageLine";
-import { loadPackageStage } from "@/ui/stage";
+import { StageLine, StageUnavailable } from "@/ui/StageLine";
+import { criterionToAssess, loadPackageStage } from "@/ui/stage";
 import { CriterionTable } from "./CriterionTable";
 import { Gate, OverrideBadge, OverrideList, Panel, Shell, sha, type Override } from "@/ui/Shell";
 import { ReviewActions, type GeneratedScopeContext } from "./ReviewActions";
@@ -113,7 +113,9 @@ export default async function DeliveryPage({ params }: { params: Promise<{ proje
   // who records assessments and proofs follows the package's case (REQ-TEAM-04): the approver on a one-person package
   const assessor = v.team_case === "one" ? v.is_approver : v.is_evidence_reviewer;
   const prover = v.team_case === "one" ? "the approver" : "the evidence reviewer";
-  const nextAssessment = (s: Sub) => (assessor && decidableOf(s) && !s.assessment_refusal ? s.criteria.find((c) => !s.assessments.some((a) => a.criterion_id === c)) ?? null : null);
+  // the next criterion is the first one that a blocker asks to assess: not assessed yet, or to assess again (ux01-evidence-nb NB-2)
+  const nextAssessment = (s: Sub) => { if (!assessor || !decidableOf(s) || s.assessment_refusal) return null;
+    const open = new Set(s.acceptance_blockers.map(criterionToAssess)); return s.criteria.find((c) => open.has(c)) ?? null; };
   // the submitter's new version, when the stage waits on it, is the one primary: a submitter who is also the evidence reviewer
   // sees no second one (F-UX-01/02); else the next assessment, the next proof, then the requested review
   const primaryCriterion = (s: Sub) => (s === latest && !newVersionPrimary ? nextAssessment(s) : null);
@@ -192,7 +194,7 @@ export default async function DeliveryPage({ params }: { params: Promise<{ proje
     <Shell frame={frame} trail={[{ href: `/projects/${projectId}`, label: (await trailNames(projectId)).project }, { href: base, label: v.package.title }, { href: `${base}/deliveries/${deliveryId}`, label: v.delivery.title }]}>
       <h1>{v.delivery.title}</h1>
       <p data-purpose>One delivery, assessed, then accepted at delivery acceptance (Gate 2): the latest version open, earlier ones folded.</p>
-      {st && <StageLine stage={st.stage} label={st.label} projectId={projectId} packageId={packageId} viewer={{ member: true, approver: st.isApprover, evidenceReviewer: st.isEvidenceReviewer, submitter: st.submitter }} />}
+      {st ? <StageLine stage={st.stage} label={st.label} projectId={projectId} packageId={packageId} viewer={{ member: true, approver: st.isApprover, evidenceReviewer: st.isEvidenceReviewer, submitter: st.submitter }} /> : <StageUnavailable />}
       <Provenance p={prov} />
       {/* REQ-TEAM-04: on a one-person package the approver assesses and no evidence reviewer is needed, so that step is not shown */}
       <p><strong>Who may assess:</strong> {v.team_case === "one" ? <>the project approver{v.is_approver ? " (you)" : ""}: on a one-person project the approver records the assessments and the regeneration proofs, with no evidence reviewer.</>

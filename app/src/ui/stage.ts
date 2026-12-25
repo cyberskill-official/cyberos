@@ -21,6 +21,11 @@ const TEAM = /^\[team:[a-z_]+\]/;
 /** A scope blocker (delivery_view's scope_blockers) is sorted by that field, never by its sentence: its sentence names the run by
  *  its recorder's address (0224), and an address can hold a word of SUBMITTER (review 1b L-7). None is the submitter's. */
 const bySubmitter = (b: string, own: Set<string>, scope: Set<string>) => !TEAM.test(b) && !scope.has(b) && (own.has(b) || SUBMITTER.test(b));
+/** The criterion that a blocker asks to assess, or null when the blocker asks for no assessment. The criterion is not yet assessed
+ *  (acceptance_blockers' sentence), or it is one to assess again: the present approver assessed it, or the case does not permit the
+ *  person who assessed it (review R2-L-2). The stage and the delivery screen's next assessment both read it (DEC-248). */
+const TO_ASSESS = /^criterion (\S+) not yet assessed$|^criterion (\S+) was assessed by the current approver; the evidence reviewer reassesses it|Criterion (\S+): the person the case names assesses it again\.$/;
+export const criterionToAssess = (blocker: string): string | null => { const m = TO_ASSESS.exec(blocker); return m ? m[1] ?? m[2] ?? m[3] : null; };
 /** The latest version's blockers, split by who clears them: the submitter (SUBMITTER, and every one of the submission's own blockers)
  *  or else the evidence reviewer (a criterion not yet assessed or to reassess, an open blocking finding, a generated-scope proof). A
  *  blocker no pattern names counts as the evidence reviewer's, never as nothing left: the stage never says "decide" while Gate 2
@@ -32,9 +37,8 @@ export function deliveryFacts(id: string, s: Sub): NonNullable<StageFacts["deliv
   const submitter = all.filter((b) => bySubmitter(b, own, scope));
   return { id, revisionId: s.revision_id, accepted: s.decision?.verdict === "accept",
     blockedOnSubmitter: submitter.length > 0, assessmentOpen: all.length > submitter.length,
-    // a criterion not yet assessed (acceptance_blockers' sentence): the delivery is in review until every one is (T-DAY01-09)
-    // or one to assess again (the approver's assessment, or one the case does not allow; review R2-L-2)
-    criterionOpen: all.some((b) => /^criterion \S+ not yet assessed$|^criterion \S+ was assessed by the current approver; the evidence reviewer reassesses it|Criterion \S+: the person the case names assesses it again\.$/.test(b)) };
+    // the delivery is in review until no criterion waits for an assessment (T-DAY01-09)
+    criterionOpen: all.some((b) => criterionToAssess(b) !== null) };
 }
 
 /** The stage of one package and the viewer's roles, or null when a read failed (the screen then says so, never a guessed stage). */

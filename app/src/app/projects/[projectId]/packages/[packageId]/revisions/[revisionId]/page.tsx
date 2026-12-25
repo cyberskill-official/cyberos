@@ -1,7 +1,7 @@
 import { loadView, trailNames, frameData } from "@/ui/load";
 import { Term } from "@/ui/Term";
 import { OWN_MODULE_SCREEN } from "@/ui/terms";
-import { StageLine } from "@/ui/StageLine";
+import { StageLine, StageUnavailable } from "@/ui/StageLine";
 import { loadPackageStage } from "@/ui/stage";
 import { Gate, Panel, Shell, sha } from "@/ui/Shell";
 import { RevisionActions, type RevisionView } from "./RevisionActions";
@@ -53,7 +53,7 @@ export default async function RevisionPage({ params }: { params: Promise<{ proje
       <div className="app-spaced">Predecessor: {sha(v.revision.predecessor_id)} · Policy: {c.policy_version || <em>missing</em>} · ADRs: {(c.adr_refs ?? []).join(", ") || <em>none</em>}</div>
       <Provenance p={prov} />
       {recordProv.map((x) => <div key={x.id}><small>{x.label}: </small><Provenance p={x.p} /></div>)}
-      {st && <StageLine stage={st.stage} label={st.label} projectId={projectId} packageId={packageId} viewer={{ member: true, approver: st.isApprover, evidenceReviewer: st.isEvidenceReviewer, submitter: st.submitter }} />}
+      {st ? <StageLine stage={st.stage} label={st.label} projectId={projectId} packageId={packageId} viewer={{ member: true, approver: st.isApprover, evidenceReviewer: st.isEvidenceReviewer, submitter: st.submitter }} /> : <StageUnavailable />}
       <Panel title="Content">
         <p>This revision is fixed: an edit is a new revision.</p>
         <details open><summary>Specification</summary><SpecFields spec={c.spec_set} /></details>
