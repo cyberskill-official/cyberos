@@ -54,24 +54,24 @@ Held by Stephen Cheng (C-05, C-05a, DEC-062). Administrative status alone grants
 
 **The test of the alert token (T-MERGE01-20).** Do this one time, before the grant row. GitHub's documents do not say if a change of the bypass list alone gives a ruleset a new time. If it does not, the alert cannot see such a change. The test makes one ruleset in one private repository and deletes it at the end. The ruleset touches no branch that exists. You need about 15 minutes, a browser and the Terminal application.
 
-1. Tell the agent in the chat that you start this test, and name the private repository that you use. If cyberos is still public, use another repository. A public repository shows its rulesets to everybody, so it proves nothing about the token. The agent writes the decision row for this test (DEC-122). Wait until the agent says that the row is there.
-2. Open github.com. Click your picture at the top right, then Settings > Developer settings > Personal access tokens > Fine-grained tokens > Generate new token.
-3. Fill in the page. Token name: `org-alert-read`. Resource owner: the organization. Expiration: no later than the next monthly review. Repository access: All repositories.
-4. Under Permissions, click Add permissions. On the tab Repositories, select Metadata. On the tab Organizations, select Members. Set each to Read-only. Select no other permission.
-5. Click Generate token. Copy the token now, because GitHub shows it only one time. Do not put it in the chat or in a file.
-6. Open the page of the repository. Click Settings > Rules > Rulesets > New ruleset > New branch ruleset.
-7. Fill in the page. Ruleset name: `alert-test`. Enforcement status: Active. Leave the bypass list empty. Target branches: Add target > Include by pattern, type `alert-test-never/*`, then Add inclusion pattern. Under Rules, keep only Restrict deletions. Click Create.
-8. Open the ruleset `alert-test`. The number at the end of the address of the page is its ID.
-9. Open a new Terminal window. Type `read -rs GH_TOKEN; export GH_TOKEN` and press Enter. Paste the token and press Enter. The window does not show the token.
-10. Type these two lines. Put in the names and the ID: `R=OWNER/REPOSITORY` and `ID=NUMBER`.
-11. Read the list: `gh api "repos/$R/rulesets?includes_parents=true" --jq '.[] | [.id, .source_type, .name, .enforcement]'`. The answer must show `alert-test`, and each organization ruleset that covers this repository. If GitHub refuses the read, the rights of the token are wrong: go to step 16.
-12. Read the ruleset: `gh api "repos/$R/rulesets/$ID?includes_parents=true" --jq '{updated_at, conditions, bypass: (.bypass_actors // "not visible")}'`. The answer must show `not visible`. Keep the text of the answer. If step 11 showed an organization ruleset, do this step also with the ID of that ruleset.
-13. Wait one minute. On the page of the ruleset, change only the bypass list: Add bypass > Repository admin > Add Selected. Click Save changes. Then do step 12 again. A new `updated_at` is the good result. The same `updated_at` means that the alert cannot see a change of the bypass list.
-14. On the page of the ruleset, set Enforcement status to Disabled. Click Save changes. Then do step 11 again. Note if the list still shows `alert-test`.
-15. On the page of the ruleset, look if you can see the bypass list. The issues of the alert tell you to look there.
-16. Delete the ruleset `alert-test`: open its page, then the menu with three dots > Delete ruleset. Close the Terminal window.
-17. Give the agent the answers of steps 11 to 15. They hold no secret. The agent writes the read-back row (DEC-122).
-18. End the use of the copied token. If steps 11 and 13 gave the good result, store it: cyberos > Settings > Environments > `org-alert` > Add environment secret, with the name `ORG_ALERT_READ_TOKEN`. If that environment does not exist yet, or a result was not good, delete the token on the page of step 2. You then make a new one later. Clear the clipboard: copy another text.
+1. Tell the agent in the chat that you start this test. Use a private repository. If cyberos is still public, use another repository. A public repository shows its rulesets to everybody, so it proves nothing about the token. The agent writes the decision row for this test (DEC-122). While cyberos is public, the row does not name the repository, and you do not name it in the chat. Wait until the agent says that the row is there.
+2. Open github.com and the page of the repository. Click Settings, then Rulesets in the left column (under "Code, planning, and automation"), then Rulesets again. Click New ruleset > New branch ruleset.
+3. Fill in the page. Ruleset name: `alert-test`. Enforcement status: Active. Leave the bypass list empty. Click Add a target, then "Include by pattern" or a similar name, and type `alert-test-never/*`. Under "Branch protections", keep only Restrict deletions. Click Create.
+4. Open the ruleset `alert-test`. The number at the end of the address of the page is its ID.
+5. Open a new Terminal window. Type these two lines, with the names and the ID in them: `R=OWNER/REPOSITORY` and `ID=NUMBER`. Then type `read -rs GH_TOKEN; export GH_TOKEN` and press Enter. The window now waits for the token. Leave it open.
+6. In the browser, click your picture at the top right, then Settings > Developer settings > Personal access tokens > Fine-grained tokens > Generate new token.
+7. Fill in the page. Token name: `org-alert-read`. Resource owner: the organization. Expiration: no later than the next monthly review. Repository access: All repositories.
+8. Give the token two permissions with read access only: for the repositories "Metadata", and for the organization "Members". The page has a button "Add permissions" or a similar name. Give no other permission.
+9. Click Generate token. Copy the token at once, because GitHub shows it only one time. Go to the Terminal window, paste the token and press Enter. The window does not show the token. Do not put the token in the chat or in a file.
+10. Read the list: `gh api "repos/$R/rulesets?includes_parents=true" --jq '.[] | [.id, .source_type, .name, .enforcement]'`. The answer must show `alert-test`, and each organization ruleset that covers this repository. If GitHub refuses the read, the rights of the token are wrong: go to step 15.
+11. Read the ruleset: `gh api "repos/$R/rulesets/$ID?includes_parents=true" --jq '{updated_at, conditions, bypass: (.bypass_actors // "not visible")}'`. The answer must show `not visible`. Keep the text of the answer. If step 10 showed an organization ruleset, do this step also with the ID of that ruleset.
+12. Wait one minute. On the page of the ruleset, change only the bypass list: Add bypass, then "Repository admin" or a similar name, then Add Selected. Click Save changes. Then do step 11 again. A new `updated_at` is the good result. The same `updated_at` means that the alert cannot see a change of the bypass list.
+13. On the page of the ruleset, set Enforcement status to Disabled. Click Save changes. Then do step 10 again. Note if the list still shows `alert-test`.
+14. Open the address `https://github.com/OWNER/REPOSITORY/rules/ID`, with the names and the ID in it. An issue of the alert gives you this address. Note if this page shows the bypass list. If it does not, look on the page of step 4.
+15. Delete the ruleset `alert-test`: open its page, then the menu with three dots > Delete ruleset. Keep the Terminal window open.
+16. Tell the agent the results of steps 10 to 14. The agent writes the read-back row (DEC-122). While cyberos is public, tell only if each result was good, and do not copy the name of the repository or its rulesets. The row does not hold them.
+17. End the test of the token. If steps 10 and 12 gave the good result and cyberos has the environment `org-alert`, store the token. In the Terminal window, type `printf %s "$GH_TOKEN" | pbcopy` to copy it again. Then open cyberos > Settings > Environments > `org-alert`. Under "Environment secrets", click Add environment secret. Name: `ORG_ALERT_READ_TOKEN`. Paste the token as the value. Click Add secret. In each other case, delete the token on the page Fine-grained tokens of step 6. You then make a new one later.
+18. Type `pbcopy < /dev/null` in the Terminal window to empty the clipboard. Then close the window.
 
 **Changing the constitution** — you adopt changes (C-31); a change that alters governing scope revises the affected packages before they govern work.
 
