@@ -56,11 +56,11 @@ describe("a proof is offered only where Gate 2 can count it (AC-95)", () => {
         expect(await named(sub.delivery, run, x)).toMatchObject({ can_prove: false, contract_refusal: reason }); expect(await items(w.project, sub.delivery, x)).toBe(0);
       }
       expect(await forAcceptance(sub.delivery, w.A)).not.toContain(k.contract_id);
+      // the submitter is the evidence reviewer: another reviewer does not help here, so the page gives no reason about the reviewer (T-V047-01)
+      await t.designate(w.project, w.D); expect(await named(sub.delivery, run, w.A)).toMatchObject({ contract_refusal: reason, reviewer_refusal: null }); await t.designate(w.project, w.R);
       const proof = await t.prove(run, w.R); expect(proof.status).toBe("pass"); expect(await t.count("proofs where id = $1", [proof.proof_id])).toBe(1);
       const blockers = await t.proofBlockers(sub, k, run); expect(blockers).toHaveLength(1); expect(blockers[0]).toMatch(blocker);
       expect(await named(sub.delivery, run, w.R)).toMatchObject({ can_prove: false, contract_refusal: reason });
-      // the submitter is the evidence reviewer: another reviewer does not help here, so the page gives no reason about the reviewer (T-V047-01)
-      await t.designate(w.project, w.D); expect(await named(sub.delivery, run, w.A)).toMatchObject({ contract_refusal: reason, reviewer_refusal: null }); await t.designate(w.project, w.R);
     }
   });
   it("a contract that the approver bound to the delivered revision: the control and the item for the evidence reviewer; the proof counts, and both end", async () => {
