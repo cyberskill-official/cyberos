@@ -86,7 +86,7 @@ const EXCEPTIONS: Record<string, [reason: string, ends: string[]]> = {
   report_runner_spend: ["the runner, the work item and the input; a report changes none of them", ["core:input_shape", "core:record_missing", "runner_of_actor()"]],
   report_work_item: ["runner_of_actor refuses an account with no runner; the look comes directly after its lock", ["runner_of_actor()"]],
   request_decide: [SAME_STATE, ["agent:not_request_granter", "agent:not_request_party", "agent:request_own_grant", "core:input_shape", "core:record_missing"]],
-  retire_service_identity: [SAME_STATE, ["core:record_missing", "god_holding_entry()"]],
+  retire_service_identity: [SAME_STATE, ["core:record_missing", "end_identity_rights()"]],
   revoke_direction_token: ["the token and its person stay; a revoked token answers unchanged before the update, and that answer is stored", ["core:record_missing", "god:not_token_revoker", "update god_direction_tokens"]],
   revoke_god: ["after the lock of the GOD record each update names only the holdings that still hold, so the second copy ends none and writes no entry", ["god_holding_entry()", "update org_admins"]],
   revoke_paired_credential: [SAME_STATE, ["channel:not_credential_party", "core:not_admitted", "core:record_missing"]],
@@ -171,11 +171,12 @@ describe("the source: after its last look for the stored answer, no function wai
     expect(await lateIn(db)).toEqual(excepted);
     for (const [name, [reason]] of Object.entries(EXCEPTIONS)) expect(reason.length, name).toBeGreaterThan(20);
   });
+  // retire_service_identity ended the holding itself before migration 0245, for the same reason as its exception above
   it("the bodies before migration 0237 fail this test: each repaired function has a late refusal that is no exception", async () => {
     const old = await openLocalAt("0236");
     try {
       const late = await lateIn(old);
-      expect(Object.keys(late).filter((name) => late[name].some((end) => !excepted[name]?.includes(end))).sort()).toEqual(REPAIRED);
+      expect(Object.keys(late).filter((name) => late[name].some((end) => !excepted[name]?.includes(end) && !(name === "retire_service_identity" && end === "god_holding_entry()"))).sort()).toEqual(REPAIRED);
     } finally { await old.close(); }
   }, 180_000);
 });

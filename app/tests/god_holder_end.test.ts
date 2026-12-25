@@ -1,5 +1,5 @@
 // The GOD holding ends in each way in which its holder ends (the audit of SDD-GOD-02, findings GO-1, GO-2, GO-5 and GO-6;
-// REQ-GOD-01, REQ-GOD-06, REQ-GOD-08, REQ-GOD-09; migration 0240). A GOD act that ends an admission or an agent account, by a change
+// REQ-GOD-01, REQ-GOD-06, REQ-GOD-08, REQ-GOD-09; migrations 0240 and 0245). A GOD act that ends an admission or an agent account, by a change
 // or a delete of the row, ends the holding with one revocation entry, so a new admission gives no GOD back. Security-sensitive.
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { createHash, randomUUID } from "node:crypto";
@@ -102,7 +102,7 @@ describe("a GOD act that ends a holder ends the holding, with its entry (REQ-GOD
   it("a change that ends nobody writes no revocation: another field, or the holding of the owner as owner", () => withRollback(db, async () => {
     const x = await f.person("Person X"); await rpc("grant_god", [x, U.stephen, rid()]); const before = await head();
     await act("god_change", ["god:not_owner"], "users", x, { p_fields: { display_name: "New Name" } });
-    await act("god_change", ["god:not_owner"], "users", U.stephen, { p_fields: { admitted_at: null } });   // S holds as S (REQ-GOD-01)
+    await act("god_change", ["god:not_owner", "core:person_is_approver"], "users", U.stephen, { p_fields: { admitted_at: null } });   // S holds as S (REQ-GOD-01)
     expect(await entries(before, "revocation")).toEqual([]); expect(await isGod(x)).toBe(true); expect(await isGod(U.stephen)).toBe(true);
   }));
   it("a change of the admission time that keeps the person admitted ends nothing", () => withRollback(db, async () => {
@@ -128,7 +128,7 @@ describe("a GOD act that ends a holder ends the holding, with its entry (REQ-GOD
     expect((await entries(before, "revocation")).map((e) => [e.holder_id, e.approver_id])).toEqual([[x, U.stephen]]);
   }));
   it("each function that writes the end of an admission or of an agent account is known here", () => {
-    // a new writer must end the holding too: with its own entry, or inside a GOD act by the triggers of 0240
+    // a new writer must end the holding too: with its own entry, or inside a GOD act by the triggers of 0245
     const text = readFileSync(join(__dirname, "../supabase/schema.snapshot.sql"), "utf8"); const names = new Set<string>();
     for (const m of text.matchAll(/CREATE OR REPLACE FUNCTION public\.(\w+)\([\s\S]*?\n(?:AS )?\$function\$([\s\S]*?)\$function\$/g))
       if (/admitted_at\s*=\s*null/i.test(m[2].replace(/--.*$/gm, "")) || /update\s+(?:public\.)?service_identities\s+set[^;]*retired_at/i.test(m[2])) names.add(m[1]);

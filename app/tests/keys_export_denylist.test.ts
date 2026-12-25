@@ -275,8 +275,8 @@ describe("no builder reads provider_keys (source check)", () => {
    *    check below.
    *    - In god_set_aside (by name), it skips the text = 'god_delete'. There god_set_aside compares an act's operation with
    *      that value. The comparison calls nothing.
-   *    - In end_god_holding (by name, 0240), it skips the texts g.operation = 'god_change' and g.operation = 'god_delete', for the
-   *      same reason: the function compares the applying act's operation with them, and calls nothing.
+   *    - In god_admission_ended and god_identity_ended (by name, 0245), it skips the texts g.operation = 'god_change' and g.operation = 'god_delete', for the
+   *      same reason: each function compares the applying act's operation with them, and calls nothing with them.
    *    - In installation_decisions_owner_fixed (by name), it skips the text a.operation = 'hand_over_org_admin'. There the
    *      trigger compares the applying act's operation with that value (revision v0.30, R23; migration 0204). The comparison
    *      calls nothing.
@@ -351,7 +351,7 @@ describe("no builder reads provider_keys (source check)", () => {
         expect(body.trim().length, `${name} has a body`).toBeGreaterThan(0);
         seen.set(name, body);
         if (name === "god_set_aside") follow(body.replace(/(?<![:<>!])=\s*'god_delete'/g, "= ''"));
-        else if (name === "end_god_holding") follow(body.replace(/\bg\.operation\s*=\s*'god_(?:change|delete)'/g, "g.operation = ''"));
+        else if (name === "god_admission_ended" || name === "god_identity_ended") follow(body.replace(/\bg\.operation\s*=\s*'god_(?:change|delete)'/g, "g.operation = ''"));
         else if (name === "installation_decisions_owner_fixed") follow(body.replace(/\ba\.operation\s*=\s*'hand_over_org_admin'/g, "a.operation = ''"));
         else if (name === "god_acts_guard" && guard) { follow(guardText(guard)); if (follows.has(name)) follow(lex(follows.get(name)!)); }
         else follow(body);
@@ -737,7 +737,14 @@ describe("no builder reads provider_keys (source check)", () => {
     return routes.sort();
   }
   it("no catalog text that PostgreSQL runs without a call by name reaches a reader; no route of the closed list appears in the schema (reviews of 78cc0e6bd, c683b85f1 and 3c4fc55f8)", async () => {
-    expect(await blindRoutes(clean.db), "an object that the walk does not read reaches provider_keys, or a route without text appears").toEqual([]);
+    // One route is right (T-GOD02-12, REQ-KEY-09): a GOD act that ends an admission removes the person's own keys. It gives no key to
+    // anybody: the trigger returns null, end_admission_rights reads the ids only, and drop_provider_keys deletes and returns a count.
+    expect(await blindRoutes(clean.db), "an object that the walk does not read reaches provider_keys, or a route without text appears")
+      .toEqual(["trigger users_god_end_all on users reaches drop_provider_keys, end_admission_rights"]);
+    const source = async (fn: string) => (await clean.db.query<{ s: string }>(`select prosrc as s from pg_proc where proname = $1`, [fn])).rows.map((r) => r.s).join("\n");
+    expect((await source("end_admission_rights")).match(/[^\n]*\bprovider_keys\b[^\n]*/g)).toEqual([expect.stringMatching(/drop_provider_keys\(array\(select id from provider_keys where owner_kind = 'member' and owner_user = p_user order by id for update\),$/)]);
+    expect((await source("drop_provider_keys")).match(/[^\n]*\bprovider_keys\b[^\n]*/g)).toEqual([expect.stringContaining("delete from provider_keys where id = any(p_ids) returning profile_id, owner_kind, owner_user)")]);
+    expect(await source("god_admission_ended")).not.toMatch(/return (?!null;)/);
     // The guard reads the texts of the real schema: each policy, each check constraint, the defaults and the triggers.
     const texts = await implicitTexts(clean.db);
     const count = (kind: string) => texts.filter(([label]) => label.startsWith(kind)).length;
