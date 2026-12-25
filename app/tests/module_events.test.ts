@@ -455,7 +455,8 @@ describe("one writer, one lock, no client and no route (DEC-248 clause 3; ADR-01
     const hits: string[] = [];
     // god.ts GOD_RECORD_KIND_NAMES gives the table its plain name for a GOD act's statement (T-GOD03-04), and GOD_KIND_RISK
     // sorts the table in one line (T-GOD03-06); the two lines name no function and reach no route
-    const code = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1").replace(/^ {2}module_events: "module record events",$/m, "").replace(/^ {4}"module_events",$/m, "");
+    const code = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1").replace(/^ {2}module_events: "module record events",$/m, "").replace(/^ {4}"module_events",$/m, "")
+      .replace(/^ {2}module_events: "The log of a module's records\. It decides nothing\.",$/m, "");   // channels.ts RULE_TABLES_OUTSIDE (T-V047-01)
     const walk = (d: string) => { for (const f of readdirSync(d)) { const p = join(d, f); if (statSync(p).isDirectory()) walk(p); else if (/publish_event|read_module_events|module_events|module_stream_readers/.test(code(readFileSync(p, "utf8")))) hits.push(p); } };
     walk(join(APP, "src"));
     expect(hits).toEqual([]);

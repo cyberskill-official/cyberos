@@ -3,6 +3,7 @@
 // the audit trail. The standing statement of an agent's grant names the same two risks. A new operation or a new table that nobody
 // decided fails here. Security-sensitive.
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
+import { withSessionCode } from "./_session_code";
 import { createHash, randomUUID } from "node:crypto";
 import { authStandIn, open, seed, U, withRollback, type Db } from "./db";
 import { rid, teamFixtures } from "./team-fixtures";
@@ -20,7 +21,7 @@ const register = async (name: string, unattended = true) =>
   (await rpc("register_service_identity", [name, U.stephen, unattended, later(86_400_000), sha(randomUUID()), U.stephen, rid()])).identity_id as string;
 const propose = async (op: string, codes: string[], kind: string, id: string, actor: string, args: object = {}) => {
   const [{ s }] = await q<{ s: string }>(`select god_act_subject_sha256($1, $2, $3, god_operation_input($1, $4::jsonb, $3)) as s`, [op, kind, id, JSON.stringify(args)]);
-  return rpc("propose_god_act", [op, JSON.stringify(codes), kind, id, s, JSON.stringify(args), null, null, actor, rid()]);
+  return rpc("propose_god_act", [op, JSON.stringify(await withSessionCode(q, op, codes, kind, id, args, actor)), kind, id, s, JSON.stringify(args), null, null, actor, rid()]);
 };
 /** The warnings that a statement has, in the order of its lines, each time that it has one. */
 const warnings = (statement: string) => statement.split("\n").flatMap((l) => Object.entries(GOD_RISK_TEXT).filter(([, t]) => t === l).map(([k]) => k));

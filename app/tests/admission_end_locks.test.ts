@@ -224,7 +224,7 @@ describe.skipIf(!REMOTE)("end_admission at the same time as appoint_approver, ad
 
 /** The two acts that end an admission: the operation, and a GOD change of the users row (T-GOD02-12). */
 const ENDING: [string, string[], object][] = [["end_admission", ["core:not_owner", "channel:approval_needs_session"], { p_reason: "act race" }],
-  ["god_change", ["god:not_owner"], { p_fields: { admitted_at: null } }]];
+  ["god_change", ["god:not_owner", "channel:approval_needs_session"], { p_fields: { admitted_at: null } }]];
 describe.skipIf(!REMOTE).each(ENDING)("an act of %s that ends an admission, and a membership that starts while it runs (staging; review of 736ca8df8, L-a)", (op, codes, input) => {
   it("the act refuses god:subject_stale, changes nothing and stays proposed", async () => {
     const p = (await db.query<{ id: string }>(`insert into projects (name, created_by) values ('act race', $1) returning id`, [U.stephen])).rows[0].id;

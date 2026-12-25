@@ -73,7 +73,7 @@ describe("the statement screen (PGlite)", () => {
   it("review 1a M-1: an act that is out of date shows no approval text, only the line to cancel it; My work says to decide on it, true in both states", async () => {
     const [{ name: before }] = (await state.db!.query<{ name: string }>(`select name from projects where id = $1`, [state.project])).rows;
     const sub = (await state.db!.query<{ s: string }>(`select god_subject_sha256('projects', $1) as s`, [state.project])).rows[0].s;
-    const d = await rpc("propose_god_act", ["god_delete", JSON.stringify(["C-26"]), "projects", state.project, sub, "{}", null, null, U.stephen, randomUUID()]);
+    const d = await rpc("propose_god_act", ["god_delete", JSON.stringify(["C-26", "channel:approval_needs_session"]), "projects", state.project, sub, "{}", null, null, U.stephen, randomUUID()]);
     // the sentence that My work shows (groupQueue), not the view's label (review 2 M-1 of batch D2; AC-66: the act is the primary action)
     const item = async () => groupQueue(await rpc("resume_view", [U.stephen]) as unknown as QueueView, () => "")["your turn"]
       .find((w) => w.href === `/god/acts/${d.act_id}`);
@@ -107,7 +107,7 @@ describe("the statement screen (PGlite)", () => {
     let d: { act_id: string; statement: string };
     try {
       const sub = (await state.db!.query<{ s: string }>(`select god_subject_sha256('projects', $1) as s`, [state.project])).rows[0].s;
-      d = await rpc("propose_god_act", ["god_delete", JSON.stringify(["C-26"]), "projects", state.project, sub, "{}", null, null, U.stephen, randomUUID()]);
+      d = await rpc("propose_god_act", ["god_delete", JSON.stringify(["C-26", "channel:approval_needs_session"]), "projects", state.project, sub, "{}", null, null, U.stephen, randomUUID()]);
     } finally {
       await state.db!.query(`update projects set name = $1 where id = $2`, [before, state.project]);
       await state.db!.query(`update users set display_name = $1 where id = $2`, [demoName, U.demo]);
@@ -147,7 +147,7 @@ describe("the statement screen (PGlite)", () => {
       await state.db!.query(`update projects set name = $1 where id = $2`, [names.project, state.project]);
       await setName(U.demo, names.member); await setName(U.stephen, names.holder); await setName(U.outsider, names.person);
       const psub = (await state.db!.query<{ s: string }>(`select god_subject_sha256('projects', $1) as s`, [state.project])).rows[0].s;
-      const d = await rpc("propose_god_act", ["god_delete", JSON.stringify(["C-26"]), "projects", state.project, psub, "{}", null, null, U.stephen, randomUUID()]);
+      const d = await rpc("propose_god_act", ["god_delete", JSON.stringify(["C-26", "channel:approval_needs_session"]), "projects", state.project, psub, "{}", null, null, U.stephen, randomUUID()]);
       // the person the subject is: the holder's own record (the only users subject an act names since T-GOD02-04a review round 1)
       const usub = (await state.db!.query<{ s: string }>(`select god_subject_sha256('users', $1) as s`, [U.stephen])).rows[0].s;
       const g = await rpc("propose_god_act", ["set_notice_setting", JSON.stringify(["C-26"]), "users", U.stephen, usub, JSON.stringify({ p_on: true }), null, null, U.stephen, randomUUID()]);

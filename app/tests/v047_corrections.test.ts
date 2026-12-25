@@ -6,6 +6,7 @@
 import { describe, it, expect, beforeAll } from "vitest";
 import { randomUUID } from "node:crypto";
 import { authStandIn, open, seed, withRollback, U, type Db } from "./db";
+import { teamFixtures } from "./team-fixtures";
 import { credentialDigest, newCredential } from "@/domain/identities";
 import { GOD_MEMBERSHIP_SEND_REFUSES, GOD_UNDO_RECORDED } from "@/domain/god";
 import { CHANNELS, RULE_RECORDS } from "@/domain/channels";
@@ -17,7 +18,8 @@ const q = <T = Record<string, unknown>>(sql: string, p: unknown[] = []) => db.qu
 const rpc = async (fn: string, args: unknown[]): Promise<any> => (await q<{ r: unknown }>(`select ${fn}(${args.map((_, i) => `$${i + 1}`).join(",")}) as r`, args))[0].r;
 const outcome = (p: Promise<unknown>) => p.then(() => "ran", (e: Error) => e.message);
 const NEEDS_SESSION = /^ERR_FORBIDDEN: \[channel:approval_needs_session\]/;
-const NAME_THE_CODE = /^ERR_UNPROCESSABLE: \[core:input_shape\] .*has the effect of an act that is done only in the signed-in browser session \(channel:approval_needs_session\)/;
+// the effect of the act, or an owner's act of a shared function by its name (revision v0.44)
+const NAME_THE_CODE = /^ERR_UNPROCESSABLE: \[core:input_shape\] .*(has the effect of an act that is done only in the signed-in browser session|is an approval) \(channel:approval_needs_session\)/;
 const CODE = "channel:approval_needs_session";
 
 /** A proposal by Demo, a holder of GOD who is a person and not S. */
@@ -28,7 +30,7 @@ const propose = async (operation: string, kind: string, id: string, args: Record
 const change = (kind: string, id: string, fields: Record<string, unknown>, codes?: string[]) => propose("god_change", kind, id, { p_fields: fields }, codes);
 const membership = async (p: string, u: string) => (await q<{ id: string }>(`select id from memberships where project_id = $1 and user_id = $2 and effective_to is null`, [p, u]))[0]?.id;
 const attestation = async (owner: string) => {
-  const device = (await q<{ id: string }>(`insert into devices (user_id, name, token_hash) values ($1, 'station', $2) returning id`, [owner, randomUUID()]))[0].id;
+  const device = (await q<{ id: string }>(`insert into devices (user_id, name, token_hash) values ($1, 'station', $2) returning id`, [owner, credentialDigest(randomUUID())]))[0].id;
   return (await q<{ id: string }>(`insert into device_attestations (device_id, runtime, config_sha256, statements, attested_by, request_id) values ($1, 'r', $2, '{}', $3, $4) returning id`,
     [device, "a".repeat(64), owner, rid()]))[0].id;
 };
@@ -36,8 +38,11 @@ const undone = (what: () => Promise<void>) => withRollback(db, what);
 
 beforeAll(async () => {
   db = await open(); project = (await seed(db)).project; await authStandIn(db);
+  const t = teamFixtures(() => db); const more = async (p: string) => {   // so the removal of one member keeps the case of the project
+    for (let i = 0; i < 3; i++) await q(`insert into memberships (project_id, user_id, created_by) values ($1, $2, $3)`, [p, await t.person(), U.stephen]); };
+  await more(project);
   // a project whose approver is Demo, and an agent account
-  theirs = (await rpc("create_project", ["Theirs", U.demo, U.stephen, rid()])).project_id;
+  theirs = (await rpc("create_project", ["Theirs", U.demo, U.stephen, rid()])).project_id; await more(theirs);
   agent = (await rpc("register_service_identity", [`agent ${randomUUID().slice(0, 8)}`, U.stephen, false, "agent", new Date(Date.now() + 864e5).toISOString(),
     credentialDigest(newCredential()), U.stephen, rid(), "session"])).identity_id;
   await rpc("grant_god", [U.demo, U.stephen, rid()]);
@@ -150,16 +155,24 @@ describe("the effect of a GOD act decides if it names the session-only rule (REQ
       expect((await q<{ r: boolean }>(`select god_record_has_rule_effect('memberships', $1, null, $2) as r`, [m, U.stephen]))[0].r).toBe(false);
     });
   });
-  it("a holder who is no longer the approver when the act applies is refused, and nothing changes", async () => {
+  it("an act without the code is stale when its effect needs the code at the approval: the owner of the device changed after the proposal", async () => {
+    await undone(async () => {
+      const id = await attestation(U.demo); const act = await propose("revoke_attestation", "device_attestations", id);
+      const reason = async () => (await q<{ r: string | null }>(`select god_act_stale_reason(a, $2) as r from god_acts a where a.id = $1`, [act.act_id, U.demo]))[0].r;
+      expect(await reason()).toBeNull();
+      await q(`update devices set user_id = $2 where id = (select device_id from device_attestations where id = $1)`, [id, U.stephen]);
+      expect(await reason()).toBe("statement_stale");
+      expect(await rpc("approve_god_act", [act.act_id, act.statement_sha256, U.demo, rid()])).toMatchObject({ status: "stale" });
+      expect(await q(`select revoked_at from device_attestations where id = $1`, [id])).toEqual([{ revoked_at: null }]);
+    });
+  });
+  it("a holder who is no longer the approver at the approval: the act is stale, and nothing changes", async () => {
     await undone(async () => {
       await rpc("add_member", [theirs, U.outsider, U.demo, rid()]);
       const id = await membership(theirs, U.outsider);
       const act = await propose("remove_member", "projects", theirs, { p_user: U.outsider }, ["sdd:not_approver"]);
       await rpc("appoint_approver", [theirs, U.stephen, U.stephen, rid()]);
-      await q("savepoint s");
-      const out = await outcome(rpc("approve_god_act", [act.act_id, act.statement_sha256, U.demo, rid()]));
-      await q("rollback to savepoint s");
-      expect(out).toMatch(/^ERR_UNPROCESSABLE: \[core:input_shape\] .*this act now has the effect of an act that is done only in the signed-in browser session/);
+      expect(await rpc("approve_god_act", [act.act_id, act.statement_sha256, U.demo, rid()])).toMatchObject({ status: "stale" });
       expect(await membership(theirs, U.outsider)).toBe(id);
     });
   });
@@ -184,7 +197,7 @@ describe("the file name of the constitution with Unicode case folding (REQ-INB-0
       if (/^[a-z.]+$/.test(f) && name.includes(f) && c !== 0x131) folds.push([ch, f]);   // U+0131 (dotless i) folds to itself
     }
     expect(folds.map(([ch]) => ch.codePointAt(0)!.toString(16))).toEqual(["17f", "fb05", "fb06"]);
-    const raise = (path: string, more = {}) => rpc("raise_request", ["approved_text_change", project, JSON.stringify({ path, sha256: "a".repeat(64), ...more }), U.stephen, rid()]);
+    const raise = (path: string, more = {}) => rpc("raise_request", ["approved_text_change", project, JSON.stringify({ path, sha256: "a".repeat(64), ...more }), "why", null, null, U.stephen, rid()]);
     for (const [ch, f] of folds) for (const path of [name.replace(f, ch), `docs/${name.toUpperCase().replace(f.toUpperCase(), ch)}`]) await undone(async () => {
       await q("savepoint s"); expect(await outcome(raise(path))).toMatch(/core:input_shape/); await q("rollback to savepoint s");
       expect(await outcome(raise(path, { constitution: true }))).toBe("ran");

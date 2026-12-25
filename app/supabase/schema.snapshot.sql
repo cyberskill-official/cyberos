@@ -7866,6 +7866,7 @@ begin
      or v_input is distinct from a.operation_input
      or (god_not_owner_cause(a.operation, a.subject_kind, a.subject_id, a.args) is not null   -- came under who is S since the proposal (DEC-370)
          and not ('god:not_owner' = any(a.rule_codes)))                                    -- unless the act names it (0177)
+     or (array_position(a.rule_codes, 'channel:approval_needs_session') is null and god_act_has_rule_effect(a.operation, a.subject_kind, a.subject_id, a.args, a.holder))   -- 0266
      or god_statement(a.holder, a.operation, a.rule_codes, a.subject_kind, a.subject_id, v_sha, a.args,
                       a.directing_user_id, a.unattended, v_input) is distinct from a.statement then
     return 'statement_stale';
@@ -10545,10 +10546,6 @@ begin
       when op.fn = any(array['grant_god', 'revoke_god', 'correct_god_entry', 'set_answerable_person']) then 'agent'
       when array_position(a.rule_codes, 'channel:approval_needs_session') is not null then 'session'
       else 'agent' end);
-  end if;
-  -- again when the act applies: the project's approver, or the owner of a device, can change after the proposal (revision v0.47)
-  if array_position(a.rule_codes, 'channel:approval_needs_session') is null and god_act_has_rule_effect(a.operation, a.subject_kind, a.subject_id, a.args, a.holder) then
-    raise exception 'ERR_UNPROCESSABLE: [core:input_shape] An input is not of the shape the operation takes: this act now has the effect of an act that is done only in the signed-in browser session (channel:approval_needs_session); propose it again and name that code' using errcode = 'P0001';
   end if;
   select string_agg(format('%I => %L', k, case jsonb_typeof(v) when 'null' then null when 'string' then v #>> '{}' else v::text end), ', ' order by k)
     into v_list from jsonb_each(v_args) e(k, v);

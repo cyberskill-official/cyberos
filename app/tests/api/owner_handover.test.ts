@@ -8,6 +8,7 @@
 // T-OWNER01-03 (ADR-015 point 2): the owner lock. A static part reads each database function; a part in one session runs the acts one
 // after the other; the part in two sessions needs a real Postgres.
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
+import { withSessionCode } from "../_session_code";
 import { randomUUID } from "node:crypto";
 import { writeSync } from "node:fs";
 import { boot, as, req, res, state, serverMock } from "./_harness";
@@ -342,7 +343,7 @@ const memberAct = (): Call => ({ what: "create_draft", sql: sql("create_draft", 
 async function proposed(holder: string, op: string, codes: string[], kind: string, id: string, args: Record<string, unknown> = {}): Promise<Call> {
   const a = JSON.stringify(args);
   const sha = (await q(`select god_act_subject_sha256($1, $2, $3, god_operation_input($1, $4::jsonb, $3)) as d`, [op, kind, id, a])).rows[0].d;
-  const p = (await q(`select propose_god_act($1, $2::jsonb, $3, $4, $5, $6::jsonb, null, null, $7, $8) as r`, [op, JSON.stringify(codes), kind, id, sha, a, holder, rid()])).rows[0].r as { act_id: string; statement_sha256: string };
+  const p = (await q(`select propose_god_act($1, $2::jsonb, $3, $4, $5, $6::jsonb, null, null, $7, $8) as r`, [op, JSON.stringify(await withSessionCode((s, p) => q(s, p).then((r) => r.rows), op, codes, kind, id, args, holder)), kind, id, sha, a, holder, rid()])).rows[0].r as { act_id: string; statement_sha256: string };
   return { what: `the approval of ${op} on ${kind}`, sql: sql("approve_god_act", 4), args: [p.act_id, p.statement_sha256, holder, rid()] };
 }
 /** The changes of the owner `s`. `holder` holds GOD and is not the owner. */

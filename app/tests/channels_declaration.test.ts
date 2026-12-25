@@ -377,9 +377,9 @@ describe("the GOD act runner, the proposal and the channel (REQ-CH-06; ADR-017 p
     expect(body).toMatch(/array_position\(v_codes, 'god:session_only'\) is null then\s+raise exception 'ERR_UNPROCESSABLE: \[core:input_shape\]/);
     expect(body).toMatch(/array_position\(v_codes, 'channel:approval_needs_session'\) is null then\s+raise exception 'ERR_UNPROCESSABLE: \[core:input_shape\]/);
     // the act of S of a shared function too (T-CH01-07)
-    // the effect of the act too, at the proposal and again when the act applies (revision v0.47, T-V047-01)
+    // the effect of the act too, at the proposal and again at the approval, in the one function that says if an act is stale (revision v0.47, T-V047-01)
     expect(body).toMatch(/array_position\(v_codes, 'channel:approval_needs_session'\) is null and god_act_has_rule_effect\(p_operation, p_subject_kind, p_subject_id, v_args, p_actor\) then/);
-    expect(routines.find((r) => r.fn === "god_run_operation")!.body).toMatch(/array_position\(a\.rule_codes, 'channel:approval_needs_session'\) is null and god_act_has_rule_effect\(a\.operation, a\.subject_kind, a\.subject_id, a\.args, a\.holder\) then/);
+    expect(routines.find((r) => r.fn === "god_act_stale_reason")!.body).toMatch(/array_position\(a\.rule_codes, 'channel:approval_needs_session'\) is null and god_act_has_rule_effect\(a\.operation, a\.subject_kind, a\.subject_id, a\.args, a\.holder\)\)/);
     expect(body).toMatch(/\]\)\s+or owner_act_of_shared\(op\.fn, p_actor, v_args\)\)\s+and array_position\(v_codes, 'channel:approval_needs_session'\) is null then/);
   });
 });

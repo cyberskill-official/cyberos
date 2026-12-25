@@ -11,13 +11,13 @@
 --          attestation of a device that the owner does not own. Each is done only in the signed-in browser session. The project's approver
 --          who is not the owner, and the owner of the device, keep the present way.
 -- G, GOD   god_act_has_rule_effect() says if a GOD act has the effect of an act of the rule of REQ-CH-06. propose_god_act refuses such an act
---          when it does not name channel:approval_needs_session. god_run_operation asks again when the act applies, because who the approver
+--          when it does not name channel:approval_needs_session. god_act_stale_reason asks again at the approval, because who the approver
 --          is can change after the proposal. god_rule_records() lists the records and the fields that carry such an effect. channels.ts
 --          (RULE_RECORDS) holds the same list, and tests/channels_declaration.test.ts holds the two equal.
 -- patch    The bodies change by patch, so that a change of another part to the same function stays. Each anchor must be found exactly
 --          one time, or the migration stops and changes nothing.
 --
--- An act that waits for its approval when this migration runs, and that has a new sentence in its statement, is stale: its holder proposes
+-- An act that waits for its approval when this migration runs, and that has a new sentence in its statement or an effect of the rule without its code, is stale: its holder proposes
 -- it again. No row changes.
 -- Rollback: this part is forward-only. To undo it, a later part patches the bodies back and drops the three new functions.
 
@@ -180,12 +180,11 @@ select v047_patch('propose_god_act(text, jsonb, text, text, text, jsonb, text, t
     raise exception 'ERR_UNPROCESSABLE: [core:input_shape] An input is not of the shape the operation takes: this act has the effect of an act that is done only in the signed-in browser session (channel:approval_needs_session); name that code' using errcode = 'P0001';
   end if;
   -- no person of the record approves this act: the grant's approver$a$);
-select v047_patch('god_run_operation(god_acts)',
-  E'  select string_agg(format(''%I => %L'', k,',
-  $a$  -- again when the act applies: the project's approver, or the owner of a device, can change after the proposal (revision v0.47)
-  if array_position(a.rule_codes, 'channel:approval_needs_session') is null and god_act_has_rule_effect(a.operation, a.subject_kind, a.subject_id, a.args, a.holder) then
-    raise exception 'ERR_UNPROCESSABLE: [core:input_shape] An input is not of the shape the operation takes: this act now has the effect of an act that is done only in the signed-in browser session (channel:approval_needs_session); propose it again and name that code' using errcode = 'P0001';
-  end if;
-  select string_agg(format('%I => %L', k,$a$);
+-- the act is stale when it has such an effect at the approval and does not name the code: the project's approver, or the owner of a device,
+-- can change after the proposal, and an act can wait since before this migration. The statement page, My work and approve_god_act read this
+select v047_patch('god_act_stale_reason(god_acts, uuid)',
+  $a$     or god_statement(a.holder, a.operation,$a$,
+  $a$     or (array_position(a.rule_codes, 'channel:approval_needs_session') is null and god_act_has_rule_effect(a.operation, a.subject_kind, a.subject_id, a.args, a.holder))   -- 0266
+     or god_statement(a.holder, a.operation,$a$);
 
 drop function v047_patch(text, text, text);

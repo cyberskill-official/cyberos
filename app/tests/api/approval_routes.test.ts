@@ -120,7 +120,7 @@ describe("the inventory: each writing function of S has a decision (REQ-CH-06; D
     const list: readonly string[] = APPROVAL_FUNCTIONS;
     for (const f of ["set_maintenance", "set_member_keys", "add_catalog_profile", "set_profile_enabled", "import_project_archive", "remove_member_by_owner", "record_release"])
       expect(list, f).toContain(f);
-    expect(Object.keys(SHARED_OWNER_FUNCTIONS).sort()).toEqual(["add_member", "remove_provider_key", "save_provider_key"]);
+    expect(Object.keys(SHARED_OWNER_FUNCTIONS).sort()).toEqual(["add_member", "remove_member", "remove_provider_key", "revoke_attestation", "save_provider_key"]);
   });
   it("no tool and no CLI command does one of these acts (REQ-CH-02, REQ-CH-06)", () => {
     for (const t of MODULES.flatMap((m) => m.tools ?? [])) expect(isApprovalRoute(t.method, t.route), t.name).toBe(false);

@@ -10,6 +10,7 @@
 // allowance. The runner's spending counts against the shared AI budget. The runner's states and refusal codes equal agents.ts's.
 // Security-sensitive (access rules and spending): reviewed at high effort.
 import { describe, it, expect, beforeAll, beforeEach } from "vitest";
+import { withSessionCode } from "../_session_code";
 import { randomUUID } from "node:crypto";
 import { vi } from "vitest";
 import { boot, as, ctx, res, state, serverMock } from "./_harness";
@@ -476,7 +477,7 @@ describe("the full path of a GOD act on each subject kind of the runner (review 
       await rpc("grant_god", [holder, U.stephen, rid()]);
       const subject = (await q<{ d: string }>(`select god_act_subject_sha256($1, $2, $3, god_operation_input($1, $4::jsonb, $3)) as d`,
         [op, kind, id, JSON.stringify(args)]))[0].d;
-      const act = await rpc("propose_god_act", [op, JSON.stringify(codes), kind, id, subject, JSON.stringify(args), null, null, holder, rid()]);
+      const act = await rpc("propose_god_act", [op, JSON.stringify(await withSessionCode(q, op, codes, kind, id, args, holder)), kind, id, subject, JSON.stringify(args), null, null, holder, rid()]);
       const applied = await rpc("approve_god_act", [act.act_id, act.statement_sha256, holder, rid()]);
       expect(applied, op).toMatchObject({ status: "applied", state: "applied" });
       result = applied.result;

@@ -9,6 +9,7 @@
 // email, so in remote mode each case's sign-in of the configured email gets a configured email of its own (ownerEmail); the two
 // cases that need two accounts of one email at once are PGlite only, each saying why.
 import { describe, it, expect, beforeAll, afterAll, afterEach } from "vitest";
+import { withSessionCode } from "./_session_code";
 import { randomUUID } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -1037,7 +1038,7 @@ describe.skipIf(REMOTE)("the lock-out drill (T-GOD03-08; AC-GOD-06, AC-65)", () 
     const act = async (actor: string, op: string, codes: string[], kind: string, id: string, args: Record<string, unknown> = {}) => {
       const a = JSON.stringify(args);
       const [{ d }] = await xq<{ d: string }>(`select god_act_subject_sha256($1, $2, $3, god_operation_input($1, $4::jsonb, $3)) as d`, [op, kind, id, a]);
-      const p = await xr("propose_god_act", [op, JSON.stringify(codes), kind, id, d, a, null, null, actor, rid()]);
+      const p = await xr("propose_god_act", [op, JSON.stringify(await withSessionCode(xq, op, codes, kind, id, args, actor)), kind, id, d, a, null, null, actor, rid()]);
       return xr("approve_god_act", [p.act_id, p.statement_sha256, actor, rid()]);
     };
     const owners = async () => (await xq<{ user_id: string }>(`select user_id from org_admins where effective_to is null`)).map((r) => r.user_id);
