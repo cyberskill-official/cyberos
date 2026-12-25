@@ -7,11 +7,12 @@
 //     one, before the test's statement is sent.
 //   - A connection that breaks while no statement runs does not stop the run: without a listener, Node ends the process with
 //     "Uncaught Exception". The pool drops an idle one, and a pinned one refuses its next statement, so its test fails.
-//   - The pool is small: fewer open connections for the pooler to drop.
+// The pool stays at eight connections: a race test of the owner lock (tests/api/owner_handover.test.ts) needs more than four at the
+// same time, and it timed out with four.
 import type { Pool, PoolClient, QueryResult } from "pg";
 
-/** The most connections of one test file: a race test holds three (withSessions) and reads through one more. */
-export const REMOTE_POOL_MAX = 4;
+/** The most connections of one test file. */
+export const REMOTE_POOL_MAX = 8;
 export const CONNECT_ATTEMPTS = 3;
 const IDLE_CHECK_MS = 1000;
 const WAIT_MS = 250;
