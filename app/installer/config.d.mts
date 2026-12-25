@@ -6,6 +6,7 @@ export type Connect = (url: string, opts: { ca: string; connectionTimeoutMillis?
 export declare class ConfigError extends Error { problems: Problem[] }
 export declare const FIELDS: Field[];
 export declare const OPTIONAL_GROUP: string[];
+export declare const FEED_GROUP: string[];
 export declare function parseConfigFile(text: string): Record<string, string>;
 export declare function readConfigFile(path: string, platform?: string): Record<string, string>;
 export declare function loadConfig(args?: { file?: Record<string, string>; env?: Record<string, string | undefined>; ask?: (field: Field) => Promise<string | undefined> }): Promise<Record<string, string>>;

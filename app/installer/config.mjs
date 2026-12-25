@@ -35,6 +35,8 @@ const httpsAddress = (raw) => {
   try { u = new URL(raw); } catch { return null; }
   return u.protocol !== "https:" || u.username || u.password || raw.includes("?") || raw.includes("#") ? null : raw;
 };
+/** A repository of an OCI registry, as RELEASE_FEED names it. */
+const REPOSITORY = /^[a-z0-9]+(?:(?:[._]|__|-+)[a-z0-9]+)*(?:\/[a-z0-9]+(?:(?:[._]|__|-+)[a-z0-9]+)*)*$/;
 /** A loopback, unspecified or numeric-shorthand host (127.1, 0.0.0.0, ::1, localhost): never an installation's database. It also
  *  refuses a trailing dot (localhost.), hexadecimal labels (0x7f.1, 0x7f000001) and the IPv4-compatible form ([::127.0.0.1], which
  *  normalizes to [::7f00:1]) (pr369-review-lows L-4). */
@@ -72,6 +74,7 @@ const NAMED_HOST = {
   NOTICE_SMTP_HOST: (v) => [v, { localhost: true }],
   NOTICE_FROM: (v) => [domainOf(v)],
   ENTITLEMENT_ENDPOINT: (v) => [new URL(v).hostname],
+  RELEASE_FEED: (v) => [new URL(v).hostname],
 };
 export const RESERVED_REASON = "is a reserved example name [installer:example_value] (example.com, example.net, example.org and their " +
   "subdomains, and names under .example, .test, .invalid and .localhost belong to no installation): give the installation's own value";
@@ -158,7 +161,14 @@ export const FIELDS = [
   // the entitlement fetch (T-ENT01-03; ADR-018 point 6): optional and on its own, no default, never asked for on a terminal
   { name: "ENTITLEMENT_ENDPOINT", optional: true, expect: "the issuer's entitlement endpoint, an https address with no user, query or fragment",
     check: httpsAddress },
+  // the release feed of the update check (T-ENT01-04; ADR-018 point 7): optional, both or none, no default, never asked for on a terminal
+  { name: "RELEASE_FEED", optional: true, expect: "the release feed, https://<registry>/<repository> with no user, query or fragment (with RELEASE_FEED_TOKEN)",
+    check: (v) => (httpsAddress(v) && REPOSITORY.test(new URL(v).pathname.slice(1)) && new URL(v).pathname.length <= 256 ? v : null) },
+  { name: "RELEASE_FEED_TOKEN", optional: true, secret: true, expect: "the read-only grant token of the release feed, one token without spaces (with RELEASE_FEED)",
+    check: (v) => (/^[A-Za-z0-9._~+/=-]{8,2000}$/.test(v) ? v : null) },
 ];
+/** The two values of the release feed, set together or not at all. */
+export const FEED_GROUP = ["RELEASE_FEED", "RELEASE_FEED_TOKEN"];
 /** The optional values that are set together or not at all: the five of the email notices. */
 export const OPTIONAL_GROUP = FIELDS.filter((f) => f.name.startsWith("NOTICE_")).map((f) => f.name);
 const BY_NAME = new Map(FIELDS.map((f) => [f.name, f]));
@@ -245,10 +255,12 @@ export async function loadConfig({ file = {}, env = {}, ask } = {}) {
     if (!v) { if (!f.optional) problems.push({ variable: f.name, reason: `is not set (${f.expect})` }); }
     else raw[f.name] = v;
   }
-  const someOptional = OPTIONAL_GROUP.filter((n) => n in raw || problems.some((p) => p.variable === n));
-  if (someOptional.length && someOptional.length < OPTIONAL_GROUP.length)
-    for (const n of OPTIONAL_GROUP.filter((x) => !someOptional.includes(x)))
-      problems.push({ variable: n, reason: `is not set (the five NOTICE_ values are set together or not at all: ${BY_NAME.get(n).expect})` });
+  for (const [group, words] of [[OPTIONAL_GROUP, "the five NOTICE_ values"], [FEED_GROUP, "RELEASE_FEED and RELEASE_FEED_TOKEN"]]) {
+    const some = group.filter((n) => n in raw || problems.some((p) => p.variable === n));
+    if (some.length && some.length < group.length)
+      for (const n of group.filter((x) => !some.includes(x)))
+        problems.push({ variable: n, reason: `is not set (${words} are set together or not at all: ${BY_NAME.get(n).expect})` });
+  }
   const values = {};
   for (const f of FIELDS) {
     if (!(f.name in raw)) continue;

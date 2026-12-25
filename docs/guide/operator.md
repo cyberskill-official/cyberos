@@ -6,7 +6,7 @@ upgrade, recovery (export, restore, drill), support diagnostics, the security se
 which versions are supported. Follow it in order the first time. You never need an SQL editor, a database console or a
 hand-edited JSON file.
 
-**One organization per installation.** An installation serves exactly one organization, on that organization's own Supabase and Vercel accounts. CyberSkill operates nothing in it, holds no account in it and receives nothing from it: the application sends no telemetry, no licence check and no update ping. The only exception is the daily entitlement fetch (section 15): it is off until the organization owner switches it on, and it sends only the installation id and the serial of the current entitlement file. A second organization needs a second installation.
+**One organization per installation.** An installation serves exactly one organization, on that organization's own Supabase and Vercel accounts. CyberSkill operates nothing in it, holds no account in it and receives nothing from it: the application sends no telemetry, no licence check and no update ping. There are two exceptions. Each is off until the organization owner switches it on. The daily entitlement fetch (section 15) sends only the installation id and the serial of the current entitlement file. The daily update check (section 6) sends only the grant token of your release access. A second organization needs a second installation.
 
 ## 1. What you need
 
@@ -123,6 +123,7 @@ configuration file and the hosting settings, never into a chat, ticket or email.
    | `PROVIDER_KEY_ENCRYPTION_KEY_CURRENT` | optional, with the one above: the version new keys are saved under, `1` at first; without both, each save, each removal and each use of an AI key answers that keys are unavailable, and nothing else changes |
    | `NOTICE_SMTP_HOST`, `NOTICE_SMTP_PORT`, `NOTICE_SMTP_USER`, `NOTICE_SMTP_PASSWORD`, `NOTICE_FROM` | optional, all five or none: your mail provider for email notices (section 13); `NOTICE_SMTP_PASSWORD` Type Secret |
    | `ENTITLEMENT_ENDPOINT` | optional, no default: the https address that the entitlement issuer gives for the daily entitlement fetch (section 15); without it the fetch sends nothing |
+   | `RELEASE_FEED`, `RELEASE_FEED_TOKEN` | optional, both or none, no default: the address and the grant token of the private release feed for the daily update check (section 6); mark the token as sensitive; without them the check sends nothing |
 
    The application refuses to start a page with a missing or malformed value and names it; it has no defaults. The optional key-encryption values are the exception: when they are absent or malformed, AI keys are unavailable, and nothing else changes. For a malformed value, the log names the variable. For an absent value, the log says nothing.
 
@@ -163,8 +164,10 @@ not echoed).
 | `NOTICE_SMTP_PASSWORD` | the SMTP password or sending key (*secret*), used exactly as written: quote it if it begins or ends with a space |
 | `NOTICE_FROM` | the sender address, on a domain your provider has verified |
 | `ENTITLEMENT_ENDPOINT` | optional: the https address that the entitlement issuer gives for the daily entitlement fetch (section 15) |
+| `RELEASE_FEED` | optional, with the one below: the address of the private release feed, `https://<registry>/<repository>` (section 6, "The update check") |
+| `RELEASE_FEED_TOKEN` | the read-only grant token of the release feed (*secret*) |
 
-The five NOTICE_ values are set together or not at all. The installer never asks for them or for `ENTITLEMENT_ENDPOINT` in a terminal.
+The five NOTICE_ values are set together or not at all. The two RELEASE_FEED values are also set together or not at all. The installer never asks for them or for `ENTITLEMENT_ENDPOINT` in a terminal.
 
 Before it uses them, the installer checks every value against the world: the application origin answers over HTTPS with a
 verified certificate, the Supabase project accepts both keys and they belong to that project, the database accepts a TLS
@@ -341,6 +344,16 @@ example during the stored files step, changed nothing, but its flag stays on and
 is refused for it (nothing was applied), and a new run is refused while the flag is on: the organization administrator ends it
 under Organization → Maintenance → "Recovery mode" with **End recovery**, then you run the upgrade
 again with a new `--backup` directory.
+
+**The update check.** The organization owner can turn on a daily check for a newer release (Organization > Maintenance > "Updates"). The check is off after an install. While it is on, the installation asks the release feed one time each day which releases exist, and the Updates section shows the newest one. The check downloads no release and installs nothing: an update is always your upgrade, as this section says.
+
+To give the installation its feed, set `RELEASE_FEED` and `RELEASE_FEED_TOKEN` in the Vercel project's production environment, mark the token as sensitive, and deploy again. The values come with your release access. While they are not set, the check asks nothing, and the Updates section says so. No release feed exists yet for this release, so leave both values out until CyberSkill gives you them.
+
+What leaves the installation: requests for the list of release names, and the grant token, which goes only to the address of the feed. The requests hold no installation id, no organization name, no installed release, no usage and no record. As for each request, the feed sees the network address that asks, and it can know from the token which grant asks.
+
+When a check fails, the Updates section shows the time and the reason, and the last good result stays with its own time. The reasons are: the feed could not be reached, did not answer in 20 seconds, did not accept the token, answered with an error, sent too large an answer, sent an answer that is not a list of releases, or named no release. The list of names is not signed. So a feed that gives false answers can hide a release or name one that does not exist, but it cannot install anything: the installer verifies the signature of each release (section 4). Compare the name with the release notes before you upgrade.
+
+The job is `/api/v1/cron/update-check`. Each run writes one log line with its outcome, and the line never holds the token.
 
 ## 7. Recover: export, restore, drill
 
@@ -637,7 +650,7 @@ outcome (`sent`, `smtp_refused`, `smtp_unreachable`, `smtp_timeout` or `address_
 
 CyberOS is made of modules: SDD (Spec-Driven Delivery) and EVOLVE in this release, around a core that is always on. The organization owner switches a module on or off on the Organization screen's Modules tab (organization owner guide, "Modules"); no installer command switches one, and you never need to. With an entitlement file that names SDD, a fresh installation has SDD on and EVOLVE off. An installation upgraded from the release before the modules keeps SDD on and has EVOLVE off when the upgrade installs a file that names SDD. Without a file that verifies, only the core is on (section 15). Switching off deletes nothing: every record of the module stays in the database.
 
-**Jobs.** The core's jobs run whatever the modules' states: the export (`/api/v1/cron/export`, every 30 minutes), the attachment mirror (`/api/v1/cron/mirror`, hourly), the health check (`/api/v1/ops/health-check`, every 15 minutes), and the GOD record check (`/api/v1/ops/god-check`, nightly), which verifies the GOD record's chain against the newest backup's head and raises a critical alert naming the first entry that does not match. The entitlement fetch (`/api/v1/cron/entitlement`, daily) is a core job too. It sends nothing while the organization owner's fetch switch is off (section 15). SDD's jobs, the AI requests (`/api/v1/cron/inference`), the email notices (`/api/v1/cron/notices`) and the nightly journal check (`/api/v1/ops/journal-check`), do no work while SDD is off: each run answers 200, so the scheduler does not retry, and logs `skipped: module sdd off`. The email notices send nothing then, and nothing afterwards for that time: switching SDD on replays nothing.
+**Jobs.** The core's jobs run whatever the modules' states: the export (`/api/v1/cron/export`, every 30 minutes), the attachment mirror (`/api/v1/cron/mirror`, hourly), the health check (`/api/v1/ops/health-check`, every 15 minutes), and the GOD record check (`/api/v1/ops/god-check`, nightly), which verifies the GOD record's chain against the newest backup's head and raises a critical alert naming the first entry that does not match. The entitlement fetch (`/api/v1/cron/entitlement`, daily) is a core job too. It sends nothing while the organization owner's fetch switch is off (section 15). The update check (`/api/v1/cron/update-check`, daily) is also a core job. It sends nothing while its switch is off (section 6). SDD's jobs, the AI requests (`/api/v1/cron/inference`), the email notices (`/api/v1/cron/notices`) and the nightly journal check (`/api/v1/ops/journal-check`), do no work while SDD is off: each run answers 200, so the scheduler does not retry, and logs `skipped: module sdd off`. The email notices send nothing then, and nothing afterwards for that time: switching SDD on replays nothing.
 
 **Backups and restore with a module off.** The export every 30 minutes and an upgrade's backup cover every table except the AI key table (section 7, "What a restore brings back"), the records of a module that is off included, and the history of the switches with them. A restore (section 7) loads every table the backup holds, whatever the modules' states in the backup or in the new project: the restore is one of the core's declared writers, run in your session as the database's owner, whose writes the module guard lets through. The restore keeps the switch history, not the states. A restore onto a new project makes a new installation id, so only the core is on after the restore, whatever the states in the backup (section 15). Install an entitlement file for the new id. Then the organization owner switches SDD on on the Modules tab to see the projects again. In a drill (section 7), check the people on Organization > People. To check the projects, install an entitlement file for the spare installation's id first, then the owner switches SDD on there.
 

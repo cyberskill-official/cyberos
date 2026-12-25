@@ -86,6 +86,7 @@ const CONTROLS: Array<[string, () => ReactNode, Array<Fill>, number, string?]> =
   ["Create project", () => createElement(A.CreateProjectForm, { users: USERS }), [input("Alpha")], 422, "core:not_admitted"],
   ["Require full separation", () => createElement(A.SeparationControl, { required: false }), [], 403, "team:not_owner"],
   ["Switch EVOLVE off", () => createElement(A.ModuleSwitch, { id: "evolve", name: "EVOLVE", state: "on" }), [], 403, "module:not_owner"],
+  ["Turn the update check off", () => createElement(A.UpdateCheckSwitch, { state: "on" }), [], 403, "core:not_owner"],
   ["Turn the entitlement fetch off", () => createElement(A.EntitlementFetchSwitch, { state: "on" }), [], 403, "core:not_owner"],
   ["Create project", () => createElement(A.CreateProjectForm, { users: USERS }), [input("Alpha")], 422, "core:record_missing"],
   ["Remove ben@example.test", roles({ remove: "ben" }), [], 404],

@@ -81,6 +81,8 @@ export const APPROVAL_FUNCTIONS = ["gate1_approve", "gate2_accept", "approve_god
   "grant_request", "decline_request",
   // T-ENT01-03: S's switch of the entitlement fetch (REQ-UPD-02, ADR-018 point 6)
   "set_entitlement_fetch",
+  // T-ENT01-04: the owner's switch of the update check (REQ-UPD-01, ADR-018 point 7)
+  "set_update_check",
   // T-RUN01-01: S sets a runner and its caps, and clears its stop switch (REQ-CH-06)
   "set_runner", "clear_runner_stop"] as const;
 /** The functions that refuse with the `god:` code `session_only` in place of approval_needs_session: these acts are session-only

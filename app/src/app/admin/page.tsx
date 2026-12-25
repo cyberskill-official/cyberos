@@ -15,13 +15,14 @@ import { DirectionTokenList } from "@/ui/DirectionTokens";
 import { isServiceCredentialState, SERVICE_CREDENTIAL_STATES } from "@/domain/god";
 import { identityName } from "@/domain/agents";
 import { ENTITLEMENT_REASON_TEXT } from "@/domain/entitlement";
-import { entitlementEndpointState, type EndpointState } from "@/config/installation";
-import { AddProfileForm, AdmissionEnd, AdmissionList, AnswerableControl, MemberKeyRemove, AttestationList, CreateProjectForm, GodToggle, IdentityControls, IdentityRegister, MaintenanceControl, MemberKeysControl, EntitlementFetchSwitch, ModuleSwitch, OrganizationKeyControl, OwnerHandover, OwnerRecoveryCancel, ProfileControl, ProjectRoles, RecoveryImportForm, SeparationControl, type AdminIdentity, type AdminUser } from "./AdminActions";
+import { entitlementEndpointState, releaseFeedState, runningRelease, type EndpointState } from "@/config/installation";
+import { AddProfileForm, AdmissionEnd, AdmissionList, AnswerableControl, MemberKeyRemove, AttestationList, CreateProjectForm, GodToggle, IdentityControls, IdentityRegister, MaintenanceControl, MemberKeysControl, EntitlementFetchSwitch, UpdateCheckSwitch, ModuleSwitch, OrganizationKeyControl, OwnerHandover, OwnerRecoveryCancel, ProfileControl, ProjectRoles, RecoveryImportForm, SeparationControl, type AdminIdentity, type AdminUser } from "./AdminActions";
 import { RevokeCredential } from "../connect/ConnectActions";
 import { SOURCE_TEXT, STATE_TEXT } from "../connect/text";
 import type { PairedCredentialAdminRow } from "@/domain/pairing";
 import { MODULES, PART_OPERATIONS, hiddenAt, moduleLabel, shownState } from "@/domain/modules";
 import { ModuleOffStatement, offScreen } from "@/ui/ModuleOff";
+import { CHECK_FAILURE_TEXT, openFailure, updateState, type UpdateCheckView } from "@/ops/update_check";
 import { when } from "@/ui/ItemList";
 import type { AgentAccountChoice, ProjectMember } from "@/domain/agents";
 import type { SeparationView, TeamStatementView } from "@/domain/team";
@@ -65,6 +66,10 @@ type EntitlementView = { file: { serial: number; modules: string[]; not_after: s
 const ENDPOINT_TEXT: Record<EndpointState, string | null> = { set: null,
   not_set: "No address of the issuer's endpoint is set on this installation. While that is so, the fetch asks nothing and sends nothing, also when it is on. Your operator installs each new file with the installer. If the issuer gives you an address, your operator sets it (operator guide, section 15).",
   malformed: "The address of the issuer's endpoint on this installation is not one that the fetch can use. While that is so, the fetch asks nothing and sends nothing, also when it is on. Your operator corrects the address (operator guide, section 15)." };
+/** What the Updates panel says of the feed's configuration: nothing when it is set. Without a usable one the check asks nothing. */
+const FEED_TEXT: Record<EndpointState, string | null> = { set: null,
+  not_set: "No release feed is set on this installation. While that is so, the check asks nothing and sends nothing, also when it is on. Your operator sets the feed's address and grant token (operator guide, section 6).",
+  malformed: "The release feed's address or grant token on this installation is not one that the check can use. While that is so, the check asks nothing and sends nothing, also when it is on. Your operator corrects them (operator guide, section 6)." };
 type SeedLoad = { loaded: false } | { loaded: true; bundle_sha256: string; source_commit: string; project: string; rows: Record<string, number>; loaded_at: string; loaded_by: string };
 
 // Organization administration for S (J-01; REQ-J01-02, AC-03, DEC-073; REC-AUDIT-004 F-053). Every control posts to an existing
@@ -97,6 +102,8 @@ export default async function AdminPage(props?: AdminProps) {
     return <div data-tab-panel role="region" aria-label={`${label} tab`} hidden={tab !== k}>{off ? <ModuleOffStatement hidden={off} /> : children}</div>; };
   const m = await loadView<MaintenanceState>("maintenance_view", {});
   const maint = "data" in m ? m.data : null;
+  const uv = await loadView<UpdateCheckView>("update_check_view", {});   // the update check's switch and stored result (T-ENT01-04)
+  const update = "data" in uv ? uv.data : null;
   // a part of a module that is off is neither shown nor read (review round 2, L3): the recovery imports, the attestations and the
   // full-separation setting are SDD's records
   const ri = ok(PART_OPERATIONS.recoveryImport) ? await loadView<{ imports: RecoveryImport[] }>("recovery_imports_view", {}) : null;
@@ -272,6 +279,11 @@ export default async function AdminPage(props?: AdminProps) {
           </>}
         </Panel>
       </section>
+      <section id="updates">
+        <Panel title="Updates">
+          {!update ? <p>The update check is unavailable right now; try again shortly.</p> : <Updates v={update} running={runningRelease()} feed={FEED_TEXT[releaseFeedState()]} />}
+        </Panel>
+      </section>
       {ok(PART_OPERATIONS.recoveryImport) && <section id="recovery-import">
         <Panel title="Recovery import">
           <p>Imports one project archive.</p>
@@ -336,6 +348,24 @@ export default async function AdminPage(props?: AdminProps) {
       </>)}
     </Shell>
   );
+}
+
+/** The Updates panel (REQ-UPD-01, AC-UPD-01; T-ENT01-04): the newest release of the last check that got an answer, with its time; a
+ *  later failure beside it; the switch. An older result stays on the screen while the check is off, and the panel says that it does
+ *  not change. Each value comes from the server; the comparison is updateState's. */
+function Updates({ v, running, feed }: { v: UpdateCheckView; running: string | null; feed: string | null }) {
+  const state = updateState(v, running), failed = openFailure(v);
+  return <>
+    {state === "update_available" ? <p><strong>Update available: release {v.newest}.</strong> This installation runs release {running}. Your operator installs an update with the installer (operator guide, section 6). CyberOS never installs it by itself.</p>
+      : state === "up_to_date" ? <p>No newer release: this installation runs release {running}, and the newest release in the feed is {v.newest}.</p>
+      : state === "own_release_unknown" ? <p>The newest release in the feed is <strong>{v.newest}</strong>. This installation does not know its own release, so it cannot say whether that release is newer. Your operator finds the installed release in the report of the last install or upgrade.</p>
+      : <p>No check has a result yet.</p>}
+    {v.succeeded_at ? <p>Result of the check of {when(v.succeeded_at)}.{v.state === "off" ? " The check is off, so this result does not change." : ""}</p> : null}
+    {failed ? <p>The check of {when(v.failed_at)} failed: {CHECK_FAILURE_TEXT[failed]}.{v.state === "on" && !feed ? " The next check is within one day." : ""}</p> : null}
+    <p>The update check is <strong>{v.state}</strong>. While it is on, this installation asks the release feed one time each day for the newest release. It sends the grant token of your release access, and nothing about this installation: no name, no id, no installed release, no usage and no record.</p>
+    {feed ? <p>{feed}</p> : null}
+    <UpdateCheckSwitch state={v.state} />
+  </>;
 }
 
 /** A key slot's state in plain words (REQ-KEY-07), loaded from the server; never a key. */

@@ -102,6 +102,7 @@ const STATEFUL = [
   "app/admin/AdminActions.tsx `/api/v1/admin/god/${isGod ? \"revocations\" : \"grants\"}`",
   "app/admin/AdminActions.tsx \"/api/v1/admin/separation\"",
   "app/admin/AdminActions.tsx `/api/v1/admin/modules/${id}`",
+  "app/admin/AdminActions.tsx \"/api/v1/admin/update-check\"",
   "app/admin/AdminActions.tsx \"/api/v1/admin/entitlement/fetch\"",
   "app/admin/AdminActions.tsx `/api/v1/projects/${projectId}/approver`",
   "app/admin/AdminActions.tsx `/api/v1/projects/${projectId}/members`",   // AddAgentAccount (REQ-AGT-02)

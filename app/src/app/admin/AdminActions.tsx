@@ -270,6 +270,28 @@ export function ModuleSwitch({ id, name, state }: { id: string; name: string; st
   );
 }
 
+/** The answer of the owner's switch of the update check in words (REQ-UPD-01; T-ENT01-04): the state the route answers. Exported for
+ *  the test. */
+export function updateCheckSwitched(data: unknown): string {
+  const d = (data ?? {}) as { status?: unknown; state?: unknown };
+  if (d.state !== "on" && d.state !== "off") return "The update check: the server did not say its state; the page shows it as stored.";
+  return d.status === "unchanged" ? `The update check was already ${d.state}; nothing changed.` : `The update check is now ${d.state}.`;
+}
+
+/** The owner turns the update check on or off (REQ-UPD-01, REQ-UPD-03; T-ENT01-04) on the Maintenance tab, its state loaded from the
+ *  server (update_check_view); a session-only act (REQ-CH-06), through the shared action hook as ModuleSwitch. */
+export function UpdateCheckSwitch({ state }: { state: "on" | "off" }) {
+  const { run, region, busy } = useAdminAction();
+  const next = state === "on" ? "off" : "on";
+  return (
+    <div>
+      <button disabled={busy} onClick={() => void run({ url: "/api/v1/admin/update-check", key: `update-check:${next}`, stateful: true, body: { state: next }, method: "PUT" }, (r) => updateCheckSwitched(r.data))}>
+        {`Turn the update check ${next}`}</button>
+      {region}
+    </div>
+  );
+}
+
 /** The answer of S's switch of the entitlement fetch in words (REQ-UPD-02; T-ENT01-03): the state the route answers. Exported for
  *  the test. */
 export function fetchSwitched(data: unknown): string {
