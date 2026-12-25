@@ -456,7 +456,8 @@ class Notes(unittest.TestCase):
         with unittest.mock.patch.object(sdd_note, "HERE", self.root):
             (self.root / sdd_note.CONFIG).write_text(json.dumps(good), encoding="utf-8"); self.assertEqual(sdd_note.release_config(), good)
             (self.root / sdd_note.CONFIG).write_text("{", encoding="utf-8")
-            self.assertEqual(self.send(self.note(), export=self.root / "x.txt")[2].code, "release-config"); self.assertFalse((self.root / "x.txt").exists())
+            _, out, err = self.send(self.note(), export=self.root / "x.txt")
+            self.assertEqual((err.code, out), ("release-config", ""), "refused before the preview, which the person would read for nothing"); self.assertFalse((self.root / "x.txt").exists())
 
     def test_one_email_address_as_the_application_reads_it(self):
         cases = json.loads((HERE.parents[1] / "app/tests/support/note_address_cases.json").read_text(encoding="utf-8"))
