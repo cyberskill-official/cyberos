@@ -8386,10 +8386,11 @@ AS $function$
   values
     ('admission',
      'Warning: this act ends the admission of the person. These end with it: the memberships, the approver and evidence reviewer roles, the override right, the paired workstations, the paired CLI and MCP credentials and the open pairing approvals, the waiting AI requests, and the person''s own AI keys. An agent identity that the person answers for keeps that person.',
-     'A later change can admit the person again, but it gives back none of what ended with the admission. Each of these needs a new act of its own. The override record keeps the fingerprint of the row as it was.'),
+     'A later change can admit the person again, but it gives back none of what ended with the admission. Each of them must be given again. The override record keeps the fingerprint of the row as it was.'),
     ('identity',
      'Warning: this act ends the agent identity. These end with it: its credentials, its memberships, its override right and its waiting AI requests.',
-     'A later change can bring the row back, but it gives back none of what ended with the identity. The override record keeps the fingerprint of the row as it was.')
+     'A later change can bring the row back, but it gives back none of what ended with the identity. The override record keeps the fingerprint of the row as it was.'),
+    ('owner', 'This person or identity is the organization owner. The override right that comes with that role does not end.', null)
 $function$;
 -- no EXECUTE beyond the owner: FUNCTION public.god_end_texts()
 
@@ -10254,6 +10255,9 @@ begin
   end if;
   v_ends := god_act_ends(p_operation, p_kind, p_id, p_args);   -- 0245: what ends beyond the subject record
   if v_ends is not null then v := v || (select t.effect from god_end_texts() t where t.ends = v_ends) || E'\n'; end if;
+  if (v_ends is not null or p_operation in ('end_admission', 'retire_service_identity')) and god_owner_holds(try_uuid(p_id)) then
+    v := v || (select t.effect from god_end_texts() t where t.ends = 'owner') || E'\n';
+  end if;
   if 'auditLoss' = any(v_risks) then
     v := v || 'Warning: this act deletes a part of the audit trail: override acts, direction tokens or entries of the request log. The override record keeps its own entries, each with its statement and fingerprints, but the deleted rows are gone. The way back is a restore from a backup made before this act.' || E'\n';
   end if;

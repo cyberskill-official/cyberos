@@ -184,18 +184,29 @@ describe("the statement of such an act (REQ-GOD-04)", () => {
     const d = parts((await propose("god_delete", ["god:not_owner"], "service_identities", a)).statement);
     expect(d.what).toContain(identity.effect); expect(d.undo).toContain(identity.undo); expect(d.undo).toContain(GOD_OPERATIONS.god_delete.undo);
   }));
+  it("says that the organization owner keeps the override right of that role, for each of the four acts, and the owner does keep it", () => withRollback(db, async () => {
+    const line = GOD_END_TEXT.owner.effect; const x = await f.person("Person X"); const a = await register("Agent A"); const session = "channel:approval_needs_session";
+    const statements = async (person: string, identity: string) => [await propose("god_change", ["god:not_owner"], "users", person, GONE), await propose("end_admission", ["god:not_owner", session], "users", person, { p_reason: "left" }),
+      await propose("god_change", ["god:not_owner"], "service_identities", identity, { p_fields: { retired_at: later(0), retired_by: holder } }), await propose("retire_service_identity", ["god:not_owner", "core:not_owner", session], "service_identities", identity)]
+      .map((p) => parts(p.statement).what.filter((l) => l === line).length);
+    expect(await statements(U.stephen, a)).toEqual([1, 1, 0, 0]);
+    const [o] = await q<{ id: string }>(`select id from org_admins where effective_to is null`);
+    await act("god_change", ["god:not_owner", "core:range_ended_once"], "org_admins", o.id, { p_fields: { user_id: a } });
+    expect(await statements(x, a)).toEqual([0, 0, 1, 1]);
+    await act("retire_service_identity", ["god:not_owner", "core:not_owner", session], "service_identities", a); expect(await rpc("is_current_god", [a])).toBe(true);
+  }));
   it("an act that ends nobody has none of these lines", () => withRollback(db, async () => {
     const x = await f.person("Person X"); const a = await register("Agent A"); const out = await f.person("Person Out"); await rpc("end_admission", [out, "left", U.stephen, rid()]);
     const texts = [admission.effect, admission.undo, identity.effect, identity.undo];
     for (const [kind, id, fields] of [["users", x, { display_name: "N" }], ["users", x, { admitted_at: later(-1000) }], ["users", out, { admitted_at: null }], ["service_identities", a, { name: "New Agent Name" }], ["service_identities", a, { user_id: a }]] as const) {
       const p = await propose("god_change", ["god:not_owner"], kind, id, { p_fields: fields });
-      for (const t of texts) expect(p.statement.split("\n"), JSON.stringify(fields)).not.toContain(t);
+      for (const t of [...texts, GOD_END_TEXT.owner.effect]) expect(p.statement.split("\n"), JSON.stringify(fields)).not.toContain(t);
       if (kind === "service_identities" || id === x) expect(p.statement).toContain(GOD_OPERATIONS.god_change.undo);
     }
   }));
   it("the lines in the database are the lines in god.ts, in plain words", async () => {
     expect(await q(`select ends, effect, undo from god_end_texts() order by ends`)).toEqual(Object.entries(GOD_END_TEXT).map(([ends, t]) => ({ ends, ...t })));
-    for (const t of Object.values(GOD_END_TEXT).flatMap((x) => Object.values(x))) { expect(t).not.toMatch(/\n|GOD/); expect(termUses(t), t).toEqual([]); }
+    for (const t of Object.values(GOD_END_TEXT).flatMap((x) => Object.values(x)).filter((x) => x !== null)) { expect(t).not.toMatch(/\n|GOD/); expect(termUses(t), t).toEqual([]); }
   });
   it("the text names each right that the function ends: a new write in the function needs a word in the text", () => {
     const body = (fn: string) => new RegExp(`FUNCTION public\\.${fn}\\([\\s\\S]*?AS \\$function\\$([\\s\\S]*?)\\$function\\$`).exec(readFileSync(join(__dirname, "../../supabase/schema.snapshot.sql"), "utf8"))![1].replace(/--.*$/gm, "");

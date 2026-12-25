@@ -330,10 +330,12 @@ export const GOD_RISK_TEXT = {
 export const GOD_END_TEXT = {
   admission: {
     effect: "Warning: this act ends the admission of the person. These end with it: the memberships, the approver and evidence reviewer roles, the override right, the paired workstations, the paired CLI and MCP credentials and the open pairing approvals, the waiting AI requests, and the person's own AI keys. An agent identity that the person answers for keeps that person.",
-    undo: "A later change can admit the person again, but it gives back none of what ended with the admission. Each of these needs a new act of its own. The override record keeps the fingerprint of the row as it was." },
+    undo: "A later change can admit the person again, but it gives back none of what ended with the admission. Each of them must be given again. The override record keeps the fingerprint of the row as it was." },
   identity: {
     effect: "Warning: this act ends the agent identity. These end with it: its credentials, its memberships, its override right and its waiting AI requests.",
     undo: "A later change can bring the row back, but it gives back none of what ended with the identity. The override record keeps the fingerprint of the row as it was." },
+  // one more line when the subject is the organization owner: no end reaches the holding of that role (REQ-GOD-01)
+  owner: { effect: "This person or identity is the organization owner. The override right that comes with that role does not end.", undo: null },
 } as const;
 /** The two risks that the application adds to each standing statement (REQ-GOD-03; T-GOD03-06): the database's god_standing_risks(). The
  *  screen shows them below the words of the granter, before the approval. */

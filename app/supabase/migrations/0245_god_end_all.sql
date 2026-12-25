@@ -6,6 +6,7 @@
 --    run by a GOD act that named core:person_is_approver left the assignment live, and a new appointment then answered "unchanged".
 -- 3. A GOD change that ends an admission names the three core: codes when they apply, as end_admission does (admission_end_refusal).
 -- 4. The statement of such an act names what ends, and says that a later change gives none of it back (god_end_texts).
+--    When the subject is the organization owner, the statement of each of the four acts says that the override right of that role stays.
 -- 5. god_act_subject_lock takes the locks of end_admission also for a GOD change of a users row (ADR-013 point 1).
 -- It replaces end_god_holding and god_holder_ended of migration 0240. No table changes, and no stored row changes except the two new rows of
 -- module_core_writers: what an earlier GOD change left live stays as it is.
@@ -161,16 +162,18 @@ language sql stable security definer set search_path = public as $$
 $$;
 revoke all on function god_act_ends(text, text, text, jsonb) from public, anon, authenticated, service_role;
 
--- The lines of the statement of such an act (god.ts GOD_END_TEXT).
+-- The lines of the statement of such an act (god.ts GOD_END_TEXT). 'owner' is one more line of the second part when the subject is the
+-- organization owner: the holding of that role has no row in god_holders, so no end reaches it (REQ-GOD-01).
 create function god_end_texts() returns table (ends text, effect text, undo text)
 language sql immutable set search_path = public as $$
   values
     ('admission',
      'Warning: this act ends the admission of the person. These end with it: the memberships, the approver and evidence reviewer roles, the override right, the paired workstations, the paired CLI and MCP credentials and the open pairing approvals, the waiting AI requests, and the person''s own AI keys. An agent identity that the person answers for keeps that person.',
-     'A later change can admit the person again, but it gives back none of what ended with the admission. Each of these needs a new act of its own. The override record keeps the fingerprint of the row as it was.'),
+     'A later change can admit the person again, but it gives back none of what ended with the admission. Each of them must be given again. The override record keeps the fingerprint of the row as it was.'),
     ('identity',
      'Warning: this act ends the agent identity. These end with it: its credentials, its memberships, its override right and its waiting AI requests.',
-     'A later change can bring the row back, but it gives back none of what ended with the identity. The override record keeps the fingerprint of the row as it was.')
+     'A later change can bring the row back, but it gives back none of what ended with the identity. The override record keeps the fingerprint of the row as it was.'),
+    ('owner', 'This person or identity is the organization owner. The override right that comes with that role does not end.', null)
 $$;
 revoke all on function god_end_texts() from public, anon, authenticated, service_role;
 
@@ -279,9 +282,9 @@ begin
 end $$;
 
 -- A GOD change of a users row can end the admission. So it takes the locks of end_admission: the owner's rows, the projects of the person,
--- then the users row FOR UPDATE (ADR-013 point 1, DEC-421). The same for the row of an identity, as retire_service_identity locks it. FOR
--- UPDATE holds back approve_pairing, redeem_pairing_code and other functions that lock the row FOR KEY SHARE. Without it, one of them could
--- write a new right after this act ended the rights.
+-- then the users row FOR UPDATE (ADR-013 point 1, DEC-421). The same for the row of an identity, as retire_service_identity locks it. The
+-- owner lock, which a GOD change and a GOD delete hold alone, keeps the other writers back. These row locks keep one lock order for each
+-- act that ends an admission or an identity.
 CREATE OR REPLACE FUNCTION public.god_act_subject_lock(p_fn text, p_change text, p_kind text, p_id text, p_at_approval boolean)
  RETURNS void
  LANGUAGE plpgsql
@@ -316,6 +319,9 @@ select migration_0245_patch('god_statement(uuid, text, text[], text, text, text,
   $a$  if 'auditLoss' = any(v_risks) then$a$,
   $a$  v_ends := god_act_ends(p_operation, p_kind, p_id, p_args);   -- 0245: what ends beyond the subject record
   if v_ends is not null then v := v || (select t.effect from god_end_texts() t where t.ends = v_ends) || E'\n'; end if;
+  if (v_ends is not null or p_operation in ('end_admission', 'retire_service_identity')) and god_owner_holds(try_uuid(p_id)) then
+    v := v || (select t.effect from god_end_texts() t where t.ends = 'owner') || E'\n';
+  end if;
   if 'auditLoss' = any(v_risks) then$a$);
 select migration_0245_patch('god_statement(uuid, text, text[], text, text, text, jsonb, uuid, boolean, jsonb)',
   $a$'3. Can it be undone' || E'\n' || op.undo || E'\n';$a$,
