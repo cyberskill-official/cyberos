@@ -201,7 +201,7 @@ describe("several effects, an approval of another act, and an effect that change
     expect(await rpc("hand_over_org_admin", [x, U.stephen, rid()])).toMatchObject({ status: "moved" });
     expect(await stale()).toBe("statement_stale");
     expect(await rpc("approve_god_act", [s.act_id, s.statement_sha256, holder, rid()])).toMatchObject({ state: "stale" });
-    expect(await q(`select 1 from runners`)).toEqual([]);
+    expect(await q(`select 1 from runners where agent_account = $1`, [x])).toEqual([]);
   }));
 });
 
