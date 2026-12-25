@@ -10960,6 +10960,16 @@ begin
   select * into v_job from inference_jobs where id = p_job;
   if not found then raise exception 'ERR_NOT_FOUND: [C-06-membership] This needs an admitted member of the project.' using errcode = 'P0002'; end if;   -- a missing record answers as the rule does, never set aside (DEC-160)
   if not is_current_member(v_job.project_id, p_actor) then if not god_set_aside_record('C-06-membership', 'inference_jobs', v_job.id) then raise exception 'ERR_NOT_FOUND: [C-06-membership] This needs an admitted member of the project.' using errcode = 'P0002'; end if; end if;
+  -- outside a window expire_jobs did this above, so nothing changes here (0265)
+  if v_job.status in ('queued', 'claimed') and v_job.expires_at < now() then v_job.status := 'expired';
+  elsif v_job.status = 'claimed' and v_job.lease_until < now() then
+    v_job.status := case when v_job.queue_act_id is not null then 'expired' else 'queued' end;
+    if v_job.status = 'queued' then v_job.device_id := null; v_job.identity_id := null; end if;
+  end if;
+  if v_job.status = 'queued' then
+    v_job.refusal_reason := inference_request_refusal(v_job.project_id, v_job.profile_id);
+    if v_job.refusal_reason is not null then v_job.status := 'refused'; v_job.expires_at := null; end if;
+  end if;
   select count(*), max(last_seen_at) into v_devices, v_seen from devices where user_id = v_job.created_by and revoked_at is null;
   v_connected := v_seen is not null and v_seen > now() - interval '45 seconds';
   v_cloud := exists (select 1 from profiles where id = v_job.profile_id and route_class = 'cloud');   -- sent by the server, never a workstation (0114)

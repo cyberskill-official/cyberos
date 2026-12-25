@@ -36,4 +36,19 @@ select state_gaps_patch('pair_device(text, text, text)', 'from pairing_codes whe
 select state_gaps_patch('export_snapshot()', '''not (x.used_at is null and x.expires_at > now())''', '''not public.pairing_code_open(x)''');
 select state_gaps_patch('export_snapshot()', '''and p.used_at is null and p.expires_at > now()))''', '''and public.pairing_code_open(p)))''');
 
+-- L-5: during a maintenance window no job is ended, because that is a write. The view then gives each job as expire_jobs leaves it after the
+-- window: a job past its end, or past its lease with its GOD act used, is expired. Another job past its lease waits again. A waiting job
+-- that expire_jobs refuses is refused.
+select state_gaps_patch('inference_job_view(uuid, uuid)', $a$  select count(*), max(last_seen_at) into v_devices, v_seen from devices$a$, $a$  -- outside a window expire_jobs did this above, so nothing changes here (0265)
+  if v_job.status in ('queued', 'claimed') and v_job.expires_at < now() then v_job.status := 'expired';
+  elsif v_job.status = 'claimed' and v_job.lease_until < now() then
+    v_job.status := case when v_job.queue_act_id is not null then 'expired' else 'queued' end;
+    if v_job.status = 'queued' then v_job.device_id := null; v_job.identity_id := null; end if;
+  end if;
+  if v_job.status = 'queued' then
+    v_job.refusal_reason := inference_request_refusal(v_job.project_id, v_job.profile_id);
+    if v_job.refusal_reason is not null then v_job.status := 'refused'; v_job.expires_at := null; end if;
+  end if;
+  select count(*), max(last_seen_at) into v_devices, v_seen from devices$a$);
+
 drop function state_gaps_patch(text, text, text, integer);
