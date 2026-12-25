@@ -96,4 +96,15 @@ alter table lessons add constraint lessons_adopted check ((status = 'adopted-in-
 alter table work_items add constraint work_items_closed check ((state in ('done', 'stopped')) = (closed_by is not null));
 alter table device_attestations add constraint device_attestations_revoked check ((revoked_at is null) = (revoked_by is null));
 
+-- L-9: a paired workstation names who revoked it, as an attestation and a paired credential do: the person, or the actor of the end of the
+-- admission. A row from before this part takes the actor from the log of revoke_device. A row with no such entry keeps an empty value ("not
+-- recorded"), so the constraint is NOT VALID.
+alter table devices add column revoked_by uuid references users(id);
+update devices d set revoked_by = (select l.actor_id from request_log l where l.operation = 'revoke_device' and l.response ->> 'device_id' = d.id::text
+                                     and l.response ->> 'status' = 'revoked' order by l.created_at limit 1)
+ where d.revoked_at is not null;
+alter table devices add constraint devices_revoked check ((revoked_at is null) = (revoked_by is null)) not valid;
+select state_gaps_patch('revoke_device(uuid, uuid, uuid)', 'update devices set revoked_at = now() where id = p_device', 'update devices set revoked_at = now(), revoked_by = p_actor where id = p_device');
+select state_gaps_patch('end_admission(uuid, text, uuid, uuid, text)', 'update devices set revoked_at = now() where user_id = p_user', 'update devices set revoked_at = now(), revoked_by = p_actor where user_id = p_user');
+
 drop function state_gaps_patch(text, text, text, integer);

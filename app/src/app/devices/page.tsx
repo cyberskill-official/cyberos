@@ -3,7 +3,7 @@ import { frameData } from "@/ui/load";
 import { currentUserId, transitionClient } from "@/db/server";
 import { when } from "@/ui/ItemList";
 import { Gate, Panel, Shell } from "@/ui/Shell";
-import { attestationEnds, noAttestationText } from "@/ui/attestation";
+import { attestationEnds, noAttestationText, revokedDeviceText } from "@/ui/attestation";
 import { AttestForm, DeviceControls, PairingCode, RefreshOnReturn, type CurrentAttestation } from "./DeviceActions";
 import { nextStep, workstationSteps } from "./steps";
 import { offScreen } from "@/ui/ModuleOff";
@@ -21,7 +21,7 @@ export default async function DevicesPage() {
   const readId = randomUUID();   // a new value for each read of this page (PairingCode, R2-L4)
   const { data: me, error: meError } = await db.from("users").select("admitted_at").eq("id", actorId).maybeSingle();
   if (meError) console.error("devices: user read failed:", meError.message);
-  const { data: devices, error } = await db.from("devices").select("id, name, paired_at, revoked_at, last_seen_at").eq("user_id", actorId).order("paired_at", { ascending: false });
+  const { data: devices, error } = await db.from("devices").select("id, name, paired_at, revoked_at, revoked_by, last_seen_at").eq("user_id", actorId).order("paired_at", { ascending: false });
   if (error) console.error("devices: read failed:", error.message);
   // The current attestation as the server judges it (current_attestation, 0031: not superseded or revoked, within its expiry and
   // at most 30 days old), so the page never calls one current that the server would not.
@@ -72,7 +72,7 @@ export default async function DevicesPage() {
             <li key={d.id as string}>
               <strong>{d.name as string}</strong> <small>paired {when(d.paired_at as string)}{d.last_seen_at ? `, last seen ${when(d.last_seen_at as string)}` : ""}</small>{" "}
               <details className="app-inline-block"><summary>device record</summary>device <code>{d.id as string}</code></details>
-              {d.revoked_at ? <> — revoked</> : <>
+              {d.revoked_at ? <> — {revokedDeviceText({ revoked_at: new Date(d.revoked_at as string).toISOString(), revoked_by: d.revoked_by as string | null }, actorId, when)}</> : <>
                 {" — "}{unknown.has(d.id as string) ? "attestation status unavailable right now" : a ? <>attested ({a.runtime}), valid until {until(a)}{" "}
                   <details className="app-inline-block"><summary>attestation record</summary>attestation {a.id}, configuration fingerprint <code>{a.config_sha256.slice(0, 12)}…</code></details></> : `${none.get(d.id as string)}: protected content cannot use it`}
                 <DeviceControls key={a?.id ?? "none"} deviceId={d.id as string} name={d.name as string} attestationId={a ? a.id : null} />

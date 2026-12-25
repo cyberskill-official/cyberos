@@ -544,6 +544,9 @@ CREATE TABLE public.devices (
   paired_at timestamp with time zone DEFAULT now() NOT NULL,
   revoked_at timestamp with time zone,
   last_seen_at timestamp with time zone,
+  revoked_by uuid,
+  CONSTRAINT devices_revoked CHECK (((revoked_at IS NULL) = (revoked_by IS NULL))) NOT VALID,
+  CONSTRAINT devices_revoked_by_fkey FOREIGN KEY (revoked_by) REFERENCES users(id),
   CONSTRAINT devices_user_id_fkey FOREIGN KEY (user_id) REFERENCES users(id),
   CONSTRAINT devices_pkey PRIMARY KEY (id),
   CONSTRAINT devices_token_hash_key UNIQUE (token_hash)
@@ -6113,7 +6116,7 @@ begin
     perform god_holding_entry('revocation', 'end_admission', h.user_id, h.granted_by, god_entry_approver(p_actor), 'god_holders', h.id);   -- REQ-GOD-01
     v_god := v_god + 1;
   end loop;
-  update devices set revoked_at = now() where user_id = p_user and revoked_at is null;
+  update devices set revoked_at = now(), revoked_by = p_actor where user_id = p_user and revoked_at is null;
   get diagnostics v_devices = row_count;
   -- the person's paired credentials and open approved pairings end with the admission (REQ-CH-03, REQ-KEY-09). Without this,
   -- a new admission of the same person makes an old credential valid again (security review of 08ac048bb). These row locks come
@@ -16439,7 +16442,7 @@ begin
   v_resp := replay(p_request_id, 'revoke_device', p_actor); if v_resp is not null then return v_resp; end if;   -- a second copy of this request that waited here gets the first answer
   if not found then raise exception 'ERR_NOT_FOUND: [sdd:not_device_owner] This is refused because only the person who paired a workstation acts on it and its confirmations. Ask that person.' using errcode = 'P0002'; end if;   -- a missing record answers as the rule does, never set aside (DEC-160)
   if exists (select 1 from devices where id = p_device and user_id <> p_actor) then if not god_set_aside('sdd:not_device_owner', 'devices', p_device) then raise exception 'ERR_NOT_FOUND: [sdd:not_device_owner] This is refused because only the person who paired a workstation acts on it and its confirmations. Ask that person.' using errcode = 'P0002'; end if; end if;
-  update devices set revoked_at = now() where id = p_device and revoked_at is null;
+  update devices set revoked_at = now(), revoked_by = p_actor where id = p_device and revoked_at is null;
   return log_and_return(p_request_id, 'revoke_device', p_actor, jsonb_build_object('status', 'revoked', 'device_id', p_device));
 end $function$;
 GRANT EXECUTE ON FUNCTION public.revoke_device(p_device uuid, p_actor uuid, p_request_id uuid) TO service_role;

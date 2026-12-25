@@ -41,3 +41,7 @@ export function noAttestationText(last: { attested_at: string; expires_at: strin
   if (last.revoked_at) return `attestation revoked ${when(last.revoked_at)} by ${last.revoked_by === actorId ? "you" : "an organization owner"}`;
   return `attestation expired ${when(attestationEnds(last))}`;
 }
+/** Why a paired workstation is revoked, for its owner: when, and by whom (devices.revoked_by, 0265). The end of an admission revokes each
+ *  workstation of the person. An act of a GOD holder can revoke it, too. An old row can have no name. */
+export const revokedDeviceText = (d: { revoked_at: string; revoked_by: string | null }, actorId: string, when: (at: string) => string): string =>
+  `revoked ${when(d.revoked_at)}${d.revoked_by ? ` by ${d.revoked_by === actorId ? "you" : "an organization owner or a GOD holder"}` : "; who did it is not recorded"}`;

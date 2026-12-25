@@ -28,6 +28,7 @@ const CASES: Array<{ table: string; name: string; valid?: false; good: Row[]; ba
   { table: "work_items", name: "work_items_closed", good: [{ state: "queued" }, { state: "working" }, { state: "done", closed_by: ID }, { state: "stopped", closed_by: ID }],
     bad: [{ state: "done" }, { state: "stopped" }, { state: "working", closed_by: ID }] },
   { table: "device_attestations", name: "device_attestations_revoked", good: [{ revoked_at: null }, { revoked_at: NOW, revoked_by: ID }], bad: [{ revoked_at: NOW }, { revoked_by: ID }] },
+  { table: "devices", name: "devices_revoked", valid: false, good: [{ revoked_at: null }, { revoked_at: NOW, revoked_by: ID }], bad: [{ revoked_at: NOW }, { revoked_by: ID }] },
 ];
 
 describe("a state and its columns agree in the database (state audit L-7, L-9)", () => {

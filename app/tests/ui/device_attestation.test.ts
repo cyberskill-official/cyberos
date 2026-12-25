@@ -10,7 +10,7 @@ vi.mock("@/db/server", () => serverMock());
 vi.mock("next/navigation", async (orig) => ({ ...(await orig<object>()), useRouter: () => ({ refresh: () => undefined, push: () => undefined }) }));
 import { AttestForm, DeviceControls, PairingCode } from "@/app/devices/DeviceActions";
 import DevicesPage from "@/app/devices/page";
-import { attestationEnds, attestationStatements, noAttestationText } from "@/ui/attestation";
+import { attestationEnds, attestationStatements, noAttestationText, revokedDeviceText } from "@/ui/attestation";
 import { AttestationList } from "@/app/admin/AdminActions";
 import { open, U } from "../db";
 
@@ -69,6 +69,12 @@ describe("why a device has no current attestation", () => {
     expect(noAttestationText(row({}), "me", at)).toBe("attestation expired at 2026-10-31T00:00:00.000Z");
     expect(attestationEnds(row({ expires_at: "2027-01-01T00:00:00.000Z" }))).toBe("2026-10-31T00:00:00.000Z");
   });
+  it("a revoked device names who revoked it, or says that it is not recorded (state audit L-9)", () => {
+    const text = (by: string | null) => revokedDeviceText({ revoked_at: "2026-10-05T00:00:00.000Z", revoked_by: by }, "me", at);
+    expect(text("me")).toBe("revoked at 2026-10-05T00:00:00.000Z by you");
+    expect(text("s")).toBe("revoked at 2026-10-05T00:00:00.000Z by an organization owner or a GOD holder");
+    expect(text(null)).toBe("revoked at 2026-10-05T00:00:00.000Z; who did it is not recorded");
+  });
   it("the owner's page says it per device", async () => {
     await boot();
     const h = (x: string) => createHash("sha256").update(x).digest("hex");
@@ -85,6 +91,7 @@ describe("why a device has no current attestation", () => {
     await state.db!.exec("begin; alter table device_attestations disable trigger device_attestations_guard");
     await state.db!.query(`update device_attestations set attested_at = now() - interval '31 days', expires_at = now() - interval '1 day' where id = $1`, [expired]);
     await state.db!.exec("alter table device_attestations enable trigger device_attestations_guard; commit");
+    await q("revoke_device", [await pair("gone-mac"), U.demo, randomUUID()]);
     as(U.demo);
     const html = renderToStaticMarkup(await DevicesPage());
     const line = (name: string) => html.slice(html.indexOf(`<strong>${name}</strong>`)).split("<button")[0];
@@ -93,5 +100,6 @@ describe("why a device has no current attestation", () => {
     expect(line("admin-revoked")).toMatch(/attestation revoked [^<]+ by an organization owner: protected content/);
     expect(line("expired-mac")).toMatch(/attestation expired [^<]+: protected content cannot use it/);
     expect(html).not.toContain("not attested, or the attestation expired");
+    expect(html.slice(html.indexOf("<strong>gone-mac</strong>")).split("</li>")[0]).toMatch(/revoked [^<]+ by you$/);
   });
 });
