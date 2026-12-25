@@ -16,7 +16,7 @@ import type { ApprovalRequest } from "@/app/api/v1/requests/_inbox";
 const { renderToStaticMarkup } = createRequire(import.meta.url)("react-dom/server") as { renderToStaticMarkup: (el: ReactElement) => string };
 const request: ApprovalRequest = { id: "r1", kind: "spending", project_id: null, subject: {}, subject_sha256: "a".repeat(64), package_id: null, delivery_id: null,
   reason: "why", if_granted: "it goes on", if_declined: "it stops", raised_by: "agent1", raised_by_name: "Agent", raised_at: "2026-12-08T10:00:00Z",
-  state: "pending", closed_at: null, granter: "s1", grants: [], as_holder: false };
+  state: "pending", stale_code: null, closed_at: null, granter: "s1", grants: [], as_holder: false };
 /** Presses the button of the list whose text is `text`, and gives what the list asked of the shared action hook. */
 function press(text: string) {
   let tree: ReactNode = null;

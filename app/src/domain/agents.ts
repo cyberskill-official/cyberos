@@ -51,10 +51,15 @@ export const GRANT_RECORD_KINDS = REQUEST_KINDS.filter((k): k is Exclude<Request
 
 /** The states of a request (ADR-019 point 2; REQ-INB-03). Only `pending` is open. A request whose subject digest no longer matches,
  *  or whose raiser no longer passes the checks of a new request, is `stale` and cannot be granted. A request for a gate is also `stale`
- *  while the gate refuses its subject because a newer approved revision exists (revision v0.43). A `declined` request of an act kind
+ *  while the gate refuses its subject because the subject is no longer the newest (STALE_CODES; revisions v0.43 and v0.46). A `declined` request of an act kind
  *  becomes `granted` when its act is recorded later, and its decline record stays (DEC-573). */
 export const REQUEST_STATES = ["pending", "granted", "declined", "withdrawn", "stale"] as const;
 export type RequestState = (typeof REQUEST_STATES)[number];
+/** Why a request is stale (request_json's stale_code; request_stale_code in the database, tested equal). The gate of the request refuses
+ *  the subject with the first two codes (god.ts GOD_SDD_CODES): a newer approved revision, or a later version of the delivery. The
+ *  third code is each other reason: the subject changed, or its raiser can no longer raise it (AGENT_CODES). */
+export const STALE_CODES = ["sdd:revision_superseded", "sdd:version_superseded", "agent:request_stale"] as const;
+export type StaleCode = (typeof STALE_CODES)[number];
 export const REQUEST_OPEN_STATES = ["pending"] as const satisfies readonly RequestState[];
 
 /** request_grants.decision (ADR-019 point 3; REQ-INB-02): a grant and a decline are recorded the same way. */

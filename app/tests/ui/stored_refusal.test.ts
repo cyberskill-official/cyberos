@@ -59,7 +59,7 @@ const STORED: Record<string, string> = {
 };
 /** Each storing function with a status from an expression, and what that status is. */
 const DYNAMIC: Record<string, string> = {
-  create_inference_request: "refused or queued; a refusal (402, 423) comes with status and no error",
+  create_inference_request: "refused, queued or ended; a refusal or an ended request (402, 423) comes with status and no error",
   current_question: "a field of a read row", delivery_view: "a field of a read row", export_review_bundle: "a field of a read row",
   handoff_source: "a field of a read row", import_project_archive: "a field of a claim row; the answer is imported",
   inference_job_view: "a field of a read row", package_view: "a field of a read row", project_view: "a field of a read row",

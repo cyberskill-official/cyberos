@@ -17,7 +17,7 @@ import { when } from "@/ui/ItemList";
 import { ModuleOffStatement } from "@/ui/ModuleStatement";
 import { hiddenAt, type ModuleStates } from "@/domain/modules";
 import type { ApprovalRequest } from "@/app/api/v1/requests/_inbox";
-import { isActKind, kindWords, stateWords } from "./words";
+import { STALE_CODE_WORDS, isActKind, kindWords, stateWords } from "./words";
 import { PRIMARY } from "@/ui/primary";
 
 /** The screen where the person makes the act of an act kind, or null when the request does not name one. */
@@ -107,7 +107,7 @@ export function RequestList({ requests, list, states }: { requests: ApprovalRequ
                 (x) => doneWords(x, "The request is withdrawn."))}>Withdraw this request</button></>}
             {list === "raised" && nobodyGrants(r) && <p>{nobodyGrants(r)}</p>}
             {declinedBefore(r) && <p>{declinedBefore(r)}</p>}
-            {r.state === "stale" && <p>Nobody can grant a stale request. The raiser raises a new request for the subject as it is now.</p>}
+            {r.state === "stale" && <p>{r.stale_code && <>{STALE_CODE_WORDS[r.stale_code]} (<code>{r.stale_code}</code>) </>}Nobody can grant a stale request. The raiser raises a new request for the subject as it is now.</p>}
           </li>);
       })}</ul>
       {region}

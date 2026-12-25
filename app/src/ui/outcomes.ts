@@ -89,7 +89,7 @@ export function gate2Refusal(r: Resp, cited: string, current: string | null): Ga
 export type Resp = { ok: boolean; status: number; data: unknown; reloadOnly?: boolean } | null;
 const field = (d: unknown, k: string): string | undefined => (d && typeof d === "object" && typeof (d as Record<string, unknown>)[k] === "string" ? (d as Record<string, string>)[k] : undefined);
 
-/** A captured inference request body (202 queued, 402 cap, 423 unavailable or paused) carries the request and the allowance. */
+/** A captured inference request body (202 queued, 402 cap, 423 unavailable, paused or ended) carries the request and the allowance. */
 function isCaptured(d: unknown): boolean {
   if (!d || typeof d !== "object") return false;
   const o = d as Record<string, unknown>;
