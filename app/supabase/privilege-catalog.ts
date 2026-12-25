@@ -810,5 +810,11 @@ export const NO_CLIENT_ACCESS: readonly NoClientEntry[] = [
   { kind: "function", object: "public.set_remote_mcp(text, uuid, uuid, text)", since: "0252",
     reason: "S's switch of remote MCP in the signed-in session (REQ-CH-04, REQ-CH-06); the service role's, called with the actor" },
   { kind: "function", object: "public.owner_act_of_shared(text, uuid, jsonb)", since: "0253",
-    reason: "whether a call of save_provider_key, remove_provider_key or add_member is the act of S (REQ-CH-06); called only by these functions and propose_god_act" },
+    reason: "whether a call of a function that serves S and another role is the act of S (REQ-CH-06; channels.ts SHARED_OWNER_FUNCTIONS); called only by these functions and propose_god_act" },
+  { kind: "function", object: "public.god_rule_records()", since: "0266",
+    reason: "the records that hold the result of an act of the rule (REQ-CH-06; channels.ts RULE_RECORDS); called only by god_record_has_rule_effect" },
+  { kind: "function", object: "public.god_record_has_rule_effect(text, text, jsonb, uuid)", since: "0266",
+    reason: "whether a change or a delete of a record has the effect of an act of the rule (REQ-CH-06); called only by god_act_has_rule_effect" },
+  { kind: "function", object: "public.god_act_has_rule_effect(text, text, text, jsonb, uuid)", since: "0266",
+    reason: "whether a GOD act has the effect of an act of the rule (REQ-CH-06); called only by propose_god_act and god_run_operation" },
 ];
