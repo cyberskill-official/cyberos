@@ -52,13 +52,13 @@ The texts make a loop. Every remaining Gate 2 waits for the review in the applic
 
 The coordinator gives a recommendation where the facts carry it, and puts it first; this plan does not decide.
 
-Q0. How can the review in the application start? Four ways: (It comes before R2 and R3. Its answer also says which installation, so no separate question asks that.)
+Q0. How can the review in the application start? It comes before R2 and R3. Its answer also says which installation, so no separate question asks that. There are four ways.
 - (a) The agent review stays a comment on the pull request, and in the repository's review files, until the first installation of CyberOS's own project runs; from then on each gate review goes into the application (the coordinator's recommendation). Lợi: the remaining Gate 2s do not wait; no rule of the first release changes. Hại: it changes the timing of DEC-604, so it needs your answer; the Gate 2s of SDD have their reviews outside the application.
 - (b) entitlement-issuer (a private repository, the real key, the smallest signing tool) and the production pushes come first, and the reviews start on production after that. Lợi: the reviews go into the real installation from the next Gate 2 that comes after. Hại: every remaining Gate 2 waits for entitlement-issuer and for about 150 migration pushes, each with your word, which cannot be undone; a fault there touches real data.
 - (c) The frozen release candidate of DEC-220 (3), installed for CyberOS's own project with the real key, and the final Gate 2s reviewed there. Lợi: it changes no decision; the installation is the same as a customer's. Hại: it waits for entitlement-issuer and for the frozen candidate, which holds EVOLVE complete and comes after the UI round (our reading of DEC-329 and DEC-220), so every remaining Gate 2 of SDD waits for EVOLVE too.
 - (d) A first release that holds only what the review needs, before the Gate 2s, installed for CyberOS's own project. Lợi: the reviews go into an installation that is the same as a customer's, without waiting for EVOLVE. Hại: it changes DEC-329 (the first release holds SDD and EVOLVE complete); it also needs entitlement-issuer first; a release with packages not yet accepted.
 
-R2 and R3 matter in each of the three ways, at the time the reviews move into the application. Under (a) they can wait until that time.
+R2 and R3 matter in each of the four ways, at the time the reviews move into the application. Under (a) they can wait until that time.
 
 R2. What data goes in?
 - The review only (the coordinator's recommendation: the full load changes the baseline). Lợi: no baseline change; the repository stays the record of the gates. Hại: each package needs a second Gate 1 in the application for a subject that you already approved; two places hold parts of one gate.
