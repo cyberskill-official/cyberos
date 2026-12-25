@@ -1,6 +1,6 @@
-# Messages and answers of Stephen of 2026-12-26 (evidence for DEC-597 to DEC-609)
+# Messages and answers of Stephen of 2026-12-26 (evidence for DEC-597 to DEC-613)
 
-This file gives Stephen's words exactly as he typed them in the chat of the coordinator session, and the text that he answered, and the questions of three AskUserQuestion calls with their options and his answers. Text is verbatim; nothing is translated or shortened.
+This file gives Stephen's words exactly as he typed them in the chat of the coordinator session, and the text that he answered, and the questions of four AskUserQuestion calls with their options and his answers. Text is verbatim; nothing is translated or shortened.
 
 ## Chat message, typed 00:30:22 +07 (17:30:22 UTC on 2026-12-25): DEC-597
 
@@ -172,3 +172,44 @@ Options:
 
 
 Answer: Bạn làm (Recommended)
+
+## AskUserQuestion toolu_0118J4d1UGBvoR6tSMVZdWcX: shown 02:08:26, answered 02:11:34 +07 (19:08:26 and 19:11:34 UTC on 2026-12-25)
+
+Three questions in one call, read from the coordinator session transcript. The questions and the options are the prepared question file word for word.
+
+### Question (Gate 1 v0.47): DEC-610 and DEC-611
+
+Gate 1 cho bản sửa đổi v0.47 (gói tại commit ee239964196c9b465141d3072669200d7282fae1; review độc lập 0 lỗi nặng, 0 trung bình, 0 nhẹ). Bản này sửa những chỗ mà việc xây và các lần review tìm ra, cộng hai câu trả lời của bạn. (1) Khi một AI giữ GOD bỏ qua quy tắc thành viên để gửi yêu cầu AI, yêu cầu vẫn bị từ chối lúc gửi; lời cảnh báo trước khi duyệt nay nói điều đó. (2) Yêu cầu nghiệm thu cho một phiên bản giao hàng cũ hiện "cũ", và mỗi yêu cầu cũ ghi lý do; ứng dụng đã làm vậy, chỉ sửa văn bản. (3) Nút ghi bằng chứng chỉ mời người có bằng chứng được tính (câu hỏi riêng bên dưới). (4) Bộ công cụ từ chối danh sách văn bản đã duyệt có mục ghi tên hiến chương mà không trỏ tới file nào. (5) Ghi chú phát hành chỉ ghi mã số công việc và mục đã đóng (theo lựa chọn của bạn). (6) Khi bạn vừa là chủ tổ chức vừa là người duyệt dự án, việc thêm tài khoản AI và gỡ thành viên của bạn vẫn chỉ làm trong trình duyệt; một việc GOD có cùng tác dụng cũng phải theo quy tắc đó, bất kể nó chạy cách nào; việc thu hồi xác nhận máy theo câu trả lời "Xác nhận máy" của bạn. (7) Bản lưu trọn bộ dự án (lối ra của khách khi hết giấy phép) nay thiếu phần lớn hồ sơ và mọi tệp đính kèm dù ghi "đầy đủ"; bản sửa đổi thêm việc xây để nó chứa đủ hồ sơ và tệp, đánh dấu rõ những gì bỏ ra và vì sao, trước Gate 2 của ENT-01. (8) Hiến chương v0.20: C-37 ghi bốn chuẩn mực cho mỗi PR có code và quy tắc không còn lỗi nhẹ nào mở khi ra bản Gate 2; các quy tắc này đã áp dụng hôm nay, nay được ghi vào hiến chương. Bạn có duyệt và chấp nhận hiến chương v0.20 không?
+
+Options:
+
+- Duyệt, nhận v0.20 (Recommended): Duyệt gói và chấp nhận hiến chương v0.20. Lợi: văn bản khớp với ứng dụng và với các quy tắc đang áp dụng; bản lưu cho khách được sửa trước Gate 2 của ENT-01; các việc xây nhỏ bắt đầu được. Hại: thêm hai việc xây (T-V047-01 và T-ENT01-07) trước các Gate 2 liên quan.
+- Không duyệt: Giữ văn bản hiện nay. Lợi: không thêm việc xây. Hại: văn bản và ứng dụng tiếp tục khác nhau ở các điểm trên; bản lưu cho khách vẫn thiếu hồ sơ dù ghi đầy đủ; hiến chương không ghi bốn chuẩn mực.
+
+
+Answer: Duyệt, nhận v0.20 (Recommended)
+
+### Question (Bằng chứng): DEC-613
+
+Khi bằng chứng đã ghi không được tính (tách hẳn vai trò), ứng dụng mời người review bằng chứng ghi bằng chứng. Hiện ứng dụng mời cả người không ghi được bằng chứng có tính, ví dụ người đã nộp phiên bản đó. Người đó bấm, rồi Gate 2 vẫn từ chối mà họ không biết vì sao. Chúng tôi đề xuất chỉ mời người có bằng chứng được tính, và trang giao hàng nói cần một người review bằng chứng khác. Bạn chọn cách nào?
+
+Options:
+
+- Chỉ mời người tính được (Recommended): Lợi: không ai làm việc vô ích, và lý do hiện rõ. Hại: một việc xây nhỏ, và sửa ba câu của văn bản đã duyệt.
+- Giữ như cũ: Lợi: không thêm việc. Hại: người không ghi được bằng chứng có tính vẫn thấy nút, và Gate 2 từ chối sau đó.
+
+
+Answer: Chỉ mời người tính được (Recommended)
+
+### Question (Tên người): DEC-612
+
+Khi giấy phép hết hạn, bản lưu trọn bộ dự án là lối ra duy nhất của khách. Hôm nay bản lưu này thiếu phần lớn hồ sơ (bàn giao, bằng chứng, đánh giá, tệp đính kèm) dù ghi là "đầy đủ"; việc sửa đã có trong bản sửa đổi này. Còn một điểm văn bản chưa quyết: các hồ sơ chỉ ghi mã số của người làm việc, nên người đọc ngoài ứng dụng không biết ai đã quyết. Bản lưu có ghi tên người không?
+
+Options:
+
+- Ghi tên, không ghi email (Recommended): Lợi: người đọc biết ai đã làm và đã quyết; ít dữ liệu cá nhân đi theo mỗi bản sao. Hại: hai người trùng tên khó phân biệt.
+- Ghi tên và email công việc: Lợi: phân biệt được từng người. Hại: địa chỉ liên lạc đi theo mọi bản sao của bản lưu.
+- Chỉ mã số: Lợi: không có dữ liệu cá nhân trong bản lưu. Hại: người đọc ngoài ứng dụng không biết ai đã quyết.
+
+
+Answer: Ghi tên và email công việc

@@ -1,10 +1,10 @@
-# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-609)
+# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-613)
 
 Tài liệu này viết lại các quyết định của dự án bằng ngôn ngữ kinh doanh, để bạn đọc và kiểm tra lại. Bản gốc có hiệu lực là sdd/records/decisions.md. Nếu hai bản khác nhau, bản gốc đúng. Bản này viết theo bản gốc ở commit ee23b8011, với DEC-512 đến DEC-525 thêm sau. Các DEC của các nhánh khác sẽ có số mới và có mục khi các nhánh đó được gộp. Mỗi DEC mới có một mục ở đây (DEC-515). Tài liệu này viết cho Stephen; "bạn" trong tài liệu là Stephen.
 
 Cách đọc: "Quy tắc" thay đổi cách người, agent hoặc sản phẩm hoạt động. "Bảo mật" là một quy tắc thay đổi rủi ro về bí mật, quyền hoặc tài khoản. "Ghi nhận" là kết quả review, phán quyết hoặc sự kiện, không có quy tắc mới. "Kỹ thuật nội bộ" không có ảnh hưởng mà người dùng thấy được. Bạn có thể bỏ qua hai loại sau.
 
-Số lượng: 389 quy tắc, 10 bảo mật, 166 ghi nhận, 44 kỹ thuật nội bộ. 266 mục còn hiệu lực, 216 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
+Số lượng: 391 quy tắc, 10 bảo mật, 168 ghi nhận, 44 kỹ thuật nội bộ. 268 mục còn hiệu lực, 216 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
 
 ## Nên xem lại trước (101 mục)
 
@@ -4385,4 +4385,40 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 - Đã quyết: Ngày 26/12 lúc 02:06, bạn chọn "Bạn làm" (phương án được đề xuất). Bạn đăng nhập và làm cả bốn bước; không dùng quyền GOD cho việc này.
 - Rủi ro: khoảng bốn bước của bạn ở mỗi Gate.
 - Nếu muốn đổi: Một AI giữ quyền GOD làm ba bước đầu. Lợi: một bước của bạn mỗi Gate. Hại: các AI làm ra sản phẩm cũng xử lý review của nó.
+- Nên xem lại: không
+
+### DEC-610 - Gate 1 duyệt bản sửa đổi v0.47
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Bản sửa đổi v0.47 sửa những chỗ mà việc xây và các lần review tìm ra, cộng các câu trả lời của bạn (ghi chú phát hành chỉ ghi mã số, bốn chuẩn mực trong C-37).
+- Đã quyết: Ngày 26/12 lúc 02:11, bạn chọn "Duyệt, nhận v0.20" (phương án được đề xuất) cho gói tại commit ee2399641. Review độc lập: 0 lỗi nặng, 0 trung bình, 0 nhẹ. Hai câu trả lời trong cùng lần hỏi (bằng chứng, tên người) hoàn tất các chỗ văn bản trỏ tới, nên không cần Gate 1 thứ hai.
+- Rủi ro: không có rủi ro mới; các việc xây đến sau.
+- Nếu muốn đổi: Không duyệt. Lợi: không có. Hại: các lỗi văn bản đã tìm ra vẫn còn.
+- Nên xem lại: không
+
+### DEC-611 - Chấp nhận hiến chương v0.20
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Bốn chuẩn mực cho mỗi PR có code, và quy tắc không còn lỗi nhẹ nào mở khi ra bản Gate 2, đã áp dụng nhưng chưa nằm trong hiến chương.
+- Đã quyết: Ngày 26/12 lúc 02:11, bạn chấp nhận hiến chương v0.20 cùng Gate 1 của v0.47. C-37 ghi các quy tắc này. Có hiệu lực khi PR mang quyết định này được ghép.
+- Rủi ro: không có; các quy tắc này đã áp dụng.
+- Nếu muốn đổi: Giữ chúng ngoài hiến chương. Lợi: không có. Hại: hiến chương nói ít hơn quy tắc đang áp dụng.
+- Nên xem lại: không
+
+### DEC-612 - Bản lưu trọn bộ dự án ghi tên và email công việc
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Các hồ sơ trong bản lưu trọn bộ dự án chỉ ghi mã số của người làm việc, nên người đọc ngoài ứng dụng không biết ai đã quyết.
+- Đã quyết: Ngày 26/12 lúc 02:11, bạn chọn "Ghi tên và email công việc" (không phải phương án được đề xuất). Bản lưu có một danh sách người: mỗi người có mã số trong hồ sơ của dự án có tên và email tài khoản, một lần; hồ sơ vẫn ghi mã số. Không có thông tin liên lạc khác. Tài khoản AI không có email. Trước khi xuất, người xuất thấy một câu nói rằng file có tên và email công việc. Theo cách chúng tôi hiểu: chưa văn bản nào cho xóa một người, nên danh sách ghi tên và email lúc xuất.
+- Rủi ro: địa chỉ liên lạc đi theo mọi bản sao của bản lưu.
+- Nếu muốn đổi: Chỉ ghi tên. Lợi: ít dữ liệu cá nhân hơn. Hại: hai người trùng tên khó phân biệt.
+- Nên xem lại: khi có văn bản về việc xóa dữ liệu của một người
+
+### DEC-613 - Chỉ mời người có bằng chứng được tính
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Khi bằng chứng đã ghi không được tính, ứng dụng mời cả người không ghi được bằng chứng có tính; họ bấm, rồi Gate 2 vẫn từ chối mà họ không biết vì sao.
+- Đã quyết: Ngày 26/12 lúc 02:11, bạn chọn "Chỉ mời người tính được" (phương án được đề xuất). Chỉ người review bằng chứng có bằng chứng được tính được mời; trang giao hàng nói cần một người review bằng chứng khác.
+- Rủi ro: không có rủi ro mới.
+- Nếu muốn đổi: Mời mọi người review bằng chứng. Lợi: không có. Hại: Gate 2 từ chối mà người đó không biết vì sao.
 - Nên xem lại: không
