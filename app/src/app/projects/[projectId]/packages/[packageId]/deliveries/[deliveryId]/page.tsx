@@ -19,7 +19,7 @@ import { Provenance, loadProvenances } from "@/ui/Provenance";
 import { IndependentReviewForm } from "@/ui/IndependentReviewForm";
 import type { IndependentReview } from "@/domain/independentReviews";
 import { PROOF_CONTRACT_REFUSALS } from "@/domain/source";
-import { TEAM_CODES, UNCOUNTED_PROOF_TEXT, type TeamCase } from "@/domain/team";
+import { REVIEWER_REFUSAL_TEXT, TEAM_CODES, UNCOUNTED_PROOF_TEXT, type TeamCase } from "@/domain/team";
 import { TeamLabel, type TeamLabelView } from "@/ui/TeamLabel";
 import { offScreen } from "@/ui/ModuleOff";
 import type { GodEntry, GodProjectEntries } from "@/ops/godRecord";
@@ -171,6 +171,7 @@ export default async function DeliveryPage({ params }: { params: Promise<{ proje
                 : <em>no proof by {prover} yet</em>}
               {/* the reason stands on a version that Gate 2 can still decide; a proof by direct request is stored and does not count */}
               {decidable && r.contract_refusal && <p>A proof of this run does not count at delivery acceptance (Gate 2): {PROOF_CONTRACT_REFUSALS[r.contract_refusal]}. A version that changes generated units needs a proof that counts. To get one, the project approver records a generation contract for this revision. Then the submitter submits a new version that names a run of that contract.</p>}
+              {decidable && r.reviewer_refusal && <p>{REVIEWER_REFUSAL_TEXT.lead} {REVIEWER_REFUSAL_TEXT.reasons[r.reviewer_refusal]}. {REVIEWER_REFUSAL_TEXT.way}</p>}
               {r.can_prove && <ProofActions run={r} place={i} generatedUnits={s.generated_scope.generated_units} primary={primaryProof(s) === r.id} />}</li>); })}</ul></>}
           {/* review_present: the review Gate 2 counts, by someone other than the current approver (C-11; 0109 own_review_present). It
               decides only an undecided version; a decided one lists its reviews, since its reviewer may be appointed approver later */}

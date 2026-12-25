@@ -2843,7 +2843,7 @@ CREATE SEQUENCE public.proofs_seq_seq AS bigint START 1 INCREMENT 1 MINVALUE 1 M
 CREATE SEQUENCE public.update_check_switches_seq_seq AS bigint START 1 INCREMENT 1 MINVALUE 1 MAXVALUE 9223372036854775807 OWNED BY update_check_switches.seq;
 
 -- ==============================================================================================================
--- Functions (648 names, 662 signatures): final definitions after all migrations
+-- Functions (649 names, 663 signatures): final definitions after all migrations
 -- ==============================================================================================================
 
 -- acceptance_blockers
@@ -5990,14 +5990,15 @@ begin
                           -- count at Gate 2, with the reason generation_proof_assessor_ok refuses it where one of its checks names it
                           'uncounted_proof', case when rp.proof_id is null and rp.uncounted is not null then
                                        (select jsonb_build_object('verdict', pf.verdict, 'assessor', (select email from users where id = pf.assessed_by), 'at', pf.created_at,
-                                          'reason', case when pf.assessed_by = s.submitter_id then 'submitter'
-                                                         when exists (select 1 from submission_declarations d where d.submission_id = s.id and d.human_id = pf.assessed_by) then 'declared'
-                                                         when not exists (select 1 from decisions d where d.submission_id = s.id and d.gate = 2)
-                                                              and is_current_approver(s.project_id, pf.assessed_by) then 'approver' end)
+                                          'reason', proof_person_refusal(rm.id, s.id, pf.assessed_by))
                                           from proofs pf where pf.id = rp.uncounted) end,
                           -- 0141 (T-TEAM01-12, DEC-335 answer 12): offered while this version has no proof that counts, by proof_offered
                           -- 0266 (REQ-J05-08): why no proof of this run counts at Gate 2, or null
                           'contract_refusal', proof_contract_refusal(rm.contract_id, s.id),
+                          -- 0268 (revision v0.47): full separation, while the version awaits a proof of this run: why the proof of the
+                          -- present evidence reviewer cannot count, so another evidence reviewer must record it; or null
+                          'reviewer_refusal', case when v_case = 'full' and rp.proof_id is null and proof_contract_refusal(rm.contract_id, s.id) is null
+                                                   then proof_person_refusal(rm.id, s.id, (current_evidence_reviewer(s.project_id)->>'user_id')::uuid) end,
                           'can_prove', proof_offered(rm.id, s.id, p_actor)) order by rm.created_at, rm.id)
                           -- 0126 (REQ-TEAM-04): full separation, run_reviewer_proof (the creator's proof skipped); one and two people, counted_proof
                           from submission_runs sr join run_manifests rm on rm.id = sr.run_manifest_id
@@ -7709,13 +7710,10 @@ begin
   if v_case <> 'full' then return coalesce(p_proof = counted_proof(v_run, p_submission), false); end if;
   return (
   select exists (select 1 from proofs p join submissions s on s.id = p_submission
-      where p.id = p_proof and p.project_id = s.project_id and p.assessed_by <> s.submitter_id
-        and not exists (select 1 from submission_declarations d where d.submission_id = s.id and d.human_id = p.assessed_by)
+      where p.id = p_proof and p.project_id = s.project_id
         and p.assessed_by = evidence_reviewer_at(s.project_id, p.created_at)   -- 0027: the evidence reviewer designated when the proof was recorded
-        -- 0102 (REC-AUDIT-005 H8, REQ-ACC-07): not the person who now holds the gate, asked while the version is undecided
-        and (exists (select 1 from decisions d where d.submission_id = s.id and d.gate = 2) or not is_current_approver(s.project_id, p.assessed_by))
-        -- 0131: not the run's creator; a creator's proof exists only when written under the one- or two-person case
-        and p.assessed_by <> (select rm.created_by from run_manifests rm where rm.id = p.run_manifest_id)));
+        -- 0268: not the submitter, a declared human, the person who now holds the gate (0102), or the run's creator (0131)
+        and proof_person_refusal(p.run_manifest_id, s.id, p.assessed_by) is null));
 end $function$;
 GRANT EXECUTE ON FUNCTION public.generation_proof_assessor_ok(p_proof uuid, p_submission uuid) TO service_role;
 
@@ -14707,6 +14705,9 @@ begin
   -- case can be the project's current-members case, lower than the package's)
   if v_rule->>'case' <> 'full'
      and (select team_case(s.package_id)->>'case' from submissions s where s.id = p_submission) <> 'full' then return true; end if;
+  -- 0268 (revision v0.47, AC-61): in full separation, nobody is offered a proof that Gate 2 does not count
+  if (select team_case(s.package_id)->>'case' from submissions s where s.id = p_submission) = 'full'
+     and proof_person_refusal(p_run, p_submission, p_actor) is not null then return false; end if;
   select project_id, created_by into v_project, v_creator from run_manifests where id = p_run;
   return p_actor is distinct from v_creator                                       -- never the run's creator (row 61)
      and coalesce(is_current_evidence_reviewer(v_project, p_actor), false)
@@ -14719,6 +14720,22 @@ begin
                       and pf.assessed_by = evidence_reviewer_at(pf.project_id, pf.created_at));
 end $function$;
 GRANT EXECUTE ON FUNCTION public.proof_offered(p_run uuid, p_submission uuid, p_actor uuid) TO service_role;
+
+-- proof_person_refusal
+CREATE OR REPLACE FUNCTION public.proof_person_refusal(p_run uuid, p_submission uuid, p_person uuid)
+ RETURNS text
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  select case when p_person = s.submitter_id then 'submitter'
+              when exists (select 1 from submission_declarations d where d.submission_id = s.id and d.human_id = p_person) then 'declared'
+              when not exists (select 1 from decisions d where d.submission_id = s.id and d.gate = 2)
+                   and is_current_approver(s.project_id, p_person) then 'approver'
+              when p_person = (select rm.created_by from run_manifests rm where rm.id = p_run) then 'creator' end
+    from submissions s where s.id = p_submission
+$function$;
+-- no EXECUTE beyond the owner: FUNCTION public.proof_person_refusal(p_run uuid, p_submission uuid, p_person uuid)
 
 -- proof_write_rule
 CREATE OR REPLACE FUNCTION public.proof_write_rule(p_run uuid, p_actor uuid)

@@ -1,10 +1,15 @@
--- CyberOS SDD - schema v0, part 268: the corrections of revision v0.47, items A, D and G (T-V047-01; spec section 27 REQ-CH-06, REQ-AI-14,
+-- CyberOS SDD - schema v0, part 268: the corrections of revision v0.47, items A, C, D and G (T-V047-01; spec section 27 REQ-CH-06, REQ-AI-14,
 -- REQ-KEY-06, REQ-GOD-04; REQ-INB-01; ADR-010 point 4; ADR-017 point 4; plan section 6 rows KEY-02 and CH-01; DEC-248 clauses 1 to 4). It depends on
--- 0253, 0261 and 0262. The number is provisional: it is taken as the next free one at merge. Security-sensitive (access rules): reviewed at
+-- 0253, 0261, 0262 and 0266. The number is provisional: it is taken as the next free one at merge. Security-sensitive (access rules): reviewed at
 -- high effort.
 --
 -- A        The statement of a GOD act that sets aside C-06-membership for an AI request says that the check before the send reads the
 --          membership again and refuses the request. The sentence is GOD_MEMBERSHIP_SEND_REFUSES in god.ts, and a test holds the two equal.
+-- C        proof_person_refusal() says why the proof of a person does not count for a version in full separation. The four checks were in
+--          generation_proof_assessor_ok, and delivery_view had a copy of three. Gate 2, the proof control and the home item (proof_offered)
+--          and the two reasons of the delivery page (delivery_view) now read this one function. In full separation the control is offered
+--          only to an evidence reviewer whose own proof can count (REQ-J05-08, REQ-TEAM-04, AC-61, AC-TEAM-03). reviewer_refusal of
+--          delivery_view says why the proof of the present evidence reviewer cannot count. No outcome of Gate 2 changes.
 -- D        raise_request() compares the file name of the constitution with full Unicode case folding, as the kit does. So a name such as
 --          con(U+017F)titution.md, which is the same file on a disk that folds case, needs the mark that sends the request to S.
 -- G, S     owner_act_of_shared() decides two more shared acts of the organization owner: the removal of a member, and the revocation of the
@@ -17,9 +22,9 @@
 -- patch    The bodies change by patch, so that a change of another part to the same function stays. Each anchor must be found exactly
 --          one time, or the migration stops and changes nothing.
 --
--- An act that waits for its approval when this migration runs, and that has a new sentence in its statement or an effect of the rule without its code, is stale: its holder proposes
--- it again. No row changes.
--- Rollback: this part is forward-only. To undo it, a later part patches the bodies back and drops the three new functions.
+-- An act can wait for its approval when this migration runs. It is stale when its statement has a new sentence, or when it has an effect of
+-- the rule and does not name its code. Its holder then proposes it again. No row changes.
+-- Rollback: this part is forward-only. To undo it, a later part patches the bodies back and drops the four new functions.
 
 create function v047_patch(p_fn text, p_old text, p_new text) returns void
 language plpgsql set search_path = public as $$
@@ -37,6 +42,55 @@ select v047_patch('god_statement(uuid, text, text[], text, text, text, jsonb, uu
   $a$(select rt.undo from god_rule_texts() rt where rt.code = c) || E'\n';$a$,
   $a$(select rt.undo from god_rule_texts() rt where rt.code = c)
          || case when p_operation = 'create_inference_request' and c = 'C-06-membership' then ' The act lets the request be created. The check before the send reads the membership again. If the holder is not a member of the project then, it refuses the request with sdd:requester_not_member, and no GOD act sets that code aside.' else '' end || E'\n';$a$);
+
+-- item C: the person whose proof can count -------------------------------------------------------------------------------------------
+-- null when the person's proof can count, or when there is no person. team.ts REVIEWER_REFUSAL_TEXT has a sentence for each reason,
+-- tested equal. A decided version does not ask who is the approver now (0102, REQ-ACC-07)
+create function proof_person_refusal(p_run uuid, p_submission uuid, p_person uuid) returns text
+language sql stable security definer set search_path = public as $$
+  select case when p_person = s.submitter_id then 'submitter'
+              when exists (select 1 from submission_declarations d where d.submission_id = s.id and d.human_id = p_person) then 'declared'
+              when not exists (select 1 from decisions d where d.submission_id = s.id and d.gate = 2)
+                   and is_current_approver(s.project_id, p_person) then 'approver'
+              when p_person = (select rm.created_by from run_manifests rm where rm.id = p_run) then 'creator' end
+    from submissions s where s.id = p_submission
+$$;
+revoke execute on function proof_person_refusal(uuid, uuid, uuid) from public, anon, authenticated, service_role;
+
+select v047_patch('generation_proof_assessor_ok(uuid, uuid)',
+  $a$and p.project_id = s.project_id and p.assessed_by <> s.submitter_id
+        and not exists (select 1 from submission_declarations d where d.submission_id = s.id and d.human_id = p.assessed_by)
+        and p.assessed_by = evidence$a$,
+  $a$and p.project_id = s.project_id
+        and p.assessed_by = evidence$a$);
+select v047_patch('generation_proof_assessor_ok(uuid, uuid)',
+  $a$        -- 0102 (REC-AUDIT-005 H8, REQ-ACC-07): not the person who now holds the gate, asked while the version is undecided
+        and (exists (select 1 from decisions d where d.submission_id = s.id and d.gate = 2) or not is_current_approver(s.project_id, p.assessed_by))
+        -- 0131: not the run's creator; a creator's proof exists only when written under the one- or two-person case
+        and p.assessed_by <> (select rm.created_by from run_manifests rm where rm.id = p.run_manifest_id)));$a$,
+  $a$        -- 0268: not the submitter, a declared human, the person who now holds the gate (0102), or the run's creator (0131)
+        and proof_person_refusal(p.run_manifest_id, s.id, p.assessed_by) is null));$a$);
+
+select v047_patch('proof_offered(uuid, uuid, uuid)',
+  $a$  select project_id, created_by into v_project, v_creator from run_manifests where id = p_run;$a$,
+  $a$  -- 0268 (revision v0.47, AC-61): in full separation, nobody is offered a proof that Gate 2 does not count
+  if (select team_case(s.package_id)->>'case' from submissions s where s.id = p_submission) = 'full'
+     and proof_person_refusal(p_run, p_submission, p_actor) is not null then return false; end if;
+  select project_id, created_by into v_project, v_creator from run_manifests where id = p_run;$a$);
+
+select v047_patch('delivery_view(uuid, uuid, text)',
+  $a$'reason', case when pf.assessed_by = s.submitter_id then 'submitter'
+                                                         when exists (select 1 from submission_declarations d where d.submission_id = s.id and d.human_id = pf.assessed_by) then 'declared'
+                                                         when not exists (select 1 from decisions d where d.submission_id = s.id and d.gate = 2)
+                                                              and is_current_approver(s.project_id, pf.assessed_by) then 'approver' end)$a$,
+  $a$'reason', proof_person_refusal(rm.id, s.id, pf.assessed_by))$a$);
+select v047_patch('delivery_view(uuid, uuid, text)',
+  $a$                          'can_prove', proof_offered(rm.id, s.id, p_actor))$a$,
+  $a$                          -- 0268 (revision v0.47): full separation, while the version awaits a proof of this run: why the proof of the
+                          -- present evidence reviewer cannot count, so another evidence reviewer must record it; or null
+                          'reviewer_refusal', case when v_case = 'full' and rp.proof_id is null and proof_contract_refusal(rm.contract_id, s.id) is null
+                                                   then proof_person_refusal(rm.id, s.id, (current_evidence_reviewer(s.project_id)->>'user_id')::uuid) end,
+                          'can_prove', proof_offered(rm.id, s.id, p_actor))$a$);
 
 -- item D: the file name of the constitution --------------------------------------------------------------------------------------------
 -- lower() with the collation "C" folds ASCII letters only. Three more characters fold to letters of this name: U+017F (long s) to "s",

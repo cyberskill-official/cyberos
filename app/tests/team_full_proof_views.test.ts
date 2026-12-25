@@ -10,12 +10,13 @@
 import { describe, it, expect, beforeAll } from "vitest";
 import { open, seed, U, type Db } from "./db";
 import { teamFixtures, rid } from "./team-fixtures";
+import { REVIEWER_REFUSAL_TEXT } from "@/domain/team";
 
 let db: Db;
 const t = teamFixtures(() => db);
 beforeAll(async () => { db = await open(); await seed(db); });
 
-type NamedRun = { id: string; proof: { verdict: string } | null; uncounted_proof: { verdict: string; reason: string | null } | null; can_prove: boolean };
+type NamedRun = { id: string; proof: { verdict: string } | null; uncounted_proof: { verdict: string; reason: string | null } | null; can_prove: boolean; reviewer_refusal: string | null };
 const named = async (delivery: string, run: string, actor: string) =>
   ((await t.rpc("delivery_view", [delivery, actor])).submissions[0].named_runs as NamedRun[]).find((r) => r.id === run)!;
 const proofItem = async (project: string, run: string, actor: string) => {
@@ -213,6 +214,60 @@ describe("full separation: the run awaits the proof that counts (row 61's dead e
     const p = await t.prove(run, D); const q = await t.prove(own, D);
     expect([await t.counted(run, vTwo), await t.counted(run, vFull), await t.counted(own, vTwo)]).toEqual([p.proof_id, null, q.proof_id]);
     expect([await offered(run, vFull, D), await offered(own, vTwo, D), await proofItems(project, D)]).toEqual([false, false, []]);   // review L-2
+  });
+
+  // T-V047-01, item C (revision v0.47; AC-61, AC-TEAM-03, REQ-TEAM-04): nobody is offered a proof that Gate 2 does not count
+  it.each(["submitter", "declared", "approver", "creator"] as const)("the evidence reviewer is the %s and has recorded no proof: no control and no item, the reason is given to each reader, and a direct request is as before", async (who) => {
+    const { A, B, C, D, E, project, pkg, rev, k, run } = await fiveRun();
+    await t.designate(project, who === "creator" ? D : B);
+    const sub = await t.submit(pkg, rev, who === "submitter" ? B : E, { declared: who === "declared" ? [B] : [C], runs: [run] });
+    if (who === "approver") {   // appoint_approver refuses this, so only a GOD act that sets aside sdd:separation_of_duties gives this state
+      await t.q(`update approver_assignments set effective_to = now() where project_id = $1 and effective_to is null`, [project]);
+      await t.q(`insert into approver_assignments (project_id, user_id, created_by) values ($1, $2, $3)`, [project, B, U.stephen]);
+    }
+    const reviewer = who === "creator" ? D : B;
+    expect(await t.one(`select evidence_reviewer_at($1, now()) as r`, [project])).toEqual({ r: reviewer });
+    expect(await offered(run, sub, reviewer)).toBe(false);
+    for (const x of [A, B, C, D, E]) {
+      expect(await both(project, sub.delivery, run, x)).toEqual([false, false]);
+      expect((await named(sub.delivery, run, x)).reviewer_refusal).toBe(who);
+    }
+    // record_proof does not change: it stores the proof, and refuses the run's creator only
+    if (who === "creator") await expect(t.prove(run, D)).rejects.toThrow(/ERR_/);
+    else { await t.prove(run, B); expect(await t.counted(run, sub)).toBeNull(); expect(await t.proofBlockers(sub, k, run)).toHaveLength(1); }
+    // another evidence reviewer whose own proof can count: both are offered, the reason ends, and Gate 2 counts the proof
+    if (who === "approver") {   // E submitted this version: refused too, for another reason
+      await t.designate(project, E); expect((await named(sub.delivery, run, A)).reviewer_refusal).toBe("submitter");
+    }
+    const able = { submitter: E, declared: C, approver: A, creator: B }[who];   // A is a member after B became the approver
+    await t.designate(project, able);
+    expect(await both(project, sub.delivery, run, able)).toEqual([true, true]);
+    expect((await named(sub.delivery, run, able)).reviewer_refusal).toBeNull();
+    const p = await t.prove(run, able);
+    expect(await t.counted(run, sub)).toBe(p.proof_id);
+    expect(await both(project, sub.delivery, run, able)).toEqual([false, false]);
+  });
+  it("an evidence reviewer whose proof counts, no evidence reviewer, and a decided version: no reason is given", async () => {
+    const { A, B, C, project, pkg, rev, k, run } = await fiveRun();
+    const sub = await t.submit(pkg, rev, C, { runs: [run] });
+    expect((await named(sub.delivery, run, A)).reviewer_refusal).toBeNull();                     // nobody is designated
+    await t.designate(project, B);
+    expect(await named(sub.delivery, run, B)).toMatchObject({ reviewer_refusal: null, can_prove: true });
+    await t.prove(run, B); await t.assess(sub, B); await t.accept(sub, A, { contract: k.contract_id, run });
+    await t.designate(project, C);
+    expect(await named(sub.delivery, run, A)).toMatchObject({ proof: { verdict: "pass" }, reviewer_refusal: null });
+    // who becomes the approver after the decision does not change what counted (REQ-ACC-07). The assignment is written as above
+    await t.q(`update approver_assignments set effective_to = now() where project_id = $1 and effective_to is null`, [project]);
+    await t.q(`insert into approver_assignments (project_id, user_id, created_by) values ($1, $2, $3)`, [project, B, U.stephen]);
+    expect((await t.one<{ r: string | null }>(`select proof_person_refusal($1, $2, $3) as r`, [run, sub.id, B])).r).toBeNull();
+    expect(await named(sub.delivery, run, A)).toMatchObject({ proof: { verdict: "pass" }, uncounted_proof: null });
+  });
+  it("one function gives the reasons, and Gate 2, the offer and the page read it; team.ts has a sentence for each", async () => {
+    const def = async (f: string) => (await t.one<{ d: string }>(`select pg_get_functiondef(oid) as d from pg_proc where proname = $1`, [f])).d;
+    expect([...(await def("proof_person_refusal")).matchAll(/then '([a-z_]+)'/g)].map((m) => m[1]).sort()).toEqual(Object.keys(REVIEWER_REFUSAL_TEXT.reasons).sort());
+    for (const f of ["generation_proof_assessor_ok", "proof_offered", "delivery_view"]) expect(await def(f)).toMatch(/proof_person_refusal\(/);
+    const grants = await t.q<{ g: string }>(`select grantee as g from information_schema.routine_privileges where routine_name = 'proof_person_refusal'`);
+    expect(grants.map((g) => g.g).filter((g) => ["anon", "authenticated", "service_role", "PUBLIC"].includes(g))).toEqual([]);
   });
 
   it("only the service role may ask proof_offered", async () => {
