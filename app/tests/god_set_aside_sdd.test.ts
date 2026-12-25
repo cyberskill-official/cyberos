@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { open, seed, withRollback, U, type Db } from "./db";
 import { GOD_CORE_CODES, GOD_NEVER_SET_ASIDE, GOD_NOT_A_RULE_CODES, GOD_NOT_OWNER_CAUSES, GOD_OPERATIONS, GOD_SDD_CODES,
   GOD_STATUS_NEVER_CODES, GOD_CODES, GOD_SEND_READS_AGAIN, GOD_UNDO_RECORDED, GOD_UNDO_SEND_REFUSES, declaredCodeSentence, godRuleCodes, statusRefusalAnswer } from "@/domain/god";
-import { INFERENCE_REFUSAL_CODES } from "@/domain/inference";
+import { INFERENCE_ANSWERS, INFERENCE_REFUSAL_CODES, inferenceHttpStatus } from "@/domain/inference";
 import { APPROVAL_FUNCTIONS } from "@/domain/channels";
 import { ENTITLEMENT_NEVER_SET_ASIDE } from "@/domain/entitlement";
 import { DomainError, fromPostgres } from "@/domain/errors";
@@ -655,11 +655,12 @@ describe("a set-aside that the send reads again (REQ-KEY-06; revision v0.45, ite
         const draft = (await status(`select create_draft($1, 'Again', $2, $3) as r`, [project, U.stephen, rid()])).draft_id as string;
         await q(`select save_draft($1, $2, 0, $3, $4, $5)`, [project, draft, JSON.stringify({ intent: "x" }), U.stephen, rid()]);
         const conv = (await status(`select start_conversation($1, $2, 'ctx', $3, $4) as r`, [project, draft, U.stephen, rid()])).conversation_id as string;
-        const profile = (await one<{ id: string }>(`insert into profiles (name, runtime, route_class, model_id, paid, est_cost_usd, enabled) values ($1, 'cloud:x', 'cloud', 'x-1', false, 0, $2) returning id`,
+        const profile = (await one<{ id: string }>(`insert into profiles (name, runtime, route_class, model_id, paid, est_cost_usd, enabled) values ($1, 'cloud:x', 'cloud', 'x-1', true, 0.01, $2) returning id`,
           [`again-${randomUUID().slice(0, 8)}`, code !== "profile_unavailable"])).id;
         await q(`insert into project_profiles (project_id, profile_id, selected_by) values ($1, $2, $3)`, [project, profile, U.stephen]);
         await q(`insert into provider_keys (id, profile_id, owner_kind, provider, state, ciphertext, nonce, kek_version, saved_by) values (gen_random_uuid(), $1, 'organization', 'x', $3, repeat('A', 40), repeat('B', 16), 1, $2)`,
           [profile, U.stephen, code === "key_invalid" ? "invalid" : "saved"]);
+        await q(`update org_policy set cap_usd = 5 where id = 1`);   // the job has a price, so its reservation is visible
         if (code === "ai_paused") await q(`insert into project_settings (project_id, ai_paused, paused_reason) values ($1, true, 'test') on conflict (project_id) do update set ai_paused = true, paused_reason = 'test'`, [project]);
         const create = () => status(`select create_inference_request($1, $2, 'discovery.propose', 'gen-draft-v1', $3, $4) as r`, [conv, profile, U.stephen, rid()]);
         const first = await create();
@@ -669,14 +670,26 @@ describe("a set-aside that the send reads again (REQ-KEY-06; revision v0.45, ite
           [JSON.stringify([`sdd:${code}`]), conv, digest, JSON.stringify({ p_profile: profile, p_operation: "discovery.propose", p_prompt_version: "gen-draft-v1" }), U.stephen, rid()]);
         expect(act.statement).toContain(`- sdd:${code}: ${GOD_UNDO_SEND_REFUSES}`);
         const done = await status(`select approve_god_act($1, $2, $3, $4) as r`, [act.act_id, act.statement_sha256, U.stephen, rid()]);
-        expect(done).toMatchObject({ status: "applied" });
+        // the answer gives the state that the job has, and never "refused", with which the act would undo itself (god-act-queued-answer)
+        const ends = code !== "key_invalid";
+        expect(done).toMatchObject({ status: "applied", result: { status: ends ? "ended" : "queued", reason: ends ? `sdd:${code}` : null,
+          key_source: ends ? null : "organization", paused_reason: code === "ai_paused" ? "test" : null } });
         const made = await q<{ id: string; status: string; refusal_reason: string | null }>(`select id, status, refusal_reason from inference_jobs where conversation_id = $1 and id <> $2`, [conv, first.job_id]);
         expect(made).toHaveLength(1);
         // a pause and an unavailable profile end the job already in the creation (reserve_allowance calls expire_jobs); a key only at the send
         expect(made[0]).toMatchObject(code === "key_invalid" ? { status: "queued", refusal_reason: null } : { status: "refused", refusal_reason: reason });
         expect(await one(`select cloud_job_refusal($1) as r`, [made[0].id])).toEqual({ r: reason });
+        // an ended job holds no money, and the answer's budget says so
+        expect(await one(`select status, amount_usd::float as usd from allowance_reservations where job_id = $1`, [made[0].id]))
+          .toEqual(ends ? { status: "released", usd: 0 } : { status: "reserved", usd: 0.01 });
+        const reserved = (await one<{ r: number }>(`select allowance_sum(current_period(), array['reserved'])::float as r`)).r;
+        expect(Number((done.result as { allowance: { reserved_usd: number } }).allowance.reserved_usd)).toBe(reserved);
       });
     });
+  it("an ended request is a captured answer of the route: 423, as a refusal with the same reason", () => {
+    const answer = { reason: "sdd:ai_paused", job_id: "j", request: {}, request_sha256: "0", allowance: { cap_usd: "0", reset_period: "month", period: "p", reserved_usd: "0", settled_usd: "0" } } as const;
+    expect(INFERENCE_ANSWERS.map((status) => inferenceHttpStatus({ ...answer, status }))).toEqual([202, 423, 423]);
+  });
   it("a code that the send does not read again keeps the plain note", () => {
     expect(godRuleCodes()["sdd:allowance_cap"].undo).toBe(GOD_UNDO_RECORDED);
   });
