@@ -12592,8 +12592,9 @@ CREATE OR REPLACE FUNCTION public.owner_act_of_shared(p_fn text, p_actor uuid, p
  SET search_path TO 'public'
 AS $function$
   select coalesce(case p_fn
-    when 'save_provider_key' then p_args->>'p_owner_kind' = 'organization'
-    when 'remove_provider_key' then p_args->>'p_owner_kind' = 'organization' or p_args->>'p_cause' = 'removed_by_s'
+    -- a kind or a cause that is null counts as the act of the owner, because the functions then ask for the owner's authority
+    when 'save_provider_key' then p_args->>'p_owner_kind' is distinct from 'member'
+    when 'remove_provider_key' then p_args->>'p_owner_kind' is distinct from 'member' or p_args->>'p_cause' is distinct from 'removed_by_owner'
     -- the owner's own path of add_member (ADR-019 point 1): an agent account, to any project
     when 'add_member' then is_org_admin(p_actor)
       and exists (select 1 from service_identities i where i.user_id = try_uuid(p_args->>'p_user') and i.purpose = 'agent')

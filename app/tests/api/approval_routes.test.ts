@@ -207,6 +207,13 @@ describe("the other role of a shared function keeps the present way (REQ-CH-06, 
     await expect(fn("save_provider_key", [randomUUID(), profile, "organization", "Y2lwaGVy", "bm9uY2U=", 1, U.demo, randomUUID(), "paired"])).rejects.toThrow(`[${NEEDS_SESSION}]`);
     expect(await fn("remove_provider_key", [profile, "member", U.stephen, "removed_by_owner", U.demo, randomUUID(), "paired"])).toEqual({ status: "refused", reason: "core:not_key_owner" });
   });
+  it("a removal with no kind or no cause counts as the act of S, so S's credential does not reach the key", async () => {
+    const profile = await cloud(), credential = await pair(U.demo); await allowMemberKeys(profile);
+    expect((await by(credential, saveOwnKey, "POST", "/api/v1/keys", { profileId: profile, key: KEY, requestId: randomUUID() })).body.status).toBe("saved");
+    for (const [kind, owner, cause] of [["member", U.demo, null], [null, U.demo, "removed_by_owner"], [null, null, null]])
+      await expect(fn("remove_provider_key", [profile, kind, owner, cause, U.stephen, randomUUID(), "paired"]), `${kind} ${cause}`).rejects.toThrow(`[${NEEDS_SESSION}]`);
+    expect(await q(`select owner_user from provider_keys where profile_id = $1`, [profile])).toEqual([{ owner_user: U.demo }]);
+  });
   it("add_member: the approver's credential adds a person and an agent account", async () => {
     const credential = await pair(U.demo), somebody = await person(), account = (await agentAccount()).id;
     for (const userId of [somebody, account]) {
