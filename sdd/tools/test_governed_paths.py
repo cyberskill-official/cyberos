@@ -4,7 +4,7 @@ the paths SDD governs, judged by the base commit's sdd/sdd.toml. Runs on throw-a
 
   python3 -m unittest sdd/tools/test_governed_paths.py
 """
-import os, re, shutil, subprocess, sys, tempfile, unittest
+import json, os, re, shutil, subprocess, sys, tempfile, unittest
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -41,7 +41,7 @@ def step_script(wf):
 GOVERNED = ["sdd", "docs", ".github", "AGENTS.md", "CLAUDE.md", "README.md"]
 
 # The gate split of 2026-10-19: the jobs gate must require, and the tool tests each Python job runs
-MANDATORY = ("governed-paths", "secret-preflight", "app", "records", "tool-tests", "tools-py310", "semgrep")
+MANDATORY = ("governed-paths", "secret-preflight", "app-tests", "app", "records", "tool-tests", "tools-py310", "semgrep")
 MODULES = sorted(f"sdd/tools/test_{m}.py" for m in ("status", "review_evidence", "archive_evidence", "audit_exception", "kit", "release_notes", "release_names",
                                                      "kit_install", "kit_release", "sdd_release", "governed_paths"))
 STATUS = "sdd/tools/test_status.py"
@@ -109,6 +109,45 @@ RECORDS_STEPS = (("- name: Records check", "run: python3 sdd/tools/status.py --c
                  ("- name: Stored test reports verify (ADR-007 §8, T-EVID01-02)", "run: python3 sdd/tools/archive_evidence.py verify"))
 
 
+# The tests of app/ run in parts, on one runner each. One part is the longest test file. The other parts are shards of all
+# other files. The job app runs after the parts, also when one fails, and makes one report of their results.
+APP_IF = "if: needs.secret-preflight.result == 'success' && !cancelled()"
+APP_PART = [['- name: Vitest (PGlite), this part', "if: steps.changes.outputs.app == 'true'", 'working-directory: app', 'env:', 'PART: ${{ matrix.part }}', 'TESTS: ${{ matrix.tests }}', 'run: |', 'npx --no-install vitest run $TESTS --reporter=verbose --reporter=blob --outputFile="tests/reports/part-$PART.json"'],
+            ['- uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2', "if: ${{ !cancelled() && steps.changes.outputs.app == 'true' }}", 'with:', 'name: vitest-part-${{ matrix.part }}-${{ github.sha }}', 'path: app/tests/reports/part-${{ matrix.part }}.json', 'if-no-files-found: error']]
+APP_CHECKS = [["- name: Dependency audit (high and critical fail; one named, expiring exception, PRG-2094)", "run: python3 -I sdd/tools/audit_exception.py"],
+              ["- name: Install (one npm ci for every check below)", "id: install", "if: ${{ !cancelled() }}", "working-directory: app", "run: npm ci --no-audit --no-fund"],
+              ["- name: ESLint (warnings fail; T-QUAL01-01)", "if: ${{ !cancelled() && steps.install.outcome == 'success' }}", "working-directory: app", "run: npm run lint"],
+              ["- name: Schema snapshot is current (migrations on PGlite; T-QUAL01-02)", "if: ${{ !cancelled() && steps.install.outcome == 'success' }}", "working-directory: app", "run: npm run schema:check   # stale → regenerate with `npm run schema:snapshot` and commit"],
+              ["- name: Typecheck, when the change touches app/ or this workflow", "if: ${{ !cancelled() && steps.install.outcome == 'success' && steps.changes.outputs.app == 'true' }}", "working-directory: app", "run: npm run typecheck"]]
+APP_MERGE = ["if: ${{ !cancelled() && steps.install.outcome == 'success' && steps.changes.outputs.app == 'true' }}", 'working-directory: app', 'run: npx --no-install vitest run --merge-reports=tests/reports/parts --reporter=json --outputFile=tests/reports/vitest.json']
+APP_REPORT = ['id: report', "if: always() && steps.changes.outputs.app == 'true'", 'working-directory: app', 'env:', 'PARTS: ${{ needs.app-tests.result }}', 'run: |', "python3 -I - <<'EOF'"]
+APP_UPLOAD = ["if: always() && steps.report.outputs.complete == 'true'", 'with:', 'name: vitest-report-${{ github.sha }}', 'path: app/tests/reports/vitest.json']
+
+
+def app_problems(jobs, needs):
+    """What the parts of the app tests, their report and the other checks of app break, [] when nothing. The parts run
+    each test file once, and no part hides another. The job app runs after a failed part too, and runs its own checks. Only
+    a report of all parts goes to the artifact."""
+    out = []
+    keys, steps = [l.strip() for l in jobs["app-tests"][0]], [[l.strip() for l in s if l.strip()] for s in jobs["app-tests"][1]]
+    if not any(re.fullmatch(r"fail-fast: false(?: +#.*)?", l) for l in keys): out.append("job app-tests does not set fail-fast: false, so one part could hide another")
+    parts = [l.split(":", 1)[1].strip().strip('"') for l in keys if l.startswith("tests:")]
+    alone, n = (parts or [""])[0], len(parts) - 1
+    if not re.fullmatch(r"tests/[\w/.]+\.test\.ts", alone) or n < 1 or parts[1:] != [f"--exclude={alone} --shard={i}/{n}" for i in range(1, n + 1)] \
+            or [l for l in keys if l.startswith("- part:")] != [f"- part: {i}" for i in range(1, n + 2)]:
+        out.append(f"the parts of app-tests do not run each test file once: {parts}")
+    if steps[-2] != APP_PART[0] or steps[-1][:len(APP_PART[1])] != APP_PART[1]: out.append("job app-tests does not run its part and keep the result, also after a failed test")
+    if "app-tests" not in needs("app") or APP_IF not in [l.strip() for l in jobs["app"][0]]: out.append("job app does not run after app-tests with its condition")
+    steps = [[l.strip() for l in s if l.strip()] for s in jobs["app"][1]]
+    for want in APP_CHECKS:
+        if want not in steps: out.append(f"job app does not run the step {want[0][8:]!r} as pinned")
+    at = next((i for i, s in enumerate(steps) if s[0] == "- name: One report of the test parts"), None)
+    if at is None or len(steps) != at + 3 or steps[at][1:4] != APP_MERGE or steps[at + 1][0] != "- name: Report" or steps[at + 1][1:8] != APP_REPORT \
+            or not steps[at + 2][0].startswith("- uses: actions/upload-artifact@") or steps[at + 2][1:5] != APP_UPLOAD:
+        out.append("job app does not make, check and then upload one report of the parts")
+    return out
+
+
 def layout_problems(wf):
     """What the workflow text breaks of the split gate's cross-job guarantees, [] when nothing: gate runs always, needs
     every other job (MANDATORY among them) and asserts each one's exact success in its first step, before anything else
@@ -174,6 +213,7 @@ def layout_problems(wf):
         out.append("job tools-py310's steps are not checkout, gitleaks, Python 3.10, the scope, the records check, the tests, in that order")
     if 'python-version: "3.10"' not in text("tools-py310") or "update-environment: false" not in text("tools-py310"):
         out.append("job tools-py310 does not run Python 3.10")
+    out += app_problems(jobs, needs)
     keys, steps = jobs["governed-paths"]
     if len(steps) != 2 or not re.search(r"- name: Governed paths\b", steps[1][0]) or "persist-credentials: false" not in "\n".join(steps[0]) \
             or any(x in l for l in keys for x in ("uses:", "needs:", "container:", "services:")):
@@ -469,7 +509,7 @@ class GovernedPaths(unittest.TestCase):
         wf = (REPO / ".github/workflows/sdd-gate.yml").read_text(encoding="utf-8")
         self.write(".github/workflows/sdd-gate.yml", wf); self.commit("workflow")
         base = git(self.root, "rev-parse", "HEAD")
-        self.write(".github/workflows/sdd-gate.yml", wf.replace("npm run typecheck && npm test", "npm run typecheck && npm test --silent", 1)); self.commit("other step")
+        self.write(".github/workflows/sdd-gate.yml", wf.replace("run: npm run typecheck\n", "run: npm run typecheck --silent\n", 1)); self.commit("other step")
         code, out = self.run_tool("--base", base); self.assertEqual(code, 0, out)   # a step of another job (a job's own keys are compared: security review of 355f9ede)
         step = gate_step(wf); self.assertIsNotNone(step)
         self.write(".github/workflows/sdd-gate.yml", wf.replace(step, "")); self.commit("drop the step")
@@ -749,7 +789,8 @@ class GovernedPaths(unittest.TestCase):
         self.assertEqual(layout_problems(wf), [])
         gate = wf.index("\n  gate:\n"); rec = wf.index("\n  records:\n"); py = wf.index("\n  tools-py310:\n")
         gp = wf.index("\n  governed-paths:\n"); tt = wf.index("\n  tool-tests:\n")
-        sem = wf.index("\n  semgrep:\n")
+        sem = wf.index("\n  semgrep:\n"); apt = wf.index("\n  app-tests:\n"); apj = wf.index("\n  app:\n")
+        app_alone = re.search(r'tests: "(tests/\S+)"', wf[apt:])[1]; app_last = re.search(r"          - part: 4\n.*\n", wf[apt:])[0]
         at = lambda start, old, new: wf[:start] + wf[start:].replace(old, new, 1)   # the first `old` from `start` on
         spec = re.search(r'shard_[ab]: "(\d+),(\d+(?:,\d+)*/\d+)"', wf[tt:])   # a slice of two indices or more
         self.assertIsNotNone(spec, "the plan has no process with two slices of test_status.py")
@@ -762,6 +803,26 @@ class GovernedPaths(unittest.TestCase):
         self.assertNotEqual(m[4], m[8])
         for label, text, want in (
                 ("a mandatory job dropped from gate's needs", at(gate, ", semgrep]", "]"), "semgrep"),
+                ("the app parts dropped from gate's needs", at(gate, " app-tests,", ""), "app-tests"),
+                ("gate no longer asserts the app parts", wf.replace('          check app-tests "$APPTESTS"\n', "", 1), "app-tests"),
+                ("an app part dropped", wf.replace(app_last, "", 1), "each test file once"),
+                ("a shard of the app tests run twice", wf.replace("--shard=2/3", "--shard=1/3", 1), "each test file once"),
+                ("the app tests in more shards than run", wf.replace("--shard=1/3", "--shard=1/4", 1), "each test file once"),
+                ("another file left out of the shards", wf.replace(f"--exclude={app_alone} --shard=1/3", "--exclude=tests/x.test.ts --shard=1/3", 1), "each test file once"),
+                ("fail-fast left on for the app parts", at(apt, "fail-fast: false", "fail-fast: true"), "app-tests does not set fail-fast"),
+                ("one app part may fail", at(apt, "    timeout-minutes: 15\n", "    timeout-minutes: 15\n    continue-on-error: ${{ matrix.part == 1 }}\n"), "continue-on-error"),
+                ("the step of an app part may fail", at(apt, "$TESTS --reporter=verbose", "$TESTS || true; : --reporter=verbose"), "does not run its part"),
+                ("the app parts no longer need the preflight", at(apt, "needs: [secret-preflight]", "needs: [governed-paths]"), "app-tests"),
+                ("app no longer waits for its parts", at(apj, "needs: [secret-preflight, app-tests]", "needs: [secret-preflight]"), "after app-tests"),
+                ("app skipped after a failed part", at(apj, f"    {APP_IF}\n", ""), "after app-tests"),
+                ("the typecheck replaced", at(apj, "run: npm run typecheck\n", "run: echo npm run typecheck\n"), "Typecheck"),
+                ("the typecheck may fail", at(apj, "run: npm run typecheck\n", "run: npm run typecheck || true\n"), "Typecheck"),
+                ("ESLint replaced", at(apj, "run: npm run lint\n", "run: echo npm run lint\n"), "ESLint"),
+                ("the schema check only on a condition", at(apj, "if: ${{ !cancelled() && steps.install.outcome == 'success' }}\n        working-directory: app\n        run: npm run schema", "if: false\n        working-directory: app\n        run: npm run schema"), "Schema"),
+                ("the dependency audit replaced", at(apj, "run: python3 -I sdd/tools/audit_exception.py", "run: true"), "Dependency audit"),
+                ("a failed merge of the app parts ignored", at(apj, "--outputFile=tests/reports/vitest.json", "--outputFile=tests/reports/vitest.json || true"), "one report"),
+                ("the report does not read the result of the parts", at(apj, "PARTS: ${{ needs.app-tests.result }}", "PARTS: success"), "one report"),
+                ("a report that is not complete uploaded", at(apj, "steps.report.outputs.complete == 'true'", "steps.changes.outputs.app == 'true'"), "one report"),
                 ("the tool-test job dropped from gate's needs", at(gate, " tool-tests,", ""), "tool-tests"),
                 ("gate no longer asserts a job", wf.replace('          check app "$APP"\n', "", 1), "app"),
                 ("gate no longer asserts the tool tests", wf.replace('          check tool-tests "$TOOLS"\n', "", 1), "tool-tests"),
@@ -818,6 +879,38 @@ class GovernedPaths(unittest.TestCase):
                 self.assertNotEqual(text, wf)
                 problems = layout_problems(text)
                 self.assertTrue(problems, label); self.assertIn(want, "\n".join(problems))
+
+    def test_the_report_of_the_app_parts_fails_for_a_missing_part(self):
+        """The Report step of the job app, as the workflow writes it, over reports of a small test folder: a result that a
+        part did not give is a failure. A report goes to the artifact only when it is complete and does not say "success" for
+        parts that did not succeed."""
+        wf = (REPO / ".github/workflows/sdd-gate.yml").read_text(encoding="utf-8")
+        body = wf[wf.index("\n  app:\n"):].split("python3 -I - <<'EOF'\n", 1)[1].split("          EOF\n", 1)[0]
+        script = "".join(l[10:] for l in body.splitlines(keepends=True))
+        files = ["tests/a.test.ts", "tests/api/b.test.ts", "tests/c.test.ts"]
+        for f in files + ["tests/api/_harness.ts"]: self.write(f, "x\n")
+        for name, got, parts, code, complete, text in (
+                ("all parts", files, "success", 0, True, "3 of 3 files"),
+                ("a part is missing", files[:2], "failure", 1, False, "no result for tests/c.test.ts"),
+                ("a part is missing and the parts say success", files[:2], "success", 1, False, "no result for tests/c.test.ts"),
+                ("a file has two results", files + files[:1], "success", 1, False, "2 results for tests/a.test.ts"),
+                ("a file that the tree does not have", files + ["tests/d.test.ts"], "success", 1, False, "tests/d.test.ts, which is not"),
+                ("a test of a part failed", files, "failure", 1, True, "the result of app-tests is failure"),
+                ("a part failed and the report says success", files, "failure", 1, False, "the result of app-tests is failure"),
+                ("the parts were cancelled", files, "cancelled", 1, False, "the result of app-tests is cancelled"),
+                ("the parts were skipped", files, "skipped", 1, False, "the result of app-tests is skipped"),
+                ("the parts have no result", files, "", 1, False, "the result of app-tests is missing"),
+                ("no report", None, "success", 1, False, "vitest.json")):
+            with self.subTest(name):
+                rep = self.root / "tests/reports/vitest.json"; rep.unlink(missing_ok=True)
+                if got is not None:
+                    self.write("tests/reports/vitest.json", json.dumps({"numPassedTests": 3, "numFailedTests": 0, "numTotalTests": 3, "success": name != "a test of a part failed",
+                               "testResults": [{"name": str(self.root.resolve() / f)} for f in got]}))
+                out = self.root / ".git/out"; out.write_text("")
+                r = subprocess.run([sys.executable, "-I", "-"], input=script, cwd=self.root.resolve(), capture_output=True, text=True, timeout=60,
+                                   env={**GIT_ENV, "PARTS": parts, "GITHUB_SHA": "0" * 40, "GITHUB_OUTPUT": str(out)})
+                self.assertEqual(r.returncode, code, r.stdout + r.stderr); self.assertIn(text, r.stdout + r.stderr)
+                self.assertEqual(out.read_text(), "complete=true\n" if complete else "")
 
     def test_editing_the_check_job_or_how_gate_requires_it_is_an_enforcement_change(self):
         wf = (REPO / ".github/workflows/sdd-gate.yml").read_text(encoding="utf-8")
@@ -1653,8 +1746,8 @@ SKIP_DOTGITHUB = "    if: github.repository != format('{0}/.github', github.repo
 def gate_text(text, copy):
     """Return the lines of sdd-gate.yml or of its copy sdd/required-workflows/gate.yml. The function removes the
     differences that the header of the copy lists. These are the header itself, the `on:` block, the `concurrency:`
-    block, the condition that skips the .github repository, the shellcheck directives and the path of the app job
-    (T-MERGE01-15 review round 12, L4; round 13, L6)."""
+    block, the condition that skips the .github repository, the shellcheck directives and the path of the jobs app-tests
+    and app (T-MERGE01-15 review round 12, L4; round 13, L6)."""
     lines = text.splitlines()
     if copy:
         lines = lines[lines.index("#") + 1:]   # the header ends at its first line "#"
@@ -1671,8 +1764,7 @@ def gate_text(text, copy):
         if copy:
             if line == "# No concurrency group (plan §31 item 1)." or line == SKIP_DOTGITHUB:
                 continue
-            line = line.replace("if: always() && github.repository != format('{0}/.github', github.repository_owner)   # not in the .github repository itself",
-                                "if: always()").replace(r'sdd/required-workflows/gate\.yml"?$', r'\.github/workflows/sdd-gate\.yml"?$')
+            line = line.replace(" && github.repository != format('{0}/.github', github.repository_owner)   # not in the .github repository itself", "").replace(r'sdd/required-workflows/gate\.yml"?$', r'\.github/workflows/sdd-gate\.yml"?$')
         out.append(line)
     return out
 
@@ -1695,7 +1787,10 @@ class RequiredWorkflowCopy(unittest.TestCase):
     def test_the_app_checks_run_for_each_change_of_app(self):   # review 2 of D1, M-1
         """The step that decides if the app checks run, as each workflow writes it, over a commit in a test repository."""
         for path, own in ((self.SRC, ".github/workflows/sdd-gate.yml"), (self.COPY, "sdd/required-workflows/gate.yml")):
-            step = path.read_text(encoding="utf-8").split("- name: Did the change touch app/ or this workflow?\n", 1)[1]
+            steps = path.read_text(encoding="utf-8").split("- name: Did the change touch app/ or this workflow?\n")[1:]
+            self.assertEqual(len(steps), 2, "the jobs app-tests and app decide it")
+            step, other = [s.split("      - uses: ", 1)[0] + "      -" for s in steps]
+            self.assertEqual(step, other)
             lines = step.split("        run: |\n", 1)[1].split("\n")
             script = "\n".join(l[10:] for l in lines[:next(i for i, l in enumerate(lines) if l and not l.startswith(" " * 10))])
             with tempfile.TemporaryDirectory(prefix="sdd-gate-scope-") as d:
@@ -1722,8 +1817,8 @@ class RequiredWorkflowCopy(unittest.TestCase):
     def test_each_job_of_the_copy_skips_the_dotgithub_repository(self):
         copy = self.COPY.read_text(encoding="utf-8")
         jobs = re.findall(r"(?m)^  [a-z][a-z0-9-]*:\n", copy[copy.index("\njobs:\n"):])
-        self.assertEqual(len(jobs), 8)
-        self.assertEqual(copy.count("github.repository != format('{0}/.github', github.repository_owner)"), 8)
+        self.assertEqual(len(jobs), 9)
+        self.assertEqual(copy.count("github.repository != format('{0}/.github', github.repository_owner)"), 9)
 
     def test_each_copy_runs_on_pull_request_only_with_no_concurrency_group(self):   # T-MERGE01-15 review round 14, L2
         for path in (self.COPY, REPO / "sdd/required-workflows/review-evidence.yml"):
