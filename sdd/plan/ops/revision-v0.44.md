@@ -14,7 +14,7 @@ branch: analyst/revision-v044-2026-12-25
 
 Id REV-SDD-044. Proposed versions: spec v0.52, plan v0.54, tasks v0.58. The branch starts from the head of revision v0.43 after its Gate 1 (DEC-579, 20e70b22c), so spec v0.51, plan v0.53, tasks v0.57 and constitution v0.17 govern until this Gate 1. The constitution does not change.
 
-Proposed scope for the Gate 1 verdict, only the parts that section 2 names: SDD-GOD-02 (items A, B, C, D, E, G, H and the tasks T-GOD02-10 to -13), SDD-KEYS-01 (item F, T-KEYS01-10, and the end of keys by item G), SDD-GOD-03 (item D: T-GOD03-06 before the Gate 2 of SDD-GOD-02; item I in T-GOD03-06).
+Proposed scope for the Gate 1 verdict, only the parts that section 2 names: SDD-GOD-02 (items A, B, C, D, E, G, H and the tasks T-GOD02-10 to -13), SDD-KEYS-01 (item F, T-KEYS01-10, and the end of keys by item G), SDD-GOD-03 (item D: T-GOD03-06 before the Gate 2 of SDD-GOD-02; item I in T-GOD03-06), SDD-ENT-01 (items J and K, T-ENT01-04).
 
 Each "Old" text is quoted from the approved texts at 20e70b22c, and occurs once there. The code named is the code at 133e6f568 unless a branch is named.
 
@@ -31,6 +31,8 @@ Each "Old" text is quoted from the approved texts at 20e70b22c, and occurs once 
 | G | A GOD change that ends an admission or an identity keeps the other rights (question 1 of the builder of the audit fixes) | DEC-584 | T-GOD02-12 |
 | H | An entry whose act's row and subject are both deleted loses its project (question 2 of the builder of the audit fixes) | No: REQ-GOD-08 (B) settles it | T-GOD02-13 |
 | I | A GOD change that overwrites a row of the audit trail has no warning (row god03-audit-change-warning) | No: REQ-GOD-04 already warns for the loss of this history | T-GOD03-06 |
+| J | The application does not know its own release, which the update check needs (gap 1 of the builder of T-ENT01-04) | No: REQ-UPD-01 (B) settles that the tab shows "update available"; DEC-540 Q10 narrowed, not reversed | T-ENT01-04 |
+| K | The update check slows the Maintenance tab (gap 2 of the builder of T-ENT01-04) | No | T-ENT01-04 |
 | V | Versions and headers | No | None |
 
 The build tasks are separate from the branch of the audit fixes (impl/god02-audit-2026-12-25, head 3d1b1f5a4): T-GOD02-12 replaces `end_god_holding` of migration 0242 when that branch has merged, and adds the end itself when it has not.
@@ -160,6 +162,25 @@ Text:
 - sdd/tasks/tasks.md. Old: "An act that deletes another act's row, a direction token or a request-log row carries the sentence on the audit trail and says what the GOD record keeps." New: "An act that deletes another act's row, a direction token or a request-log row carries the sentence on the audit trail and says what the GOD record keeps. (Revision v0.44) A GOD change that replaces or empties a value of such a row carries its own declared sentence on the audit trail: the old value is gone, and the GOD record keeps the statement with the new values and the digest of the whole row before the change. `god_act_risks` gives the risk for such a change, and the standing statement's second risk names the change too."
 - sdd/plan/plan.md. Old: "another act's row and a direction token are subjects; a token that an act still names fails on the foreign key | SDD-GOD-02; SDD-GOD-03 | - |" New: "another act's row and a direction token are subjects; a token that an act still names fails on the foreign key; (revision v0.44) a GOD change that replaces or empties a value of another act's row, a direction token or a request-log row shows the audit-trail sentence of a change, and a change of a row of another kind does not | SDD-GOD-02; SDD-GOD-03 | - |"
 
+### J. The installation's own release (T-ENT01-04, the builder's gap 1)
+
+Fact: REQ-UPD-01 and AC-UPD-01 ask for "update available", so the application must know its own release, but ADR-009 point 2 says that the installation records no release version of its own (revision v0.35, DEC-540 Q10). Stephen chose "Sua van ban ADR (Recommended)" at Q10 because the other option, a migration that records the number, was a database change that he pushes to each database, and the migration list already gave the same protection; its stated harm was that diagnostics show no installed version. This item keeps that reason: the database still records nothing. It narrows the sentence to the database and adds a value of the hosting environment that the installer writes at each deploy (`CYBEROS_RELEASE`). When the value is not set, the tab never guesses.
+
+Text:
+- sdd/plan/adr/ADR-009-self-hosted-distribution.md. Old: "the installation records no release version of its own, so diagnostics name the release and the schema version (revision v0.35, DEC-540)." New: "the database records no release version of the installation, so diagnostics name the release and the schema version (revision v0.35, DEC-540); (revision v0.44) the installer writes the release name into the environment of the functions at each install and upgrade (`CYBEROS_RELEASE`), the update check (ADR-018 point 7) and diagnostics read it, and the database still records nothing."
+- sdd/specs/sdd-first-gui/spec.md. Old: "The application's Maintenance tab shows "update available" from the private release feed, read with the installation's grant; this check is off until S turns it on, and with it off no request leaves." New: "The application's Maintenance tab shows "update available" from the private release feed, read with the installation's grant; this check is off until S turns it on, and with it off no request leaves. (P, revision v0.44) The application knows its own release from the release name that the installer writes into the environment of the functions at each install and upgrade (`CYBEROS_RELEASE`); the database records none (DEC-540). When that value is not set, the tab shows the newest release and says that the installation does not know its own release; it never guesses. (P, revision v0.44) A core job runs the check once a day at a fixed time while S's switch is on, and keeps its last result: the newest release, the time of the last successful check, the time of the last try and its outcome. The tab reads only the kept result, so a slow feed never delays it. A failed check keeps the newest release and the time of the last successful check, and records the failure and its time; the tab shows both. S's switch off empties the kept result in the same change, and the job then sends nothing."
+
+### K. The update check as a daily job (T-ENT01-04, the builder's gap 2)
+
+Fact: ADR-018 point 7 lets the Maintenance tab read the feed itself, so a slow or failing feed delays the tab. The check moves to a daily core job route that keeps its last result in one row, and the tab reads the row. The text says what the row stores, what a failed check leaves and what the switch off leaves. ADR-009 point 5 already says that the calls are made server-side by job routes; it now names the job. T-ENT01-04's Files list gets the job route, `app/vercel.json`, the switch's route and the migration.
+
+Text:
+- sdd/plan/adr/ADR-018-entitlement.md. Old: "7. **The update check.** The Maintenance tab's check, when S's switch is on, reads the private release feed with the installation's grant token held in the installation's configuration and shows the newest version; it downloads nothing." New: "7. **The update check.** (Revision v0.44) The job route `GET /api/v1/cron/update-check`, a core job (`app/vercel.json`, daily at a fixed time; the shared job gate; it runs whether a module is on or off), reads the private release feed with the installation's grant token held in the installation's configuration when S's switch is on, and downloads nothing. It writes one row, `update_check_state (newest_release, checked_at, tried_at, outcome)`: a success writes all four with outcome `ok`; a failure writes only `tried_at` and an `outcome` that names the failure (`feed_unreachable`, `feed_refused`, `feed_invalid`), so the last newest release and its time stay. With the switch off the job sends nothing and writes nothing. S's switch route turns the switch off and empties the row in one transaction. The Maintenance tab reads only the row and `CYBEROS_RELEASE` (ADR-009 point 2): "update available" when the newest release is later than its own, "up to date" when it is not, and, when `CYBEROS_RELEASE` is not set, the newest release with the sentence that the installation does not know its own release; with an empty row it says that no check has run yet, and after a failure it shows the time of the last success and the failure."
+- sdd/plan/adr/ADR-009-self-hosted-distribution.md. Old: "(Revision v0.27: the update check and the entitlement fetch S turns on are the only calls to CyberSkill's hosts, made server-side by job routes," New: "(Revision v0.27: the update check and the entitlement fetch S turns on are the only calls to CyberSkill's hosts, made server-side by job routes (revision v0.44: the update check by the daily job `/api/v1/cron/update-check`, ADR-018 point 7, never by a screen),"
+- sdd/specs/sdd-first-gui/spec.md. Old: "Nothing is upgraded until a person merges or the operator upgrades. | REQ-UPD-01 |" New: "Nothing is upgraded until a person merges or the operator upgrades. (Revision v0.44) The tab shows the result that the daily job kept; with the feed slow or down, the tab opens at once and shows the time of the last success and the failure; with `CYBEROS_RELEASE` not set, it shows the newest release and says that the installation does not know its own; the switch off empties the kept result | REQ-UPD-01 |"
+- sdd/plan/plan.md. Old: "| UPD-01 | The update notice (tests/api/maintenance_update_check, sdd/tools/test_update_workflow.py): AC-UPD-01 against a release feed test double; the kit's scheduled workflow run on a fixture repository opens one pull request | SDD-ENT-01 | - |" New: "| UPD-01 | The update notice (tests/api/maintenance_update_check, tests/api/cron_update_check, tests/installer/release_env, sdd/tools/test_update_workflow.py): AC-UPD-01 against a release feed test double; the kit's scheduled workflow run on a fixture repository opens one pull request; (revision v0.44) the job's row after a success, a failure and the switch off; the tab with a feed that does not answer; `CYBEROS_RELEASE` set, later, equal and not set; the installer writes it at install and upgrade | SDD-ENT-01 | - |"
+- sdd/tasks/tasks.md. Old: "| T-ENT01-04 | The update notice: S's switch for the update check (session-only: its route marked an approval route and its function taking `p_channel` and refusing `approval_needs_session` unless it is `session`, REQ-CH-06, ADR-017 point 4; plan §6 row CH-01 for that part) and the Maintenance tab's "update available" from the release feed; the kit's scheduled workflow that runs `kit.py check-update` and opens one update pull request | T-ENT01-01 | plan §6 row UPD-01 | QA → A | app/src/app/admin/**, app/src/ops/update_check.ts, sdd/tools/templates/**, app/tests/api/maintenance_update_check.test.ts, sdd/tools/test_update_workflow.py |" New: "| T-ENT01-04 | The update notice: S's switch for the update check (session-only: its route marked an approval route and its function taking `p_channel` and refusing `approval_needs_session` unless it is `session`, REQ-CH-06, ADR-017 point 4; plan §6 row CH-01 for that part) and the Maintenance tab's "update available" from the release feed; the kit's scheduled workflow that runs `kit.py check-update` and opens one update pull request. (Revision v0.44) A migration adds `update_check_state`; the daily core job route `/api/v1/cron/update-check` (in `app/vercel.json` and the core's jobs) writes it as ADR-018 point 7 says; the switch's route empties it when S turns the check off; the tab reads only the row and `CYBEROS_RELEASE`, which the installer writes at install and upgrade (ADR-009 point 2) | T-ENT01-01 | plan §6 row UPD-01 | QA → A | app/src/app/admin/**, app/src/ops/update_check.ts, app/src/app/api/v1/cron/update-check, app/src/app/api/v1/admin (the switch's route), app/vercel.json, app/src/domain/modules.ts, app/supabase/migrations, app/supabase/schema.snapshot.sql, app/installer, sdd/tools/templates/**, app/tests/api/maintenance_update_check.test.ts, app/tests/api/cron_update_check.test.ts, app/tests/installer/release_env.test.ts, sdd/tools/test_update_workflow.py |"
+
 ### V. Versions and headers
 
 Spec 0.51 to 0.52 (the version line, a "Decided for SPEC v0.52" paragraph after the one of v0.51, a source table row); tasks 0.57 to 0.58 (the version line, derives_from, a changelog row); plan 0.53 to 0.54 (the version line, derives_from).
@@ -168,12 +189,14 @@ Spec 0.51 to 0.52 (the version line, a "Decided for SPEC v0.52" paragraph after 
 
 | File | Items |
 |---|---|
-| sdd/specs/sdd-first-gui/spec.md | A, B, E, F, G, H, I, AC-105 to AC-107, V |
-| sdd/plan/plan.md | A, B, I, rows 105 to 107, V |
-| sdd/tasks/tasks.md | D, F, I, T-GOD02-10 to -13, T-KEYS01-10, V |
+| sdd/specs/sdd-first-gui/spec.md | A, B, E, F, G, H, I, J, K, AC-105 to AC-107, V |
+| sdd/plan/plan.md | A, B, I, K, rows 105 to 107, V |
+| sdd/tasks/tasks.md | D, F, I, K, T-GOD02-10 to -13, T-KEYS01-10, V |
 | sdd/plan/adr/ADR-016-god-record.md | A, B, C, G, H |
 | sdd/plan/adr/ADR-012-turn-notices.md | E |
 | sdd/plan/adr/ADR-010-provider-keys.md | F |
+| sdd/plan/adr/ADR-009-self-hosted-distribution.md | J, K |
+| sdd/plan/adr/ADR-018-entitlement.md | K |
 
 ## 4. The state rule (DEC-248)
 
@@ -187,6 +210,8 @@ Spec 0.51 to 0.52 (the version line, a "Decided for SPEC v0.52" paragraph after 
 | F | The provider keys after a restore | (3) the guard keeps its lock order and skips only the window check, for one cause of one writer |
 | G | An admission or an identity ended by a GOD change | (3) every writer that ends it passes the same end; (4) S appoints the person again after a new admission |
 | I | None: a statement sentence | none |
+| J | The installation's own release | (1) declared once, in the hosting environment, written by the installer; the database keeps none |
+| K | The kept result of the update check | (1) one row, one writer (the job), one emptier (the switch off); (3) the tab reads only the row |
 | H | The project of a GOD record entry | (1) declared once, when the entry is written; (2) one digest rule in both computations |
 
 ## 5. Questions for Stephen
@@ -197,7 +222,7 @@ Asked by the coordinator on 2026-12-25 (AskUserQuestion toolu_01B2odt57grazAbMpk
 - "Báo GOD" (item E): "Gửi email ngắn (Recommended)" - DEC-583.
 - "Ngừng quyền" (item G): "Kết thúc tất cả (Recommended)" - DEC-584.
 
-No other question before the Gate 1 question. The Gate 1 question says in plain words: for item E, when the email does not go (Stephen's own email setting off, SDD off, the mail settings not verified), that an AI can cause the first two itself, and that the health alert is the analysts' addition; for item F, the order of the restore; for item G, what a person or an AI stopped by mistake must do again, and that the owner recovery gives nothing back.
+No other question before the Gate 1 question. The Gate 1 question says in plain words: for item E, when the email does not go (Stephen's own email setting off, SDD off, the mail settings not verified), that an AI can cause the first two itself, and that the health alert is the analysts' addition; for item F, the order of the restore; for item G, what a person or an AI stopped by mistake must do again, and that the owner recovery gives nothing back. For item I, that the audit-trail warning also covers a change that overwrites a value, and what the record keeps. The Gate 1 question is two questions of one call, the GOD items and the update check (items J and K), each with its own verdict field; both name the same package.
 
 ## 6. Items reviewed and not included
 
@@ -210,9 +235,9 @@ No other question before the Gate 1 question. The Gate 1 question says in plain 
 
 1. A delta review of candidate 2 to 0 high, 0 medium and 0 low.
 2. The Gate 1 question to Stephen, naming the package commit.
-3. Build after Gate 1: T-GOD02-10, T-GOD02-11, T-GOD02-12, T-GOD02-13 and T-KEYS01-10, each with a migration. D is an order of work: T-GOD03-06 (after T-GOD03-02 and -03) and these tasks before the Gate 2 question of SDD-GOD-02.
+3. Build after Gate 1: T-GOD02-10, T-GOD02-11, T-GOD02-12, T-GOD02-13 and T-KEYS01-10, each with a migration. T-GOD03-06 builds item I. T-ENT01-04 builds items J and K (impl branch of SDD-ENT-01, merged only after this Gate 1). D is an order of work: T-GOD03-06 (after T-GOD03-02 and -03) and these tasks before the Gate 2 question of SDD-GOD-02.
 
 ## 8. Review history
 
 - Candidate 1 (d1d3a966c): 0 high, 12 medium, 8 low in the package; 0 high, 2 medium, 3 low in the Gate 1 question.
-- Candidate 2: M-1 to M-12 and L-1 to L-8 corrected (M-1 G, M-2 G, M-3 G, M-4 F, M-5 F, M-6 E, M-7 E, M-8 A and E, M-9 A, M-10 A and B, M-11 H, M-12 the criteria, checks and tasks; L-1 and L-2 A, L-3 B, L-4 F, L-5 G, L-6 D, L-7 and L-8 the records); Q-1 to Q-5 in the question. Item I added (row god03-audit-change-warning).
+- Candidate 2: M-1 to M-12 and L-1 to L-8 corrected (M-1 G, M-2 G, M-3 G, M-4 F, M-5 F, M-6 E, M-7 E, M-8 A and E, M-9 A, M-10 A and B, M-11 H, M-12 the criteria, checks and tasks; L-1 and L-2 A, L-3 B, L-4 F, L-5 G, L-6 D, L-7 and L-8 the records); Q-1 to Q-5 in the question. Item I added (row god03-audit-change-warning). Items J and K added (the builder of T-ENT01-04).
