@@ -1,9 +1,9 @@
 -- T-AGT01-02 (revision v0.45, item C; ADR-019 point 2; open item inbox-constitution-path; DEC-248 clause 1): the constitution of a
 -- project is the file with the name constitution.md, in any folder and any case. raise_request refuses an approved_text_change for a
 -- path with that file name that does not carry `constitution: true`, so the request goes to S and never to the project's approver.
--- This rule is in place of the two paths of migration 0252. The kit checks the same name (sdd/tools/sdd_config.py, check_values).
+-- This rule is in place of the two paths of migration 0259. The kit checks the same name (sdd/tools/sdd_config.py, check_values).
 -- Two cases stay with the project's approver: a path that names the folder of the constitution, and a project with an older kit.
--- A pending request from before this migration for such a path, without the mark, becomes stale, as in 0252: its raiser asks again with
+-- A pending request from before this migration for such a path, without the mark, becomes stale, as in 0259: its raiser asks again with
 -- the mark, and the request goes to S.
 -- The change replaces the named texts in the live definition, and it stops when one of them is not there exactly one time.
 do $m$
