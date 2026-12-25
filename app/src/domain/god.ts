@@ -302,9 +302,11 @@ export const GOD_NEVER_SET_ASIDE = ["god:statement_not_approved", "god:god_recor
   // revision v0.29 (DEC-429; T-GOD03-01)
   "god:token_created_fixed", "god:recovery_cancel_not_owner"] as const satisfies readonly ReturnType<typeof godCode>[];
 
-/** The undo note of every rule code today: setting a rule aside lets one act through, and the act's result is a record like any
- *  other, which the statement says before approval (REQ-GOD-04). A later code with a fuller note declares its own. */
+/** The undo note of each rule code that declares no fuller note: setting a rule aside lets one act through, and the act's result is a
+ *  record like any other, which the statement says before approval (REQ-GOD-04). */
 export const GOD_UNDO_RECORDED = "What the act lets through stays recorded; this act does not undo it.";
+/** The note of a code of GOD_SEND_READS_AGAIN: the act lets the request be created, and the send still refuses it. */
+export const GOD_UNDO_SEND_REFUSES = `${GOD_UNDO_RECORDED} The act lets the request be created. The check before the send reads this rule again, and it refuses the request while the rule applies.`;
 
 /** The risk sentences of a GOD act (REQ-GOD-04; baseline v0.11 R-78; revision v0.29, T-GOD03-01): the statement of an act that can
  *  lock the organization owner out, and of an act that removes a part of the audit trail, says each one with its recovery path
@@ -528,6 +530,10 @@ export const GOD_SDD_CODES = {
   allowance_cap: "This is refused because the period's AI allowance would be exceeded. Wait for the next period, or ask the organization owner for a larger allowance.",
 } as const;
 export type GodSddCode = keyof typeof GOD_SDD_CODES;
+/** The codes that the check before the send (cloud_job_refusal) reads again (REQ-KEY-06, ADR-010 point 4; revision v0.45, item F;
+ *  T-KEYS01-05). A set-aside holds only inside the applying act (REQ-GOD-11), so the send still refuses the request. This list is the
+ *  one mark; tests/god_declaration.test.ts holds it equal to the reasons that cloud_job_refusal returns. */
+export const GOD_SEND_READS_AGAIN: readonly GodSddCode[] = ["ai_paused", "profile_unavailable", "key_invalid"];
 const OVERRIDE_RULE_SENTENCES: Record<OverrideRule, string> = {
   "C-10": "Gate 1 approves a revision only when it is ready: its specification, criteria, plan and tasks complete and its blocking items resolved.",
   "C-11": "When the approver contributed to the exact subject of a gate, another project member reviews that exact subject first.",
@@ -631,7 +637,7 @@ export function godRuleCodes(): Readonly<Record<string, RuleText>> {
     ...MODULE_CODES.map((c) => [`module:${c}`, { sentence: MODULE_REFUSAL_SENTENCES[c], undo: GOD_UNDO_RECORDED }] as const),
     ...(Object.keys(GOD_CORE_CODES) as GodCoreCode[]).map((c) => [`core:${c}`, { sentence: GOD_CORE_CODES[c], undo: GOD_UNDO_RECORDED }] as const),
     ...(Object.keys(GOD_ROUTE_CODES) as GodRouteCode[]).map((c) => [c, GOD_ROUTE_CODES[c]] as const),
-    ...(Object.keys(GOD_SDD_CODES) as GodSddCode[]).map((c) => [`sdd:${c}`, { sentence: GOD_SDD_CODES[c], undo: GOD_UNDO_RECORDED }] as const),
+    ...(Object.keys(GOD_SDD_CODES) as GodSddCode[]).map((c) => [`sdd:${c}`, { sentence: GOD_SDD_CODES[c], undo: GOD_SEND_READS_AGAIN.includes(c) ? GOD_UNDO_SEND_REFUSES : GOD_UNDO_RECORDED }] as const),
     // the channel rule codes (ADR-017 point 4; T-CH01-01): the act that runs an operation sets one aside, and for approve_god_act
     // and create_direction_token a used act that the call names (revision v0.30, R7)
     ...CHANNEL_RULE_CODES.map((c) => [`channel:${c}`, { sentence: CHANNEL_CODES[c].sentence, undo: GOD_UNDO_RECORDED }] as const),

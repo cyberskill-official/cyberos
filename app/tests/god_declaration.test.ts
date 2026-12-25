@@ -15,7 +15,7 @@ import {
   GOD_CORE_CODES, GOD_NEVER_SET_ASIDE, GOD_SDD_CODES, GOD_STATUS_NEVER_CODES, GOD_TEAM_SENTENCES, GOD_UNDO_RECORDED, OVERRIDE_RULES, godCode, godRuleCodes, isGodCode, isGodCoreCode, isGodRuleCode, type GodCode,
   GOD_ACT_USE_WINDOW_MINUTES, GOD_DECLARED_EXCEPTIONS, GOD_JOB_ROUTES, GOD_NOT_A_RULE_CODES, GOD_OPERATIONS, GOD_OUTSIDE_OPERATIONS, GOD_RECORD_KIND_NAMES,
   GOD_ROUTE_CODES, GOD_JOB_ROUTE_KIND, GOD_ACT_PATH_FUNCTIONS, DIRECTION_TOKEN_MAX_DAYS, DIRECTION_TOKEN_STATES, GOD_CORRECTION_FIELDS,
-  GOD_KINDS_NEVER_NAMED, SERVICE_CREDENTIAL_STATES, GOD_SETTABLE_CODES, GOD_RISK_TEXT,
+  GOD_KINDS_NEVER_NAMED, SERVICE_CREDENTIAL_STATES, GOD_SETTABLE_CODES, GOD_RISK_TEXT, GOD_SEND_READS_AGAIN, GOD_UNDO_SEND_REFUSES,
 } from "@/domain/god";
 import { ENTITLEMENT_NEVER_SET_ASIDE } from "@/domain/entitlement";
 import { KEY_FUNCTIONS_WITHOUT_ACTOR } from "@/domain/keys";
@@ -269,7 +269,8 @@ describe("the declaration equals the database (AC-89 declaration part; DEC-248 c
       ...Object.keys(GOD_SETTABLE_CODES)].sort());
     for (const [code, c] of Object.entries(codes)) {
       expect(c.sentence, code).toMatch(/^[A-Z].*\.$/);
-      expect(c.undo, code).toBe(Object.hasOwn(GOD_SETTABLE_CODES, code) ? GOD_SETTABLE_CODES[code as keyof typeof GOD_SETTABLE_CODES] : GOD_UNDO_RECORDED);
+      expect(c.undo, code).toBe(Object.hasOwn(GOD_SETTABLE_CODES, code) ? GOD_SETTABLE_CODES[code as keyof typeof GOD_SETTABLE_CODES]
+        : (GOD_SEND_READS_AGAIN as readonly string[]).includes(code.replace(/^sdd:/, "")) ? GOD_UNDO_SEND_REFUSES : GOD_UNDO_RECORDED);
       expect(c.undo, code).toMatch(/^[A-Z].*\.$/);
       expect(isGodRuleCode(code)).toBe(true);
     }
@@ -289,6 +290,22 @@ describe("the declaration equals the database (AC-89 declaration part; DEC-248 c
     for (const [code, c] of Object.entries(codes)) expect(termUses(c.sentence), code).toEqual([]);
     expect(isGodRuleCode("C-32")).toBe(false);
     expect(isGodRuleCode("not_owner")).toBe(false);
+  });
+  it("the codes that the send reads again are the reasons that cloud_job_refusal returns, less the codes that no GOD act sets aside (revision v0.45, item F; T-KEYS01-05)", async () => {
+    // each branch of the check answers a literal reason or the answer of another function, whose branches are read too
+    const reasonsOf = (name: string): string[] => {
+      const body = new RegExp(`^CREATE OR REPLACE FUNCTION public\\.${name}\\([\\s\\S]*?\\$function\\$([\\s\\S]*?)\\$function\\$;`, "m").exec(snapshot)![1];
+      const branches = [...body.matchAll(/\b(?:then|else)\s+(?:'([a-z_]+)'|([a-z_]+)\()/g)];
+      expect(branches.length, name).toBe([...body.matchAll(/\b(?:then|else)\b/g)].length);   // no branch of another form
+      return branches.flatMap((m) => (m[1] ? [m[1]] : reasonsOf(m[2])));
+    };
+    const reasons = [...new Set(reasonsOf("cloud_job_refusal"))];
+    const codes = await Promise.all(reasons.map(async (r) => (await db.query<{ c: string | null }>(`select inference_refusal_code($1) as c`, [r])).rows[0].c));
+    expect(codes).not.toContain(null);
+    // the two codes that the check answers and that no act sets aside
+    expect(codes.filter((c) => !isGodRuleCode(c)).sort()).toEqual(["sdd:key_unavailable", "sdd:requester_not_member"]);
+    expect(GOD_SEND_READS_AGAIN.map((c) => `sdd:${c}`).sort()).toEqual(codes.filter((c) => isGodRuleCode(c)).sort());
+    expect(new Set(GOD_SEND_READS_AGAIN).size).toBe(GOD_SEND_READS_AGAIN.length);
   });
   it("each module code's sentence is what the database writes after the code", () => {
     for (const c of MODULE_CODES) {
