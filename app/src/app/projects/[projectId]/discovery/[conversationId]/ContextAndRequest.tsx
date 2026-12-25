@@ -202,7 +202,10 @@ export function ContextAndRequest({ conversationId, draftId, pausedReason = null
     const r = await send({ url: `/api/v1/conversations/${conversationId}/context`, key: "context-add", stateful: true, body: { refType, refId } });
     if (!r.ok) { s.fail(r?.status === 404 ? "Not a reference of this project." : refusal(r, "Not selected: ", "", { ended: ENDED_TEXT_KEPT })); return; }
     const b = r.data as { status: string; selection_id: string; content_sha256: string };
-    setSelections((cur) => withSelection(cur, { id: b.selection_id, refType, refId, sha: b.content_sha256 })); s.say(b.status === "unchanged" ? `${refType}:${refId} is already in the context.` : `Selected ${refType}:${refId} as context.`);
+    setSelections((cur) => withSelection(cur, { id: b.selection_id, refType, refId, sha: b.content_sha256 })); 
+    // the identifier is in the detail of the message, not in its words (REQ-UI-05 (4)); the list below shows it in the same way
+    const kind = refType === "object" ? "attachment" : refType;
+    s.say(<>{b.status === "unchanged" ? `The ${kind} is already in the context.` : `Selected the ${kind} as context.`} <details className="app-inline-block"><summary>reference</summary><code>{refType}:{refId}</code></details></>);
   });
   // the route reads the request id from the query string (a DELETE has no body)
   const remove = (id: string) => guard(async () => {

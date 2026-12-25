@@ -92,6 +92,10 @@ export function replacedTerms(text: string, terms: Term[] = TERMS): string[] {
   return replaced.filter((r) => wordOf(r).test(t));
 }
 
+/** A sentence that a toolkit adapter wrote (a probe's reason, a diagnostic), in the words of the screens: the stored text keeps
+ *  "digest", and a screen says "fingerprint". */
+export const adapterWords = (sentence: string) => sentence.replace(/\bdigest\b/g, "fingerprint");
+
 /** The stable anchor of a term's entry in help (`#term-<id>`; REQ-DAY-07, REQ-DAY-08): lower case, each run of other characters
  *  one hyphen ("Plan approval (Gate 1)" gives "plan-approval-gate-1"). */
 export const termId = (term: string) => term.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
