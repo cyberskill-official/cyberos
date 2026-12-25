@@ -118,8 +118,8 @@ $b$    insert into sent_notices (kind, recipient, count, outcome, sent_at)
 end $do$;
 
 -- The receivers of this moment start at the last entry of now: the organization owner, and each approver of record of an unattended act
--- or of a grant to an agent, admitted or not. The guard of the module is off for this write only: SDD can be off when this runs.
-alter table notice_observations disable trigger notice_observations_module_guard;
+-- or of a grant to an agent, admitted or not. SDD can be off when this runs: the guard of the module
+-- lets the role that owns the table write (module_write_allowed).
 insert into notice_observations (user_id, last_count, observed_at, god_seq)
   select u.id, 0, null, coalesce((select max(g.seq) from god_record g), 0)
     from users u
@@ -128,4 +128,3 @@ insert into notice_observations (user_id, last_count, observed_at, god_seq)
      union select e.approver_id from god_unattended_entries() e
      union select god_approver_of_record(g.seq) from god_record g where g.entry_kind = 'grant' and g.subject_kind = 'god_holders' and g.holder_kind = 'service')
   on conflict (user_id) do update set god_seq = excluded.god_seq;
-alter table notice_observations enable trigger notice_observations_module_guard;

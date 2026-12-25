@@ -69,6 +69,7 @@ const rpc = async (fn: string, args: unknown[]) => (await state.db!.query<{ r: a
 
 beforeAll(async () => {
   await boot();
+  state.godCountAt = "2020-01-01T00:00:00Z";   // this file tests the other alerts
   const pkg = (await rpc("create_package", [state.project, "Ops", U.stephen, randomUUID()])).package_id;
   const rev = await rpc("create_revision", [pkg, null, JSON.stringify({ spec_set: { title: "Ops", text: "t" }, policy_version: "CONST-SDD-001 v0.3", adr_refs: [],
     plan: { text: "p" }, tasks: [{ id: "T-1", title: "Ops" }], criteria: [{ id: "AC-1", text: "c", check: "ops.test" }] }), U.demo, randomUUID()]);

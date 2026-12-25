@@ -35,6 +35,11 @@ async function entry(minutes: number, row: "unattended" | "directed" | "deleted"
   await q(`alter table god_record enable trigger god_record_no_change`);
 }
 
+/** A shared database keeps the GOD entries of other tests (tests/db.ts openRemote): their time moves one day back, in the
+ *  transaction that ends with the test. */
+const quiet = () => state.db!.exec(`alter table god_record disable trigger god_record_no_change; update god_record set occurred_at = occurred_at - interval '1 day';
+  alter table god_record enable trigger god_record_no_change;`);
+
 beforeAll(async () => {
   await boot();
   agent = (await q<{ r: { identity_id: string } }>(`select register_service_identity('Night agent', $1, true, now() + interval '1 day', repeat('a', 64), $1, gen_random_uuid()) as r`, [U.stephen]))[0].r.identity_id;
@@ -53,9 +58,10 @@ afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); delete process.en
 
 describe("the alert of the unattended GOD acts", () => {
   it("no such act: no alert, and nothing is written", () => withRollback(state.db!, async () => {
-    const r = await run(); expect(r.status).toBe(200); expect(r.body.alerted).toBe(false); expect(posted).toEqual([]);
+    await quiet(); const r = await run(); expect(r.status).toBe(200); expect(r.body.alerted).toBe(false); expect(posted).toEqual([]);
   }));
   it("counts the acts of the 30 minutes before the quarter hour, and only them; an act whose row is deleted counts; a directed act and a grant do not", () => withRollback(state.db!, async () => {
+    await quiet();
     for (const [m, row] of [[0.01, "unattended"], [30, "deleted"], [30.01, "unattended"], [-0.01, "unattended"], [5, "directed"]] as const) await entry(m, row);
     await entry(5, "deleted", "grant");
     const r = await run(); expect(r.status).toBe(200); expect(r.body.alerted).toBe(true);
@@ -65,7 +71,7 @@ describe("the alert of the unattended GOD acts", () => {
     expect((await q<{ n: number }>(`select ops_god_unattended(date_bin('15 minutes', now(), 'epoch') + interval '45 minutes') as n`))[0].n).toBe(0);
   }));
   it("one act: also in a maintenance window, with SDD off, email off and after a change of the owner's address", () => withRollback(state.db!, async () => {
-    await entry(5, "unattended");
+    await quiet(); await entry(5, "unattended");
     await q(`select set_notice_setting(false, $1, gen_random_uuid())`, [U.stephen]);
     await q(`update users set email = 'moved.synthetic@example.test' where id = $1`, [U.stephen]);
     await q(`select set_module_state('sdd', 'off', $1, gen_random_uuid())`, [U.stephen]);

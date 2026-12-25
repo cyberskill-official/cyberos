@@ -28,6 +28,10 @@ afterAll(async () => { await sink.close(); });
 async function world(o: { verified?: boolean; env?: Record<string, string> } = {}) {
   const db: Db = await open(); await seed(db);
   const q = async <T = Record<string, unknown>>(sql: string, p: unknown[] = []) => (await db.query<T>(sql, p)).rows;
+  // on a shared database the GOD record keeps the entries of other tests (tests/db.ts openRemote): their approver starts after them,
+  // with a row that no run observed
+  await q(`insert into notice_observations (user_id, last_count, observed_at, god_seq)
+             select $1, 0, null, (select max(seq) from god_record) where exists (select 1 from god_record)`, [U.stephen]);
   let t = at("10:00:12"); let tick = 0;
   const client = { rpc: async (fn: string, args: Record<string, unknown>) => {
     if (fn === "resume_view") t += tick;   // each reached person takes `tick` ms of the run (the deadline cases)
@@ -345,7 +349,7 @@ describe("S switches SDD off during a run (mod01-audit-journey L-4; REQ-MOD-04, 
     expect(w.to(EMAIL.stephen)).toBe(0);
     expect(w.alerts).toEqual([]);
     expect(await w.rows()).toEqual([]);
-    expect(await w.q(`select 1 from notice_observations`)).toEqual([]);
+    expect(await w.q(`select 1 from notice_observations where observed_at is not null`)).toEqual([]);
     expect(await onAgain(w)).toMatchObject({ sent: 0, reached: 3, complete: true });
     expect(w.to(EMAIL.stephen)).toBe(0);
   });
@@ -372,7 +376,7 @@ describe("order, deadline and starvation", () => {
   it("a run stopped at its deadline is continued by the next from the people not yet reached; a person who keeps failing keeps nobody waiting", async () => {
     const w = await world();
     w.setTick(60_000);   // each reached person takes a minute; a 90-second deadline reaches two
-    const observed = () => w.q<{ user_id: string }>(`select user_id from notice_observations order by observed_at, user_id`);
+    const observed = () => w.q<{ user_id: string }>(`select user_id from notice_observations where observed_at is not null order by observed_at, user_id`);
     sink.refuse = true;   // the owner's notice fails every time
     try {
       const r1 = await w.run({ deadlineMs: 90_000 });
@@ -468,7 +472,7 @@ describe("configuration (AC-DAY-04, AC-78)", () => {
     expect(await w.run()).toMatchObject({ state: "not_configured", reached: 0, sent: 0 });
     expect(sink.messages.length).toBe(before);
     expect(await w.rows()).toEqual([]);
-    expect(await w.q(`select * from notice_observations`)).toEqual([]);
+    expect(await w.q(`select * from notice_observations where observed_at is not null`)).toEqual([]);
     expect((await w.q<{ s: unknown }>(`select mail_status() as s`))[0].s).toEqual({ verified_at: null, state: null, state_at: null });
   });
   it("a value written differently (a port with spaces, a padded host) still matches; a changed password sends nothing and records changed_since_verification", async () => {
@@ -598,6 +602,16 @@ describe("the email of the unattended GOD acts (REQ-GOD-09, AC-105; ADR-012 poin
     w.set("10:10:12"); await w.run();
     expect((await god(w)).at(-1)).toEqual({ recipient: "heir@example.test", count: 1, outcome: "sent" });
   });
+  it("a person who has a number from before and becomes the owner is told the acts of their term only", async () => {
+    const w = await world(); const p = await people(w); const g = await p.grant(U.stephen); await w.run(); const heir = await p.add("heir");
+    await w.q(`insert into notice_observations (user_id, last_count, observed_at, god_seq) values ($1, 0, null, 0)`, [heir]);   // once an approver of record
+    await p.act(U.stephen, g); await p.act(U.stephen, g);
+    await w.q(`update org_admins set effective_to = now() where user_id = $1 and effective_to is null`, [U.stephen]);
+    await w.q(`insert into org_admins (user_id, created_by) values ($1, $2)`, [heir, U.stephen]);
+    await w.q(`select god_holding_entry('grant', 'handover', $1, null, $2, 'installation_decisions', gen_random_uuid())`, [heir, U.stephen]);
+    await p.act(U.stephen, g); w.set("10:05:12"); await w.run();
+    expect(await god(w)).toContainEqual({ recipient: "heir@example.test", count: 1, outcome: "sent" });
+  });
   it("the migration starts the receivers of that time at the last entry, and gives the rows of before the kind turn, also with SDD off", async () => {
     const db = await openLocalAt("0242"); await seed(db as unknown as Db);
     await db.query(`insert into sent_notices (recipient, count, outcome) values ($1, 1, 'sent')`, [EMAIL.stephen]);
@@ -610,10 +624,10 @@ describe("the email of the unattended GOD acts (REQ-GOD-09, AC-105; ADR-012 poin
     await db.close();
   });
   it("record_god_notice: a wrong shape is refused, the number never goes back, and the same notice of a run gives one row", async () => {
-    const w = await world({ verified: false });
+    const w = await world({ verified: false }); const reader = await (await people(w)).add("reader");
     for (const a of ["null, 1", `'${U.stephen}', -1`, `'${U.stephen}', 1, 'x@example.test'`, `'${U.stephen}', 1, 'x@example.test', 'sent'`])
       await expect(w.q(`select record_god_notice(${a})`), a).rejects.toThrow(/\[sdd:input_shape\]/);
-    for (const s of [7, 7, 3]) await w.q(`select record_god_notice($1, $2, 'A@Example.test ', 'sent', 2, '2026-11-28T10:00:00Z')`, [U.stephen, s]);
-    expect(await seqOf(w, U.stephen)).toBe(7); expect(await god(w)).toEqual([{ recipient: "a@example.test", count: 2, outcome: "sent" }]);
+    for (const s of [7, 7, 3]) await w.q(`select record_god_notice($1, $2, 'A@Example.test ', 'sent', 2, '2026-11-28T10:00:00Z')`, [reader, s]);
+    expect(await seqOf(w, reader)).toBe(7); expect(await god(w)).toEqual([{ recipient: "a@example.test", count: 2, outcome: "sent" }]);
   });
 });
