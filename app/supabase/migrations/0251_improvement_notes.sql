@@ -587,7 +587,7 @@ begin
      'The record changes in place: a later edit puts another text back until the note is sent; the GOD record keeps the fingerprint of what was there before.'),$a$)
   loop
     v_def := pg_get_functiondef(v_fn::regprocedure);
-    if (length(v_def) - length(replace(v_def, v_old, ''))) / length(v_old) <> 1 then raise exception '0240: anchor not found exactly once in %', v_fn; end if;
+    if (length(v_def) - length(replace(v_def, v_old, ''))) / length(v_old) <> 1 then raise exception '0251: anchor not found exactly once in %', v_fn; end if;
     execute replace(v_def, v_old, v_new);
   end loop;
 end $patch$;
