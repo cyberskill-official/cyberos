@@ -3,6 +3,7 @@
 // on a generated output means something; and the contract files name exactly those checks.
 import { describe, it, expect } from "vitest";
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { cpSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -128,13 +129,22 @@ describe("slice proof deciding checks", () => {
     execFileSync("git", ["-C", ws, "remote", "add", "origin", "https://github.com/example/ws.git"]);
     execFileSync("git", ["-C", ws, "add", "-A"]);
     execFileSync("git", ["-C", ws, "-c", "user.name=t", "-c", "user.email=t@invalid", "commit", "-qm", "out\n\nCo-Authored-By: Claude X <x@invalid>\nClaude-Session: https://claude.ai/code/session_x"]);
-    const run = (...extra: string[]) => JSON.parse(execFileSync(process.execPath, [join(SP, "manifest.mjs"), "handoff", ws, cj, "HEAD", "T-SOURCE01-04", ...extra], { encoding: "utf8", stdio: "pipe" }));
+    const runAt = (commit: string, ...extra: string[]) => JSON.parse(execFileSync(process.execPath, [join(SP, "manifest.mjs"), "handoff", ws, cj, commit, "T-SOURCE01-04", ...extra], { encoding: "utf8", stdio: "pipe" }));
+    const run = (...extra: string[]) => runAt("HEAD", ...extra);
     const m = run("Sonnet, seen by Stephen");
     expect(m.kind).toBe("handoff");
     expect(m.agent_observed).toMatchObject({ route: "D", model_pinned: "claude-model-2", commit_coauthor: "Claude X <x@invalid>", model_seen_in_session: "Sonnet, seen by Stephen" });
     expect(m.environment_ref).toMatchObject({ session: "https://claude.ai/code/session_x", repository: "https://github.com/example/ws" });
     expect(m.output_commit).toBe(execFileSync("git", ["-C", ws, "rev-parse", "HEAD"], { encoding: "utf8" }).trim());
     expect(m.source_hashes.package["sdd/specs/sdd-first-gui/spec.md"]).toMatch(/^[0-9a-f]{64}$/);
+    // T-CONST01-02: the constitution at the named commit, at its path now and at its path before revision v0.42 (DEC-564)
+    const hashAt = (commit: string, path: string) => createHash("sha256").update(execFileSync("git", ["-C", SP, "show", `${commit}:${path}`], { maxBuffer: 1 << 26 })).digest("hex");
+    expect(m.source_hashes.package["docs/constitution.md"]).toBe(hashAt("HEAD", "docs/constitution.md"));
+    expect(m.source_hashes.package).not.toHaveProperty(["sdd/constitution.md"]);
+    const before = "9e9c1f23954d34a4b5d075d3be8b1dd478417f6c";   // the merge of pull request 734 on impl/first-wave
+    const old = runAt(before).source_hashes.package;
+    expect(old["sdd/constitution.md"]).toBe(hashAt(before, "sdd/constitution.md"));
+    expect(old).not.toHaveProperty(["docs/constitution.md"]);
     const iso = Object.fromEntries(m.isolation_observations.map((o: { observed: string }) => [o.observed, o]));
     expect(iso["inputs equal the contract's allowed inputs"]).toMatchObject({ before: true, after: true });
     expect(iso["home"].listed_added).toEqual(["notes.txt"]);

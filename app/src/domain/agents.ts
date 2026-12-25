@@ -23,10 +23,10 @@ export const IDENTITY_NAMES = { agent: "an agent account", job: "a job identity"
 /** The name for the purpose that the server gave. A purpose that agents.ts does not declare is said as unknown, never as a job. */
 export const identityName = (purpose: unknown): string => (isIdentityPurpose(purpose) ? IDENTITY_NAMES[purpose] : "an identity of unknown purpose");
 
-/** A current member of a project as project_members_json gives it (migration 0241). The fields after `email` are absent in the views
+/** A current member of a project as project_members_json gives it (migration 0239). The fields after `email` are absent in the views
  *  that do not use that function. `kind` is users.kind: `person`, or `service` for an identity. For a person, `name`, `purpose` and `not_current` are null. */
 export type ProjectMember = { user_id: string; email: string; is_approver?: boolean; kind?: string; name?: string | null; purpose?: string | null; not_current?: string | null };
-/** An agent account that a project can add now, as agent_accounts_to_add gives it (migration 0241). `answerable_email` is null when the
+/** An agent account that a project can add now, as agent_accounts_to_add gives it (migration 0239). `answerable_email` is null when the
  *  person who answers for the account is not admitted now. */
 export type AgentAccountChoice = { user_id: string; name: string; purpose: string; answerable_email: string | null };
 /** An agent account in the list of choices: its name, what it is, and who answers for it. */

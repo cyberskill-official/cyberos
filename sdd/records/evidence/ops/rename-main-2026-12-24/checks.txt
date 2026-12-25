@@ -1,0 +1,58 @@
+commit tested: 8323e9125f70498419ae835b305a1580ba349e3c (T-MERGE01-12 and t12-dependabot), on 2d06869339ab6ec5bd02acbc53b691d84676e574
+date: 2026-12-24 (+07); Python 3.15.3; busy machine, three test processes at a time
+method: a clone like the gate's checkout, detached at a merge commit, with no local branch, the tags, and one ref of origin. Its base commit simulates the merge of revision v0.42. Clone 1 was made from a fixture commit with the same tree as the commit tested.
+GitHub was not used: the branch has its old name there, so the state after the rename is simulated.
+
+## clone 1: only refs/remotes/origin/main (after the rename). test_status.py, all 24 slices, 259 tests, then eight other tool test files
+slice 0 Ran 14 tests in 354.806s OK
+slice 1 Ran 14 tests in 413.443s OK
+slice 2 Ran 13 tests in 554.799s OK
+slice 3 Ran 8 tests in 418.180s OK
+slice 4 Ran 9 tests in 661.443s OK
+slice 5 Ran 16 tests in 263.022s OK
+slice 6 Ran 11 tests in 328.740s OK
+slice 7 Ran 6 tests in 476.296s OK
+slice 8 Ran 9 tests in 170.346s OK
+slice 9 Ran 14 tests in 568.797s OK
+slice 10 Ran 7 tests in 130.117s OK
+slice 11 Ran 11 tests in 147.531s OK
+slice 12 Ran 14 tests in 437.269s OK
+slice 13 Ran 14 tests in 196.779s OK
+slice 14 Ran 9 tests in 101.832s OK
+slice 15 Ran 11 tests in 94.190s OK
+slice 16 Ran 14 tests in 103.308s OK
+slice 17 Ran 6 tests in 135.757s OK
+slice 18 Ran 13 tests in 117.502s OK
+slice 19 Ran 11 tests in 106.196s OK
+slice 20 Ran 7 tests in 70.214s OK
+slice 21 Ran 5 tests in 189.017s OK
+slice 22 Ran 11 tests in 213.321s OK
+slice 23 Ran 12 tests in 197.206s OK
+test_governed_paths Ran 115 tests in 109.759s OK
+test_kit Ran 162 tests in 418.138s OK
+test_kit_off Ran 23 tests in 65.045s OK
+test_kit_release Ran 32 tests in 38.049s OK
+test_org_alert Ran 23 tests in 0.391s OK
+test_review_evidence Ran 100 tests in 63.455s OK
+test_sdd_config Ran 24 tests in 0.103s OK
+test_sdd_release Ran 53 tests in 313.044s OK
+refs/remotes of the fixture copy after setUpClass: refs/remotes/origin/main at the base commit, and no other; the same when the clone also holds a stale local branch impl/first-wave
+status.py --check in the clone: 0 failures
+
+## clone 1 with the first version of the change (before the repair of refs_at and working_branch_at)
+slice 21: FAILED (failures=1), test_without_the_working_branch_there_is_no_base: the ref of main stayed beside the deleted ref of impl/first-wave. Slices 0 and 17: OK. The commit tested has the repair.
+
+## clone 2: only refs/remotes/origin/impl/first-wave (before the rename). Slices 0, 17 and 21, and by name the 48 tests that read the working ref through working_ref, refs_at, working_branch_at or WK_REF, in three processes
+slice 0 Ran 14 tests in 285.355s OK
+slice 17 Ran 6 tests in 177.081s OK
+slice 21 Ran 5 tests in 149.387s OK
+by name, part 1 Ran 16 tests in 1025.863s OK
+by name, part 2 Ran 16 tests in 1512.102s OK
+by name, part 3 Ran 16 tests in 856.916s OK
+The other slices did not run in clone 2: that state ends with the rename, and the change keeps the name impl/first-wave first.
+
+## the two lows of the review of 714ca0d5f, commit a2e3c34a7a5a17c922ff35f97148af539c7fa3d7. A new clone with only refs/remotes/origin/main; slices 0, 17 and 21. The other slices and clone 2 ran at 8323e9125 only
+slice 0 Ran 14 tests in 266.057s OK
+slice 17 Ran 6 tests in 173.279s OK
+slice 21 Ran 5 tests in 151.220s OK
+class WorkingRef by name: Ran 2 tests OK. Without the loop that deletes a stale ref: test_the_copy_holds_no_ref_that_origin_does_not_have FAILED

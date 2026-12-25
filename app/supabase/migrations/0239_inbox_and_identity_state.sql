@@ -63,7 +63,7 @@ begin
     raise exception 'ERR_FORBIDDEN: [agent:not_request_granter] This is refused because only the person that the rule names grants or declines this request. A GOD holder also grants a request of the organization owner, but not a GOD act request, and does not decline it. An agent account grants only as a GOD holder, by a GOD act.' using errcode = 'P0001';
   end if;
   -- then never the person who asked, when the rule names that person later (revision v0.27.4 Q6). A holder's grant for S is S's
-  -- grant, so it is refused too when S raised the request (0194, the review of ea4d103c1, M-4): request_holder_may_grant (0241)
+  -- grant, so it is refused too when S raised the request (0194, the review of ea4d103c1, M-4): request_holder_may_grant (0239)
   if (r.raised_by = p_actor or (v_grant_owner is not null and not request_holder_may_grant(r, v_grant_owner)))
      and not god_set_aside('agent:request_own_grant', 'approval_requests', p_request) then
     -- the holder's case: S raised the request, and the holder grants it for S (0196, the review of 2cb808ceb, L-2)
