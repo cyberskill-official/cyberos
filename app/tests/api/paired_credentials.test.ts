@@ -21,6 +21,7 @@ import { DomainError, fromPostgres } from "@/domain/errors";
 vi.mock("@/db/server", () => serverMock());
 import { GET as turn } from "@/app/api/v1/me/turn/route";
 import { GET as godRecord } from "@/app/api/v1/god/record/route";
+import { GET as godRecordExport } from "@/app/api/v1/god/record/export/route";
 import { POST as proposeAct } from "@/app/api/v1/god/acts/route";
 import { POST as claim } from "@/app/api/v1/connector/claim/route";
 import { GET as readDraft } from "@/app/api/v1/projects/[projectId]/drafts/[draftId]/route";
@@ -330,6 +331,9 @@ describe("a paired credential reaches the channel functions with its channel (AD
     const view = rpcCalls.filter((c) => c.fn === "god_record_view");
     expect(view.length).toBeGreaterThan(0);
     for (const c of view) expect(c.args.p_channel, "god_record_view").toBe("paired");
+    // the export asks the same question with the same channel (T-GOD02-10); before, the answer was the record
+    const exported = await asBearer(credential, () => godRecordExport(withBearer(credential, "http://test.local/api/v1/god/record/export")));
+    expect([exported.status, exported.body.reason]).toEqual([403, "god:not_god_holder"]);
     rpcCalls.length = 0;
     const body = { operation: "probe", subjectKind: "users", subjectId: U.demo, subjectSha256: "0".repeat(64), ruleCodes: ["C-26"], args: {}, requestId: randomUUID() };
     as(null);
