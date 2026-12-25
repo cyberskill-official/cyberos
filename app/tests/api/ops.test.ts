@@ -168,10 +168,11 @@ describe("alert test (T-PLAN02-08 deciding evidence): a seeded failure alerts th
     expect(r).toMatchObject({ status: 200, body: { status: "ok", alerted: false } });
     expect(posted).toEqual([]);
   });
-  it("health-check: the database down sends one critical alert to the webhook naming the failed check", async () => {
+  it("health-check: the database down sends one critical alert to the webhook naming the failed check, and the alert of the unattended GOD acts says count unknown (T-GOD02-11)", async () => {
     const r = await withDatabaseDown(() => res(healthCheck(get("/api/v1/ops/health-check", SECRET))));
     expect(r).toMatchObject({ status: 503, body: { status: "fail", alerted: true } });
-    expect(posted).toHaveLength(1);
+    expect(posted).toHaveLength(2);
+    expect(posted[1].body.text).toMatch(/CyberOS ALERT \[warning\] god-unattended: count unknown/);
     expect(posted[0].body.text).toMatch(/CyberOS ALERT \[critical\] health-probe: database failed/);
     expect(posted[0].body.text).toMatch(/Runbook: sdd\/plan\/ops\/runbook\.md section 1/);
   });

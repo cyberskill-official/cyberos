@@ -1430,7 +1430,7 @@ export const GOD_OUTSIDE_OPERATIONS = {
     "god_record_view", "god_subject_digest", "handoff_files", "handoff_source", "inference_job_view", "is_current_approver",
     "is_current_evidence_reviewer", "is_admitted", "is_current_god", "is_current_member", "is_org_admin", "maintenance_guard", "maintenance_view",
     "member_keys_offered", "mirror_objects", "mirror_parity_last", "module_state", "module_status", "my_direction_tokens", "my_paired_credentials", "my_projects", "my_provider_keys_view",
-    "notice_mail_settings", "notice_setting_view", "ops_freshness", "ops_request_hash", "ops_schema_migration", "org_admin_view", "owner_recovery_view", "package_deliveries",
+    "notice_mail_settings", "notice_setting_view", "ops_freshness", "ops_god_unattended", "ops_request_hash", "ops_schema_migration", "org_admin_view", "owner_recovery_view", "package_deliveries",
     "package_handoffs", "package_view", "paired_credentials_admin_view", "paired_credential_id", "pairing_code_matches", "profile_catalog_view", "project_adapters", "project_admin_view", "project_drafts",
     "project_profiles_view", "project_projection_sources", "project_team_case", "project_team_statement", "project_view",
     "projection_files", "projection_source", "provider_keys_admin_view", "recovery_imports_view", "replay",
@@ -1442,7 +1442,7 @@ export const GOD_OUTSIDE_OPERATIONS = {
   noActor: ["pair_device", "cloud_claim", "cloud_fail", "cloud_result", "record_object_mirror"],
   connector: ["connector_claim", "connector_renew", "connector_result", "connector_fail"],
   credential: ["resolve_service_credential", "resolve_paired_credential", "redeem_pairing_code"],
-  job: ["notice_people", "record_export_run", "record_mail_state", "record_mirror_parity", "record_notice_reach"],
+  job: ["god_notice_people", "notice_people", "record_export_run", "record_god_notice", "record_mail_state", "record_mirror_parity", "record_notice_reach"],
   // the approval inbox's reads (ADR-019 points 2 and 3; T-AGT01-02). Its four functions that change a request are operations, and
   // their guards ask god_set_aside (revision v0.29, Q32 A, DEC-507: agt01-inbox-setaside settled; T-GOD03-02)
   inbox: ["requests_view", "request_view", "requests_waiting"],

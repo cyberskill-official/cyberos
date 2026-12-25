@@ -1079,6 +1079,7 @@ describe("the schema scan (DEC-385 S1 and S3; T-GOD02-04a)", () => {
       "record_assessment#1": "assessments",
       "record_assessment#2": "assessments",
       "record_assumption#1": "conversations",
+      "record_god_notice#1": "sent_notices",
       "record_handoff#1": "handoffs",
       "record_handoff#2": "package_revisions",
       "record_handoff#3": "handoffs",
