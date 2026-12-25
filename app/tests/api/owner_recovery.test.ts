@@ -17,6 +17,7 @@ import { POST as proposeRoute } from "@/app/api/v1/god/acts/route";
 import { POST as approvalRoute } from "@/app/api/v1/god/acts/[actId]/approval/route";
 import { GET as subjectRoute } from "@/app/api/v1/god/subjects/[kind]/[id]/route";
 import { GOD_NEVER_SET_ASIDE, godRuleCodes } from "@/domain/god";
+import { OWNER_ACTS_OUTSIDE_RULE } from "@/domain/channels";
 import { OWNER_RECOVERY_CANCEL_REFUSALS, OWNER_RECOVERY_DAYS } from "@/domain/membership";
 
 const rid = () => randomUUID();
@@ -124,7 +125,10 @@ describe("AC-65 no route of the GUI or API starts an owner recovery", () => {
   it("nothing in the application calls start_owner_recovery; the only routes that touch an owner recovery are the cancel and the sign-in callback", () => {
     const all = files(SRC);
     expect(all.length).toBeGreaterThan(50);
-    expect(all.filter((f) => /start_owner_recovery/.test(readFileSync(f, "utf8")))).toEqual([]);
+    // one file names it and calls nothing: the declaration of the acts outside the browser-only rule (OWNER_ACTS_OUTSIDE_RULE, T-CH01-07)
+    expect(all.filter((f) => /start_owner_recovery/.test(readFileSync(f, "utf8"))).map((f) => f.slice(SRC.length + 1))).toEqual([join("domain", "channels.ts")]);
+    expect(readFileSync(join(SRC, "domain", "channels.ts"), "utf8").split("\n").filter((l) => l.includes("start_owner_recovery")))
+      .toEqual([`  start_owner_recovery: "${OWNER_ACTS_OUTSIDE_RULE.start_owner_recovery}",`]);
     const routes = all.filter((f) => /route\.tsx?$/.test(f)).filter((f) => /owner_recovery|OwnerRecovery|recoverOwner/.test(readFileSync(f, "utf8")));
     expect(routes.map((f) => f.slice(SRC.length + 1)).sort()).toEqual([join("app", "api", "v1", "admin", "owner", "recovery", "cancel", "route.ts"), join("app", "auth", "callback", "route.ts")]);
     // the callback only uses one: recover_owner moves the role to the person a pending owner recovery already names
