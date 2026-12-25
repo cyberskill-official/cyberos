@@ -10,7 +10,7 @@ import { describe, expect, it } from "vitest";
 import { spawnSync } from "node:child_process";
 import { cliResult, main } from "../../installer/cli.mjs";
 import { ApplyError, cliTarget, listedFiles, stageMigrations } from "../../installer/apply.mjs";
-import { releaseName } from "../../installer/preflight.mjs";
+import { releaseName, type Manifest } from "../../installer/preflight.mjs";
 import { PRIVILEGE_CATALOG } from "../../supabase/privilege-catalog";
 import { archiveOf, makeSigner, release, sshsig, type Release } from "./_release";
 import { CA_FILE, DB_PASSWORD, configFile, scanReports, tmp, values, world, type World, FIXTURE_DOMAIN } from "./_world";
@@ -40,7 +40,7 @@ describe("apply on an empty database", () => {
     expect(r.report.steps.every((s: { result: string }) => s.result === "ok")).toBe(true);
     expect(w.state.applied.map((m) => m.version)).toEqual(["0001", "0002", "0003"]);
     expect(w.state.firstOwner).toBe(`owner@${FIXTURE_DOMAIN}`);
-    expect(w.calls.vercel.map((c) => c.release)).toEqual([releaseName(release().manifest)]);   // CYBEROS_RELEASE at an install (T-ENT01-04)
+    expect(w.calls.vercel.map((c) => c.release)).toEqual([releaseName(release().manifest as unknown as Manifest)]);   // CYBEROS_RELEASE at an install (T-ENT01-04)
   });
   it("gives the CLI a password-free URL with verify-full and the CA, and the password only in PGPASSWORD", async () => {
     const w = world();
