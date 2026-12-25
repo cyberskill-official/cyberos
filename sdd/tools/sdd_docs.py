@@ -46,7 +46,7 @@ def facts():
     gates = []
     for i, line in decs:
         m = records_grammar.GATE_VERDICT.search(line)   # one pattern with status.py
-        if m: gates.append((i, m.group(1), m.group(2), m.group(3)[:8], m.group(4) or "")); continue
+        if m: gates.append((i, m.group(1), m.group(2), m.group(3)[:8], ", ".join(records_grammar.gate_scopes(line)))); continue
         m = records_grammar.GATE_VERDICT_OLD.search(line)   # one pattern with status.py
         if m:
             sha = re.search(r"\b([0-9a-f]{40})\b", line)
@@ -67,7 +67,7 @@ def block():
     d = CFG["docs"]; impl = CFG["implementation"]["dir"].strip("/")
     lines = [BEGIN,
              f"- Constitution: {d['constitution_id']} v{const[0]}, adopted {const[1]}." if const else "- Constitution: no adoption recorded.",
-             "- Gate 1 verdicts: " + ("; ".join(f"{i} {v} `{s}`" + (f" (scope {sc.replace(',', ', ')})" if sc else "") for i, _, v, s, sc in g1) if g1 else "none") + ".",
+             "- Gate 1 verdicts: " + ("; ".join(f"{i} {v} `{s}`" + (f" (scope {sc})" if sc else "") for i, _, v, s, sc in g1) if g1 else "none") + ".",
              f"- Governing approved subject: `{ok[-1][3]}` ({ok[-1][0]}); approval state lives in these rows, never in file headers." if ok else "- Governing approved subject: none.",
              "- Gate 2 verdicts: " + ("; ".join(f"{i} {v} `{s}`" for i, _, v, s, _ in g2) if g2 else "none yet — nothing is accepted; implementation is *reported complete* only") + ".",   # C-15
              f"- Implementation: {'the whole repository' if impl == '.' else f'`{impl}/`'} with {len(migs)} migrations (latest `{migs[-1]}`)." if migs

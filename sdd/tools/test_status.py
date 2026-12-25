@@ -1177,13 +1177,20 @@ class StatusCheck(unittest.TestCase):
                 self.assertIn(f"SDD-ZZ{word.upper()}-01 ({d})", out)
                 self.assertIn(f"- Governing approved subject: `eeeeeeee` ({d})", docs())
 
-    def test_every_scope_token_of_an_approving_gate_1_row_authorizes(self):   # status-multi-scope
-        d = self.dec(f"**Fixture gate.** gate:1 verdict:approve subject:{'e' * 40} scope:SDD-ZZA-01 scope:SDD-ZZB-01,SDD-ZZC-01 text")
+    def test_every_scope_token_after_the_subject_authorizes(self):   # status-multi-scope: status.py and sdd_docs.py, one rule
+        d = self.dec(f"**Fixture gate.** gate:1 verdict:approve subject:{'e' * 40} scope:SDD-ZZA-01, scope:SDD-ZZH-01")
+        d = self.dec(f"**Fixture gate.** gate:1 verdict:approve subject:{'e' * 40} scope:SDD-ZZA-01 scope:SDD-ZZB-01,SDD-ZZC-01, text. "
+                     "This row does not approve scope:SDD-ZZH-01.")
         self.dec(f"**Fixture gate.** gate:1 verdict:reject subject:{'d' * 40} scope:SDD-ZZD-01 scope:SDD-ZZE-01")
         self.dec(f"**Fixture gate.** gate:2 verdict:accept subject:{'d' * 40} scope:SDD-ZZF-01 scope:SDD-ZZG-01")
         code, out = run(self.root); line = re.search(r"  authorized work packages: .*", out).group(0)
-        for k in "ABC": self.assertIn(f"SDD-ZZ{k}-01 ({d})", line)
+        for k in "BC": self.assertIn(f"SDD-ZZ{k}-01 ({d})", line)
+        self.assertIn("SDD-ZZA-01 (", line); self.assertNotIn("packages:  (", line)
         for k in "DEFG": self.assertNotIn(f"SDD-ZZ{k}-01", line)   # a reject or a Gate 2 verdict authorizes no package
+        self.assertNotIn(f"SDD-ZZH-01 ({d})", line)                # the text after the tokens authorizes no package
+        docs = subprocess.run([sys.executable, str(TOOL.parent / "sdd_docs.py")], env={**os.environ, "SDD_ROOT": str(self.root)},
+                              capture_output=True, text=True, timeout=60).stdout
+        self.assertIn(f"{d} approve `eeeeeeee` (scope SDD-ZZA-01, SDD-ZZB-01, SDD-ZZC-01)", docs)
 
     def test_generated_block_governs_by_the_last_approved_gate_1_row(self):   # REC-AUDIT-005 tools-ci-1#9, as status.py
         docs = lambda: subprocess.run([sys.executable, str(TOOL.parent / "sdd_docs.py")], env={**os.environ, "SDD_ROOT": str(self.root)},

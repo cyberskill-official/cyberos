@@ -17,7 +17,7 @@ Standard library only, Python 3.10+ (sdd.toml is read with tomllib where present
   - decisions.md / progress.md are append-only Markdown tables (decisions rows have 5 cells, progress rows 6);
     a literal '|' inside a cell is written '\|'
   - gate verdict rows carry tokens:  gate:1 verdict:approve subject:<40-hex commit>  [scope:SDD-XXX-nn,...]
-                                     (every scope: token of the row counts)
+                                     (every scope: token after the subject counts)
   - open items carry tokens:         pending:<ID>   resolves:<ID>   (same exact ID to close; processed in order,
                                      so an item can be re-opened)
   - task status rows carry:          task:<T-ID> in the subject cell; the status cell is the task's status
@@ -447,8 +447,7 @@ approved = [sha for i, g, v, sha, t, _ in verdicts if g == "1" and v in GATE1_AP
 authorized = {}  # package id -> source
 for i, g, v, sha, t, line in verdicts:
     if g == "1" and v in GATE1_APPROVED:
-        for ids in re.findall(r"scope:([A-Za-z0-9,_-]+)", line):   # a row can have a token for each package, or one with a list
-            for p in ids.split(","): authorized.setdefault(p.strip(), i)
+        for p in records_grammar.gate_scopes(line): authorized.setdefault(p, i)   # one function with sdd_docs.py
 
 # 5. Approved subject vs working tree (all approved paths, not a hard-coded file list)
 h("Approved subject vs working tree")
