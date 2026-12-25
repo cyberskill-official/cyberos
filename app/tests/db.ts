@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { PoolClient } from "pg";
 import { connectPool, isLocalHost } from "../scripts/pg-connect.mjs";
+import { REMOTE_POOL_MAX, remoteConnections } from "./db-pool";
 import { installTestEntitlement, testEntitlementBody } from "./test-entitlement.mjs";
 
 /** The subset of PGlite the tests use; the remote (staging-branch) mode implements the same shape over `pg`. */
@@ -30,28 +31,29 @@ async function openRemote(url: string): Promise<Db> {
   const throwaway = !!process.env.THROWAWAY_DATABASE && isLocalHost(u.hostname) && `${u.hostname}:${u.port}` === process.env.THROWAWAY_DATABASE;
   if (!url.includes(STAGING_REF) && !throwaway) throw new Error("refusing to run destructive tests against a non-staging database");
   if (throwaway && ["host", "hostaddr", "port", "options"].some((k) => u.searchParams.has(k))) throw new Error("refusing a throwaway database URL whose query names host, hostaddr, port or options");
-  const pool = connectPool(url, { max: 8 });
-  if (throwaway && (await pool.query<{ on: boolean }>(`select exists (select 1 from pg_db_role_setting s join pg_database d on d.oid = s.setdatabase
+  const pool = connectPool(url, { max: REMOTE_POOL_MAX });
+  const remote = remoteConnections(pool);   // never sends a statement of a test two times (tests/db-pool.ts, staging-econnreset)
+  if (throwaway && (await remote.query(`select exists (select 1 from pg_db_role_setting s join pg_database d on d.oid = s.setdatabase
       where d.datname = current_database() and s.setrole = 0 and 'cyberos.throwaway=on' = any(s.setconfig)) as on`)).rows[0].on !== true) {
     await pool.end();
     throw new Error("refusing to reset a local database not marked throwaway (alter database postgres set cyberos.throwaway = 'on')");
   }
   let pinned: PoolClient | null = null;
   const db: Db & { pin: (fn: () => Promise<void>) => Promise<void>; session: () => Promise<PoolClient> } = {
-    query: async (sql, params) => (pinned ? pinned.query(sql, params as any[]) : pool.query(sql, params as any[])) as any,
-    exec: async (sql) => (pinned ? pinned.query(sql) : pool.query(sql)),
+    query: async (sql, params) => (pinned ? pinned.query(sql, params as any[]) : remote.query(sql, params)) as any,
+    exec: async (sql) => (pinned ? pinned.query(sql) : remote.query(sql)),
     // re-entrant: inside withRollback, asRole's pin keeps the transaction's connection. A client whose work failed is
     // destroyed, never pooled: its role, claim or transaction may not have been reset (PRG-804 L4)
     pin: async (fn) => {
       if (pinned) return fn();
-      const client = pinned = await pool.connect();
+      const client = pinned = await remote.connect();
       let failure: Error | undefined;
       try { await fn(); } catch (e) { failure = e instanceof Error ? e : new Error(String(e)); throw e; }
       // a refusal after which asRole or withRollback reset the connection is clean: the client goes back to the pool, so each
       // refused rpc does not open a new connection (aiport01-pin-reconnect)
       finally { pinned = null; client.release(failure && !cleanFailures.has(failure) ? failure : undefined); }
     },
-    session: () => pool.connect(),   // withSessions: a dedicated connection per racing transaction
+    session: () => remote.connect(),   // withSessions: a dedicated connection per racing transaction
     close: () => pool.end(),
   };
   // synthetic data only: wipe public tables before the run (branch only, guarded above)
@@ -61,12 +63,12 @@ async function openRemote(url: string): Promise<Db> {
   // backup into the database or needs an empty record must run on PGlite (openLocal, openLocalAt) or on a fresh branch, never here
   // the installation row and the entitlement tables (migration entitlement) refuse TRUNCATE for everyone too: the reset leaves
   // them, and testEntitlement below gives a run the harness's file when the database holds none
-  const t = await pool.query<{ tablename: string }>(`select tablename from pg_tables where schemaname = 'public' and tablename not in ('schema_migrations', 'module_record_kinds', 'module_core_writers', 'god_record', 'installation', 'entitlement_signers', 'entitlement_files')`);
+  const t = await remote.query(`select tablename from pg_tables where schemaname = 'public' and tablename not in ('schema_migrations', 'module_record_kinds', 'module_core_writers', 'god_record', 'installation', 'entitlement_signers', 'entitlement_files')`);
   // the immutable tables refuse TRUNCATE (0064) except in this reset: the migration role, one transaction, the setting on. The
   // module guard (0144) has no exit for it: the reset runs as the tables' owner, which it accepts as an owner session (ADR-014
   // point 4); the setting lets no other role past it
-  if (t.rows.length) await pool.query(`begin; set local cyberos.staging_reset = 'on'; truncate ${t.rows.map((r) => `public."${r.tablename}"`).join(", ")} restart identity cascade; commit;`);
-  await pool.query(`insert into org_policy (id) values (1) on conflict (id) do nothing`);
+  if (t.rows.length) await remote.query(`begin; set local cyberos.staging_reset = 'on'; truncate ${t.rows.map((r: { tablename: string }) => `public."${r.tablename}"`).join(", ")} restart identity cascade; commit;`);
+  await remote.query(`insert into org_policy (id) values (1) on conflict (id) do nothing`);
   await testEntitlement(db);
   // No harness grants: the privileges under test are exactly those the migrations declare (T-SEC01-04, ADR-008).
   return db;
