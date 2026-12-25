@@ -3879,7 +3879,7 @@ Mỗi câu có ba phần. "Chuyện gì" nói ai làm gì. "Đã chọn" nói đ
 - Trạng thái: Còn hiệu lực (chờ Gate 1 của bản sửa đổi v0.44 và việc xây)
 - Chuyện gì: Một AI có thể tự dùng quyền GOD lúc không có ai theo dõi; hiện không ai được báo.
 - Đã quyết: Ngày 25/12, lúc 09:26, bạn chọn "Gửi email ngắn" (phương án được đề xuất): người chịu trách nhiệm và bạn nhận số việc và đường dẫn tới trang GOD.
-- Rủi ro: người đã tắt email thông báo không nhận; khi tắt module SDD thì không có email. Phần thêm của chúng tôi: sau 90 phút không có email, phần kiểm tra sức khỏe báo cho người vận hành số việc đó.
+- Rủi ro: người đã tắt email thông báo không nhận; khi tắt module SDD thì không có email. Phần thêm của chúng tôi: cứ 15 phút, phần kiểm tra sức khỏe báo cho người vận hành số việc AI tự làm bằng quyền GOD, dù email ở trạng thái nào.
 - Nếu muốn đổi: Chỉ hiện số đếm trong ứng dụng. Lợi: không có gì ra ngoài. Hại: chỉ biết khi mở ứng dụng.
 - Nên xem lại: không
 
