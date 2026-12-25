@@ -20,7 +20,7 @@
 // as a bound (M2); manifests from before migration 0149 are skipped and counted (M3). Security-sensitive: reviewed at high effort.
 import { describe, it, expect, beforeAll, afterEach, vi } from "vitest";
 import { createHash, randomUUID } from "node:crypto";
-import { boot, as, res, state, serverMock } from "./_harness";
+import { boot, as, res, state, serverMock, whole } from "./_harness";
 import { U, withRollback } from "../db";
 vi.mock("@/db/server", () => serverMock());
 /** The Blob store the route reads: none (no Blob token) unless a test sets one. */
@@ -810,7 +810,7 @@ describe("the four checkers find each tamper and name the first bad entry (revie
     ["the GOD record export's manifest", async () => { as(U.stephen); resetNewestBackupCache(); return (await res(godExportRoute(get()))).body.manifest.god_record; }],
     ["the complete archive's manifest", async () => {
       as(U.stephen); resetNewestBackupCache();
-      const r = await res(exportsRoute(post("/api/v1/exports", { kind: "project-archive", scope: { projectId: state.project }, requestId: randomUUID() })));
+      const r = await whole(res(exportsRoute(post("/api/v1/exports", { kind: "project-archive", scope: { projectId: state.project }, requestId: randomUUID() }))));
       expect(r.status).toBe(201);
       return r.body.manifest.god_record;
     }],
@@ -1164,7 +1164,7 @@ describe("every backup held against the record, the retention and the exports' w
       as(U.stephen); resetNewestBackupCache();
       const god = (await res(godExportRoute(get()))).body.manifest.god_record;
       resetNewestBackupCache();
-      const archive = await res(exportsRoute(post("/api/v1/exports", { kind: "project-archive", scope: { projectId: state.project }, requestId: randomUUID() })));
+      const archive = await whole(res(exportsRoute(post("/api/v1/exports", { kind: "project-archive", scope: { projectId: state.project }, requestId: randomUUID() }))));
       expect(archive.status).toBe(201);
       return [god, archive.body.manifest.god_record];
     };

@@ -1,6 +1,6 @@
 // T-ENT01-06 (REQ-ENT-05, DEC-593; review of 0a1a86d20, L-2): what the button of the list sends. The row button "Export this
-// project" sends the kind "project-archive" and the id of its own project to the export address, downloads the answer, and shows its
-// summary. A refusal shows its text and downloads nothing. The server's rules are in tests/api/export_after_end.test.ts.
+// project" sends the kind "project-archive" and the id of its own project to the export address, gives the answer to the download
+// (src/ui/archive.ts, tested in tests/export_archive_complete.test.ts), and shows its summary. A refusal shows its text and downloads nothing. The server's rules are in tests/api/export_after_end.test.ts.
 // The suite has no DOM: the test calls the component as a function, with stand-ins for the hooks of React, and presses the button.
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { createRequire } from "node:module";
@@ -20,8 +20,9 @@ vi.mock("react", async (orig) => ({
   useTransition: () => [false, (f: () => void) => f()],
 }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => undefined, push: () => undefined }) }));
-vi.mock("@/ui/zip", () => ({ downloadZip: downloads }));
+vi.mock("@/ui/archive", async (orig) => ({ ...(await orig<object>()), saveArchive: downloads }));
 const { ExportAfterEnd } = await import("@/app/admin/ExportAfterEnd");
+const { ARCHIVE_PERSONS } = await import("@/ui/archive");
 const { ExportSummary } = await import("@/ui/ExportSummary");
 const { renderToStaticMarkup } = createRequire(import.meta.url)("react-dom/server") as { renderToStaticMarkup: (el: ReactElement) => string };
 
@@ -46,15 +47,27 @@ describe("the export button of the list after the end", () => {
   it("the name of the button starts with the words that it shows", () => {
     for (const p of projects) expect(button(p.name).props["aria-label"]!.startsWith(String(button(p.name).props.children))).toBe(true);
   });
+  it("says before the export that the file holds the names and the work emails of people (DEC-612)", () => {
+    const html = renderToStaticMarkup(createElement(Fragment, null, render()));
+    expect(html).toContain(ARCHIVE_PERSONS); expect(html.indexOf(ARCHIVE_PERSONS)).toBeLessThan(html.indexOf("<button"));
+  });
+  it("an export whose file was not saved says so, and shows no summary", async () => {
+    for (const [r, words] of [[{ ok: false, lost: "The content did not arrive." }, "Other project not exported: The content did not arrive. No file was saved."], [{ ok: false, refused: { ok: false, status: 404, data: { error: "NOT_FOUND" } } }, "No file was saved."]] as const) {
+      h.slots = []; downloads.mockResolvedValueOnce(r);
+      await press("Other project", answer(201, { export_id: "e-2" }));
+      expect(said()).toContain(words); expect(all(render()).some((e) => e.type === ExportSummary)).toBe(false);
+    }
+  });
   it("sends the archive export of its own project, one time, and downloads the answer", async () => {
-    const data = { export_id: "e-1", manifest: { kind: "project-archive", attachments: [], completeness: { complete: true, missing: [], externalOnly: [] } }, files: {} };
+    const data = { export_id: "e-1", parts: [], next: null };
+    downloads.mockResolvedValueOnce({ ok: true, id: "e-1", manifest: { kind: "project-archive", attachments: [], completeness: { complete: true, missing: [], externalOnly: [] } } });
     const fetcher = answer(201, data);
     await press("Other project", fetcher);
     expect(fetcher).toHaveBeenCalledTimes(1);
     const [url, init] = fetcher.mock.calls[0]; const body = JSON.parse(String(init.body)) as Record<string, unknown>;
     expect([url, init.method]).toEqual(["/api/v1/exports", "POST"]);
     expect(body).toEqual({ kind: "project-archive", scope: { projectId: projects[1].project_id }, requestId: expect.stringMatching(/^[0-9a-f-]{36}$/) });
-    expect(downloads).toHaveBeenCalledExactlyOnceWith("project-archive-e-1", expect.objectContaining(data));
+    expect(downloads).toHaveBeenCalledExactlyOnceWith(expect.objectContaining(data), projects[1].project_id);
     expect(said()).toContain("Other project exported.");
     expect(all(render()).some((e) => e.type === ExportSummary)).toBe(true);
   });

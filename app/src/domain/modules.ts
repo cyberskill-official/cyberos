@@ -292,8 +292,8 @@ const SDD: ModuleEntry = {
     "PUT /api/v1/admin/separation",                                         // set_full_separation
   ],
   // REQ-MOD-04's exports: the complete project archive, the task bundle and the review bundle (one route), the trace and the
-  // handoff export
-  exports: ["POST /api/v1/exports", "GET /api/v1/revisions/[revisionId]/trace", "GET /api/v1/handoffs/[handoffId]"],
+  // handoff export; and for the archive, its next pages and the content of its attached files (T-ENT01-07)
+  exports: ["POST /api/v1/exports", "GET /api/v1/exports", "POST /api/v1/objects/[sha]/access", "GET /api/v1/revisions/[revisionId]/trace", "GET /api/v1/handoffs/[handoffId]"],
   tools: [
     { name: "my_turn", kind: "read", method: "GET", route: "/api/v1/me/turn", rights: "admitted",
       summary: "Counts the items that wait for you in My work.",

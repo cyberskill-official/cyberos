@@ -115,6 +115,8 @@ function fakeClient(rls = false) {
     },
     storage: { from: (bucket: string) => ({
       createSignedUrl: async (path: string, ttl: number, opts?: { download?: boolean | string }) => (state.storageDown ? NO_ANSWER : { data: { signedUrl: `https://storage.test/${bucket}/${path}?ttl=${ttl}${opts?.download ? `&download=${opts.download === true ? "" : encodeURIComponent(opts.download)}` : ""}` }, error: null }),
+      createSignedUrls: async (paths: string[], ttl: number) => state.storageDown ? NO_ANSWER : { data: paths.map((path) => state.blobs.has(`${bucket}/${path}`)
+        ? { path, error: null, signedUrl: `https://storage.test/${bucket}/${path}?ttl=${ttl}` } : { path, error: "Either the object does not exist or you do not have access to it", signedUrl: null }), error: null },
       // stage and bind (F-052): signed upload URLs and the stored bytes the bind route reads back (state.blobs, keyed bucket/path)
       createSignedUploadUrl: async (path: string, opts?: { upsert?: boolean }) => state.storageDown ? NO_ANSWER : (state.signedUploads.set(`${bucket}/${path}`, opts), { data: { signedUrl: `https://storage.test/upload/sign/${bucket}/${path}?token=t-${path.length}`, token: `t-${path.length}`, path }, error: null }),
       download: async (path: string) => {
@@ -215,4 +217,15 @@ export class FakeAuth {
     if (ep === "POST /rest/v1/rpc/first_owner") return json({ status: "refused", reason: "closed" });
     return json({ msg: `fake auth: unhandled ${ep}` }, 404);
   };
+}
+
+/** The answer of an archive export (T-ENT01-07) with the parts of all its pages joined: manifest, files and history, as the browser reads
+ *  them. The next pages come from the route, for the person who is signed in. Another answer stays as it is. */
+export async function whole<T extends { status: number; body: any }>(answer: Promise<T> | T): Promise<T> {   // eslint-disable-line @typescript-eslint/no-explicit-any -- a route's JSON body
+  const r = await answer; if (r.status !== 201) return r;
+  const { GET } = await import("@/app/api/v1/exports/route"); const { readPages } = await import("@/ui/archive");
+  const texts = await readPages(r.body, async (url) => { const p = await res(GET(new Request(`http://test.local${url}`))); return { ok: p.status === 200, status: p.status, data: p.body }; });
+  if (!(texts instanceof Map)) throw new Error(`a page was refused: ${JSON.stringify(texts)}`);
+  const files = Object.fromEntries([...texts].filter(([p]) => p !== "manifest.json" && p !== "history.ndjson").map(([p, v]) => [p, JSON.parse(v) as unknown]));
+  return { ...r, body: { ...r.body, texts, files, manifest: JSON.parse(texts.get("manifest.json")!), history: texts.get("history.ndjson")!.split("\n").filter(Boolean).map((l) => JSON.parse(l) as unknown) } };
 }

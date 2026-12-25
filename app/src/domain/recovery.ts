@@ -1,14 +1,16 @@
 // Trusted recovery import of one project archive (T-PORT01-03; REQ-EXP-02, REQ-EXP-04, AC-23; migration 0093). The authority
 // is import_project_archive: S only, destination = the archive's own project, integrity, provenance, identity mapping and
 // duplicate checks in one transaction, imported assertions stored as claims only. This module reads the zip (as downloaded from
-// the project archive export: manifest.json, history.ndjson, records/**.json, objects/<sha256>) and hands the function the
+// the project archive export: manifest.json, history.ndjson, persons.json, records/**.json, objects/<sha256>) and hands the function the
 // manifest, the record files, the history events and the SHA-256 of each object's bytes, computed here from the bytes.
 import { createHash } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { unzip } from "@/ui/zip";
 import { DomainError, fromPostgres } from "./errors";
 
-export type RecoveryArchive = { manifest: Record<string, unknown>; files: Record<string, unknown>; history: unknown[]; objects: Record<string, string> };
+export type RecoveryArchive = { manifest: Record<string, unknown>; files: Record<string, unknown>; history: unknown[]; objects: Record<string, string>;
+  /** The exact text of the manifest and of each file: the database reads the digests from it, because a JavaScript number does not keep 0.050000. */
+  texts?: Record<string, string> };
 export type RecoveryImport = {
   status: "imported"; import_id: string; project_id: string; export_id: string; manifest_sha256: string;
   provenance: "recorded-export" | "operator-confirmed"; complete: boolean;
@@ -16,6 +18,8 @@ export type RecoveryImport = {
   events: { present: number; claimed_before: number; claim: number };
   attachments: { held: number; bytes_verified: number; missing: number };
   actors: { mapped: string[]; unmapped: string[] }; note: string;
+  /** An archive of 1.1.0 only: each type that the import does not restore, with its count (REQ-EXP-04). */
+  not_restored?: Array<{ type: string; count: number }>;
 };
 
 const parse = (path: string, b: Uint8Array): unknown => {
@@ -38,21 +42,24 @@ export function readArchive(zipBytes: Uint8Array): RecoveryArchive {
   const history = new TextDecoder().decode(h).split("\n").filter((l) => l.trim() !== "").map((l, i) => {
     try { return JSON.parse(l) as unknown; } catch { throw new DomainError("UNPROCESSABLE", `${historyName} line ${i + 1} is not JSON`); }
   });
+  const text = (b: Uint8Array) => new TextDecoder().decode(b);
+  const texts: Record<string, string> = { "manifest.json": text(m) };
   const files: Record<string, unknown> = {}; const objects: Record<string, string> = {};
   for (const [path, bytes] of entries) {
     if (path === "manifest.json" || path === historyName) continue;
     if (path.startsWith("objects/")) objects[path] = createHash("sha256").update(bytes).digest("hex");
-    else files[path] = parse(path, bytes);
+    else { files[path] = parse(path, bytes); texts[path] = text(bytes); }
   }
   const attachments = (manifest as { attachments?: unknown }).attachments;
   const listed = new Set((Array.isArray(attachments) ? attachments : []).map((a: unknown) => (a as { path?: unknown } | null)?.path));
   const unlisted = Object.keys(objects).filter((p) => !listed.has(p)).length;
   if (unlisted) throw new DomainError("UNPROCESSABLE", `[sdd:input_shape] archive refused: ${unlisted} file${unlisted === 1 ? "" : "s"} under objects/ ${unlisted === 1 ? "is" : "are"} not listed in the manifest's attachments`);
-  return { manifest: manifest as Record<string, unknown>, files, history, objects };
+  return { manifest: manifest as Record<string, unknown>, files, history, objects, texts };
 }
 
 export async function importProjectArchive(db: SupabaseClient, a: { projectId: string; archive: RecoveryArchive; identityMap: Record<string, string> | null; origin: string | null; actorId: string; requestId: string }) {
-  const { data, error } = await db.rpc("import_project_archive", { p_project: a.projectId, p_archive: a.archive, p_identity_map: a.identityMap,
+  const { texts, history, objects } = a.archive;   // one copy of each file, so the size limit counts it one time
+  const { data, error } = await db.rpc("import_project_archive", { p_project: a.projectId, p_archive: texts ? { texts, history, objects } : a.archive, p_identity_map: a.identityMap,
     p_origin: a.origin, p_actor: a.actorId, p_request_id: a.requestId });
   if (error) throw fromPostgres(error);
   return data as RecoveryImport;

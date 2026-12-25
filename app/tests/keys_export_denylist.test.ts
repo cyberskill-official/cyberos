@@ -388,7 +388,7 @@ describe("no builder reads provider_keys (source check)", () => {
   const BUILDER_FUNCTIONS = ["export_task_bundle", "export_bundle_response", "export_project_archive", "export_archive_response", "trace_revision",
     "export_review_bundle", "review_bundle_file", "export_review_bundle_response", "export_god_record", "handoff_source", "record_handoff",
     "handoff_files", "projection_source", "record_projection", "projection_files", "export_snapshot", "record_export_run",
-    "keep_archive_files"];
+    "keep_archive_files", "export_archive_page", "project_archive_content", "project_archive_rows"];
   /** The tables that hold a builder's output. A function that writes to one of them is a builder. export_files holds the files
    *  of a project archive (keep_archive_files writes them). export_runs is not in the list: it holds the run id, the counts,
    *  the times, the manifest hash and the starting identity, not the content of an output. But its writer record_export_run

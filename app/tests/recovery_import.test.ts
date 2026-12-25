@@ -20,6 +20,8 @@ const call = async (d: Db, fn: string, args: unknown[]) => {
   return (await d.query<{ r: Json }>(`select ${fn}(${ph}) as r`, args)).rows[0].r;
 };
 const rpc = (fn: string, args: unknown[]) => call(db, fn, args);
+/** The lines of the history that are requests: the import counts these as events (1.1.0 has two more kinds of line, T-ENT01-07). */
+const requests = (e: Json): Json[] => (e.history as Json[]).filter((h) => h.kind === "request");
 const sha = async (v: unknown) => (await db.query<{ d: string }>(`select canonical_sha256($1::jsonb) as d`, [JSON.stringify(v)])).rows[0].d;
 /** The archive as the route hands it over: manifest, record files by path, history entries, object digests by path. */
 const archiveOf = (e: Json): Json => structuredClone({ manifest: e.manifest, files: e.files, history: e.history, objects: {} });
@@ -53,7 +55,7 @@ describe("the archive carries its record files (manifest v1 paths), so it can be
     const e = await rpc("export_project_archive", [project, U.stephen, rid(), JSON.stringify({ source: "none" })]);
     expect(e.manifest.records.length).toBeGreaterThan(3);
     for (const r of e.manifest.records) expect(await sha(e.files[r.path]), r.path).toBe(r.sha256);
-    expect(Object.keys(e.files).sort()).toEqual(e.manifest.records.map((r: Json) => r.path).sort());
+    expect(Object.keys(e.files).sort()).toEqual([...e.manifest.records.map((r: Json) => r.path), "persons.json"].sort());
   });
 });
 
@@ -73,7 +75,7 @@ describe("who and where (not a general importer)", () => {
     await expect(importArchive(db, { project: randomUUID(), archive: archiveOf(e) })).rejects.toThrow(/ERR_NOT_FOUND/);
     expect(await footprint()).toEqual(before);
   });
-  it("only a project archive of manifest schema 1.0.0 with no unknown required extension; a task bundle or handoff is refused", async () => {
+  it("only a project archive of manifest schema 1.0.0 or 1.1.0 with no unknown required extension; a task bundle or handoff is refused", async () => {
     const e = await rpc("export_project_archive", [project, U.stephen, rid(), JSON.stringify({ source: "none" })]);
     const bundle = await rpc("export_task_bundle", [approvedRev.revision_id, null, U.demo, rid()]);
     const before = await footprint();
@@ -94,7 +96,7 @@ describe("an archive of this installation (recorded export)", () => {
     const out = await importArchive(db, { archive: archiveOf(e), request: r });
     expect(out).toMatchObject({ status: "imported", provenance: "recorded-export", export_id: e.export_id, manifest_sha256: e.manifest_sha256, complete: true });
     expect(out.records).toEqual({ held: e.manifest.records.length, differs: 0, claim: 0, claimed_before: 0, missing: 0 });
-    expect(out.events).toEqual({ present: e.history.length, claimed_before: 0, claim: 0 });
+    expect(out.events).toEqual({ present: requests(e).length, claimed_before: 0, claim: 0 });
     expect(out.actors).toMatchObject({ mapped: expect.arrayContaining([U.stephen, U.demo]), unmapped: [] });
     expect(await importArchive(db, { archive: archiveOf(e), request: r })).toEqual(out);   // the same request replays
     const after = await footprint();
@@ -333,7 +335,7 @@ describe("recovery into another database (the archive is all that is left)", () 
       const out = await importArchive(dst, { archive: archiveOf(e), map: { [U.stephen]: U.stephen }, origin: "archive from the old installation, checked by S against the Blob mirror" });
       expect(out).toMatchObject({ provenance: "operator-confirmed", complete: true });
       expect(out.records).toEqual({ held: 0, differs: 0, claim: e.manifest.records.length, claimed_before: 0, missing: 0 });
-      expect(out.events).toEqual({ present: 0, claimed_before: 0, claim: e.history.length });
+      expect(out.events).toEqual({ present: 0, claimed_before: 0, claim: requests(e).length });
       expect(out.actors.mapped).toEqual([U.stephen]); expect(out.actors.unmapped).toContain(U.demo);
       const after = await footprint(dst);
       expect({ ...after, imports: 0, claims: 0, log: 0 }).toEqual({ ...before, imports: 0, claims: 0, log: 0 });
@@ -420,7 +422,7 @@ describe("the open review findings of PR #363 (0212)", () => {
       const a = unrecorded(archiveOf(e));
       a.history.push({ at: "2026-10-01T10:00:00Z", operation: "create_package", actor_id: U.stephen, request_id: own });
       const out = await importArchive(db, { archive: a, origin: "by hand" });
-      expect(out.events).toMatchObject({ present: e.history.length + 1, claim: 0 });
+      expect(out.events).toMatchObject({ present: requests(e).length + 1, claim: 0 });
     });
   });
   it("5 (review 1a H-1): after a deletion of a draft version, the recorded export of the project still imports, with the event present", async () => {
@@ -433,7 +435,7 @@ describe("the open review findings of PR #363 (0212)", () => {
       await db.exec(`alter table draft_versions disable trigger user; delete from draft_versions where request_id = '${saved}'; alter table draft_versions enable trigger user;`);
       const out = await importArchive(db, { archive: archiveOf(x) });
       expect(out).toMatchObject({ status: "imported", provenance: "recorded-export" });
-      expect(out.events).toEqual({ present: x.history.length, claimed_before: 0, claim: 0 });
+      expect(out.events).toEqual({ present: requests(x).length, claimed_before: 0, claim: 0 });
     });
   });
   it("7: an archive larger than 32 MiB of JSON is refused before any check", async () => {

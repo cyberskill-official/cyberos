@@ -9,7 +9,7 @@ import { randomUUID } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import type { ReactElement } from "react";
-import { as, ctx, req, res, rpcCalls, state, serverMock } from "./_harness";
+import { as, ctx, req, res, rpcCalls, state, serverMock, whole } from "./_harness";
 import { entitleModules, openLocal, seed, U, withRollback } from "../db";
 import { rid, teamFixtures } from "../team-fixtures";
 import { MODULES, moduleOf } from "@/domain/modules";
@@ -17,7 +17,6 @@ vi.mock("@/db/server", () => serverMock());
 vi.mock("next/navigation", async (orig) => ({ ...(await orig<object>()), useRouter: () => ({ refresh: () => undefined, push: () => undefined }) }));
 import * as Exports from "@/app/api/v1/exports/route";
 import AdminPage from "@/app/admin/page";
-import { ARCHIVE_HAS } from "@/app/admin/ExportAfterEnd";
 
 const { renderToStaticMarkup } = createRequire(import.meta.url)("react-dom/server") as { renderToStaticMarkup: (el: ReactElement) => string };
 const f = teamFixtures(() => state.db!);
@@ -83,17 +82,12 @@ describe("while SDD is not entitled", () => {
   });
   it("the owner exports a project they are not a member of: the complete records, one row in the export log and one in the request log", async () => {
     const before = (await exportsOf(other)).length;
-    const r = await archive(U.stephen, other, first);
+    const r = await whole(archive(U.stephen, other, first));
     expect(r.status).toBe(201); made = r.body;
     expect(r.body.manifest.project).toEqual({ id: other, name: "Other project" });
     const records = r.body.manifest.records as Array<{ type: string; id: string; path: string; sha256: string }>;
-    expect(records.map((x) => x.type).sort()).toEqual(["decision", "package_revision", "review"]);
+    expect(records.map((x) => x.type)).toEqual(expect.arrayContaining(["decision", "package_revision", "review", "packages", "memberships", "contributions"]));   // all types: tests/export_archive_complete.test.ts
     for (const x of records) expect((await q<{ s: string }>(`select canonical_sha256($1::jsonb) as s`, [JSON.stringify(r.body.files[x.path])]))[0].s, x.path).toBe(x.sha256);
-    // the types of the archive, as the text of the screen and of the guide names them; a change here changes both texts
-    const source = (await q<{ s: string }>(`select pg_get_functiondef('export_project_archive(uuid, uuid, uuid)'::regprocedure) as s`))[0].s;
-    const types = [...source.matchAll(/'type', '(\w+)'/g)].map((m) => m[1].replaceAll("_", " "));
-    expect(types.sort()).toEqual(["decision", "draft version", "independent review", "package revision", "review"]);
-    for (const t of types) expect(ARCHIVE_HAS, t).toContain(`${t}s`);
     const rows = await exportsOf(other);
     expect(rows).toHaveLength(before + 1);
     expect(rows.at(-1)).toEqual({ id: made.export_id, created_by: U.stephen, kind: "project-archive" });
@@ -152,10 +146,10 @@ describe("while SDD is not entitled", () => {
       expect((await post(U.stephen, kind, scope)).status, kind).toBe(404);
     expect((await exportsOf(other)).every((e) => e.kind === "project-archive")).toBe(true);
   });
-  it("each other request of SDD stays refused for the owner; the trace and the handoff pass the guard and refuse a project they are not in", async () => {
+  it("each other request of SDD stays refused for the owner; the trace, the handoff and the files of an archive pass the guard and refuse a project they are not in", async () => {
     const APP = join(__dirname, "../../src/app");
     const walk = (d: string): string[] => readdirSync(d, { withFileTypes: true }).flatMap((e) => e.isDirectory() ? walk(join(d, e.name)) : [join(d, e.name)]);
-    const ids: Record<string, string> = { projectId: other, packageId: pkg, revisionId: rev.id };
+    const ids: Record<string, string> = { projectId: other, packageId: pkg, revisionId: rev.id, sha: "a".repeat(64) };
     const sdd = MODULES.find((m) => m.id === "sdd")!; let refused = 0;
     for (const file of walk(join(APP, "api")).filter((x) => x.endsWith(`${sep}route.ts`))) {
       const segs = relative(APP, file).split(sep).slice(0, -1), pattern = `/${segs.join("/")}`;
@@ -165,7 +159,7 @@ describe("while SDD is not entitled", () => {
       const source = readFileSync(file, "utf8"), mod = await import(/* @vite-ignore */ file) as Record<string, (r: Request, c?: unknown) => Promise<Response>>;
       for (const method of ["GET", "POST", "PUT", "PATCH", "DELETE"].filter((m) => new RegExp(`export (const|async function) ${m}\\b`).test(source))) {
         if (pattern === "/api/v1/exports") continue;   // the tests above
-        const body = method === "GET" || method === "DELETE" ? undefined : JSON.stringify({ requestId: randomUUID() });
+        const body = method === "GET" || method === "DELETE" ? undefined : JSON.stringify({ requestId: randomUUID(), projectId: other });
         as(U.stephen);
         const r = await res(mod[method](new Request(`http://test.local${path}?requestId=${randomUUID()}`, { method, body, headers: { "content-type": "application/json" } }), ctx(params)));
         if ((sdd.exports as readonly string[]).includes(`${method} ${pattern}`)) expect(r.status, `${method} ${pattern}`).toBe(404);
