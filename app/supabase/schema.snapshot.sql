@@ -7362,10 +7362,14 @@ CREATE OR REPLACE FUNCTION public.generated_scope_units(p_project uuid)
 AS $function$
   select c.unit from current_coverage_units(p_project) c
    where c.classification = 'generated'
-      -- it was generated, and no later version is one that the approver of that time recorded (0254)
+      -- it was generated, and the approver of that time recorded no later version with a classification of the approver's choice
+      -- (0254). A version that record_proof wrote is not such a version: it has the time of its proof, because one transaction
+      -- writes the two. A version of record_coverage_unit keeps the link to an earlier proof, and has a later time. A version
+      -- that names a proof that is not stored does not show who chose, so it takes nothing out
       or (exists (select 1 from coverage_units g where g.project_id = p_project and g.unit = c.unit and g.classification = 'generated')
           and not exists (select 1 from coverage_units o
                            where o.project_id = p_project and o.unit = c.unit and o.created_by = approver_at(p_project, o.created_at)
+                             and (o.last_proof_id is null or exists (select 1 from proofs pf where pf.id = o.last_proof_id and pf.created_at <> o.created_at))
                              and o.seq > (select max(g.seq) from coverage_units g where g.project_id = p_project and g.unit = c.unit and g.classification = 'generated')));
 $function$;
 GRANT EXECUTE ON FUNCTION public.generated_scope_units(p_project uuid) TO service_role;
@@ -14027,10 +14031,14 @@ begin
      and (select classification from coverage_units where project_id = p_project and unit = p_unit order by seq desc limit 1) = 'generated' then
     if not god_set_aside('sdd:not_approver', 'projects', p_project) then raise exception 'ERR_FORBIDDEN: [sdd:not_approver] This is refused because only the project''s designated approver does this. Ask the approver, or ask the organization owner to appoint a new approver. Detail: only the approver takes a unit out of generated scope (REQ-SRC-08)' using errcode = 'P0001'; end if;
   end if;
-  insert into coverage_units (project_id, unit, classification, rationale, provenance, eligibility, last_proof_id, created_by)
+  insert into coverage_units (project_id, unit, classification, rationale, provenance, eligibility, last_proof_id, created_by, created_at)
     values (p_project, p_unit, p_classification, p_rationale, coalesce(p_provenance, '{}'::jsonb), coalesce(p_eligibility, 'eligible'),
-            -- 0109 (REQ-SRC-03): the unit keeps its last proof link; read after the coverage lock, from its current version
-            (select last_proof_id from coverage_units where project_id = p_project and unit = p_unit order by seq desc limit 1), p_actor) returning id into v_id;
+            -- 0109 (REQ-SRC-03): the unit keeps its last proof link; read after the coverage lock, from its current version.
+            -- 0254: only while that proof is stored
+            (select pf.id from proofs pf where pf.id = (select last_proof_id from coverage_units where project_id = p_project and unit = p_unit order by seq desc limit 1)), p_actor,
+            -- 0254: the time after the wait for the coverage lock, not the start of the transaction. The approver of that time decides
+            -- if this version takes the unit out (generated_scope_units), and the check above reads the approver at this time too
+            clock_timestamp()) returning id into v_id;
   return log_and_return(p_request_id, 'record_coverage_unit', p_actor, jsonb_build_object('status', 'recorded', 'coverage_unit_id', v_id));
 end $function$;
 GRANT EXECUTE ON FUNCTION public.record_coverage_unit(p_project uuid, p_unit text, p_classification text, p_rationale text, p_provenance jsonb, p_eligibility text, p_actor uuid, p_request_id uuid) TO service_role;

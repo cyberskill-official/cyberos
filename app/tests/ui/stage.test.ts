@@ -9,7 +9,7 @@ import { U } from "../db";
 vi.mock("@/db/server", () => serverMock());
 import { ACCEPTANCE_BLOCKERS, blockerOf } from "@/domain/deliveries";
 import { deliveryFacts, loadPackageStage } from "@/ui/stage";
-import { stageOf } from "@/ui/steps";
+import { REVIEW_FINDING, stageOf } from "@/ui/steps";
 
 const rid = () => randomUUID();
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the jsonb result of a transition function
@@ -34,7 +34,7 @@ const submit = (p: Plan, o: { delivery?: string; results?: string[]; contributor
     JSON.stringify((o.results ?? ["pass", "pass"]).map((result, i) => ({ criterion_id: `AC-${i + 1}`, result, summary: "ok" }))), null, U.demo, rid(), "[]"]);
 const assess = async (s: { submission_id: string; content_sha256: string }, verdicts: string[]) => {
   for (const [i, v] of verdicts.entries()) await q("record_assessment", [s.submission_id, s.content_sha256, `AC-${i + 1}`, v, "checked", R, rid()]); };
-const stage = async (pkg: string) => { as(U.stephen); const s = await loadPackageStage(pkg); return { stage: s!.stage.stage, delivery: s!.facts.delivery!.id, facts: s!.facts }; };
+const stage = async (pkg: string) => { as(U.stephen); const s = await loadPackageStage(pkg); return { stage: s!.stage.stage, actor: s!.stage.actor, next: s!.stage.next, delivery: s!.facts.delivery!.id, facts: s!.facts }; };
 beforeAll(async () => {
   await boot(); await state.db!.query(`insert into users (id, email, admitted_at) values ($1, 'stage.reviewer@example.test', now())`, [R]);
   await q("add_member", [state.project, R, U.stephen, rid()]); await q("designate_evidence_reviewer", [state.project, R, U.stephen, rid()]);
@@ -55,8 +55,9 @@ describe("the declared codes (AC-101)", () => {
   });
   it("only the code at the start decides; a text with no declared code is the evidence reviewer's, never nothing left", () => {
     expect(blockerOf("[sdd:evidence_missing] any words").turn).toBe("submitter");
-    for (const b of ["criterion AC-1 has no evidence", "[sdd:finding_open] blocking finding F-1 open: [sdd:evidence_missing] no passing evidence", "[sdd:not_declared] x", "words, then [sdd:evidence_missing] a code", ""])
+    for (const b of ["criterion AC-1 has no evidence", "[sdd:not_declared] x", "words, then [sdd:evidence_missing] a code", ""])
       expect([b, blockerOf(b)]).toEqual([b, { turn: "evidence reviewer" }]);
+    expect(blockerOf("[sdd:finding_open] blocking finding F-1 open: [sdd:evidence_missing] no passing evidence")).toEqual({ turn: "finding resolver" });
     const f = deliveryFacts("d", { revision_id: "r", is_latest: true, blockers: [], acceptance_blockers: ["[sdd:not_declared] x"], decision: null });
     expect(stageOf({ revisions: [], currentApproved: "r", authorization: "allowed", delivery: f }).stage).toBe("delivery-review");
   });
@@ -83,9 +84,15 @@ describe("a changed sentence keeps the person (AC-101)", () => {
     await add("no contributor", "new-version", { contributor: false }, ["satisfied", "satisfied"]);
     await add("not satisfied", "new-version", {}, ["satisfied", "not_satisfied"]);
     await add("an open finding whose words name the submitter", "delivery-review", {}, ["satisfied", "satisfied"], true);
+    await add("an open finding and a criterion not assessed", "delivery-review", {}, ["satisfied"], true);
     await add("nothing open", "delivery-acceptance", {}, ["satisfied", "satisfied"]);
     const read = async () => Promise.all(states.map(async ([name, pkg]) => { const s = await stage(pkg); return [name, s.stage, s.facts.delivery]; }));
     const before = await read(); expect(before.map((x) => x.slice(0, 2))).toEqual(states.map(([name, , expected]) => [name, expected]));
+    // REQ-J05-02: the approver or the raiser resolves a finding, so the evidence reviewer is not named when only a finding is open
+    const actor = async (name: string) => { const s = await stage(states.find((x) => x[0] === name)![1]); return { actor: s.actor, next: s.next }; };
+    expect(await actor("an open finding whose words name the submitter")).toEqual({ actor: "project approver", next: REVIEW_FINDING.next });
+    expect((await actor("an open finding and a criterion not assessed")).actor).not.toBe(null);
+    expect((await actor("an open finding and a criterion not assessed")).next).not.toBe(REVIEW_FINDING.next);
     const kept = await Promise.all(SOURCES.map(definition)); let changed = 0;
     try {
       // the words of each sentence are replaced by words that named another person before this task; the code and the values stay

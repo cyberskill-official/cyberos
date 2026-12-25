@@ -24,9 +24,9 @@ const panel = (html: string, name: string) => new RegExp(`<div data-tab-panel="t
 
 describe("blockers by who clears them", () => {
   const sub = (blockers: string[], acceptance: string[], verdict: string | null = null) => ({ revision_id: "r1", is_latest: true, blockers, acceptance_blockers: acceptance, decision: verdict ? { verdict } : null });
-  it("an unassessed criterion or an open blocking finding is the evidence reviewer's; a failed one or the version's own blocker the submitter's", () => {
+  it("an unassessed criterion is the evidence reviewer's; an open blocking finding the approver's or the raiser's; a failed one or the version's own blocker the submitter's", () => {
     expect(deliveryFacts("d1", sub([], ["[sdd:criterion_not_assessed] criterion AC-1 not yet assessed"]))).toMatchObject({ assessmentOpen: true, blockedOnSubmitter: false, accepted: false });
-    expect(deliveryFacts("d1", sub([], ["[sdd:finding_open] blocking finding F-1 open: x"]))).toMatchObject({ assessmentOpen: true, blockedOnSubmitter: false });
+    expect(deliveryFacts("d1", sub([], ["[sdd:finding_open] blocking finding F-1 open: x"]))).toMatchObject({ assessmentOpen: false, findingOpen: true, blockedOnSubmitter: false });
     expect(deliveryFacts("d1", sub([], ["[sdd:criterion_not_satisfied] criterion AC-1 assessed as not satisfied"]))).toMatchObject({ blockedOnSubmitter: true });
     expect(deliveryFacts("d1", sub(["[sdd:evidence_missing] criterion AC-2 has no evidence"], []))).toMatchObject({ blockedOnSubmitter: true });
     expect(deliveryFacts("d1", sub([], [], "accept"))).toMatchObject({ accepted: true, assessmentOpen: false, blockedOnSubmitter: false, revisionId: "r1" });

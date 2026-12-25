@@ -30,14 +30,15 @@ const SHAPES = [
   ["a Google OAuth client secret", /\bGOCSPX-[A-Za-z0-9_-]{8,}/],
 ];
 
-// a control character as JSON writes it (not the tab and the line feed): the scanned texts are JSON
-const ESCAPED_CONTROL = /\\u00[01][0-9a-f]|\\[bfr]/gi;
+// a control character as JSON writes it (not the tab and the line feed): the scanned texts are JSON. An escaped backslash is matched
+// first and stays, so the letter after it is text and not a part of a control character
+const ESCAPED_CONTROL = /\\\\|\\u00[01][0-9a-f]|\\[bfr]/gi;
 
 /** Why `text` may not be written: a configured secret (named by its variable) or a credential shape. Empty when clean. A person types
  *  some of the text (the operator and the reason), and a character that draws nothing hides a secret from a rule. So the text is read
  *  as it is, and again without these characters (unseen-other-scans). */
 export function secretFindings(text, secrets = {}) {
-  const bare = withoutHidden(text.replace(ESCAPED_CONTROL, ""));
+  const bare = withoutHidden(text.replace(ESCAPED_CONTROL, (m) => (m === "\\\\" ? m : "")));
   const out = findingsIn(text, secrets);
   if (bare !== text) out.push(...findingsIn(bare, Object.fromEntries(Object.entries(secrets).map(([name, value]) => [name, value && withoutHidden(value)]))));
   return [...new Set(out)];

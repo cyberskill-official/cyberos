@@ -25,7 +25,9 @@ export type StageFacts = {
    *  (the declaration of each blocker says so: ACCEPTANCE_BLOCKERS in @/domain/deliveries); whether it is accepted. */
   delivery: { id: string; revisionId: string; assessmentOpen: boolean; blockedOnSubmitter: boolean; accepted: boolean;
     /** T-DAY01-09: a criterion of the version is not yet assessed (the delivery is in review until every one is, REQ-DAY-10). */
-    criterionOpen?: boolean } | null;
+    criterionOpen?: boolean;
+    /** A blocking finding is open. The project approver or the person who raised it resolves it (REQ-J05-02). */
+    findingOpen?: boolean } | null;
   /** Optional (REQ-DAY-03; T-DAY01-01): the package's latest handoff export and progress report, null when there is none. A screen
    *  that gathers them gets the "being built" sentence on the stage "Approved, being built"; one that does not, none. */
   handoff?: Building["handoff"];
@@ -63,6 +65,9 @@ export const STAGES: Record<Stage, Omit<StageStatement, "stage" | "target">> = {
 /** Who assesses a delivery in review in a one-person package (REQ-TEAM-04): the project approver, with no evidence reviewer. */
 export const REVIEW_ONE_PERSON = { next: "The project approver assesses the delivery against each criterion: on a one-person project there is no evidence reviewer.", actor: "project approver" } as const;
 
+/** Who acts when only a blocking finding stops the acceptance (REQ-J05-02): the approver or the raiser, not the evidence reviewer. */
+export const REVIEW_FINDING = { next: "The project approver, or the person who raised it, resolves the open blocking finding.", actor: "project approver" } as const;
+
 /** The one function from a package's read view to its stage and next step (REQ-UI-03 (5)). A revision ready for plan approval
  *  comes first: a decision waits on it whatever else the package holds. */
 export function stageOf(f: StageFacts, at: (t: string) => string = (t) => t): StageStatement {
@@ -87,7 +92,9 @@ function stageOnly(f: StageFacts): StageStatement {
   const review = () => { const s = at("delivery-review", { screen: "delivery", id: d.id }); return f.teamCase === "one" ? { ...s, ...REVIEW_ONE_PERSON } : s; };
   if (d.criterionOpen) return review();
   if (d.blockedOnSubmitter) return at("new-version", { screen: "delivery", id: d.id });
-  return d.assessmentOpen ? review() : at("delivery-acceptance", { screen: "delivery", id: d.id });
+  if (d.assessmentOpen) return review();
+  if (d.findingOpen) return { ...at("delivery-review", { screen: "delivery", id: d.id }), ...REVIEW_FINDING };
+  return at("delivery-acceptance", { screen: "delivery", id: d.id });
 }
 
 /** The package's Work tab, where the approver resumes external work: the one place that knows its address (targetHref, groupQueue). */

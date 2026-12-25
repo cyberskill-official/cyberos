@@ -206,6 +206,6 @@ describe("a criterion to assess, from the codes of the blockers", () => {
   it("review 1b L-7: the words of a sentence decide nothing: the address of a run's recorder has the word contributor, and its code decides", () => {
     const words = "1. clean-regeneration run recorded by contributor.synthetic@example.test worked on task T-ELSEWHERE-01, outside the approved revision's tasks: out-of-scope work cannot satisfy acceptance (AC-29)";
     expect(f([`[sdd:run_outside_revision] ${words}`])).toMatchObject({ blockedOnSubmitter: true, assessmentOpen: false });
-    expect(f([`[sdd:finding_open] ${words}`])).toMatchObject({ blockedOnSubmitter: false, assessmentOpen: true });
+    expect(f([`[sdd:finding_open] ${words}`])).toMatchObject({ blockedOnSubmitter: false, assessmentOpen: false, findingOpen: true });
   });
 });

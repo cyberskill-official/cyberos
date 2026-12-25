@@ -16,7 +16,8 @@ export type PackageFacts = { facts: StageFacts; isApprover: boolean; isEvidenceR
 export function deliveryFacts(id: string, s: Sub): NonNullable<StageFacts["delivery"]> {
   const all = [...(s.acceptance_blockers ?? []), ...(s.blockers ?? [])].map(blockerOf);
   return { id, revisionId: s.revision_id, accepted: s.decision?.verdict === "accept",
-    blockedOnSubmitter: all.some((b) => b.turn === "submitter"), assessmentOpen: all.some((b) => b.turn !== "submitter"),
+    blockedOnSubmitter: all.some((b) => b.turn === "submitter"), assessmentOpen: all.some((b) => b.turn === "evidence reviewer"),
+    findingOpen: all.some((b) => b.turn === "finding resolver"),
     // a criterion not yet assessed, or one to assess again: the delivery is in review until each is done (T-DAY01-09)
     criterionOpen: all.some((b) => b.assess === true) };
 }
