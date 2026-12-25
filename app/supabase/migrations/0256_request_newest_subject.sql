@@ -42,8 +42,8 @@ language sql stable security definer set search_path = public as $$
 $$;
 drop function request_superseded(approval_requests);
 
--- why a request is stale, else null. A request that is stale for another reason too gives agent:request_stale: the act of the gate does
--- not make such a request granted
+-- why a request is stale, else null. A waiting request that is stale for another reason too gives agent:request_stale: the act of the
+-- gate does not make such a request granted. A row that is recorded stale stays stale after each act, whatever its code is
 create function request_stale_code(r approval_requests) returns text
 language sql stable security definer set search_path = public as $$
   select case when request_state(r) = 'stale'
