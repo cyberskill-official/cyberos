@@ -107,7 +107,7 @@ export function RevisionActions({ projectId, packageId, view: v, actorId, trace 
   const oneCase = v.team_case === "one";
   const needsReview = !v.review_condition_met;
   const gate1Decided = v.decisions.some((d) => d.gate === 1);
-  const otherNeeded = needsOtherReview({ forOwner: !!v.for_owner, oneCase, met: v.review_condition_met, decided: gate1Decided, reviews: v.independent_reviews });
+  const otherNeeded = needsOtherReview({ met: v.review_condition_met, decided: gate1Decided, reviews: v.independent_reviews });
   const noReview = `No independent review of this exact content${otherNeeded ? " that does not name you" : ""}`;
   // an out-of-date revision is refused by gate1_approve through the same revision_out_of_date (0109), so it offers no Approve: the
   // panel says why and the way on instead (spec section 13 "reconciled resubmission path shown"; REC-AUDIT-005 db-gates-1#5)

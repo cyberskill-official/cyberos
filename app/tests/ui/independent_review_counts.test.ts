@@ -13,7 +13,7 @@ import RevisionPage from "@/app/projects/[projectId]/packages/[packageId]/revisi
 import DeliveryPage from "@/app/projects/[projectId]/packages/[packageId]/deliveries/[deliveryId]/page";
 import { IndependentReviewList } from "@/ui/IndependentReviewForm";
 import { TraceView } from "@/ui/TraceView";
-import { reviewCounts } from "@/ui/verdict";
+import { needsOtherReview, reviewCounts } from "@/ui/verdict";
 
 const { renderToStaticMarkup } = createRequire(import.meta.url)("react-dom/server") as { renderToStaticMarkup: (el: ReactElement) => string };
 const t = teamFixtures(() => state.db!);
@@ -117,7 +117,7 @@ describe("one answer to whether an independent review counts (AC-81)", () => {
     const form = "the review that counts for the organization owner names you"; const other = "that does not name you";
     await raised("gate1", { revision: rev.id }); await t.independentReview(project, rev, U.stephen, "Hana Holder of Example");
     as(holder); let html = await page();
-    expect(html).toContain(form); expect(html).toContain("No independent review of this exact content that does not name you is recorded"); expect(html).not.toContain("this exact content is recorded");
+    expect(html).toContain(form); expect(html).toContain("No independent review of this exact content that does not name you is recorded: the organization owner records one first."); expect(html).not.toContain("this exact content is recorded");
     await expect(t.approve(rev, holder)).rejects.toThrow(/C-11/);
     as(U.stephen); expect(await page()).not.toContain(other);   // the owner has no such condition
     await t.independentReview(project, rev, U.stephen); as(holder); expect(await page()).not.toContain(other);
@@ -147,6 +147,11 @@ describe("the words of the list and of the trace", () => {
     expect(list([false, true])).not.toContain("counts none");
     expect(list([false], true)).not.toContain("The gate counts the newest such review");
     expect(marks(list([false, true]))).toEqual([["r0", false, "does not count at the gate"], ["r1", true, "counts at the gate"]]);
+  });
+  it("another review is necessary only for an open subject, when a review counts and the condition of this person is open", () => {
+    const need = (met: boolean, decided: boolean, counts: boolean[]) => needsOtherReview({ met, decided, reviews: counts.map((c) => ({ counts: c })) });
+    expect(need(false, false, [false, true])).toBe(true);
+    expect([need(true, false, [true]), need(false, true, [true]), need(false, false, [false]), need(false, false, [])]).toEqual([false, false, false, false]);
   });
   it("the trace says it for each review", () => {
     const ir = (id: string, counts: boolean) => ({ id, reviewer_kind: "agent", identity: id, subject_sha256: "a".repeat(64), report: { sha256: "c".repeat(64), present: false }, counts });

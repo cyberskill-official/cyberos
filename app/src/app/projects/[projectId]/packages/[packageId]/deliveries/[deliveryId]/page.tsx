@@ -125,7 +125,7 @@ export default async function DeliveryPage({ params }: { params: Promise<{ proje
   // the verdict's controls: the approver's, or a GOD holder's for the organization owner (D-083); the members' controls need a member
   const decides = v.is_approver || !!v.for_owner;
   const member = v.reader_member !== false;
-  const otherNeeded = (s: Sub) => needsOtherReview({ forOwner: !!v.for_owner, oneCase: v.team_case === "one", met: s.review_condition_met, decided: s.decision !== null, reviews: s.independent_reviews });
+  const otherNeeded = (s: Sub) => needsOtherReview({ met: s.review_condition_met, decided: s.decision !== null, reviews: s.independent_reviews });
   const needsReviewOf = (s: Sub) => v.team_case !== "one" && !s.review_condition_met && !v.is_approver && member && !s.decision;
   const reviewPrimary = (s: Sub) => s === latest && needsReviewOf(s) && !newVersionPrimary && !primaryCriterion(s) && !primaryProof(s);
   // the assessments first for whoever records them in the package's case (REQ-DAY-02; T-DAY01-03); every part stays on the screen
