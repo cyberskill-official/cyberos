@@ -7,6 +7,8 @@
 // What it reads: the inputs of every row of god_acts, and the "With:" line of every act's statement in god_record, also when the act's
 // row is gone. The declared fields come from the database (god_secret_inputs). A whole string with the shape of a provider key counts
 // too, as in the application (src/domain/providers/registry.ts; tests/installer/god_secret_scan.test.ts keeps the two equal).
+// The fields of an old GOD change that cannot be read (no object, or a name that is no field of the record) can hide a value: the scan
+// names that act or entry too, for a person to look at.
 // What it does not read: free text, the backups, the mirror and the exports. The request log holds the same statement as the act.
 // Exit codes: 0 nothing found, 1 something found, refused or failed, 2 usage.
 import { readFileSync } from "node:fs";
@@ -42,20 +44,23 @@ export function statementInputs(statement) {
   try { const v = JSON.parse(line.slice("With: ".length)); return v && typeof v === "object" && !Array.isArray(v) ? v : undefined; } catch { return undefined; }
 }
 
-/** → {acts: [{id, state, fields}], entries: [{seq, fields}], unread: [seq], read: {acts, entries}}; `fields` are names, never values. */
+/** → {acts: [{id, state, fields}], entries: [{seq, fields}], unreadActs: [{id, state}], unread: [seq], read: {acts, entries}}; `fields` are names, never values. */
 export async function scanGodSecrets(client, batch = 500) {
   const declared = async (rows) => (await client.query(
-    "select x.n::int as n, public.god_secret_inputs(x.operation, x.kind, x.inputs) as fields from jsonb_to_recordset($1::jsonb) as x(n int, operation text, kind text, inputs jsonb)",
+    "select x.n::int as n, public.god_secret_inputs(x.operation, x.kind, x.inputs) as fields, public.god_change_readable(x.operation, x.kind, x.inputs) as readable from jsonb_to_recordset($1::jsonb) as x(n int, operation text, kind text, inputs jsonb)",
     [JSON.stringify(rows.map((r, n) => ({ n, operation: r.operation, kind: r.subject_kind, inputs: r.inputs })))])).rows;
   const check = async (rows) => {
     if (!rows.length) return [];
-    const names = new Map((await declared(rows)).map((r) => [r.n, r.fields]));
-    return rows.map((r, n) => [...new Set([...(names.get(n) ?? []), ...keyShapedFields(r.inputs)])].sort());
+    const found = new Map((await declared(rows)).map((r) => [r.n, r]));
+    return rows.map((r, n) => ({ fields: [...new Set([...found.get(n).fields, ...keyShapedFields(r.inputs)])].sort(), readable: found.get(n).readable }));
   };
-  const out = { acts: [], entries: [], unread: [], read: { acts: 0, entries: 0 } };
+  const out = { acts: [], entries: [], unreadActs: [], unread: [], read: { acts: 0, entries: 0 } };
   for (let after = null; ;) {
     const rows = (await client.query("select id::text as id, state, operation, subject_kind, args as inputs from public.god_acts where $1::uuid is null or id > $1::uuid order by id limit $2", [after, batch])).rows;
-    (await check(rows)).forEach((fields, i) => { if (fields.length) out.acts.push({ id: rows[i].id, state: rows[i].state, fields }); });
+    (await check(rows)).forEach(({ fields, readable }, i) => {
+      if (fields.length) out.acts.push({ id: rows[i].id, state: rows[i].state, fields });
+      if (!readable) out.unreadActs.push({ id: rows[i].id, state: rows[i].state });
+    });
     out.read.acts += rows.length;
     if (rows.length < batch) break;
     after = rows.at(-1).id;
@@ -65,7 +70,10 @@ export async function scanGodSecrets(client, batch = 500) {
       .map((r) => ({ ...r, inputs: statementInputs(r.statement) }));
     out.unread.push(...rows.filter((r) => r.inputs === undefined).map((r) => Number(r.seq)));
     const readable = rows.filter((r) => r.inputs);
-    (await check(readable)).forEach((fields, i) => { if (fields.length) out.entries.push({ seq: Number(readable[i].seq), fields }); });
+    (await check(readable)).forEach((r, i) => {
+      if (r.fields.length) out.entries.push({ seq: Number(readable[i].seq), fields: r.fields });
+      if (!r.readable) out.unread.push(Number(readable[i].seq));
+    });
     out.read.entries += rows.length;
     if (rows.length < batch) break;
     after = rows.at(-1).seq;
@@ -92,8 +100,9 @@ export async function godSecretScanMain(argv, deps) {
     } finally { await c.end?.().catch(() => {}); }
     for (const a of r.acts) out(`act ${a.id} (${a.state}): ${a.fields.join(", ")}`);
     for (const e of r.entries) out(`GOD record entry ${e.seq}: ${e.fields.join(", ")}`);
+    for (const a of r.unreadActs) out(`act ${a.id} (${a.state}): its inputs could not be read; look at its statement`);
     for (const seq of r.unread) out(`GOD record entry ${seq}: its inputs could not be read; look at its statement`);
-    const found = r.acts.length + r.entries.length + r.unread.length;
+    const found = r.acts.length + r.entries.length + r.unreadActs.length + r.unread.length;
     out(`god-secret-scan: ${r.read.acts} act(s) and ${r.read.entries} act entries read; ${found ? `${found} to look at: the operator guide, section 6, says what to do` : "no secret value found"}`);
     return found ? 1 : 0;
   } catch (e) {

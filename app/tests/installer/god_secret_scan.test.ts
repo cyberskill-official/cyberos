@@ -74,7 +74,9 @@ describe("god-secret-scan (AC-108)", () => {
       const change = await old("god_change", "provider_keys", { p_fields: { ciphertext: CIPHER, state: "saved" } }, { row: false });
       const cred = await old("register_service_identity", "installation", { p_name: PLAIN_KEY, p_credential_sha256: CREDENTIAL }, { entry: false });
       const odd = await old("god_change", "users", { p_fields: { name: "x" } }, { line: "With: {not json", row: false });
-      await old("god_change", "users", { p_fields: { name: "a name" } });
+      await old("god_change", "users", { p_fields: { display_name: "a name" } });
+      const list = await old("god_change", "provider_keys", { p_fields: [{ ciphertext: CIPHER }] });
+      const typo = await old("god_change", "provider_keys", { p_fields: { cipher_text: CIPHER } }, { entry: false });
       const count = async () => (await db.query(`select (select count(*)::int from god_acts) as a, (select count(*)::int from god_record) as e, (select count(*)::int from request_log) as r`)).rows[0];
       const before = await count();
       expect(await scan(w)).toBe(1); const said = w.output();
@@ -83,7 +85,9 @@ describe("god-secret-scan (AC-108)", () => {
       expect(said).toContain(`GOD record entry ${save.seq}: p_ciphertext, p_nonce`);
       expect(said).toContain(`GOD record entry ${change.seq}: ciphertext`);
       expect(said).toContain(`GOD record entry ${odd.seq}: its inputs could not be read; look at its statement`);
-      expect(said).toContain("god-secret-scan: 3 act(s) and 4 act entries read; 5 to look at: the operator guide, section 6, says what to do");
+      expect(said).toContain("god-secret-scan: 5 act(s) and 5 act entries read; 8 to look at: the operator guide, section 6, says what to do");
+      for (const a of [list, typo]) expect(said).toContain(`act ${a.id} (proposed): its inputs could not be read; look at its statement`);
+      expect(said).toContain(`GOD record entry ${list.seq}: its inputs could not be read; look at its statement`);
       expect(secretsIn(said)).toEqual([]); expect(await count()).toEqual(before);
       // the pages give the same answer as one read
       expect(await scanGodSecrets(db as never, 1)).toEqual(await scanGodSecrets(db as never));
