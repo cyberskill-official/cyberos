@@ -19,6 +19,32 @@
     "url": "https://api.github.com/users/member-two"
    }
   ],
+  "orgs/example-org/memberships/owner-one": {
+   "role": "admin",
+   "state": "active",
+   "url": "https://api.github.com/orgs/example-org/memberships/owner-one",
+   "user": {
+    "id": 1,
+    "login": "owner-one",
+    "node_id": "U_1",
+    "site_admin": false,
+    "type": "User",
+    "url": "https://api.github.com/users/owner-one"
+   }
+  },
+  "orgs/example-org/memberships/member-two": {
+   "role": "admin",
+   "state": "active",
+   "url": "https://api.github.com/orgs/example-org/memberships/member-two",
+   "user": {
+    "id": 2,
+    "login": "member-two",
+    "node_id": "U_2",
+    "site_admin": false,
+    "type": "User",
+    "url": "https://api.github.com/users/member-two"
+   }
+  },
   "orgs/example-org/members?role=all&per_page=100": [
    {
     "id": 1,

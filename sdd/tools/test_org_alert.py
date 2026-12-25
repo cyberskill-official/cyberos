@@ -5,7 +5,7 @@ never call GitHub. A stub `gh` on PATH tests the one class that runs the real co
 
   python3 -m unittest sdd/tools/test_org_alert.py
 """
-import contextlib, io, json, os, stat, sys, tempfile, unittest, unittest.mock, zipfile
+import contextlib, io, json, os, stat, subprocess, sys, tempfile, unittest, unittest.mock, zipfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -170,8 +170,10 @@ class Compare(unittest.TestCase):
     def test_the_first_read_lists_what_it_read(self):
         [(code, title, detail)] = oa.first_read(self.one)
         self.assertEqual(code, "first-read")
-        for text in ("`owner-one`", "Members: 3", "Repositories: 4 (3 private, 1 public)", "`org:101`", "`baseline-default-branch`"):
+        for text in ("Owners (1): `owner-one`", "Members (3): `member-three`, `member-two`, `owner-one`", "Repositories (4: 3 private, 1 public):",
+                     "- `.github`, private", "- `alerts`, private", "- `app`, private", "- `site`, public", "`org:101`", "`baseline-default-branch`"):
             self.assertIn(text, detail)
+        self.assertIn("Check that no repository and no member is missing", detail)
 
     def test_names_cannot_break_out_or_mention(self):
         two = json.loads(json.dumps(self.two))
@@ -313,6 +315,19 @@ class Run(unittest.TestCase):
         class Odd(FakeApi):
             def get_list(self, path, key=None): raise ValueError("secret-client")
         run(FakeApi(repo_answers(last)), Odd(), 1)
+        # the warnings of a failed read: the list of the open issues, the comment, the new issue
+        class Fails(FakeApi):
+            def __init__(self, at, **k): super().__init__(repo_answers(open_issues=k.get("issues", ()))); self.at = at
+            def get_list(self, path, key=None):
+                if "list" in self.at and path == OPEN: raise oa.ReadError("secret-client")
+                return super().get_list(path, key)
+            def post(self, path, body):
+                if ("comment" if path.endswith("/comments") else "issue") in self.at: raise oa.ReadError("secret-client")
+                return super().post(path, body)
+        known = [{"number": 7, "title": oa._title("read-failed", f"the run could not read or compare {ORG}"), "body": "", "user": {"login": oa.BOT}}]
+        for at, text in ((("list",), "could not list the open issues"), (("comment",), "could not comment on issue #7"),
+                         (("issue", "comment"), "could not open the read-failed issue either")):
+            self.assertIn(text, run(Fails(at, issues=known), FakeApi(recorded("read-1"), fail_on="/members"), 1))
 
     def test_a_read_token_that_lacks_a_right_fails(self):
         """GitHub gives such a token only the public repositories, with no error: the read would say that each private
@@ -325,6 +340,22 @@ class Run(unittest.TestCase):
                 code, log = self.main(repo, org)
                 self.assertEqual(code, 1, log); self.assertIn("ORG_ALERT_READ_TOKEN", log); self.assertIsNone(self.saved())
                 self.assertEqual([b["title"].split("]")[0] for _, b in repo.posts], ["org alert [read-failed"])
+
+    def test_the_read_token_proves_its_member_right(self):
+        """Without the Members right, GitHub can list the public members only, with no error. The membership of the first
+        owner shows its role only to a token that has the right."""
+        path = f"orgs/{ORG}/memberships/owner-one"
+        for answer in ("absent", {"state": "active"}, {"role": "member"}, {"role": None}, [], None):
+            a = recorded("read-1"); a[path] = answer
+            if answer == "absent": del a[path]
+            repo, org = FakeApi(repo_answers()), FakeApi(a)
+            with self.subTest(answer=answer):
+                code, log = self.main(repo, org)
+                self.assertEqual(code, 1, log); self.assertIsNone(self.saved()); self.assertNotIn("owner-one", log)
+                self.assertEqual([b["title"].split("]")[0] for _, b in repo.posts], ["org alert [read-failed"])
+                if answer != "absent": self.assertIn("ORG_ALERT_READ_TOKEN", log)
+        repo, org = FakeApi(repo_answers()), FakeApi(recorded("read-1"))
+        self.assertEqual(self.main(repo, org)[0], 0); self.assertEqual(org.calls.count(path), 1); self.assertNotIn(path, repo.calls)
 
     def test_first_run_then_a_run_with_changes(self):
         repo = FakeApi(repo_answers())
@@ -511,6 +542,29 @@ class GhCommand(unittest.TestCase):
         self.assertIn("HTTP 401: Bad credentials [token]", str(e.exception))
         self.assertEqual(e.exception.plain, "gh api ended with HTTP 401")   # the log text: no path and no text of GitHub
         self.assertNotIn(REPO_TOKEN, str(e.exception))
+
+    def test_a_long_error_that_is_cut_shows_no_part_of_the_token(self):
+        for tail in (485, 495, 499, 2000):   # the cut keeps 500 characters: it can fall inside the token
+            (self.bin / "gh").write_text(f"#!/bin/sh\nprintf '%s%0{tail}d' \"$GH_TOKEN\" 0 >&2; exit 1\n")
+            with self.subTest(tail=tail), self.assertRaises(oa.ReadError) as e:
+                oa.Gh(REPO_TOKEN, pause=0).get("repos/x/y")
+            self.assertNotIn("abcdef", str(e.exception)); self.assertLess(len(str(e.exception)), 540)
+
+    def test_a_stopped_run_prints_one_line_with_no_name(self):
+        """A stop comes while the tool handles a failed read: Python would print both errors, with the name of the private
+        repository in them."""
+        (self.bin / "gh").write_text(f"""#!/bin/sh
+case "$*" in
+  "api repos/{REPO}") echo '{json.dumps(PRIVATE)}';;
+  *issues*) kill -INT $PPID; sleep 5;;
+  *) echo "HTTP 404 secret-client" >&2; exit 1;;
+esac
+""")
+        r = subprocess.run([sys.executable, "-B", str(HERE / "org_alert.py"), "--org", ORG, "--repo", REPO, "--ref", BRANCH, "--workflow", WF,
+                            "--artifact", ART, "--notify", "zintaen", "--out", str(self.bin / "out")], capture_output=True, text=True,
+                           env={**os.environ, oa.REPO_TOKEN_ENV: REPO_TOKEN}, timeout=60)
+        self.assertEqual(r.returncode, 130, r.stdout + r.stderr); self.assertEqual(r.stderr, "")
+        self.assertEqual(r.stdout.splitlines()[-1], "::error::a signal stopped the run: it kept no read"); self.assertNotIn("secret-client", r.stdout)
 
 
 if __name__ == "__main__":

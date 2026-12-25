@@ -18,7 +18,7 @@ fields again before each issue, each comment and the end. When the repository is
 exit code 1, and Stephen deletes or moves what it opened. It cannot see a change in the moment between a check and the
 write after it. A good run writes `read=true` to GITHUB_OUTPUT, and the workflow uploads the last read only then.
 
-The log. If the repository becomes public again, its logs become public too, so a log line names no other repository, no
+The log. Its lines become public too if the repository becomes public again. So a log line names no other repository, no
 member and no ruleset: it gives the code of an issue and its number. The issue holds the names and the full reason.
 
 Two tokens. ORG_ALERT_READ_TOKEN is the read-only token that Stephen makes and keeps as a secret: the organization read
@@ -29,13 +29,21 @@ The last read. Each good run writes its read to OUT/last-read.json, and the work
 ARTIFACT of the run. The next run uses the newest artifact of that name whose run is a successful run of this workflow
 file, on the default branch, started by a schedule or by hand. It ignores an artifact of any other run.
 
-Fail closed. After the first check, when a read, a check of an answer or the opening of an issue fails, the run opens a
-"read-failed" issue and ends with exit code 1, and it writes no last read. When a read-failed issue that BOT opened is
-open, the run adds a comment to it and opens no second one. A read token that lacks a right can get a shorter list with
-no error, so a read with no owner, or a read that does not show --repo as private, also fails. The next run then
-compares with the earlier good read, so it finds every change again. When there is no earlier read (the first run, or
-an expired artifact), the run opens one "first-read" issue that lists what it read, and this read becomes the last
-read. The issues and the log never show a token: the tool replaces each token value with "[token]".
+Fail closed. After the first check, a failed read, a bad answer or a failed write of an issue fails the run. The run then
+opens a "read-failed" issue, ends with exit code 1 and writes no last read. When a read-failed issue that BOT opened is
+open, the run adds a comment to it and opens no second one. The next run compares with the earlier good read, so it
+finds every change again. The issues and the log never show a token: the tool replaces each token value with "[token]".
+
+A read token that sees too little. GitHub can give such a token a shorter list with no error. The run fails when one of
+these three is not true, which finds a part of the cases:
+  - the read has an owner;
+  - the membership of the first owner shows the role "admin", which only the Members read permission lets the token read;
+  - the read shows --repo as private.
+No check can prove that the token reads each repository. So give the token the repository access "All repositories".
+
+The first read. With no earlier read (the first run, or an expired artifact), the run opens one "first-read" issue. The
+issue names each owner, member, repository and ruleset, and this read becomes the last read. Stephen checks that no name
+is missing: the alert cannot see a change of something that is not in this list.
 
 Duplicates, never silence. A good run opens one issue for each change that it finds, also when an open issue has the
 same title and detail: a change can be made, undone and made again, and each time is a new change to report. No open
@@ -50,7 +58,7 @@ reads. A person who can change the workflow, the artifacts or the secret can sto
 
 Standard library and the gh command only. Exit codes: 0 the read is compared and each issue is open, or the
 repository is public; 1 the run failed (a read-failed issue is open when the tool could open it); 2 bad arguments, or
-the run is not on the default branch.
+the run is not on the default branch; 130 a signal stopped the run.
 """
 import argparse, datetime, io, json, os, re, subprocess, sys, time, zipfile
 from pathlib import Path
@@ -116,7 +124,7 @@ class Gh:
             raise ReadError(scrub(f"gh api {args[-1] if args else ''}: {e}", [self.token]),
                             f"the command gh did not run or did not end ({type(e).__name__})") from None
         if r.returncode:
-            msg = r.stderr.decode("utf-8", "replace").strip()[-500:]
+            msg = scrub(r.stderr.decode("utf-8", "replace").strip(), [self.token])[-500:]   # first the token, then the cut
             code = re.search(r"\bHTTP (\d{3})\b", msg)
             raise ReadError(scrub(f"gh api {' '.join(a for a in args if not a.startswith('-'))}: {msg}", [self.token]),
                             f"gh api ended with HTTP {code[1]}" if code else "gh api ended with an error")
@@ -215,6 +223,9 @@ def read_org(api, org, now=None):
     owners = _logins(api.get_list(f"orgs/{org}/members?role=admin&per_page=100"), "owners")
     why = f"the read has no owner: does {READ_TOKEN_ENV} have the Members read permission?"
     _need(owners, why, why)
+    member = api.get(f"orgs/{org}/memberships/{owners[0]}")   # see "sees too little" above
+    why = f"the read does not show the role of an owner: does {READ_TOKEN_ENV} have the Members read permission?"
+    _need(isinstance(member, dict) and member.get("role") == "admin", why, why)
     rulesets = _rulesets(api, f"orgs/{org}/rulesets?per_page=100", f"orgs/{org}/rulesets/{{id}}", "org", "organization")
     for name in sorted(repositories, key=str.casefold):
         rulesets.update(_rulesets(api, f"repos/{org}/{name}/rulesets?includes_parents=false&per_page=100",
@@ -341,10 +352,13 @@ def compare(last, now):
 def first_read(now):
     """The one issue of a run with no earlier read: what this read holds, so that Stephen can check it."""
     lines = ["No earlier read to compare with (the first run, or the last read expired). This read is now the base.",
+             "Check that no repository and no member is missing: the alert cannot see a change of a name that is not here.",
              "", f"Owners ({len(now['owners'])}): " + ", ".join(_code(x) for x in now["owners"]),
-             f"Members: {len(now['members'])}. Repositories: {len(now['repositories'])}"
-             f" ({', '.join(f'{n} {v}' for v, n in sorted(_count(now['repositories']).items()))}).",
-             f"Rulesets ({len(now['rulesets'])}):"]
+             "", f"Members ({len(now['members'])}): " + ", ".join(_code(x) for x in now["members"]),
+             "", f"Repositories ({len(now['repositories'])}: "
+             f"{', '.join(f'{n} {v}' for v, n in sorted(_count(now['repositories']).items()))}):"]
+    lines += [f"- {_code(k)}, {v}" for k, v in sorted(now["repositories"].items(), key=lambda x: x[0].casefold())]
+    lines += ["", f"Rulesets ({len(now['rulesets'])}):"]
     lines += [f"- {_code(k)} {_code(v.get('name', ''))}, enforcement {_code(v.get('enforcement', ''))},"
               f" {len(v.get('bypass_actors') or [])} bypass actor(s)" for k, v in sorted(now["rulesets"].items())]
     return [("first-read", _title("first-read", f"the base read of {now['org']}"), "\n".join(lines))]
@@ -512,4 +526,8 @@ def main(argv=None, make_api=Gh, log=print):
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        sys.exit(main())
+    except KeyboardInterrupt:   # with no text of Python: it can name a private repository
+        print("::error::a signal stopped the run: it kept no read")
+        sys.exit(130)
