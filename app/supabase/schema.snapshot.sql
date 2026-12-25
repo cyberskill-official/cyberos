@@ -7364,13 +7364,13 @@ AS $function$
   select c.unit from current_coverage_units(p_project) c
    where c.classification = 'generated'
       -- it was generated, and the approver of that time recorded no later version with a classification of the approver's choice
-      -- (0254). A version that record_proof wrote is not such a version: it has the time of its proof, because one transaction
-      -- writes the two. A version of record_coverage_unit keeps the link to an earlier proof, and has a later time. A version
+      -- (0254). A version that record_proof wrote is not such a version: it is not later than its proof. One transaction writes
+      -- the two, so the version has the time of the proof, or an earlier time when the proof takes the time of the clock. A version of record_coverage_unit keeps the link to an earlier proof, and has a later time. A version
       -- that names a proof that is not stored does not show who chose, so it takes nothing out
       or (exists (select 1 from coverage_units g where g.project_id = p_project and g.unit = c.unit and g.classification = 'generated')
           and not exists (select 1 from coverage_units o
                            where o.project_id = p_project and o.unit = c.unit and o.created_by = approver_at(p_project, o.created_at)
-                             and (o.last_proof_id is null or exists (select 1 from proofs pf where pf.id = o.last_proof_id and pf.created_at <> o.created_at))
+                             and (o.last_proof_id is null or exists (select 1 from proofs pf where pf.id = o.last_proof_id and pf.created_at < o.created_at))
                              and o.seq > (select max(g.seq) from coverage_units g where g.project_id = p_project and g.unit = c.unit and g.classification = 'generated')));
 $function$;
 GRANT EXECUTE ON FUNCTION public.generated_scope_units(p_project uuid) TO service_role;
