@@ -9,8 +9,9 @@
 //   Data (PostgREST): POST /rest/v1/rpc/<function> (named arguments, as supabase-js sends them);
 //                    GET /rest/v1/<table>?select=…&<col>=eq.<v>… (columns, aliases, one level of embedding, eq/neq/is/in/
 //                    gt/gte/lt/lte filters, order, limit); POST (insert, upsert with on_conflict) and PATCH.
-//                    The service-role key runs as the database owner (bypasses RLS, like service_role); a user token runs
-//                    as role `authenticated` with auth.uid() = the token's subject; the anon key as role `anon`.
+//                    The service-role key runs as role `service_role`, a user token as role `authenticated` with auth.uid() =
+//                    the token's subject, and the anon key as role `anon`. No role gets a right here that the migrations or the
+//                    platform's defaults do not give, so a walk fails on a missing grant (state audit L-13).
 //   Storage:         POST /storage/v1/object/sign/<bucket>/<path> (a signed URL that this server does not serve).
 // Everything is serialized through one queue: PGlite has one connection, and role switches must not interleave.
 // Nothing here listens beyond 127.0.0.1 or reads any secret; all keys are fixed test values.
@@ -39,11 +40,14 @@ async function openDb() {
     create role service_role nologin bypassrls;
     create role anon nologin;
     grant usage on schema public to authenticated;
+    -- the hosted platform's default privileges, as tests/db.ts: the migrations take back what a role must not have
+    alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
+    alter default privileges in schema public grant all on sequences to anon, authenticated, service_role;
+    alter default privileges in schema public grant all on functions to anon, authenticated, service_role;
   `);
   for (const f of readdirSync(migrationsDir).filter((f) => f.endsWith(".sql")).sort()) {
     await db.exec(readFileSync(join(migrationsDir, f), "utf8"));
   }
-  await db.exec(`grant select on all tables in schema public to authenticated;`);   // as app/tests/db.ts
   await db.exec(`insert into org_policy (id) values (1) on conflict (id) do nothing;`).catch(() => undefined);
   await entitleLocal(db);
   return db;
@@ -65,9 +69,8 @@ const serialized = (fn) => { const run = chain.then(fn, fn); chain = run.catch((
 /** Run `fn(db)` as the request's role. `who` = { kind: "service" | "anon" | "user", sub? }. */
 function asRole(db, who, fn) {
   return serialized(async () => {
-    if (who.kind === "service") return fn(db);
     await db.query(`select set_config('request.jwt.claim.sub', $1, false)`, [who.kind === "user" ? who.sub : ""]);
-    await db.exec(`set role ${who.kind === "user" ? "authenticated" : "anon"}`);
+    await db.exec(`set role ${{ service: "service_role", user: "authenticated", anon: "anon" }[who.kind]}`);
     try { return await fn(db); }
     finally { await db.exec(`reset role`); await db.query(`select set_config('request.jwt.claim.sub', '', false)`); }
   });

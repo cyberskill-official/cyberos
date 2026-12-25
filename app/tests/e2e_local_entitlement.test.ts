@@ -20,6 +20,14 @@ describe("the local e2e stand-in is an entitled installation", () => {
       expect(cast.status).toBe(200);
       expect(await cast.json()).toEqual([{ id: expect.any(String) }]);
       expect((await get("id::regclass")).status).toBe(400);   // a type outside the stand-in's list is refused
+      // the service key acts as service_role and has only that role's rights (state audit L-13)
+      await s.db.query(`create function stand_in_role() returns text language sql as $$ select current_user::text $$`);
+      const role = await fetch(`http://127.0.0.1:${port}/rest/v1/rpc/stand_in_role`, { method: "POST", body: "{}", headers: { "content-type": "application/json", apikey: LOCAL.serviceKey, authorization: `Bearer ${LOCAL.serviceKey}` } });
+      expect(await role.json()).toBe("service_role");
+      const readable = async () => (await s.db.query<{ n: number }>(`select count(*)::int as n from pg_class where relnamespace = 'public'::regnamespace and relkind in ('r', 'v') and has_table_privilege('authenticated', oid, 'select')`)).rows[0].n;
+      const now = await readable();
+      const closed = (await s.db.query<{ n: number }>(`select count(*)::int as n from pg_class where relnamespace = 'public'::regnamespace and relkind = 'r'`)).rows[0].n;
+      expect(now).toBeLessThan(closed);   // the stand-in adds no right to read every table
     } finally { await s.close(); await s.db.close(); }
   }, 120_000);
   it("refuses any database that is not its own in-memory one", async () => {
