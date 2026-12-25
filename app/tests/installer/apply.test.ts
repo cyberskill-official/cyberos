@@ -10,7 +10,7 @@ import { describe, expect, it } from "vitest";
 import { spawnSync } from "node:child_process";
 import { cliResult, main } from "../../installer/cli.mjs";
 import { ApplyError, cliTarget, listedFiles, stageMigrations } from "../../installer/apply.mjs";
-import { releaseName } from "../../installer/preflight.mjs";
+import { releaseName, type Manifest } from "../../installer/preflight.mjs";
 import { PRIVILEGE_CATALOG } from "../../supabase/privilege-catalog";
 import { archiveOf, makeSigner, release, sshsig, type Release } from "./_release";
 import { CA_FILE, DB_PASSWORD, configFile, scanReports, tmp, values, world, type World, FIXTURE_DOMAIN } from "./_world";
@@ -40,7 +40,7 @@ describe("apply on an empty database", () => {
     expect(r.report.steps.every((s: { result: string }) => s.result === "ok")).toBe(true);
     expect(w.state.applied.map((m) => m.version)).toEqual(["0001", "0002", "0003"]);
     expect(w.state.firstOwner).toBe(`owner@${FIXTURE_DOMAIN}`);
-    expect(w.calls.vercel.map((c) => c.release)).toEqual([releaseName(release().manifest)]);   // CYBEROS_RELEASE at an install (T-ENT01-04)
+    expect(w.calls.vercel.map((c) => c.release)).toEqual([releaseName(release().manifest as unknown as Manifest)]);   // CYBEROS_RELEASE at an install (T-ENT01-04)
   });
   it("gives the CLI a password-free URL with verify-full and the CA, and the password only in PGPASSWORD", async () => {
     const w = world();
@@ -211,6 +211,8 @@ describe("end to end on PGlite: install, verify and report", () => {
   it("installs a signed release with the repository's migrations and catalog; the report lists what AC-DIST-02 asks", async () => {
     // the migrated schema stands in for what the CLI applies; the CLI's list starts empty and no first owner is set
     const db = await installed({ record: false, owner: null });
+    // a new project has no installation id: the harness's own goes, by the tables' owner with the triggers off (the tables are append-only)
+    await db.exec(`begin; set local session_replication_role = replica; delete from entitlement_files; delete from installation; commit`);
     const w = world();
     w.io.connect = () => ({ connect: async () => {}, query: (sql: string, params?: unknown[]) => db.query(sql, params) as never, end: async () => {} });
     w.io.runCli = async (args, { cwd }) => {
@@ -238,6 +240,10 @@ describe("end to end on PGlite: install, verify and report", () => {
     expect(rep.files.length).toBe(r.files.size);
     expect(rep.checks.map((c: { name: string; ok: boolean }) => [c.name, c.ok])).toEqual([
       ["migrations", true], ["row-level security", true], ["privilege catalog", true], ["anon executes nothing beyond the catalog", true], ["first owner", true], ["sign-in", true]]);
+    // the installation id is made at the install, and the report shows it (REQ-ENT-02; the audit of SDD-ENT-01, EN-3)
+    const ids = (await db.query<{ id: string }>(`select id::text as id from installation`)).rows;
+    expect(ids).toHaveLength(1);
+    expect(rep.steps.find((s: { step: string }) => s.step === "installation id")).toMatchObject({ result: "ok", detail: expect.stringContaining(ids[0].id) });
     expect((await db.query<{ e: string }>(`select first_owner_email as e from installation_settings`)).rows[0].e).toBe(values().FIRST_OWNER_EMAIL);
   });
 });

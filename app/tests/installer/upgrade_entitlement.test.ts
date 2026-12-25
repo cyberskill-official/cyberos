@@ -15,6 +15,7 @@ import { describe, expect, it } from "vitest";
 import { openLocalAt, seed, U } from "../db";
 import { PRIVILEGE_CATALOG } from "../../supabase/privilege-catalog";
 import { main } from "../../installer/cli.mjs";
+import { keyFingerprint } from "../../installer/entitlement.mjs";
 import { releaseName, type Manifest } from "../../installer/preflight.mjs";
 import { APP, RELEASE_MIGRATIONS } from "./_installed";
 import { afterMigration, ENT_ID, ENT_KEY, entitlementFile } from "./_entitlement";
@@ -63,8 +64,8 @@ function onPglite(db: PGlite, w: World) {
   w.io.entitlementSigner = ENT_KEY.line;
   return w;
 }
-async function runUpgrade(db: PGlite, extra: (dir: string) => string[]) {
-  const w = onPglite(db, world());
+async function runUpgrade(db: PGlite, extra: (dir: string) => string[], signer = ENT_KEY.line) {
+  const w = onPglite(db, world()); w.io.entitlementSigner = signer;
   const r = realRelease(); const dir = tmp(), a = join(dir, "sdd.tar.gz"), bytes = archiveOf(r);
   writeFileSync(a, bytes); writeFileSync(`${a}.sig`, sshsig(bytes, SIGNER));
   const report = join(dir, "upgrade-report.json"), backup = join(dir, "backup");
@@ -160,6 +161,25 @@ describe("the upgrade that brings the entitlement (REQ-ENT-02, REQ-ENT-06; ADR-0
     expect(await ent(db)).toEqual({ sdd: "missing", evolve: "missing" });
     expect(await states(db)).toEqual({ sdd: "off", evolve: "off" });
     await expect(set(db, "sdd", "on")).rejects.toThrow(/\[entitlement:entitlement_missing\].*Detail: module sdd, reason missing/);
+  });
+
+  it("a release that replaces the key: the operator reads before the backup that the modules turn off and what turns them on again, and the report keeps it (the audit of SDD-ENT-01, EN-2)", async () => {
+    const db = await installationBefore();
+    const first = await runUpgrade(db, (dir) => ["--installation-id", ENT_ID, "--entitlement", entitlementFile(dir)]);
+    expect(first.code, first.out).toBe(0); expect(first.out).not.toContain("entitlement key:");
+    expect(await states(db)).toEqual({ sdd: "on", evolve: "off" });
+    // the same key: nothing to say
+    const same = await runUpgrade(db, () => []);
+    expect(same.code, same.out).toBe(0); expect(same.out).not.toContain("entitlement key:"); expect(same.report!.steps!.map((s) => s.step)).not.toContain("entitlement key");
+    // the next release holds another key: its migration adds the key, as the release migration of entitlement-issuer will
+    const NEW = makeSigner("the later entitlement key");
+    const r = await runUpgrade(db, () => [], NEW.line);
+    expect([r.code, r.report?.outcome], r.out).toEqual([0, "upgraded"]);
+    const TEXT = "this release has a new entitlement key, and the installed file (serial 1) is signed with the earlier one. After the upgrade each module except the core is off";
+    expect(r.out.indexOf(TEXT)).toBeGreaterThan(-1); expect(r.out.indexOf(TEXT)).toBeLessThan(r.out.indexOf("backup"));
+    expect(r.report!.steps!.find((s) => s.step === "entitlement key")).toMatchObject({ result: "ok", detail: expect.stringContaining("has a serial above 1") });
+    await db.query(`insert into entitlement_signers (fingerprint, release) values ($1, 'the later release')`, [keyFingerprint(NEW.line)]);
+    expect(await ent(db)).toEqual({ sdd: "invalid", evolve: "invalid" }); expect(await states(db)).toEqual({ sdd: "off", evolve: "off" });
   });
 
   it("a second --entitlement once the installation holds an id is refused: the file is installed with cli.mjs entitlement FILE", async () => {

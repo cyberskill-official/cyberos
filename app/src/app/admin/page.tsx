@@ -336,7 +336,7 @@ export default async function AdminPage(props?: AdminProps) {
             <p>Installation id: <code>{ent.installation_id ?? "none yet"}</code></p>
             {ent.file && ent.file_other_installation
               ? <p>The current file, serial {ent.file.serial}, names another installation, so it entitles nothing here: only the core is on. Ask the issuer of your entitlement for a file for the installation id above.</p>
-              : ent.file ? <p>The current file, serial {ent.file.serial}, names {ent.file.modules.join(", ") || "no module"} until {when(ent.file.not_after)}{ent.file.key_current ? "" : "; it is not signed by this release's key"}.</p>
+              : ent.file ? <p>The current file, serial {ent.file.serial}, names {ent.file.modules.join(", ") || "no module"} until {when(ent.file.not_after)}.{ent.file.key_current ? null : <> It is not signed with this release&apos;s key, so it entitles nothing here: only the core is on. Ask the issuer of your entitlement for a new file with a serial above {ent.file.serial}.</>}</p>
               : <p>No entitlement file is installed: only the core is on. Ask the issuer of your entitlement for a file for the installation id above.</p>}
             {/* the fetch (REQ-UPD-02, REQ-UPD-03): off by default; once a day it sends only the installation id and the serial of the current file */}
             <p>The entitlement fetch is <strong>{ent.fetch}</strong>. While it is on, once a day this installation asks the issuer's endpoint for a newer file, and sends only the installation id and the serial of the current file. A new file never switches a module on: you do that.</p>

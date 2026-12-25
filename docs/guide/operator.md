@@ -664,7 +664,7 @@ CyberOS is made of modules: SDD (Spec-Driven Delivery) and EVOLVE in this releas
 
 ## 15. Entitlement
 
-Each module except the core needs an entitlement, SDD included. The entitlement is a signed file from the entitlement issuer. The file names one installation id, the modules, an end time and a serial. The installation checks the file offline with the release's entitlement key. Without a file that verifies, only the core is on: people sign in, the organization owner manages people, and the export and the restore work. The organization owner switches each named module on, on the Organization screen's Modules tab. A new file never switches a module on by itself.
+Each module except the core needs an entitlement, SDD included. The entitlement is a signed file from the entitlement issuer. The file names one installation id, the modules, an end time and a serial. The installation checks the file offline with the release's entitlement key. Without a file that verifies, only the core is on: people sign in, the organization owner manages people, and the export and the restore work. The first file that names SDD brings SDD on. After a time with no entitlement, a new file does not switch a module on by itself: the organization owner does that, on the Organization screen's Modules tab.
 
 **No key in this release yet.** This release ships no entitlement key. The key comes in a later release, when the open item entitlement-issuer closes. Until then the installer refuses every entitlement file with `[entitlement:no_signer]`, and nothing is stored. An installation of this release therefore runs with only the core on. Do not try to make or edit an entitlement file yourself: the installation refuses a file that the release's key did not sign.
 
@@ -674,7 +674,7 @@ Each module except the core needs an entitlement, SDD included. The entitlement 
 node installer/cli.mjs entitlement id --config install.env
 ```
 
-Send this id to the entitlement issuer and ask for an entitlement file for it.
+Send this id to the entitlement issuer and ask for an entitlement file for it. The command also prints the file that the installation holds now, with its serial and its end, and the state of each module. A line that starts with "attention:" says that you need another file. Use this command to see when the file ends: no email about the end goes to you.
 
 **Installing a file.** When you have the file, run:
 
@@ -682,7 +682,7 @@ Send this id to the entitlement issuer and ask for an entitlement file for it.
 node installer/cli.mjs entitlement entitlement.json --config install.env
 ```
 
-The installer verifies the file's signature before it connects. Then the database checks the installation id, the key and the serial. A refused file stores nothing, and the current file stays. The refusals are: `[entitlement:wrong_installation]` (the file names another installation id), `[entitlement:serial_not_newer]` (the file's serial is not newer than the installed file's), `[entitlement:key_not_current]` (the file was not verified with the key this release holds), `[entitlement:signature_invalid]`, `[entitlement:file_malformed]` and `[entitlement:no_signer]`. On success the installer prints the installation id, the serial, the end time and the modules. Then the organization owner switches the named modules on. Exit codes: 0 installed, 1 refused or failed (nothing stored), 2 a wrong command line.
+The installer verifies the file's signature before it connects. Then the database checks the installation id, the key and the serial. A refused file stores nothing, and the current file stays. The refusals are: `[entitlement:wrong_installation]` (the file names another installation id), `[entitlement:serial_not_newer]` (the file's serial is not newer than the installed file's), `[entitlement:key_not_current]` (the file was not verified with the key this release holds), `[entitlement:signature_invalid]`, `[entitlement:file_malformed]` and `[entitlement:no_signer]`. On success the installer prints the installation id, the serial, the end time and the modules, and then the state of each module. When a module is entitled and off, the line says that the organization owner switches it on. The installation also accepts a file that has ended already, or that names a module that this release does not have, because the issuer signed it. Such a file replaces the earlier one, and the installer prints a line that starts with "attention:". Then ask the issuer for a correct file with a higher serial. Exit codes: 0 installed, 1 refused or failed (nothing stored), 2 a wrong command line.
 
 **The upgrade that brings entitlement.** An installation of an earlier release has no installation id. The first upgrade to a release that brings entitlement stops before it changes anything. It prints a new installation id and the two ways to go on. Ask the entitlement issuer for a file for that id, then run the upgrade again with the id and the file:
 
@@ -691,6 +691,14 @@ node installer/cli.mjs upgrade --archive sdd-YEAR.MONTH.BUILD.tar.gz --signature
 ```
 
 Use the address of an administrator of your installation in place of admin@example.org. Replace the example id with the id that the first run printed, in lower case. The installer verifies the file before the backup, and refuses a file that names another id. The upgrade stores the id and installs the file after the migrations. To go on with only the core, give `--entitlement core` in place of the file, and install a file later with the `entitlement` command above. `--installation-id` and `--entitlement` go together, and only for this one upgrade. For a later upgrade, use the `entitlement` command. While this release holds no entitlement key, use `--entitlement core`.
+
+**A release with a new entitlement key.** A release can bring a new key, for example after the earlier key was stolen. A file that is signed with the earlier key then entitles nothing. The upgrade to such a release says so before the backup, and the report has the step `entitlement key`. After that upgrade each module except the core is off, and every record is kept. You cannot install the new file before the upgrade, because the earlier release refuses it. Do these steps:
+
+1. Before the upgrade, ask the entitlement issuer for a file that is signed with the new key. Its serial must be higher than the serial of the file that you have now.
+2. Tell the people who use the installation that SDD is off for a short time.
+3. Run the upgrade (section 6).
+4. Install the new file with the `entitlement` command.
+5. Ask the organization owner to switch each module on, on the Organization screen's Modules tab.
 
 **A restore into a new project.** A restore (section 7) onto a new Supabase project is a new installation: it gets a new installation id of its own. The restore report shows it in the step `installation id`. The entitlement files in the backup name the old id, so they do not verify on the new project, and only the core is on after the restore. Ask the entitlement issuer for a file for the new id, then install it with the `entitlement` command.
 

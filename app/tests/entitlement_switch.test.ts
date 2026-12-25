@@ -127,6 +127,26 @@ describe("a file naming SDD only (AC-ENT-01)", () => {
   });
 });
 
+// The two other lapses of ADR-018 point 4 (the audit of SDD-ENT-01, EN-3): a file that no longer names the module, and a replaced key.
+describe("a lapse that is not the end of a file: a later file does not switch SDD on by itself (AC-ENT-01)", () => {
+  const back = async () => {
+    await entitleModules(db, ["sdd"]);
+    expect(await status("sdd")).toEqual({ state: "off", entitlement: "entitled" });
+    await setState("sdd", "on"); expect((await status("sdd")).state).toBe("on");
+  };
+  beforeAll(async () => { await entitleModules(db, ["sdd"]); await setState("sdd", "on"); expect((await status("sdd")).state).toBe("on"); });
+  it("a file that no longer names SDD", async () => {
+    await entitleModules(db, ["evolve"]);
+    expect(await status("sdd")).toEqual({ state: "off", entitlement: "not_named" });
+    await back();
+  });
+  it("a release that replaces the key", () => withRollback(db, async () => {
+    await q(`insert into entitlement_signers (fingerprint, release) values (repeat('b', 64), 'a later release')`);
+    expect(await status("sdd")).toEqual({ state: "off", entitlement: "invalid" });
+    await back();
+  }));
+});
+
 describe("the accepted files and the installation id are kept as written (ADR-018 point 5)", () => {
   it("update, delete and truncate are refused for the owner too, and no GOD act names them", async () => {
     for (const sql of [`update entitlement_files set source = 'fetch'`, `delete from entitlement_files`, `truncate entitlement_files`,

@@ -35,7 +35,7 @@ import { ApplyError, applyRelease, readAppliedMigrations } from "./apply.mjs";
 import { ConfigError, FIELDS, configuredKeks, loadConfig, readConfigFile, secretValues, verifyConfig } from "./config.mjs";
 import { KEYS_USAGE, keysMain } from "./keys.mjs";
 import { NOTICES_USAGE, noticesMain } from "./notices.mjs";
-import { ENTITLEMENT_USAGE, EntitlementFileError, entitlementMain, entitlementSigner, installationIdOf, readEntitlementPath, verifyEntitlementFile } from "./entitlement.mjs";
+import { ENTITLEMENT_USAGE, EntitlementFileError, entitlementMain, entitlementSigner, installationIdOf, readEntitlementPath, replacedKeySerial, replacedKeyText, verifyEntitlementFile } from "./entitlement.mjs";
 import { DeployError, deployBuild, deployedDetail, notServing } from "./deploy.mjs";
 import { DiagnosticsError, diagnose, diagnosticsText, parseUpgradeReport } from "./diagnostics.mjs";
 import { blobStore, installationIdentity } from "./god-anchor.mjs";
@@ -363,6 +363,16 @@ export async function main(argv, io = {}) {
     } else if (opts.mode === "upgrade" && (opts.entitlement || opts.installationId)) {
       throw new PreflightError("--installation-id and --entitlement are for the upgrade that brings entitlement, while the installation has no id; use cli.mjs entitlement FILE");
     }
+    // a release with another entitlement key than the installed file's: the operator reads before the backup that the modules turn off,
+    // and what turns them on again, and the report keeps it (T-ENT01-05; ADR-018 points 2 and 4)
+    let replacedKey = null;
+    if (opts.mode === "upgrade" && !entitlement && release.migrations.some((m) => m.name === "entitlement")) {
+      let signer;
+      try { signer = io.entitlementSigner !== undefined ? io.entitlementSigner : entitlementSigner(); }
+      catch (e) { if (e instanceof EntitlementFileError) throw new PreflightError(`${e.message} (nothing was changed)`); throw e; }
+      replacedKey = await withClient((c) => replacedKeySerial(c, signer));
+      if (replacedKey !== null) out(`entitlement key: ${replacedKeyText(replacedKey)}`);
+    }
 
     // (5) apply, (6) verify, (7) report
     const startedAt = new Date().toISOString();
@@ -371,6 +381,7 @@ export async function main(argv, io = {}) {
     if (opts.mode === "upgrade") {
       const r = await upgrade({ ...world, runVercel: io.runVercel ?? runVercelCli, fetch: fetchFn, operator: opts.operator.trim(), backupDir: opts.backup, resume: opts.resume ?? null, entitlement });
       ({ steps, checks, outcome } = r);
+      if (replacedKey !== null) steps.push({ step: "entitlement key", result: "ok", detail: replacedKeyText(replacedKey), at: new Date().toISOString() });
       // the flag's state as the database holds it at the end, whatever the run believed
       const open = await withClient(async (c) => (await c.query("select count(*)::int as n from maintenance_windows where ended_at is null")).rows[0]?.n).catch(() => null);
       extra = { target: opts.target, run: r.runId, recovery_flag_on: open === null ? r.flagOn : Number(open) > 0,

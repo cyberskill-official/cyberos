@@ -25,6 +25,16 @@ export declare function readEntitlementPath(path: string): string;
 export declare function installationIdOf(c: Query): Promise<string | null>;
 export declare function makeInstallation(c: Query, id?: string | null): Promise<string>;
 export declare function installVerified(c: Query, verified: VerifiedEntitlement, source?: "installer" | "fetch"): Promise<{ status: "installed"; serial: number; installed_at: string; not_after: string; modules: string[] }>;
+export type HeldEntitlement = {
+  file: { serial: string; not_after: string; modules: string[]; key_fingerprint: string; key_current: boolean; other_installation: boolean; ended: boolean } | null;
+  modules: Array<{ id: string; state: "on" | "off"; entitlement: string }>;
+};
+export declare const ENTITLED_MODULES: readonly string[];
+export declare const REASON_TEXT: Readonly<Record<string, string>>;
+export declare function heldEntitlement(c: Query): Promise<HeldEntitlement>;
+export declare function heldLines(held: HeldEntitlement): string[];
+export declare function replacedKeySerial(c: Query, signer: string | null): Promise<string | null>;
+export declare function replacedKeyText(serial: string): string;
 export declare function refusalText(e: unknown): string | null;
 export declare function parseEntitlementArgs(argv: string[]): { command: "install"; file: string; config?: string } | { command: "id"; config?: string } | null;
 export declare function entitlementMain(argv: string[], deps: Record<string, unknown>): Promise<number>;

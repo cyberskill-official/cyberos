@@ -7,9 +7,11 @@
 //   cli.mjs entitlement FILE [--config FILE]
 //       verifies FILE's signature against the release's entitlement key (installer/entitlement-signer.pub) before any connection,
 //       then installs it through install_entitlement, which checks the installation id, the key's fingerprint and the serial. A refused
-//       file stores nothing and the current file stays. It prints the installation id, the serial, the end and the modules.
+//       file stores nothing and the current file stays. It prints the installation id, the serial, the end and the modules, and then the
+//       state of each module, and a warning when the file has ended or names a module that this release does not have.
 //   cli.mjs entitlement id [--config FILE]
-//       prints this installation's id (REQ-ENT-02), for the operator to ask the entitlement issuer for a file.
+//       prints this installation's id (REQ-ENT-02), for the operator to ask the entitlement issuer for a file, and what the installation
+//       holds now: the file's serial, its end and the state of each module.
 // The release holds no entitlement key until the open item entitlement-issuer closes: entitlement-signer.pub then holds comment lines
 // only, and every file is refused `no_signer` (fail closed). Security-sensitive (key handling): reviewed at high effort.
 // Exit codes: 0 done, 1 refused or failed (nothing stored), 2 usage.
@@ -147,6 +149,53 @@ export async function installVerified(c, verified, source = "installer") {
   return (await c.query("select public.install_entitlement($1::jsonb, $2, $3) as r", [JSON.stringify(verified.file), verified.keyFingerprint, source])).rows[0].r;
 }
 
+/** The modules of this release that an entitlement file can name: each module of the declaration except the core
+ *  (tests/entitlement_verify.test.ts keeps the two in step). */
+export const ENTITLED_MODULES = Object.freeze(["sdd", "evolve"]);
+/** Why a module is not entitled, in words, by the reason that the database gives (app/src/domain/entitlement.ts has the same words). */
+export const REASON_TEXT = Object.freeze({
+  not_named: "the entitlement file does not name it",
+  ended: "its entitlement ended",
+  missing: "no entitlement file is installed",
+  invalid: "the entitlement file does not verify on this installation",
+});
+
+/** What the installation holds now, as the database decides it: the current file (null when there is none) and each module's state. */
+export async function heldEntitlement(c) {
+  const file = (await c.query(`select f.v ->> 'serial' as serial, f.v ->> 'not_after' as not_after, f.v -> 'modules' as modules, f.v ->> 'key_fingerprint' as key_fingerprint,
+      (f.v ->> 'key_current')::boolean as key_current, (f.v ->> 'installation_id') is distinct from (select id::text from public.installation) as other_installation,
+      (f.v ->> 'not_after')::timestamptz <= clock_timestamp() as ended
+    from (select public.current_entitlement() as v) f where f.v is not null`)).rows[0] ?? null;
+  const modules = (await c.query("select x.m as id, s.state, s.entitlement from unnest($1::text[]) with ordinality as x(m, n) cross join lateral public.module_status(x.m) s order by x.n",
+    [[...ENTITLED_MODULES]])).rows;
+  return { file, modules };
+}
+/** What heldEntitlement gives, as lines that the operator reads. A line that starts with "attention:" needs a new file. */
+export function heldLines({ file, modules }) {
+  const lines = [];
+  if (!file) lines.push("entitlement file: none is installed");
+  else {
+    lines.push(`entitlement file: serial ${file.serial}, until ${file.not_after}, naming ${file.modules.join(", ") || "no module"}`);
+    const unknown = file.modules.filter((m) => !ENTITLED_MODULES.includes(m));
+    if (file.other_installation) lines.push("attention: the file names another installation, so it entitles nothing here; ask the entitlement issuer for a file for the installation id above");
+    else if (!file.key_current) lines.push(`attention: the file is not signed with this release's key, so it entitles nothing here; ask the entitlement issuer for a new file with a serial above ${file.serial}`);
+    if (file.ended) lines.push(`attention: the file has ended; ask the entitlement issuer for a new file with a serial above ${file.serial}`);
+    if (unknown.length) lines.push(`attention: the file names ${unknown.join(", ")}, which this release does not have`);
+  }
+  for (const m of modules) lines.push(`module ${m.id}: ${m.state}${m.entitlement !== "entitled" ? `; ${REASON_TEXT[m.entitlement]}`
+    : m.state === "off" ? "; it is entitled, and the organization owner switches it on, on the Organization screen's Modules tab" : ""}`);
+  return lines;
+}
+/** The current file's serial when the release's key is another one than the key of that file, else null: the upgrade to that release
+ *  turns off each module except the core (ADR-018 point 2). A release that holds no key replaces none. */
+export async function replacedKeySerial(c, signer) {
+  if (!signer) return null;
+  const { file } = await heldEntitlement(c);
+  return file && !file.other_installation && file.key_fingerprint !== keyFingerprint(signer) ? file.serial : null;
+}
+export const replacedKeyText = (serial) => `this release has a new entitlement key, and the installed file (serial ${serial}) is signed with the earlier one. After the upgrade each module except the core is off, and every record is kept. `
+  + `Ask the entitlement issuer for a file that is signed with the new key and has a serial above ${serial}. Install it after the upgrade with cli.mjs entitlement FILE. Then the organization owner switches each module on, on the Organization screen's Modules tab`;
+
 /** The database's refusal of a file as the operator reads it: its code and sentence, never the file. */
 export function refusalText(e) {
   const m = /\[entitlement:([a-z_]+)\][^\n]*/.exec(String(e?.message ?? ""));
@@ -187,14 +236,14 @@ export async function entitlementMain(argv, deps) {
       await c.connect();
       const id = await installationIdOf(c);
       if (!id) { err("refused: this installation has no installation id yet; upgrade it to the release that brings entitlement first"); return 1; }
-      if (opts.command === "id") { out(`installation id: ${id}`); return 0; }
+      if (opts.command === "id") { out(`installation id: ${id}`); for (const l of heldLines(await heldEntitlement(c))) out(l); return 0; }
       if (verified.file.installation_id !== id) {
         err(`refused: [entitlement:wrong_installation] The entitlement file names another installation id. Detail: this installation is ${id}`);
         return 1;
       }
       const r = await installVerified(c, verified, "installer");
       out(JSON.stringify({ entitlement: "installed", installation_id: id, serial: r.serial, not_after: r.not_after, modules: r.modules }, null, 2));
-      out("the organization owner switches each named module on, on the Organization screen's Modules tab; a new file never switches one on by itself");
+      for (const l of heldLines(await heldEntitlement(c)).slice(1)) out(l);   // the first line repeats what stands above
       return 0;
     } finally { await c.end?.().catch(() => {}); }
   } catch (e) {
