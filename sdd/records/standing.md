@@ -411,6 +411,7 @@ authorized-packages: SDD-STATE-02 (T-STATE02-01 to -07; DEC-415 names it in its 
 | Id | Decision needed | Since |
 |---|---|---|
 | P03-6 | Default profile, after the evaluation runs (threshold values P03-2 and cadence P03-7 decided by DEC-232; no profile eligible in the first runs, rerun under v0.1 per DEC-236; none qualifies in Stage 1, AI off until re-evaluation on better local models, DEC-238) | PRG-001 |
+| README-licence | **Undefined** — the token was seeded in PRG-001 without a definition anywhere; Stephen to state what it meant or close it | PRG-001 |
 | P02-4-extra-seat | Vercel deploying seat, only when an engineer is named (DEC-029) | PRG-001 |
 | cloud-secrets | Remove the production connection string, service-role key and Supabase CLI token from the cloud environment (unused since DEC-079; supersedes DEC-078 (2)); retire the account-level CLI token at SETUP-01 | PRG-399 |
 | kit-licence | Customer terms for the privately distributed kit, before the first outside project receives it (DEC-103) | PRG-582 |
