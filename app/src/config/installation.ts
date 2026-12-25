@@ -177,7 +177,8 @@ function bareHttps(raw: string, name: string, expect: string): URL {
 }
 
 /** The release version of this build, or null when it is not the build of a release. next.config.ts fixes it at the build, so it is read
- *  by member access: Next.js replaces exactly that form with the value. */
+ *  by member access: Next.js replaces exactly that form with the value. The notes use it. The update check uses runningRelease below:
+ *  it compares releases, so it takes only the name that the installer gives, in the form of a release. In an installed release the two values are equal. */
 export const releaseVersion = (): string | null => process.env.CYBEROS_RELEASE || null;
 
 /** MODULE_ORIGIN (T-NOTE01-01; spec REQ-NOTE-02): optional, no default. The address of the origin repository of the modules of this
@@ -236,7 +237,8 @@ export function releaseFeedState(env: Env = process.env): EndpointState {
 /** CYBEROS_RELEASE (T-ENT01-04): the name of the release that runs here, YEAR.MONTH.BUILD or a candidate of it. The installer writes
  *  it into the environment of the functions at each install, upgrade and restore (installer/deploy.mjs; ADR-009 point 2). Null when it
  *  is not set, as in an installation that deploys from its repository: the installation then does not know its own release, and the
- *  screen says that. A value of another form also gives null, never a guess. */
+ *  screen says that. A value of another form also gives null, never a guess. releaseVersion above reads the value of the build, which
+ *  has the same name (config/release.ts). This function reads the environment object, so the build does not replace its value. */
 export const CYBEROS_RELEASE = "CYBEROS_RELEASE";
 export function runningRelease(env: Env = process.env): string | null {
   const v = env[CYBEROS_RELEASE]?.trim() ?? "";

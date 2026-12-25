@@ -142,7 +142,7 @@ export const OWNER_ACTS_OUTSIDE_RULE = {
   claim_work_item: "It is the act of a runner's agent account. S has no act in it.",
   create_work_item: "S or an approver writes a task for a runner. A runner takes only the tasks that its own settings permit.",
   edit_note: "S or a member changes the text of a note. It gives nobody access and sends nothing.",
-  export_project_archive: "S or the approver takes the archive of a project. It gives nobody access and changes no rule. REQ-CH-06 does not name it.",
+  export_project_archive: "S or the approver takes the archive of a project. It changes no access and no rule. After the end of the entitlement, S can export each project, also with a paired credential (REQ-ENT-05).",
   first_owner: "The first sign-in to an installation that has no owner. No S exists yet.",
   heartbeat_runner: "It is the act of a runner's agent account. S has no act in it.",
   note_content_lines: "It compares a note with the records of a project. S or a member sees only which lines of their own note are the same.",
