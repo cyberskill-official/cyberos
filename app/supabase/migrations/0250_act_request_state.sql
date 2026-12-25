@@ -118,13 +118,21 @@ select migration_act_request_patch('god_operations()',
 
 drop function migration_act_request_patch(text, text, text);
 
--- The declined requests whose act was recorded after the decline and before this migration (DEC-573). closed_at takes the time of the
--- act's record.
-update approval_requests q set state = 'granted', closed_at = d.decided_at
-  from decisions d
- where q.state = 'declined' and q.subject_sha256 = d.subject_sha256
-   and ((q.kind = 'gate1' and d.gate = 1 and d.verdict = 'approve' and q.subject->>'revision' = d.revision_id::text)
-     or (q.kind in ('gate2', 'acceptance') and d.gate = 2 and d.verdict = 'accept' and q.subject->>'submission' = d.submission_id::text));
-update approval_requests q set state = 'granted', closed_at = a.decided_at
-  from god_acts a
- where q.state = 'declined' and q.kind = 'god_act' and a.state = 'applied' and q.subject->>'act' = a.id::text and q.subject_sha256 = a.subject_sha256;
+-- The declined requests whose act was recorded after the decline and before this migration: the rule of DEC-573 for rows that are stored
+-- already. closed_at takes the time of the act's record. As for a new act, no grant record is written: the act's own record is the
+-- grant, and the decline record stays. No record says that this migration changed a request, so it prints the two numbers.
+do $m$
+declare v_gate integer; v_god integer;
+begin
+  update approval_requests q set state = 'granted', closed_at = d.decided_at
+    from decisions d
+   where q.state = 'declined' and q.subject_sha256 = d.subject_sha256
+     and ((q.kind = 'gate1' and d.gate = 1 and d.verdict = 'approve' and q.subject->>'revision' = d.revision_id::text)
+       or (q.kind in ('gate2', 'acceptance') and d.gate = 2 and d.verdict = 'accept' and q.subject->>'submission' = d.submission_id::text));
+  get diagnostics v_gate = row_count;
+  update approval_requests q set state = 'granted', closed_at = a.decided_at
+    from god_acts a
+   where q.state = 'declined' and q.kind = 'god_act' and a.state = 'applied' and q.subject->>'act' = a.id::text and q.subject_sha256 = a.subject_sha256;
+  get diagnostics v_god = row_count;
+  raise notice 'act_request_state: % declined gate or acceptance requests and % declined GOD act requests are now granted, because their act was recorded later', v_gate, v_god;
+end $m$;

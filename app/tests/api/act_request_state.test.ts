@@ -238,7 +238,10 @@ describe("the migration on an installation that already has requests", () => {
       const read = async (id: string) => one<{ state: string; closed: Date }>(`select state, closed_at as closed from approval_requests where id = $1`, [id]);
       const kept = [await read(rc), await read(other)];
       expect([(await read(gate)).state, (await read(ra)).state, ...kept.map((x) => x.state)]).toEqual(["declined", "declined", "declined", "declined"]);
-      await db.exec(readFileSync(join(dir, file), "utf8"));
+      const notices: string[] = [];
+      await old.exec(readFileSync(join(dir, file), "utf8"), { onNotice: (n) => { notices.push(n.message ?? ""); } });
+      expect(notices.filter((x) => x.startsWith("act_request_state:"))).toEqual([
+        "act_request_state: 1 declined gate or acceptance requests and 1 declined GOD act requests are now granted, because their act was recorded later"]);
       const at = await one<{ gate: Date; act: Date }>(`select (select decided_at from decisions where revision_id = $1) as gate, (select decided_at from god_acts where id = $2) as act`,
         [rev.id, applied.act_id]);
       expect([await read(gate), await read(ra)]).toEqual([{ state: "granted", closed: at.gate }, { state: "granted", closed: at.act }]);
