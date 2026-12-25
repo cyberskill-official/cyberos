@@ -11,8 +11,8 @@ import type { FailureReason } from "@/domain/connector";
 import type { CloudFailureReason } from "@/domain/providers";
 import { api } from "@/ui/api";
 import { focusLost, useAction } from "@/ui/announce";
-import { aiRefusalText, allowanceWords, applyRemoval, composeOutcome, inferenceSettled, noAnswer, readAnswer, refusalPausedReason, type Resp } from "@/ui/outcomes";
-import { RESULT_UNKNOWN_RELOAD, refusal, resultUnknown } from "@/ui/refusal";
+import { aiNextStep, aiRefusalText, allowanceWords, applyRemoval, composeOutcome, fullStop, inferenceSettled, noAnswer, readAnswer, refusalPausedReason, type Resp } from "@/ui/outcomes";
+import { ENDED_RELOAD, ENDED_TEXT_KEPT, RESULT_UNKNOWN_RELOAD, refusal, resultUnknown } from "@/ui/refusal";
 import { sha } from "@/ui/Panel";
 
 // Every call goes through api(), which never rejects: no answer is a result with status 0 (REC-AUDIT-004 F-061, REC-AUDIT-005 H12).
@@ -113,8 +113,8 @@ export async function cancelRequest(jobId: string, d: { call: (url: string, body
   const r = await d.cancel(jobId);
   const j = readAnswer(await d.call(`/api/v1/inference/jobs/${jobId}`));
   if (j?.ok) { const v = j.data as JobView; d.setJob((cur) => nextJob(cur, v)); } else if (r?.ok) d.setJob(asCancelled);
-  // after a cut answer the read above can remove the Cancel button, so the words ask only for a reload (review of a64cd8a33, L-2)
-  if (r?.ok) d.say("Request cancelled."); else d.fail(resultUnknown(r) ? RESULT_UNKNOWN_RELOAD : refusal(r, "Not cancelled: "));
+  // after a cut answer or a 401 a read of the job can remove the Cancel button, so the words ask only for a reload (review of a64cd8a33, L-2)
+  if (r?.ok) d.say("Request cancelled."); else d.fail(resultUnknown(r) ? RESULT_UNKNOWN_RELOAD : refusal(r, "Not cancelled: ", "", { ended: ENDED_RELOAD }));
 }
 
 /** The conversation's request in flight as the page read it (REC-AUDIT-005 db-discovery-ai-2#1, db-discovery-ai-3#0): followed and
@@ -184,7 +184,7 @@ export function ContextAndRequest({ conversationId, draftId, pausedReason = null
     let stop = false;
     const tick = async () => {
       const again = await pollJob(followedId, { call, setJob: (u) => { if (stop) return; cancelFocused.current = !!cancelButton.current && document.activeElement === cancelButton.current; setJob(u); },
-        lost: (r) => { if (!stop) setPollNote(refusal(r, "Lost track of the AI request: ")); },
+        lost: (r) => { if (!stop) setPollNote(refusal(r, "Lost track of the AI request: ", "", { ended: ENDED_RELOAD })); },
         contact: (answered) => { if (!stop) setPollNote((n) => (answered ? null : n ?? "Lost contact with the server; still trying to follow the AI request.")); } });
       if (!stop && again) setTimeout(() => void tick(), 3000);
     };
@@ -200,9 +200,12 @@ export function ContextAndRequest({ conversationId, draftId, pausedReason = null
   const add = () => guard(async () => {
     s.begin();
     const r = await send({ url: `/api/v1/conversations/${conversationId}/context`, key: "context-add", stateful: true, body: { refType, refId } });
-    if (!r.ok) { s.fail(r?.status === 404 ? "Not a reference of this project." : refusal(r, "Not selected: ")); return; }
+    if (!r.ok) { s.fail(r?.status === 404 ? "Not a reference of this project." : refusal(r, "Not selected: ", "", { ended: ENDED_TEXT_KEPT })); return; }
     const b = r.data as { status: string; selection_id: string; content_sha256: string };
-    setSelections((cur) => withSelection(cur, { id: b.selection_id, refType, refId, sha: b.content_sha256 })); s.say(b.status === "unchanged" ? `${refType}:${refId} is already in the context.` : `Selected ${refType}:${refId} as context.`);
+    setSelections((cur) => withSelection(cur, { id: b.selection_id, refType, refId, sha: b.content_sha256 }));
+    // the identifier is in the detail of the message, not in its words (REQ-UI-05 (4)); the list below shows it in the same way
+    const kind = refType === "object" ? "attachment" : refType;
+    s.say(<>{b.status === "unchanged" ? `The ${kind} is already in the context.` : `Selected the ${kind} as context.`} <details className="app-inline-block"><summary>reference</summary><code>{refType}:{refId}</code></details></>);
   });
   // the route reads the request id from the query string (a DELETE has no body)
   const remove = (id: string) => guard(async () => {
@@ -242,7 +245,7 @@ export function ContextAndRequest({ conversationId, draftId, pausedReason = null
       {result && (
         <div className="cs-card app-flat app-box">
           {/* "Queued" gives way to the job's own state once it is read, so the two never disagree */}
-          <p>{!(result.status === "queued" && job) && <><strong>{result.status === "queued" ? "Queued" : "Not sent"}</strong>{reason ? ` — ${reason}` : ""}. </>}{allowanceWords(result.allowance)} Manual editing stays fully available.</p>
+          <p>{!(result.status === "queued" && job) && <><strong>{result.status === "queued" ? "Queued" : "Not sent"}</strong>{reason ? ` — ${fullStop(reason)}${aiNextStep(result.reason)}` : "."} </>}{allowanceWords(result.allowance)} Manual editing stays fully available.</p>
           <details><summary>Captured request</summary>fingerprint <code title={result.request_sha256}>{result.request_sha256.slice(0, 12)}…</code><pre>{JSON.stringify(result.request, null, 2)}</pre></details>
         </div>
       )}
@@ -274,7 +277,7 @@ export function FollowedJob({ job, mine = true, note = null }: { job: JobView | 
               ? <>pair a workstation and start its connector (<Link href="/devices">My workstation</Link> shows both), yours as the member who sent it.</> : <>the member who sent it pairs a workstation and starts its connector.</>}</>
             : job.state === "waiting" ? <>Waiting for {whose}.</>
             : job.state === "running" ? <>{holder}{job.attempts > 1 ? ` (attempt ${job.attempts})` : ""}.</>
-            : job.state === "refused" ? <><strong>AI request ended</strong> — {refusedText(job.reason)}.</>
+            : job.state === "refused" ? <><strong>AI request ended</strong> — {fullStop(refusedText(job.reason))}{aiNextStep(job.reason)}</>
             : job.state === "completed" ? <>Proposal ready{job.stale_draft ? " — the draft changed meanwhile; it will be reconciled, not applied" : ""}.</>
             : job.state === "failed" ? <><strong>No AI result</strong> — {failedText(job.reason, job.identity != null)}.</>
             : <><strong>No AI result</strong> — {job.state}{job.reason ? `: ${job.reason}` : ""}.</>}

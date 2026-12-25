@@ -1,11 +1,12 @@
 "use client";
 import { useState } from "react";
 import { useAction } from "@/ui/announce";
+import { ENDED_TEXT_KEPT } from "@/ui/refusal";
 import { selectedDraft } from "@/ui/outcomes";
 import { sha } from "@/ui/Panel";
 import { PRIMARY } from "@/ui/primary";
 type Opt = { id: string; label: string };
-const LEAD = { lead: "Not recorded: " };
+const LEAD = { lead: "Not recorded: ", ended: ENDED_TEXT_KEPT };
 
 // The designated approver reconciles one exact overlap state; a stale view is refused, never substituted (AC-30).
 export function ReconcileForm({ projectId, capabilityId, stateSha, candidates, primary = false }: { projectId: string; capabilityId: string; stateSha: string; candidates: Opt[]; primary?: boolean }) {

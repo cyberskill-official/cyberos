@@ -172,8 +172,8 @@ describe("the shared readers (DEC-248 clauses 2 and 4)", () => {
 // The notice job tells its first run after switching on by module_status's `since` (migration 0143, src/ops/moduleStatus.ts): a person
 // whose kept observation is older than the switch is decided as a run with no growth, the kept count advanced to the current count,
 // nothing sent, whether the growth came before the switch off or through the core while SDD was off (a person waiting for admission).
-// A person never reached is decided so too when their earliest current membership began before the switch (they were reachable
-// before it); one who joined a project after the switch is reached as before (review round 2, M1).
+// A person never reached is decided so too when they were admitted before the switch, in a project or not (the job could reach them
+// then); a person admitted after the switch gets their first notice as usual (review round 2, M1; T-STATE02-05).
 describe("switching SDD on replays nothing (REQ-MOD-06, AC-MOD-03; ADR-014 point 5)", () => {
   const SDD_KINDS = [...SDD.recordKinds].sort();
   const q = async <T = Record<string, unknown>>(sql: string, p: unknown[] = []) => (await state.db!.query<T>(sql, p)).rows;
@@ -300,40 +300,87 @@ describe("switching SDD on replays nothing (REQ-MOD-06, AC-MOD-03; ADR-014 point
       expect(await run(2)).toEqual([S_EMAIL]);
     });
 
-    /** An admitted person, never reached by a run, in the project, with one item of their own turn (an open question of a
-     *  conversation they started), so their count is 1 and their kept count 0. */
-    const newMember = async (tag: string) => {
-      const id = randomUUID(), email = `${tag}.${id.slice(0, 6)}@example.test`;
-      await q(`insert into users (id, email, admitted_at) values ($1, $2, now())`, [id, email]);
-      await q(`insert into memberships (project_id, user_id, created_by) values ($1, $2, $3)`, [state.project, id, U.stephen]);
-      const draft = (await q<{ r: { draft_id: string } }>(`select create_draft($1, $2, $3, $4) as r`, [state.project, `Draft of ${tag}`, id, randomUUID()]))[0].r.draft_id;
+    /** One item of the person's own turn: an open question of a conversation they started. */
+    const ownItem = async (id: string, title: string) => {
+      const draft = (await q<{ r: { draft_id: string } }>(`select create_draft($1, $2, $3, $4) as r`, [state.project, title, id, randomUUID()]))[0].r.draft_id;
       const conv = (await q<{ id: string }>(`insert into conversations (project_id, draft_id, created_by) values ($1, $2, $3) returning id`, [state.project, draft, id]))[0].id;
       await q(`insert into questions (conversation_id, project_id, seq, text, created_by) values ($1, $2, 1, 'Which users?', $3)`, [conv, state.project, id]);
+    };
+    /** An admitted person, never reached by a run, in the project, with one item of their own turn,
+     *  so their count is 1 and their kept count 0. `between` runs after the admission, before the joining. */
+    const newMember = async (tag: string, between: () => Promise<void> = async () => undefined) => {
+      const id = randomUUID(), email = `${tag}.${id.slice(0, 6)}@example.test`;
+      await q(`insert into users (id, email, admitted_at) values ($1, $2, now())`, [id, email]);
+      await between();
+      await q(`insert into memberships (project_id, user_id, created_by) values ($1, $2, $3)`, [state.project, id, U.stephen]);
+      await ownItem(id, `Draft of ${tag}`);
       expect(await q(`select count(*)::int as n from notice_observations where user_id = $1`, [id])).toEqual([{ n: 0 }]);
       return { id, email };
     };
     const keptOf = async (id: string) => (await q<{ n: number }>(`select last_count as n from notice_observations where user_id = $1`, [id]))[0]?.n;
 
-    it("a person never reached who was a member before the switch: nothing sent after switching on, the count advanced (M1)", async () => {
+    it("a person never reached who was admitted before the switch: nothing sent after switching on, the count advanced (M1)", async () => {
       const a = await newMember("before");   // reachable before the switch, never reached: no run between
       await setSdd("off"); await setSdd("on");
-      const [p] = (await q<{ r: Array<{ user_id: string; observed_at: string | null; member_from: string | null }> }>(`select notice_people() as r`))[0].r.filter((x) => x.user_id === a.id);
-      expect(p.observed_at).toBeNull(); expect(p.member_from).not.toBeNull();
+      const [p] = (await q<{ r: Array<{ user_id: string; observed_at: string | null; admitted_at: string }> }>(`select notice_people() as r`))[0].r.filter((x) => x.user_id === a.id);
+      expect(p.observed_at).toBeNull(); expect(new Date(p.admitted_at).getTime()).toBeGreaterThan(0);
       expect(await run(4)).not.toContain(a.email);
       expect(await keptOf(a.id)).toBe(1);
     });
 
-    it("resumedSince: an observation older than the switch, or none and a membership older than it; never without a switch (M1)", () => {
-      const since = new Date("2026-12-01T10:00:00Z"), before = "2026-12-01T09:00:00Z", after = "2026-12-01T11:00:00Z";
-      expect(resumedSince({ observed_at: before, member_from: after }, since)).toBe(true);
-      expect(resumedSince({ observed_at: after, member_from: before }, since)).toBe(false);   // reached since: as before
-      expect(resumedSince({ observed_at: null, member_from: before }, since)).toBe(true);
-      expect(resumedSince({ observed_at: null, member_from: after }, since)).toBe(false);
-      expect(resumedSince({ observed_at: null, member_from: null }, since)).toBe(false);     // in no project: as before
-      expect(resumedSince({ observed_at: before, member_from: before }, null)).toBe(false);  // never switched
+    it("a person admitted before the switch who joins a project after it, never reached: nothing sent for the time before, and the next growth is notified", async () => {
+      const a = await newMember("joined", async () => { await setSdd("off"); await setSdd("on"); });
+      expect(await run(4)).not.toContain(a.email);
+      expect(await keptOf(a.id)).toBe(1);
+      await ownItem(a.id, "A second draft");
+      expect(await run(6)).toContain(a.email);
     });
 
-    it("a person who joined a project after the switch on, never reached, is reached as before (M1)", async () => {
+    // Each combination of the three times: before the switch, after it, or null. The job takes no person without an admission and does
+    // not start without a verification, so a null of these two cannot come from the database; it silences nobody by itself.
+    const NEW = "REQ-DAY-06: a new admission, so the count since the last notice decides";
+    const NOT_LISTED = "REQ-DAY-06: the job is for each admitted person, so it lists nobody else";
+    const REACHED = "ADR-014 point 5: only the first run after the switch on sends nothing, and that run is over";
+    const RESUMED = "REQ-MOD-06: a notice that would have been sent then is not sent later";
+    const NO_MAIL = "ADR-012 point 3: the first run after verification sends one notice to each person with something waiting";
+    it.each([
+      // admitted, observed, verified, no notice for the time before, the approved text
+      ["before", "before", "before", true, RESUMED],
+      ["before", "before", "after", true, RESUMED],   // the observation shows that the mail was verified before the switch, too
+      ["before", "before", null, true, RESUMED],      // the observation decides, not the null
+      ["before", "after", "before", false, REACHED],
+      ["before", "after", "after", false, REACHED],
+      ["before", "after", null, false, REACHED],
+      ["before", null, "before", true, RESUMED],
+      ["before", null, "after", false, NO_MAIL],
+      ["before", null, null, false, NO_MAIL],
+      ["after", "before", "before", false, NEW],
+      ["after", "before", "after", false, NEW],
+      ["after", "before", null, false, NEW],
+      ["after", "after", "before", false, NEW],
+      ["after", "after", "after", false, NEW],
+      ["after", "after", null, false, NEW],
+      ["after", null, "before", false, NEW],
+      ["after", null, "after", false, NEW],
+      ["after", null, null, false, NEW],
+      [null, "before", "before", false, NOT_LISTED],
+      [null, "before", "after", false, NOT_LISTED],
+      [null, "before", null, false, NOT_LISTED],
+      [null, "after", "before", false, NOT_LISTED],
+      [null, "after", "after", false, NOT_LISTED],
+      [null, "after", null, false, NOT_LISTED],
+      [null, null, "before", false, NOT_LISTED],
+      [null, null, "after", false, NOT_LISTED],
+      [null, null, null, false, NOT_LISTED],
+    ] as const)("resumedSince: admitted %s, observed %s, verified %s: %s (%s)", (admitted, observed, verified, expected, source) => {
+      const time = { before: "2026-12-01T09:00:00Z", after: "2026-12-01T11:00:00Z" };
+      const at = (x: "before" | "after" | null) => x && time[x];
+      const p = { admitted_at: at(admitted), observed_at: at(observed) };
+      expect(resumedSince(p, new Date("2026-12-01T10:00:00Z"), at(verified)), source).toBe(expected);
+      expect(resumedSince(p, null, at(verified)), "never switched: nothing to resume").toBe(false);
+    });
+
+    it("a person admitted after the switch on, never reached, gets their first notice (M1)", async () => {
       await setSdd("off"); await setSdd("on");
       const b = await newMember("after");
       expect(await run(6)).toContain(b.email);

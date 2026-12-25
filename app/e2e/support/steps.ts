@@ -8,6 +8,10 @@ export type Change = { who: string; from: string; to: string };
 /** The screen an address shows: its path and its tab value. */
 export const screenOf = (url: string) => { const u = new URL(url, "http://x"); const tab = u.searchParams.get(TAB_PARAM); return tab ? `${u.pathname}?${TAB_PARAM}=${tab}` : u.pathname; };
 
+/** The evidence folder of a walk: the first word of its test title in lower case, with letters, digits and hyphens only. Windows
+ *  does not permit a colon in a folder name ("walk-queue:"). */
+export const journeyFolder = (title?: string) => title?.split(" ")[0].toLowerCase().replace(/[^a-z0-9-]+/g, "") || "misc";
+
 export class StepCounter {
   readonly changes: Change[] = [];
   private at: string | null = null;

@@ -38,7 +38,7 @@ describe("a module named by a literal guards records and paths of that declared 
   it("each function reads or writes the kinds listed for it", () => {
     const all = new Map(functionsOf(read("supabase/schema.snapshot.sql")).map((f) => [f.name, f.body]));
     // the functions through which the gated part reaches a kind
-    const through: Record<string, string[]> = { is_member_here: ["is_current_member"], set_profile_enabled: ["expire_jobs", "settle_job_reservation"], resume_view: ["is_current_member"], org_admin_view: ["current_evidence_reviewer"] };
+    const through: Record<string, string[]> = { is_member_here: ["is_current_member"], set_profile_enabled: ["expire_jobs", "settle_job_reservation"], resume_view: ["is_current_member"], org_admin_view: ["current_evidence_reviewer", "project_members_json"] };
     for (const [name, kinds] of Object.entries(SQL)) {
       const text = [name, ...through[name]].map((n) => all.get(n) ?? "").join("\n");
       for (const kind of kinds) expect(new RegExp(`\\b${kind}\\b`).test(text), `${name}: ${kind}`).toBe(true);
@@ -46,8 +46,8 @@ describe("a module named by a literal guards records and paths of that declared 
   });
   it("in the server: every file that asks for one module by a literal is listed, and what it guards is declared by that module", () => {
     const files = readdirSync(join(APP, "src"), { recursive: true }).map((f) => join("src", String(f))).filter((f) => /\.tsx?$/.test(f));
-    const asks = /moduleStatus\(\w+, "([a-z]+)"\)|moduleStates\([^;\n]*\["([a-z]+)"\]\)|shownState\([^;\n]*, "([a-z]+)"\)/g;
-    const found = files.map((f) => ({ f, ids: [...read(f).matchAll(asks)].map((m) => m[1] ?? m[2] ?? m[3]) })).filter((x) => x.ids.length > 0);
+    const asks = /moduleStatus\(\w+, "([a-z]+)"\)|(?:module|screen)States\([^;\n]*\["([a-z]+)"\]\)|shownState\([^;\n]*, "([a-z]+)"\)|\bm\.id === "([a-z]+)"/g;
+    const found = files.map((f) => ({ f, ids: [...read(f).matchAll(asks)].map((m) => m[1] ?? m[2] ?? m[3] ?? m[4]) })).filter((x) => x.ids.length > 0);
     expect(found.map((x) => x.f).sort()).toEqual(Object.keys(FILES).sort());
     for (const { f, ids } of found) for (const id of ids) {
       for (const kind of FILES[f].kinds) expect(moduleOfKind(kind), `${f}: ${kind}`).toEqual([id]);

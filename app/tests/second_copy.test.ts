@@ -479,6 +479,10 @@ const CASES: Case[] = [
   ["set_runner of a new runner", async () => ["set_runner", await F.runner()]],
   ["approve_god_act with a used act", async () => ["approve_god_act", await F.approvalByAct()], ({ result: _, ...stored }) => stored],   // the operation's own answer is only in the answer of the first call
 ];
+/** Functions made after migration 0237 that look for the stored answer again directly after their first lock. */
+const LATER: Case[] = [
+  ["turn_notices_off", async () => ["turn_notices_off", { p_actor: await F.person(), ...F.id() }]],   // migration 0238, T-STATE02-05
+];
 /** Exceptions of the source test whose own effect changes a state that they read again after the wait, and set_entitlement_fetch. Their
  *  second copy gets no refusal of that state: it comes to the insert of its stored answer, and the application says that the request runs. */
 const EXCEPTED: Case[] = [
@@ -533,7 +537,7 @@ describe("the calls of the two-session tests are correct calls: a copy that arri
     const noRace = ["first_owner", "recover_owner", "set_entitlement_fetch"];   // the first two have a test on a new installation; the third is in EXCEPTED
     expect([...new Set(CASES.map(([title]) => title.split(/[ ,]/)[0]))].sort()).toEqual([...REPAIRED, ...NOT_SEEN].filter((name) => !noRace.includes(name)).sort());
   });
-  it.each([...CASES, ...EXCEPTED])("%s", async (_title, fixture, answer = (r) => r) => {
+  it.each([...CASES, ...LATER, ...EXCEPTED])("%s", async (_title, fixture, answer = (r) => r) => {
     const [fn, args] = await fixture();
     try {
       const first = await run(fn, args); const before = await contents(db);
@@ -565,7 +569,7 @@ async function lateCopy(looks: number, call: () => Promise<Json>, on: Db = db): 
 }
 
 describe("a second copy whose first look came before the end of the first copy: no state of the first copy refuses it", () => {
-  it.each([...CASES, ...EXCEPTED])("%s", async (_title, fixture, answer = (r) => r) => {
+  it.each([...CASES, ...LATER, ...EXCEPTED])("%s", async (_title, fixture, answer = (r) => r) => {
     const [fn, args] = await fixture();
     try {
       const first = await run(fn, args); const second = await lateCopy(1, () => run(fn, args));
@@ -651,7 +655,7 @@ describe.skipIf(!REMOTE)("two sessions: the second copy waits for the first copy
       return { first, left, second: await pending };
     } catch (e) { await a.query("rollback").catch(() => {}); throw e; }
   }
-  it.each(CASES)("%s", async (_title, fixture, answer = (r) => r) => {
+  it.each([...CASES, ...LATER])("%s", async (_title, fixture, answer = (r) => r) => {
     const call = await fixture();
     try {
       await withSessions(db, 2, async ([a, b]) => {

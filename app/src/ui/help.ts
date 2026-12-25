@@ -1,7 +1,7 @@
 // Help's terms reader (spec REQ-MOD-02, AC-MOD-01; ADR-014 point 3; T-MOD01-01): help lists the glossary terms of each module that
 // is on (and of the core, which gives none: every term is SDD's), read from the module declaration, so a module added there appears
-// in help once switched on, with no other edit, and a module that is off lists no term. The states come from the database's
-// `module_state` (moduleStates); a module whose state could not be read lists no term (shownState, the screens' one fallback), and
+// in help once switched on, with no other edit, and a module that is off lists no term. The states come from screenStates,
+// which asks the database's `module_state` and `entitlement_state`; a module whose state could not be read lists no term (shownState, the screens' one fallback), and
 // the others are listed as read. termListed is the one decider of whether a term has an entry in help: a screen links a term to
 // help only while it does (Term), so no link names an entry help does not show (T-MOD01-02, review round 4, M-1).
 import type { Term } from "@/ui/terms";
@@ -20,7 +20,7 @@ export const termListed = (states: ModuleStates, term: string, modules: readonly
 export type HelpPart = "terms" | "journey" | "roles";
 /** The parts help shows, in its order, under these states (review round 5, Low-2): the one decider for help's own page and purpose
  *  line and for any sentence elsewhere that says what help explains. The glossary while it lists a term (helpTerms); the journey
- *  while the module of help's example is on (`journeyHidden` says why it is not, off or unread, for the statement help shows in its
+ *  while the module of help's example is on (`journeyHidden` says why it is not, off, not entitled or unread, for the statement help shows in its
  *  place; review round 6, L1); the roles while one is listed, by its glossary term or in its core-only form (coreOnly). */
 export function helpShows(states: ModuleStates, modules: readonly ModuleEntry[] = MODULES): { terms: Term[]; journey: boolean; journeyHidden: Hidden | null; roles: Role[]; parts: HelpPart[] } {
   const terms = helpTerms(states, modules);

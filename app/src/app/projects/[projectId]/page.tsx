@@ -4,6 +4,8 @@ import Link from "next/link";
 import { Term } from "@/ui/Term";
 import { OWN_MODULE_SCREEN } from "@/ui/terms";
 import { viewerRoles, loadView, frameData } from "@/ui/load";
+import { sessionClient } from "@/db/server";
+import { discoveryName } from "@/ui/ItemList";
 import { Gate, OverrideBadge, OverrideList, Panel, Shell, sha, type Override } from "@/ui/Shell";
 import { StartDraft, StartPackage } from "./ProjectActions";
 import { ArchiveExport } from "./ArchiveExport";
@@ -15,11 +17,12 @@ import { ADAPTER_VERSIONS } from "@/adapters";
 import { ProfileSettings, type ProfileRow } from "./ProfileSettings";
 import { TeamStatement } from "@/ui/TeamStatement";
 import type { TeamStatementView } from "@/domain/team";
+import { agentMemberText, isAgentMember, type AgentAccountChoice, type ProjectMember } from "@/domain/agents";
 import { offScreen } from "@/ui/ModuleOff";
 import type { GodProjectEntries } from "@/ops/godRecord";
 import { GodEntryList } from "@/app/god/GodEntries";
 export const dynamic = "force-dynamic";
-type View = { project: { id: string; name: string }; is_approver: boolean; approver_id: string; members: Array<{ user_id: string; email: string }>;
+type View = { project: { id: string; name: string }; is_approver: boolean; approver_id: string; members: ProjectMember[];
   drafts: Array<{ draft_id: string; title: string; current_version: number; updated_at: string }>; conversations: Array<{ id: string; draft_id: string; intent: string; status: string }>;
   packages: Array<{ id: string; title: string; current_approved_revision: string | null; authorization: string; revisions: number; override_count: number; decision_override: Override | null }>;
   override_count: number; overrides: Override[]; is_god: boolean };
@@ -37,7 +40,7 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
   const people = `${base}?tab=people`; const records = `${base}?tab=records`;
   const ad = await loadView<Omit<AdaptersView, "shipped">>("project_adapters", { p_project: projectId });
   // The approver's administration of this project (members, AI pause; REC-AUDIT-004 F-053): read only when the actor is the approver.
-  type Admin = { members: Array<{ user_id: string; email: string; is_approver: boolean }>; candidates: Array<{ user_id: string; email: string }>; ai: { paused: boolean; reason: string | null; updated_by: string | null } };
+  type Admin = { members: ProjectMember[]; agent_accounts?: AgentAccountChoice[]; candidates: Array<{ user_id: string; email: string }>; ai: { paused: boolean; reason: string | null; updated_by: string | null } };
   const adm = v.is_approver ? await loadView<Admin>("project_admin_view", { p_project: projectId }) : null;
   const ts = await loadView<TeamStatementView>("project_team_statement", { p_project: projectId });   // the case the current members make (REQ-TEAM-09, 0129)
   const pf = await loadView<{ is_approver: boolean; profiles: ProfileRow[] }>("project_profiles_view", { p_project: projectId });   // AI profiles (0100)
@@ -46,6 +49,15 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
   // each package's stage, read for the Work tab only
   // shortcut: up to four views for each package (loadPackageStage); upgrade when projects have many packages (one read for the project)
   const stages = tab === "work" ? await Promise.all(v.packages.map((p) => loadPackageStage(p.id))) : v.packages.map(() => undefined);
+  // project_view gives no start time of a discovery. A discovery with no intent is named by that time (discoveryName), so the times of
+  // those discoveries are read here, under RLS, 100 at a time: a request stays short, and no answer reaches the row limit of the Data API. After a failed read such a discovery says that it has no name (L-A review L-3).
+  const times = new Map<string, string>();
+  const unnamed = v.conversations.filter((c) => !c.intent?.trim()).map((c) => c.id);
+  for (let i = 0; i < unnamed.length; i += 100) {
+    const { data, error } = await (await sessionClient()).from("conversations").select("id, created_at").in("id", unnamed.slice(i, i + 100));
+    if (error) console.error("project page: the times of the discoveries could not be read:", error.message);
+    for (const c of (data ?? []) as Array<{ id: string; created_at: string }>) times.set(c.id, c.created_at);
+  }
   return (
     <Shell frame={frame} trail={[{ href: base, label: v.project.name }]}>
       <h1>{v.project.name}</h1>
@@ -59,7 +71,7 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
         <Panel title="Drafts">
           <StartDraft projectId={projectId} />
           {v.drafts.length === 0 ? <p>No draft yet. Start one above.</p> : <ul>{v.drafts.map((d) => <li key={d.draft_id}><Link href={`/projects/${projectId}/drafts/${d.draft_id}`}>{d.title || "Untitled"}</Link> — version {d.current_version}
-            {v.conversations.filter((c) => c.draft_id === d.draft_id).map((c) => <span key={c.id}> · <Link href={`/projects/${projectId}/discovery/${c.id}`}>discovery{c.intent ? `: ${c.intent}` : ""}</Link></span>)}</li>)}</ul>}
+            {v.conversations.filter((c) => c.draft_id === d.draft_id).map((c) => <span key={c.id}> · <Link href={`/projects/${projectId}/discovery/${c.id}`}>{discoveryName(c.intent, times.get(c.id))}</Link></span>)}</li>)}</ul>}
         </Panel>
         <Panel title="Packages">
           {v.packages.length === 0 ? <p>No package yet. Make one from a draft, on the draft&apos;s screen.</p> : <ul>{v.packages.map((p, i) => { const st = stages[i];
@@ -73,8 +85,8 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
       <div data-tab-panel role="region" aria-label="People and settings" hidden={tab !== "people"}>
         <p data-purpose>Who works on this project, and its AI and toolkit settings.</p>
         {"data" in ts ? <TeamStatement view={ts.data} name={v.project.name} projectId={projectId} /> : <p>Who counts on this project is unavailable right now.</p>}
-        <p><Term offered={OWN_MODULE_SCREEN}>Project approver</Term>: {v.members.find((m) => m.user_id === v.approver_id)?.email ?? v.approver_id}{v.is_approver ? " (you)" : ""} · Members: {v.members.map((m) => m.email).join(", ")}</p>
-        {adm && "data" in adm && <Panel title="Members and AI assistance"><p>Only the project approver changes these.</p><ProjectAdminPanel projectId={projectId} {...adm.data} /></Panel>}
+        <p><Term offered={OWN_MODULE_SCREEN}>Project approver</Term>: {v.members.find((m) => m.user_id === v.approver_id)?.email ?? v.approver_id}{v.is_approver ? " (you)" : ""} · Members: {v.members.filter((m) => !isAgentMember(m)).map((m) => m.email).join(", ")}{v.members.some(isAgentMember) && <> · Agent accounts: {v.members.filter(isAgentMember).map(agentMemberText).join(", ")}</>}</p>
+        {adm && "data" in adm && <Panel title="Members and AI assistance"><p>The project approver changes these. The organization owner can also add an agent account and remove a member, on the <Term offered={OWN_MODULE_SCREEN}>Organization</Term> screen.</p><ProjectAdminPanel projectId={projectId} name={v.project.name} {...adm.data} /></Panel>}
         {"data" in pf && <ProfileSettings projectId={projectId} profiles={pf.data.profiles} isApprover={pf.data.is_approver} />}
         {"data" in ad && <AdapterSettings projectId={projectId} view={{ ...ad.data, shipped: Object.values(ADAPTER_VERSIONS).flatMap((vs) => Object.values(vs ?? {}).map((x) => x.describe())) }} />}
       </div>
