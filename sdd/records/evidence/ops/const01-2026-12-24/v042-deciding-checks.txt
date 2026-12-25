@@ -1,0 +1,128 @@
+commit tested: e01c452ee972febe9e8d902f9113973946366f3a (T-CONST01-02), with package a5f7a0e81 of revision v0.42 (DEC-565)
+date: 2026-12-24 (+07)
+machine: busy (load about 35 to 50 on 12 cores); node v26.14.0, Python 3.15.3
+paths of this machine are replaced by <worktree> and <scratch>
+method: each part takes out one change of the commit, runs the deciding check of tasks.md section 44, and puts the file back (git checkout). "build" is the commit as it is. The four checks:
+  python3 sdd/tools/test_sdd_release.py Builder.test_a_seeded_records_approved_env_git_file_or_unlisted_path_fails_the_build
+  npx --no-install vitest run tests/installer/preflight.test.ts -t "an archive member outside"
+  npx --no-install vitest run tests/slice_proof_harness.test.ts -t "mjs"
+  python3 sdd/tools/test_status.py AlwaysReadText
+The output below is filtered to the results and the reasons, and each line stops at 260 characters. The part "T-CONST01-01" is python3 sdd/tools/status.py --check: as it is, with one line of docs/constitution.md edited, and with that edit and the old path in [approved] paths.
+
+## build
+Ran 1 test in 70.163s
+OK
+      Tests  1 passed | 59 skipped (60)
+      Tests  2 passed | 31 skipped (33)
+Ran 4 tests in 0.011s
+OK
+## sdd_release.py without docs/constitution.md
+FAIL: test_a_seeded_records_approved_env_git_file_or_unlisted_path_fails_the_build (__main__.Builder.test_a_seeded_records_approved_env_git_file_or_unlisted_path_fails_the_build) (seeded='docs/constitution.md', reason='approved-subject')
+AssertionError: ReleaseError not raised
+Ran 1 test in 77.631s
+FAILED (failures=1)
+## sdd_release.py without sdd/constitution.md
+FAIL: test_a_seeded_records_approved_env_git_file_or_unlisted_path_fails_the_build (__main__.Builder.test_a_seeded_records_approved_env_git_file_or_unlisted_path_fails_the_build) (seeded='sdd/constitution.md')
+AssertionError: ReleaseError not raised
+FAIL: test_a_seeded_records_approved_env_git_file_or_unlisted_path_fails_the_build (__main__.Builder.test_a_seeded_records_approved_env_git_file_or_unlisted_path_fails_the_build) (seeded='sdd/constitution.md', reason='approved-subject')
+AssertionError: ReleaseError not raised
+Ran 1 test in 75.397s
+FAILED (failures=2)
+## preflight.mjs without docs/constitution.md
+     x an archive member outside the allow-list or with a parent path 35ms
+AssertionError: expected 'refused: the archive has no release.j...' to match /is an approved-subject file/
+      Tests  1 failed | 59 skipped (60)
+## preflight.mjs without sdd/constitution.md
+     x an archive member outside the allow-list or with a parent path 29ms
+AssertionError: expected 'refused: the archive has no release.j...' to match /is an approved-subject file/
+      Tests  1 failed | 59 skipped (60)
+## contract.mjs reads the old path
+Error: ENOENT: no such file or directory, open '<worktree>/sdd/constitution.md'
+  path: '<worktree>/sdd/constitution.md'
+Error: ENOENT: no such file or directory, open '<worktree>/sdd/constitution.md'
+  path: '<worktree>/sdd/constitution.md'
+     x prepare.mjs takes the contract of this commit with its FILL: values filled, and refuses any other change 67ms
+     x manifest.mjs builds the run manifest from the workspace after a session, and refuses a model the contract has no route for 48ms
+Error: Command failed: node <worktree>/app/generation/slice-proof/contract.mjs gen-draft-v1
+Error: ENOENT: no such file or directory, open '<worktree>/sdd/constitution.md'
+  path: '<worktree>/sdd/constitution.md'
+Error: Command failed: node <worktree>/app/generation/slice-proof/contract.mjs gen-draft-v2
+Error: ENOENT: no such file or directory, open '<worktree>/sdd/constitution.md'
+  path: '<worktree>/sdd/constitution.md'
+      Tests  2 failed | 31 skipped (33)
+## manifest.mjs reads only the old path
+     x manifest.mjs builds the run manifest from the workspace after a session, and refuses a model the contract has no route for 549ms
+Error: Command failed: node <worktree>/app/generation/slice-proof/manifest.mjs handoff <tmp>/slice-manifest-F2830i/ws <tmp>/slice-manifest-F2830i/c.json HEAD T-SOURCE01-04 So
+fatal: path 'sdd/constitution.md' does not exist in 'HEAD'
+Error: Command failed: git -C <worktree> show HEAD:sdd/constitution.md
+fatal: path 'sdd/constitution.md' does not exist in 'HEAD'
+      Tests  1 failed | 1 passed | 31 skipped (33)
+## manifest.mjs reads only the new path
+     x manifest.mjs builds the run manifest from the workspace after a session, and refuses a model the contract has no route for 1120ms
+Error: Command failed: node <worktree>/app/generation/slice-proof/manifest.mjs handoff <tmp>/slice-manifest-SdHB8M/ws <tmp>/slice-manifest-SdHB8M/c.json 9e9c1f23954d34a4b5d07
+fatal: path 'docs/constitution.md' exists on disk, but not in '9e9c1f23954d34a4b5d075d3be8b1dd478417f6c'
+Error: Command failed: git -C <worktree> show 9e9c1f23954d34a4b5d075d3be8b1dd478417f6c:docs/constitution.md
+fatal: path 'docs/constitution.md' exists on disk, but not in '9e9c1f23954d34a4b5d075d3be8b1dd478417f6c'
+      Tests  1 failed | 1 passed | 31 skipped (33)
+## agent file names the old path
+FAIL: test_each_quoted_path_exists (__main__.AlwaysReadText.test_each_quoted_path_exists)
+AssertionError: Lists differ: [('.claude/agents/sdd-implementer.md', 'sdd/constitution.md')] != []
+Ran 4 tests in 0.011s
+FAILED (failures=1)
+## T-CONST01-01
+  0 failure(s), 1331 warning(s)
+one line edited:
+exit 1
+  FAIL: approved content EDITED since Gate 1 (a5f7a0e8):
+FAIL - approved content EDITED since Gate 1 (a5f7a0e8):
+   M	docs/constitution.md
+  -> a NEW REVISION: it needs renewed Gate 1 before it governs work. Living records/annexes (records/, plan/ops/, plan/eval/, tools/) may change freely.
+  note: approved files keep the frontmatter they had when hashed (they may still say 'draft'); approval state is the gate rows above, not the file header
+
+--
+  FAIL: approved content EDITED since Gate 1 (a5f7a0e8):
+and [approved] paths with the old path:
+exit 0
+  0 failure(s), 1331 warning(s)
+finished
+
+T-CONST01-01, other checks:
+  git diff -M --summary 7161132e4 a5f7a0e81: rename {sdd => docs}/constitution.md (100%)
+  SHA-256 of sdd/constitution.md at 7161132e4 and at 9e9c1f239, and of docs/constitution.md at e01c452ee: a289cca21f94170f16c5d394ded8bc66352c689c53db340378bbfd49526e88d4
+  sdd_docs.py --check passes with the rows of this session
+
+git grep -l sdd/constitution.md -- . ':!sdd/records' ':!sdd/plan/ops' ':!docs/product' at e01c452ee: 23 files, the same as the list of tasks.md section 44
+  app/generation/gen-draft-v1.md
+  app/generation/gen-draft-v2.md
+  app/generation/slice-proof/contract-gen-draft-v1.json
+  app/generation/slice-proof/contract-gen-draft-v2.json
+  app/generation/slice-proof/manifest.mjs
+  app/installer/preflight.mjs
+  app/supabase/migrations/0166_approval_inbox.sql
+  app/supabase/schema.snapshot.sql
+  app/tests/api/approval_requests.test.ts
+  app/tests/installer/preflight.test.ts
+  app/tests/slice_proof_harness.test.ts
+  docs/guide/kit.md
+  sdd/plan/adr/ADR-006-repository-layout-and-custody.md
+  sdd/tasks/tasks.md
+  sdd/tools/sdd_config.py
+  sdd/tools/sdd_init.py
+  sdd/tools/sdd_release.py
+  sdd/tools/templates/AGENTS.md
+  sdd/tools/templates/progress.md
+  sdd/tools/templates/sdd.toml
+  sdd/tools/test_install_contract.py
+  sdd/tools/test_kit.py
+  sdd/tools/test_sdd_release.py
+
+wider runs at e01c452ee:
+  npx --no-install vitest run --maxWorkers=2, 40 test files that name the installer, the slice proof or the operator guide: 812 passed, 6 skipped, 0 failed
+  the same, 11 test files that name tasks.md, AGENTS.md, README.md or a plan path: 174 passed, 0 failed
+  npx --no-install tsc --noEmit: exit 0. eslint on the 5 changed files of app/: exit 0
+  test_sdd_release.py 53, test_install_contract.py 20, test_governed_paths.py 115, test_sdd_config.py 24, test_kit.py 162 tests: 0 failures
+
+second part of the tool tests that tasks.md section 44 and the manifest section 3 name (no file of the build changed after e01c452ee):
+  test_status.py, all 24 slices (SDD_TEST_SHARD=<n>/24), 258 tests: 0 failures. Slices 0 to 9 ran at 1b88537f4, and slices 10 to 23 at 88e82a9f5. The two commits have the same tree
+  at 88e82a9f5: test_kit_off.py 23, test_release_notes.py 13, test_review_evidence.py 100, test_kit.py 162 tests: 0 failures
+  the runs were in groups, because the disk guard of the runner (6 GB free) refused some groups before they started. Each refused group ran later. No test failed, and no test was repeated because of a time limit

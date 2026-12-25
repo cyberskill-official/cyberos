@@ -275,7 +275,7 @@ describe("no builder reads provider_keys (source check)", () => {
    *    check below.
    *    - In god_set_aside (by name), it skips the text = 'god_delete'. There god_set_aside compares an act's operation with
    *      that value. The comparison calls nothing.
-   *    - In end_god_holding (by name, 0242), it skips the texts g.operation = 'god_change' and g.operation = 'god_delete', for the
+   *    - In end_god_holding (by name, 0240), it skips the texts g.operation = 'god_change' and g.operation = 'god_delete', for the
    *      same reason: the function compares the applying act's operation with them, and calls nothing.
    *    - In installation_decisions_owner_fixed (by name), it skips the text a.operation = 'hand_over_org_admin'. There the
    *      trigger compares the applying act's operation with that value (revision v0.30, R23; migration 0204). The comparison

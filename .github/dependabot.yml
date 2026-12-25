@@ -4,7 +4,6 @@ version: 2
 updates:
   - package-ecosystem: npm
     directory: /app
-    target-branch: impl/first-wave
     schedule:
       interval: weekly
       timezone: Asia/Saigon
@@ -19,7 +18,6 @@ updates:
         update-types: [minor, patch]
   - package-ecosystem: github-actions
     directory: /
-    target-branch: impl/first-wave
     schedule:
       interval: weekly
       timezone: Asia/Saigon
