@@ -252,7 +252,7 @@ describe("the migration on an installation that already has requests", () => {
       expect([await read(rc), await read(other)]).toEqual(kept);
     } finally { await old.close(); }
   }, 120_000);
-  it("0252: a pending request for the constitution without its mark becomes stale, and each other request stays as it is (ADR-019 point 2)", async () => {
+  it("0259: a pending request for the constitution without its mark becomes stale, and each other request stays as it is (ADR-019 point 2)", async () => {
     const dir = join(process.cwd(), "supabase", "migrations");
     const file = readdirSync(dir).find((x) => x.endsWith("_inbox_constitution_path.sql"))!;
     const old = await openLocalAt(String(Number(file.slice(0, 4)) - 1).padStart(4, "0")); const db = old as unknown as Db;
