@@ -230,14 +230,14 @@ describe("the lock-out drill: a holder's GOD act holds a maintenance window open
       const p = await rpc("propose_god_act", ["set_maintenance", JSON.stringify(codes), "installation", installation, d, a, null, null, holder, randomUUID()]);
       return rpc("approve_god_act", [p.act_id, p.statement_sha256, holder, randomUUID()]);
     };
-    expect(await maintenanceAct(["core:not_owner"])).toMatchObject({ status: "applied", result: { status: "set", active: true, started_by: holder } });
+    expect(await maintenanceAct(["core:not_owner", "channel:approval_needs_session"])).toMatchObject({ status: "applied", result: { status: "set", active: true, started_by: holder } });
     const dir = tmp(); const report = join(dir, "recover-owner-report.json");
     expect(await main([...line(), "--config", configFile(dir), "--report", report], w.io)).toBe(0);
     expect(w.output()).toContain("maintenance window ended: the owner recovery ended the window open since before this command, and recorded the end");
     expect(await q(`select started_by, ended_by, end_operator, end_reason, ended_at is not null as ended from maintenance_windows`))
       .toEqual([{ started_by: holder, ended_by: null, end_operator: "Pat Operator", end_reason: `Ended by the owner recovery: ${REASON}`, ended: true }]);
     // no act starts a window while the recovery is pending, whatever code it names
-    for (const codes of [["core:not_owner"], ["core:not_owner", "core:maintenance"]]) {
+    for (const codes of [["core:not_owner", "channel:approval_needs_session"], ["core:not_owner", "channel:approval_needs_session", "core:maintenance"]]) {
       await expect(maintenanceAct(codes), codes.join()).rejects.toThrow(/^ERR_CONFLICT: \[god:recovery_cancel_not_owner\] A maintenance window does not start while an owner recovery is pending, also not by a GOD act\.$/);
     }
     expect(await q(`select count(*)::int as n from maintenance_windows where ended_at is null`)).toEqual([{ n: 0 }]);

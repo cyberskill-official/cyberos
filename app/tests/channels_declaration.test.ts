@@ -10,7 +10,7 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import {
   ACTOR_GOD_FUNCTIONS, APPROVAL_FUNCTIONS, CHANNEL_CODES, CHANNEL_FUNCTIONS, CHANNEL_RULE_CODES, CHANNELS, CREDENTIAL_SOURCES,
-  CREDENTIAL_STATES, FLOW_PARAMETERS, PAIRED_CREDENTIAL_MAX_DAYS, PAIRED_CREDENTIAL_PREFIX, PAIRING_CODE_MINUTES, SESSION_ONLY_GOD_FUNCTIONS,
+  CREDENTIAL_STATES, FLOW_PARAMETERS, PAIRED_CREDENTIAL_MAX_DAYS, PAIRED_CREDENTIAL_PREFIX, PAIRING_CODE_MINUTES, SESSION_ONLY_GOD_FUNCTIONS, SHARED_OWNER_FUNCTIONS,
   channelRefusal, loggableUrl, takesChannel,
 } from "@/domain/channels";
 import { GOD_CODES } from "@/domain/god";
@@ -237,8 +237,25 @@ describe("each route that calls an approval function is an approval route (REQ-C
     }
     for (const c of callers) expect(isApprovalRoute(...(c.split(" ") as [string, string])), c).toBe(true);
     const marked = MODULES.flatMap((m) => m.approvals ?? []);
-    expect(new Set(marked)).toEqual(callers);
+    // the routes that serve only the act of S of a shared function (T-CH01-07) call no approval function; channels.ts names them
+    const shared = Object.values(SHARED_OWNER_FUNCTIONS).flatMap((f): readonly string[] => f.ownerRoutes);
+    expect(shared.filter((r) => callers.has(r))).toEqual([]);
+    expect(new Set(marked)).toEqual(new Set([...callers, ...shared]));
     expect(marked.length).toBe(new Set(marked).size);
+  });
+  it("a shared function: exactly its declared routes send the act of S, and the function refuses that act (T-CH01-07; REQ-CH-06)", () => {
+    // the act of S in a route's text: the organization's key, or the cause of S's removal of a member's key (owner_act_of_shared)
+    const ownerAct = /ownerKind: "organization"|cause: "removed_by_s"/;
+    const sends = routeFiles.flatMap((file) => handlers(file).filter((h) => ownerAct.test(h.text)).map((h) => `${h.method} ${routePath(file)}`));
+    expect(new Set(sends)).toEqual(new Set(Object.values(SHARED_OWNER_FUNCTIONS).flatMap((f): readonly string[] => f.ownerRoutes)));
+    for (const fn of Object.keys(SHARED_OWNER_FUNCTIONS)) {
+      const forms = routines.filter((r) => r.fn === fn);
+      expect(forms.length, fn).toBe(1);
+      // the window's check, then the refusal, then the replay: a credential never gets the first answer of a request made in the browser
+      expect(forms[0].body.replace(/--.*$/gm, ""), fn).toMatch(new RegExp("begin\\s+perform maintenance_guard\\(\\);\\s+if p_channel is distinct from 'session' and owner_act_of_shared\\('" + fn
+        + "', p_actor, jsonb_build_object\\([^\\n]*\\)\\) then\\s+raise exception 'ERR_FORBIDDEN: \\[channel:approval_needs_session\\][\\s\\S]*?end if;\\s+v_resp := replay\\("));
+      expect(routines.find((r) => r.fn === "owner_act_of_shared")!.body, fn).toContain(`when '${fn}' then`);
+    }
   });
   it("a mark names a method its route file exports; every other method of that file is a read, which a credential still uses", () => {
     const marked = MODULES.flatMap((m) => m.approvals ?? []).map(approvalMark);
@@ -350,6 +367,8 @@ describe("the GOD act runner, the proposal and the channel (REQ-CH-06; ADR-017 p
     // a session-only function only when the act names god:session_only (revision v0.29; T-GOD03-02)
     expect(body).toMatch(/array_position\(v_codes, 'god:session_only'\) is null then\s+raise exception 'ERR_UNPROCESSABLE: \[core:input_shape\]/);
     expect(body).toMatch(/array_position\(v_codes, 'channel:approval_needs_session'\) is null then\s+raise exception 'ERR_UNPROCESSABLE: \[core:input_shape\]/);
+    // the act of S of a shared function too (T-CH01-07)
+    expect(body).toMatch(/\]\)\s+or owner_act_of_shared\(op\.fn, p_actor, v_args\)\)\s+and array_position\(v_codes, 'channel:approval_needs_session'\) is null then/);
   });
 });
 

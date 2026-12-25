@@ -209,8 +209,8 @@ describe("an operation's status-form refusal inside an act (spec section 6 Appli
       const digest = (await q<{ d: string }>(`select god_act_subject_sha256('profiles', $1, god_operation_input('set_member_keys', $2::jsonb)) as d`, [profile, args]))[0].d;
       // the holder is a person holder, who decides for S (T-GOD03-10; D-083, REQ-KEY-02): set_member_keys answers {status: 'refused',
       // reason: 'core:statement_not_confirmed'} for an allow with no statement digest, which the act does not apply; the act names
-      // another code, since one naming the code on this profile sets that refusal aside (T-GOD02-04b, tests/god_set_aside_core.test.ts)
-      const r = await rpc("propose_god_act", ["set_member_keys", JSON.stringify(["C-26"]), "profiles", profile, digest, args, null, null, holder, rid()]);
+      // another rule code and the session-only rule (REQ-CH-06, T-CH01-07), since one naming the code on this profile sets that refusal aside (T-GOD02-04b, tests/god_set_aside_core.test.ts)
+      const r = await rpc("propose_god_act", ["set_member_keys", JSON.stringify(["C-26", "channel:approval_needs_session"]), "profiles", profile, digest, args, null, null, holder, rid()]);
       const before = await head();
       const [row] = await q(`select * from profiles where id = $1`, [profile]);
       expect(await refused(() => rpc("approve_god_act", [r.act_id, r.statement_sha256, holder, rid()])))

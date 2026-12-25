@@ -297,7 +297,7 @@ describe("AC-23 forged authority: imported assertions remain claims and never gr
     for (const role of ["anon", "authenticated"]) {
       for (const t of ["recovery_imports", "recovery_claims"])
         expect((await db.query<Json>(`select has_table_privilege($1, $2, 'SELECT') ok`, [role, t])).rows[0].ok, `${role} ${t}`).toBe(false);
-      for (const f of ["import_project_archive(uuid,jsonb,jsonb,text,uuid,uuid)", "recovery_imports_view(uuid)"])
+      for (const f of ["import_project_archive(uuid,jsonb,jsonb,text,uuid,uuid,text)", "recovery_imports_view(uuid)"])
         expect((await db.query<Json>(`select has_function_privilege($1, $2, 'EXECUTE') ok`, [role, f])).rows[0].ok, `${role} ${f}`).toBe(false);
     }
     await asRole(db, "authenticated", async () => {

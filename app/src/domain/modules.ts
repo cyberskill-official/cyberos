@@ -210,6 +210,14 @@ const CORE: ModuleEntry = {
     "POST /connect/authorize",                                              // approve_pairing (ADR-017 point 4; T-CH01-02)
     "POST /api/v1/runners",                                                 // set_runner: a runner's caps (REQ-CH-06; T-RUN01-01)
     "POST /api/v1/runners/[runnerId]/stop/clearance",                       // clear_runner_stop
+    // the rule of revision v0.46 (REQ-CH-06, DEC-592; T-CH01-07): S's acts on access, secrets, the places data goes and the run
+    "POST /api/v1/admin/maintenance",                                       // set_maintenance
+    "POST /api/v1/admin/profiles",                                          // add_catalog_profile
+    "POST /api/v1/admin/profiles/[profileId]/enablement",                   // set_profile_enabled
+    "POST /api/v1/admin/profiles/[profileId]/member-keys",                  // set_member_keys
+    "POST /api/v1/admin/profiles/[profileId]/organization-key",             // save_provider_key, the organization's key
+    "DELETE /api/v1/admin/profiles/[profileId]/organization-key",           // remove_provider_key, the organization's key
+    "DELETE /api/v1/admin/profiles/[profileId]/member-keys/[userId]",       // remove_provider_key, S removes a member's key
   ],
   tools: [
     { name: "god_act_view", kind: "read", method: "GET", route: "/api/v1/god/acts/[actId]", rights: "admitted",
@@ -293,6 +301,10 @@ const SDD: ModuleEntry = {
     "POST /api/v1/projects/[projectId]/approver",                           // appoint_approver
     "POST /api/v1/projects/[projectId]/evidence-reviewer",                  // designate_evidence_reviewer; GET reads the reviewer
     "PUT /api/v1/admin/separation",                                         // set_full_separation
+    // the rule of revision v0.46 (REQ-CH-06, DEC-592; T-CH01-07)
+    "POST /api/v1/admin/recovery-imports",                                  // import_project_archive
+    "DELETE /api/v1/admin/projects/[projectId]/members/[userId]",           // remove_member_by_owner
+    "POST /api/v1/projects/[projectId]/releases",                           // record_release
   ],
   // REQ-MOD-04's exports: the complete project archive, the task bundle and the review bundle (one route), the trace and the
   // handoff export

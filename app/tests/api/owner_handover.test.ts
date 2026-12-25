@@ -167,13 +167,13 @@ const NO_OWNER_LOCK = ["authorize_object_access", "connector_held_job", "export_
 
 /** The functions that make a check with no lock before their first lock, each with the codes that it refuses there (tasks T-OWNER01-03,
  *  revisions v0.38 and v0.39). This is the whole list. An answer with nothing to change has no code. approve_god_act also refuses a
- *  channel that names no used act, which reads no record; god_act_usable_codes refuses a used act that is not usable. */
+ *  channel that names no used act, which reads no record, and set_maintenance each channel but the session (T-CH01-07); god_act_usable_codes refuses a used act that is not usable. */
 const CHECKS_BEFORE_LOCK: Record<string, string[]> = {
   approve_god_act: ["channel:approval_needs_session", "god:not_act_party", "god_act_usable_codes"],
   first_owner: [],
   propose_god_act: ["god:direction_missing", "god:not_god_holder"],
   recover_owner: [],
-  set_maintenance: ["core:not_owner"],
+  set_maintenance: ["channel:approval_needs_session", "core:not_owner"],
 };
 const CHECK_BEFORE_LOCK = Object.keys(CHECKS_BEFORE_LOCK);
 
@@ -411,7 +411,7 @@ async function retried(c: Call, on: Session): Promise<Settled> {
 const windowCall = (s: string, on: boolean): Call => ({ what: "set_maintenance", sql: sql("set_maintenance", 4), args: [on, "lock test", s, rid()] });
 const endWindow = async (s: string) => { if ((await q(`select 1 from maintenance_windows where ended_at is null`)).rows.length) await run(windowCall(s, false)); };
 /** A proposed act of set_maintenance: the call that approves it. */
-const windowAct = async (holder: string) => proposed(holder, "set_maintenance", ["core:not_owner"], "installation",
+const windowAct = async (holder: string) => proposed(holder, "set_maintenance", ["core:not_owner", "channel:approval_needs_session"], "installation",
   (await q(`select god_installation_id()::text as i`)).rows[0].i as string, { p_active: true, p_reason: "lock test" });
 /** The proposal of set_maintenance by an identity that runs unattended, which applies at once. */
 async function unattendedWindow(s: string): Promise<Call> {
@@ -421,7 +421,7 @@ async function unattendedWindow(s: string): Promise<Call> {
   const inst = (await q(`select god_installation_id()::text as i`)).rows[0].i as string;
   const a = JSON.stringify({ p_active: true, p_reason: "lock test" });
   const sha = (await q(`select god_act_subject_sha256('set_maintenance', 'installation', $1, god_operation_input('set_maintenance', $2::jsonb, $1)) as d`, [inst, a])).rows[0].d;
-  return { what: "propose_god_act", sql: sql("propose_god_act", 10), args: ["set_maintenance", JSON.stringify(["core:not_owner"]), "installation", inst, sha, a, null, null, id, rid()] };
+  return { what: "propose_god_act", sql: sql("propose_god_act", 10), args: ["set_maintenance", JSON.stringify(["core:not_owner", "channel:approval_needs_session"]), "installation", inst, sha, a, null, null, id, rid()] };
 }
 const WINDOW_ACTS: Record<string, (s: string, holder: string) => Promise<Call>> = {
   "an approved act of set_maintenance": (_s, holder) => windowAct(holder),
@@ -695,7 +695,7 @@ describe.skipIf(!REMOTE)("AC-64 the window's lock and the checks with no lock on
     const { holder } = await ownerAndHolder(); const inst = (await q(`select god_installation_id()::text as i`)).rows[0].i as string;
     const args = JSON.stringify({ p_active: true, p_reason: "lock test" });
     const sha = (await q(`select god_act_subject_sha256('set_maintenance', 'installation', $1, god_operation_input('set_maintenance', $2::jsonb, $1)) as d`, [inst, args])).rows[0].d;
-    const c: Call = { what: "propose_god_act", sql: sql("propose_god_act", 10), args: ["set_maintenance", JSON.stringify(["core:not_owner"]), "installation", inst, sha, args, null, null, holder, rid()] };
+    const c: Call = { what: "propose_god_act", sql: sql("propose_god_act", 10), args: ["set_maintenance", JSON.stringify(["core:not_owner", "channel:approval_needs_session"]), "installation", inst, sha, args, null, null, holder, rid()] };
     await withSessions(state.db!, 2, async ([first, second]) => {
       await first.query("begin"); const done = await run(c, first); expect(done).toMatchObject({ status: "proposed" });
       const p = settle(c, second); await blockedOn(second, first, "the second copy to wait for the first");
