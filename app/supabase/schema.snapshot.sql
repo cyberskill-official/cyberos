@@ -10120,6 +10120,7 @@ declare v_space constant text := '[:space:]\u0001-\u0020\u0085\u00a0\u1680\u2000
         v_unseen constant text := v_space || '\u2800\U0001d159' || god_hidden_class();
         v text := replace(coalesce(p_text, ''), E'\r\n', E'\n'); v_end text;
 begin
+  if length(v) > 40000 then return v; end if;
   loop
     v := regexp_replace(regexp_replace(v, '^[' || v_space || ']+', ''), '[' || v_space || ']+$', '');
     v_end := regexp_replace(v, '[' || v_unseen || ']+$', '');
