@@ -48,7 +48,7 @@ No GPL (strong copyleft) package was found among the production dependencies.
 | @img/sharp-libvips-<platform> | 1.3.4 | LGPL-3.0-or-later, with bundled libraries (F-1) | README licensing table |
 | @img/colour | 1.1.0 | MIT | Copyright (c) 2012 Heather Arthur |
 | detect-libc | 2.1.2 | Apache-2.0 | Apache-2.0 text, no copyright line |
-| semver | 7.8.5 | ISC | Copyright (c) Isaac Z. Schlueter and Contributors |
+| semver | 7.8.6 | ISC | Copyright (c) Isaac Z. Schlueter and Contributors |
 
 ### 3.2 Imported by SDD's code and compiled into the bundles
 
