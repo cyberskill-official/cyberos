@@ -5324,7 +5324,8 @@ begin
   if v_reason is null and v_proute = 'cloud' then   -- REQ-KEY-01: the source, chosen once, looked up from the profile (0117)
     v_key := cloud_key_choice(v_pid, p_actor);
     v_reason := case when v_key is null then 'key_unavailable' when v_key->>'state' = 'invalid' then 'key_invalid' end;
-    -- a key marked invalid is tried again only by an act naming sdd:key_invalid; with no key there is nothing to send
+    -- an act that names sdd:key_invalid only lets the request be created: cloud_job_refusal reads the state of the key again before the send
+    -- and refuses the request. With no key there is nothing to send
     if v_reason = 'key_invalid' and god_set_aside('sdd:key_invalid', 'conversations', p_conversation) then v_reason := null; end if;
   end if;
   if v_reason is not null then
