@@ -16,7 +16,7 @@ import { PRIVILEGE_CATALOG } from "../../supabase/privilege-catalog";
 import { AUTH_STAND_IN, seed } from "../db";
 import { MIGRATIONS, archiveOf, makeSigner, release } from "./_release";
 import { secretsIn } from "./_secrets";
-import { DB_PASSWORD, configFile, tmp, values, world, FIXTURE_DOMAIN } from "./_world";
+import { DB_PASSWORD, configFile, hideAlso, tmp, values, world, FIXTURE_DOMAIN } from "./_world";
 import { OWNER, RELEASE_MIGRATIONS, installed } from "./_installed";
 
 const MANIFEST = { format: "x", version: "1.2.3", schema_version: RELEASE_MIGRATIONS[RELEASE_MIGRATIONS.length - 1].version, files: [] };
@@ -219,6 +219,7 @@ describe("cli.mjs diagnostics", () => {
 // Agent review M2 (ADR-010 point 2, REQ-KEY-07; 0119): a provider key whose key-encryption key version is not configured is named
 // in the diagnostics by slot and saved time, never by a key or a ciphertext; with every version configured the check passes.
 describe("diagnostics name provider keys that cannot be read", () => {
+  hideAlso({ V1: Buffer.alloc(32, 1).toString("base64"), V3: Buffer.alloc(32, 3).toString("base64") });
   it("a row under an unconfigured version fails the check by slot and time; configured, it passes; never a ciphertext", async () => {
     const db = await installed(); await seed(db);
     const p = (await db.query<{ id: string }>(`insert into profiles (name, runtime, route_class, model_id, evaluation_sha256) values ('c', 'cloud:anthropic', 'cloud', 'm', repeat('a', 64)) returning id`)).rows[0].id;
@@ -242,6 +243,7 @@ describe("diagnostics name provider keys that cannot be read", () => {
 // file's mail values: not configured, verified at <time>, or changed since verification (seen <time>); never a setting or the digest.
 describe("email notices in diagnostics (T-DAY01-06)", () => {
   const MAIL = { NOTICE_SMTP_HOST: `smtp.${FIXTURE_DOMAIN}`, NOTICE_SMTP_PORT: "587", NOTICE_SMTP_USER: "resend", NOTICE_SMTP_PASSWORD: "pppppppp", NOTICE_FROM: `sdd@${FIXTURE_DOMAIN}` };
+  hideAlso({ "mail password": MAIL.NOTICE_SMTP_PASSWORD });
   const mailRun = async (db: Awaited<ReturnType<typeof installed>>, extra: Record<string, string> = {}) =>
     readOnly(db, (q) => diagnose(q, { manifest: MANIFEST, migrations: RELEASE_MIGRATIONS, catalog: PRIVILEGE_CATALOG, values: { ...values(), FIRST_OWNER_EMAIL: OWNER, ...extra } }));
   it("not configured, verified at, changed since verification (seen), read from what the job recorded", async () => {
@@ -256,7 +258,8 @@ describe("email notices in diagnostics (T-DAY01-06)", () => {
     const d = await mailRun(db, MAIL);
     expect(d.email_notices).toBe("changed since verification (seen 2026-11-28T10:30:00.000Z)");
     const text = diagnosticsText(d, { NOTICE_SMTP_PASSWORD: MAIL.NOTICE_SMTP_PASSWORD });
-    for (const s of [`smtp.${FIXTURE_DOMAIN}`, "resend", `sdd@${FIXTURE_DOMAIN}`, "aaaa", "pppppppp"]) expect(text).not.toContain(s);
+    for (const s of [`smtp.${FIXTURE_DOMAIN}`, "resend", `sdd@${FIXTURE_DOMAIN}`, "aaaa"]) expect(text).not.toContain(s);
+    expect(text.includes(MAIL.NOTICE_SMTP_PASSWORD)).toBe(false);
   });
 });
 

@@ -15,7 +15,7 @@ import { ROW_FUNCTIONS } from "../api/_harness";
 import { startSink, type Sink } from "../support/smtp_sink";
 import { installed } from "./_installed";
 import { secretsIn as configured } from "./_secrets";
-import { configFile, tmp, values, world, FIXTURE_DOMAIN } from "./_world";
+import { configFile, hideAlso, tmp, values, world, FIXTURE_DOMAIN } from "./_world";
 
 const PASSWORD = "pppppppp";
 const MAIL = { NOTICE_SMTP_HOST: "127.0.0.1", NOTICE_SMTP_PORT: "587", NOTICE_SMTP_USER: "notices", NOTICE_SMTP_PASSWORD: PASSWORD, NOTICE_FROM: `sdd@${FIXTURE_DOMAIN}` };
@@ -50,6 +50,7 @@ async function pglite() {
 }
 const verify = (w: ReturnType<typeof world>, extra: Record<string, string> = {}) =>
   main(["notices", "verify", "--to", TO, "--config", configFile(tmp(), { ...values(), ...MAIL, ...extra })], w.io);
+hideAlso({ "mail password": PASSWORD });
 const secretsIn = (text: string) => configured(text, { "mail password": PASSWORD });
 
 describe("notices verify: the command line (exit 2)", () => {
@@ -77,7 +78,8 @@ describe("notices verify", () => {
     expect(await verify(w)).toBe(0);
     expect(sink.messages.length).toBe(before + 1);
     expect(sink.messages.at(-1)!.pass === PASSWORD).toBe(true);
-    expect(sink.messages.at(-1)).toMatchObject({ to: [TO], user: "notices", tls: true });
+    const { to, user, tls } = sink.messages.at(-1)!;
+    expect({ to, user, tls }).toEqual({ to: [TO], user: "notices", tls: true });
     const r = await row();
     expect(secretsIn(JSON.stringify(r))).toEqual([]);
     expect(secretsIn(w.output())).toEqual([]);
@@ -101,6 +103,7 @@ describe("notices verify", () => {
     expect(w.output()).toMatch(/NOTICE_SMTP_HOST, NOTICE_SMTP_PORT, .* are not set/);
     const { NOTICE_FROM: _omitted, ...four } = MAIL;
     expect(await main(["notices", "verify", "--to", TO, "--config", configFile(tmp(), { ...values(), ...four })], w.io)).toBe(1);
+    expect(secretsIn(w.output())).toEqual([]);
     expect(w.output()).toMatch(/NOTICE_FROM is not set \(the five NOTICE_ values are set together or not at all/);
   });
   it("two verifications store two different salts (and digests)", async () => {
@@ -117,7 +120,7 @@ describe("the application compares by the same form, salt and parameters", () =>
     const salt = randomBytes(16).toString("hex");
     for (const v of [{ host: ` smtp.${FIXTURE_DOMAIN} `, port: " 587 ", user: " resend ", password: "  p p  ", from: ` sdd@${FIXTURE_DOMAIN} ` },
       { host: "h", port: 465, user: "u", password: "pppppppp", from: `f@${FIXTURE_DOMAIN}` }]) {
-      expect(installerCanonical(v)).toBe(canonicalMail(v));
+      expect(installerCanonical(v) === canonicalMail(v)).toBe(true);   // the form holds the password
       expect(installerDigest(v, salt, DIGEST_PARAMS)).toBe(mailDigest(v, salt, DIGEST_PARAMS));
     }
   });

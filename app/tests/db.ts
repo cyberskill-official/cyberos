@@ -143,8 +143,8 @@ const load = async (tar: Buffer): Promise<PGlite> => { const db = new PGlite({ l
  *  process that read the file at each open then got two databases of different builds (backup-test-two-databases). */
 const templates = new Map<string, Promise<Buffer>>();
 
-/** A new database with every migration applied. The template is built once, then each open loads a copy of that data directory
- *  (about 150 ms instead of about 1 s, which the suite paid once per file). All databases of one process are copies of one build. */
+/** A new database with every migration applied. The template is built once, then each open loads a copy of that data directory.
+ *  A load takes about 150 ms. A build takes about 1 s. All databases of one process are copies of one build. */
 async function migrated(upTo?: string): Promise<PGlite> {
   const t = template(upTo);
   const known = templates.get(t.cache);

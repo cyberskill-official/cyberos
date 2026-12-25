@@ -30,7 +30,7 @@ describe("the report's fields (AC-DIST-02)", () => {
     expect(rep.files.every((f) => /^[0-9a-f]{64}$/.test(f.sha256))).toBe(true);
     expect(rep.operator).toBe("Test Operator");
     expect(rep.configuration).toContain("SDD_DATABASE_URL");
-    expect(JSON.stringify(rep)).not.toContain(values().ORGANIZATION_NAME);
+    expect(JSON.stringify(rep).includes(values().ORGANIZATION_NAME)).toBe(false);
   });
   it("the configuration digest changes with a non-secret value and not with a secret one", () => {
     const d = configDigest(values());

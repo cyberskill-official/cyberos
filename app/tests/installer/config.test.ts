@@ -10,11 +10,12 @@ import { main } from "../../installer/cli.mjs";
 import { ConfigError, FIELDS, isReservedName, loadConfig, parseConfigFile, readConfigFile, secretValues, verifyConfig } from "../../installer/config.mjs";
 import { secretsIn } from "./_secrets";
 import { archiveOf, makeSigner, release, sshsig } from "./_release";
-import { DB_PASSWORD, SECRET_NAMES, configFile, jwt, scanReports, tmp, values, world, FIXTURE_DOMAIN } from "./_world";
+import { DB_PASSWORD, SECRET_NAMES, configFile, hideAlso, hideSecrets, jwt, scanReports, tmp, values, world, FIXTURE_DOMAIN } from "./_world";
 
 const REQUIRED = FIELDS.filter((f) => !f.optional);
 const NOTICE = ["NOTICE_SMTP_HOST", "NOTICE_SMTP_PORT", "NOTICE_SMTP_USER", "NOTICE_SMTP_PASSWORD", "NOTICE_FROM"];
 const MAIL = { NOTICE_SMTP_HOST: `smtp.${FIXTURE_DOMAIN}`, NOTICE_SMTP_PORT: "587", NOTICE_SMTP_USER: "resend", NOTICE_SMTP_PASSWORD: "pppppppp", NOTICE_FROM: `sdd@${FIXTURE_DOMAIN}` };
+hideAlso({ "mail password": MAIL.NOTICE_SMTP_PASSWORD });
 
 async function problems(p: Promise<unknown>): Promise<string[]> {
   try { await p; } catch (e) { if (e instanceof ConfigError) return e.message.split("; "); throw e; }
@@ -61,9 +62,10 @@ describe("every value is required, with no default", () => {
 describe("the email-notice values (T-DAY01-06; REQ-DIST-05, ADR-012 point 5)", () => {
   it("are optional: none, or all five; never asked for on a terminal", async () => {
     const asked: string[] = [];
-    expect(await loadConfig({ file: values(), ask: async (f) => { asked.push(f.name); return ""; } })).not.toHaveProperty("NOTICE_SMTP_HOST");
+    expect(Object.keys(await loadConfig({ file: values(), ask: async (f) => { asked.push(f.name); return ""; } }))).not.toContain("NOTICE_SMTP_HOST");
     expect(asked).toEqual([]);
-    expect(await loadConfig({ file: { ...values(), ...MAIL } })).toMatchObject(MAIL);
+    const got = await loadConfig({ file: { ...values(), ...MAIL } });
+    expect(Object.entries(MAIL).filter(([k, v]) => got[k] !== v).map(([k]) => k)).toEqual([]);
   });
   it("some without the others: each missing one is named", async () => {
     const { NOTICE_SMTP_USER: _u, NOTICE_FROM: _f, ...three } = MAIL;
@@ -75,11 +77,11 @@ describe("the email-notice values (T-DAY01-06; REQ-DIST-05, ADR-012 point 5)", (
     const file = parseConfigFile(Object.entries({ ...values(), ...MAIL, NOTICE_SMTP_HOST: `  smtp.${FIXTURE_DOMAIN} `, NOTICE_SMTP_PORT: " 465 ", NOTICE_SMTP_PASSWORD: '"  pppppppp  "' })
       .map(([k, v]) => `${k}=${v}`).join("\n"));
     const got = await loadConfig({ file });
-    expect([got.NOTICE_SMTP_HOST, got.NOTICE_SMTP_PORT, got.NOTICE_SMTP_PASSWORD]).toEqual([`smtp.${FIXTURE_DOMAIN}`, "465", "  pppppppp  "]);
-    expect(await loadConfig({ env: { ...values(), ...MAIL, NOTICE_SMTP_PASSWORD: " pppppppp " } })).toMatchObject({ NOTICE_SMTP_PASSWORD: " pppppppp " });
+    expect([got.NOTICE_SMTP_HOST, got.NOTICE_SMTP_PORT, got.NOTICE_SMTP_PASSWORD === "  pppppppp  "]).toEqual([`smtp.${FIXTURE_DOMAIN}`, "465", true]);
+    expect((await loadConfig({ env: { ...values(), ...MAIL, NOTICE_SMTP_PASSWORD: " pppppppp " } })).NOTICE_SMTP_PASSWORD === " pppppppp ").toBe(true);
     const bad = await problems(loadConfig({ file: { ...values(), ...MAIL, NOTICE_SMTP_PORT: "25", NOTICE_SMTP_PASSWORD: "pp\npp", NOTICE_FROM: "not-an-address" } }));
     expect(bad.map((x) => x.replace(/^configuration: /, "").split(" ")[0])).toEqual(["NOTICE_SMTP_PORT", "NOTICE_SMTP_PASSWORD", "NOTICE_FROM"]);
-    expect(bad.join("; ")).not.toContain("pp\npp");
+    expect(bad.join("; ").includes("pp\npp")).toBe(false);
   });
 });
 
@@ -263,21 +265,27 @@ describe("no secret in stdout or stderr", () => {
   const found = (text: string) => secretsIn(text, { "service marker": "service-secret-marker" });
   // A stored test report must not get a secret from a failure message (pr369-review-lows, #371 L1). A check of a secret comes
   // before a check that shows the text. Thus the text of a failure holds no secret.
-  it("a failed check names the secret and never shows its value, and no installer test checks a secret in another way", () => {
+  it("a failed check names the secret and never shows its value, and no installer test has one of the known old forms", () => {
     let message = "";
     try { expect(secretsIn(`x ${DB_PASSWORD} y`)).toEqual([]); } catch (e) { message = String((e as Error).message) + JSON.stringify(e); }
     expect(message).toContain("database password");
     expect(message.includes(DB_PASSWORD)).toBe(false);
     const every = [...SECRET_NAMES.map((n) => values()[n]), DB_PASSWORD, "one-more-secret"].join("\n");
     expect(secretsIn(every, { more: "one-more-secret" })).toEqual([...SECRET_NAMES, "database password", "more"]);
-    // the forms that show a secret when they fail: a matcher that gets a secret as its argument
-    const secret = String.raw`(?:\b\w*PASSWORD\b(?!\s*:)|values\(\)\[\w+\]|values\(\)\.(?:${SECRET_NAMES.join("|")})\b|\b(?:value|SHORT|short|V1)\b(?!\s*:)|\w+_FIXTURE\b)`;
+    // the text of each failure goes through hideSecrets (_world.ts), also when a colour code divides the value
+    const error = { message: `got ${values().SDD_DATABASE_URL}`, diff: `- ${DB_PASSWORD.slice(0, 4)}\u001b[7m${DB_PASSWORD.slice(4)}\u001b[27m`, stack: "at a.ts:1" };
+    hideSecrets(error);
+    expect(Object.values(error).join("; ") === "got [SDD_DATABASE_URL]; - [database password]; at a.ts:1").toBe(true);
+    // the forms that show a secret when they fail: a matcher that gets a secret as its argument, a password, or a list of calls
+    // Limit: this reads one line at a time and knows these names and matchers only. It cannot find a new form. hideSecrets is the second guard.
+    const secret = String.raw`(?:\b\w*PASSWORD\b(?!\s*:)|values\(\)\[\w+\]|values\(\)\.(?:${SECRET_NAMES.join("|")})\b|\b(?:value|SHORT|short|KEY|V1|V2)\b(?!\s*:)|\w+_FIXTURE\b)`;
     const matcher = String.raw`\.(?:toContain|toMatch|toBe|toEqual|toMatchObject|toStrictEqual|toContainEqual)\(`;
-    const own = new RegExp(String.raw`${matcher}[^\n]*?${secret}|of secrets\(\)\) expect`);
+    const own = new RegExp(String.raw`${matcher}[^\n]*?${secret}|of secrets\(\)\) expect|\.password\)${matcher}|calls\.(?:cli|vercel|headers)\)(?:\.not)?${matcher}`);
     const code = (l: string) => l.replace(/`[^`]*`/g, (s) => (s.match(/\$\{[^}]*\}/g) ?? []).join(" ")).replace(/"[^"]*"|\/(?:\\.|[^/\\\s])(?:\\.|[^/\\])*\//g, " ");   // without strings and patterns
     for (const old of ["expect(t).not.toContain(value)", "expect(t).not.toContain(value.length >= 4 ? value : 0)", "expect(t).not.toContain(SHORT)", "expect(t).not.toContain(short)",
       "expect(t).not.toContain(values().VERCEL_TOKEN)", "expect(t).not.toContain(values()[n])", "expect(t).not.toMatch(DB_PASSWORD)", "expect(t).not.toContain(VERCEL_TOKEN_FIXTURE)",
-      "expect(e).toMatchObject({ VERCEL_TOKEN: values().VERCEL_TOKEN })", "expect(e.PGPASSWORD).toBe(DB_PASSWORD)", "expect(k).toEqual({ KEY: V1 })", "expect(u).toBe(`x:${DB_PASSWORD}`)"])
+      "expect(e).toMatchObject({ VERCEL_TOKEN: values().VERCEL_TOKEN })", "expect(e.PGPASSWORD).toBe(DB_PASSWORD)", "expect(k).toEqual({ KEY: V1 })", "expect(u).toBe(`x:${DB_PASSWORD}`)", "expect(url.password).toBe(0)",
+      "expect(w.calls.cli).toEqual([])", "expect(w.calls.vercel).toEqual([])", "expect(w.calls.headers).toEqual([])", "expect(k).toBe(KEY)", "expect(k).not.toContain(V2.toString(0))"])
       expect(own.test(code(old)), old).toBe(true);
     const files = readdirSync(__dirname).filter((f) => f.endsWith(".test.ts"));
     const lines = files.flatMap((f) => readFileSync(join(__dirname, f), "utf8").split("\n").map((l, i) => ({ at: `${f}:${i + 1}`, l })));
@@ -341,12 +349,13 @@ describe("no secret in stdout or stderr", () => {
 // problem names the variable, never the value; the installer and the application accept the same values (tests/keys_crypto.test.ts).
 describe("the provider key-encryption keys: optional, checked when present, never printed", () => {
   const V1 = Buffer.alloc(32, 1).toString("base64"), SHORT = Buffer.alloc(16, 7).toString("base64");
+  hideAlso({ V1, "short key": SHORT });
   it("a configuration without them is complete; with them, they are read from the file or the environment", async () => {
     expect(await problems(loadConfig({ file: values() }))).toEqual([]);
     const got = await loadConfig({ file: { ...values(), PROVIDER_KEY_ENCRYPTION_KEY_V1: V1 }, env: { PROVIDER_KEY_ENCRYPTION_KEY_CURRENT: "1" } });
     expect([got.PROVIDER_KEY_ENCRYPTION_KEY_V1 === V1, got.PROVIDER_KEY_ENCRYPTION_KEY_CURRENT]).toEqual([true, "1"]);
     const { PROVIDER_KEY_ENCRYPTION_KEY_V12: read, ...rest } = parseConfigFile(`PROVIDER_KEY_ENCRYPTION_KEY_V12=${V1}\nPROVIDER_KEY_ENCRYPTION_KEY_CURRENT=12`);
-    expect([read === V1, rest]).toEqual([true, { PROVIDER_KEY_ENCRYPTION_KEY_CURRENT: "12" }]);
+    expect([read === V1, Object.keys(rest), rest.PROVIDER_KEY_ENCRYPTION_KEY_CURRENT === "12"]).toEqual([true, ["PROVIDER_KEY_ENCRYPTION_KEY_CURRENT"], true]);
   });
   it("a short one, a CURRENT naming no configured version and a malformed CURRENT are refused by name, the value never echoed", async () => {
     const p = await problems(loadConfig({ file: { ...values(), PROVIDER_KEY_ENCRYPTION_KEY_V1: SHORT, PROVIDER_KEY_ENCRYPTION_KEY_CURRENT: "1" } }));

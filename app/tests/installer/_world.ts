@@ -5,6 +5,8 @@ import { chmodSync, copyFileSync, existsSync, mkdtempSync, readFileSync, readdir
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { stripVTControlCharacters } from "node:util";
+import { afterEach } from "vitest";
 import { testDir } from "../support/test_dir";
 import type { Io } from "../../installer/cli.mjs";
 import type { Migration } from "../../installer/preflight.mjs";
@@ -42,6 +44,21 @@ export function values(): Record<string, string> {
   };
 }
 export const SECRET_NAMES = ["SUPABASE_SERVICE_ROLE_KEY", "SDD_DATABASE_URL", "GOOGLE_OAUTH_CLIENT_SECRET", "VERCEL_TOKEN"];
+
+/** Further secrets of one test file, by name (hideAlso). */
+const alsoHidden: Record<string, string> = {};
+export function hideAlso(more: Record<string, string>): void { Object.assign(alsoHidden, more); }
+/** Puts the name of each secret in place of its value in the texts of a failure. A colour code can divide a value, thus a text that
+ *  holds a secret loses its colours. Limit: a value that the test runner cut short stays. */
+export function hideSecrets(error: Record<string, unknown>): void {
+  const all = Object.entries({ ...Object.fromEntries(SECRET_NAMES.map((n) => [n, values()[n]])), "database password": DB_PASSWORD, ...alsoHidden });
+  for (const [k, v] of Object.entries(error)) {
+    const plain = typeof v === "string" ? stripVTControlCharacters(v) : "";
+    if (all.some(([, s]) => plain.includes(s))) error[k] = all.reduce((t, [n, s]) => t.replaceAll(s, `[${n}]`), plain);
+  }
+}
+// Each installer test file imports this file. Thus this hook reads each failed test of the installer after the hooks of that file.
+afterEach(({ task }) => { for (const e of task.result?.errors ?? []) hideSecrets(e as Record<string, unknown>); });
 
 const made: string[] = [];
 /** A new temporary directory, remembered so the reports written into it are scanned at the end (scanReports). testDir removes it

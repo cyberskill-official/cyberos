@@ -53,14 +53,14 @@ describe("the build output", () => {
     const tmpOut = (rel: typeof r) => { const dir = tmp(); return writeBuildOutput(rel.files, rel.links, dir); };
     const [a, b] = [install(), install()];
     for (const [k, v] of Object.entries(keys)) {
-      expect(a.env[k]).not.toBe(v);
-      expect(a.env[k]).toHaveLength(v.length);
-      expect(a.env[k]).not.toBe(b.env[k]);   // never shared between two installations
+      expect(a.env[k] === v).toBe(false);
+      expect(a.env[k].length).toBe(v.length);
+      expect(a.env[k] === b.env[k]).toBe(false);   // never shared between two installations
     }
-    expect(a.manifest).toBe(`{"encryptionKey":"${a.env.NEXT_SERVER_ACTIONS_ENCRYPTION_KEY}"}`);
-    expect(a.prerender).toBe(`{"preview":{"previewModeId":"${a.env.__NEXT_PREVIEW_MODE_ID}","previewModeSigningKey":"${a.env.__NEXT_PREVIEW_MODE_SIGNING_KEY}","previewModeEncryptionKey":"${a.env.__NEXT_PREVIEW_MODE_ENCRYPTION_KEY}"},"x":"é"}`);   // other bytes unchanged
+    expect(a.manifest === `{"encryptionKey":"${a.env.NEXT_SERVER_ACTIONS_ENCRYPTION_KEY}"}`).toBe(true);
+    expect(a.prerender === `{"preview":{"previewModeId":"${a.env.__NEXT_PREVIEW_MODE_ID}","previewModeSigningKey":"${a.env.__NEXT_PREVIEW_MODE_SIGNING_KEY}","previewModeEncryptionKey":"${a.env.__NEXT_PREVIEW_MODE_ENCRYPTION_KEY}"},"x":"é"}`).toBe(true);   // other bytes unchanged
     const cfg = readFileSync(join(tmpOut(r), "config.json"), "utf8");
-    expect(cfg).not.toContain(keys.__NEXT_PREVIEW_MODE_ID);   // the routing rule that names the preview id too
+    expect(cfg.includes(keys.__NEXT_PREVIEW_MODE_ID)).toBe(false);   // the routing rule that names the preview id too
     expect(buildKeySwaps(release().files).size).toBe(0);   // a build without them is written as it is
     // a middleware that is no longer an edge function: the keys are still found in Next's manifests
     const manifestsOnly = new Map([
@@ -68,7 +68,7 @@ describe("the build output", () => {
       ["app-files/.next/prerender-manifest.json", Buffer.from(JSON.stringify({ preview: { previewModeId: keys.__NEXT_PREVIEW_MODE_ID,
         previewModeSigningKey: keys.__NEXT_PREVIEW_MODE_SIGNING_KEY, previewModeEncryptionKey: keys.__NEXT_PREVIEW_MODE_ENCRYPTION_KEY } }))],
     ]);
-    expect([...buildKeySwaps(manifestsOnly).keys()].sort()).toEqual(Object.values(keys).sort());
+    expect([...buildKeySwaps(manifestsOnly).keys()].sort().join() === Object.values(keys).sort().join()).toBe(true);
     // keys a Next upgrade moved: refused, never deployed shared (review 5726958278 L1)
     expect(() => buildKeySwaps(new Map([["app-files/.next/prerender-manifest.json", Buffer.from('{"previewKeys":{}}')]]))).toThrow(/does not hold Next's build keys/);
     expect(() => buildKeySwaps(new Map([["app-files/.next/server/server-reference-manifest.json", Buffer.from("not json")]]))).toThrow(DeployError);
@@ -96,7 +96,7 @@ describe("deployBuild", () => {
     expect(c.args.slice(0, 4)).toEqual(["deploy", "--prebuilt", "--prod", "--yes"]);
     expect(secretsIn(c.args.join(" "))).toEqual([]);
     expect(c.env.VERCEL_TOKEN === values().VERCEL_TOKEN).toBe(true);
-    expect(c.env).toMatchObject({ VERCEL_ORG_ID: values().VERCEL_ORG_ID, VERCEL_PROJECT_ID: values().VERCEL_PROJECT_ID, PATH: "/usr/bin" });
+    expect([c.env.VERCEL_ORG_ID, c.env.VERCEL_PROJECT_ID, c.env.PATH]).toEqual([values().VERCEL_ORG_ID, values().VERCEL_PROJECT_ID, "/usr/bin"]);
     expect(c.env.SOME_TOKEN).toBeUndefined();
     expect(existsSync(c.cwd)).toBe(false);
   });
@@ -256,8 +256,7 @@ describe("install with sign-up off (dist01-run3 S4)", () => {
     w.io.signer = SIGNER.line;
     expect(await main(["install", "--archive", a, "--signature", `${a}.sig`, "--config", configFile(dir), "--operator", "Op", "--report", join(dir, "r.json")], w.io)).toBe(1);
     expect(w.output()).toContain("refused: sign-in: \"Allow new users to sign up\" is off");
-    expect(w.calls.cli).toEqual([]);
-    expect(w.calls.vercel).toEqual([]);
+    expect([w.calls.cli.length, w.calls.vercel.length]).toEqual([0, 0]);   // a call holds the password or the token
     // the refusal comes before apply (dist01-run3-guide-fixes-lows): the database is only read, the first owner is not set and no
     // report is written, so the operator fixes the setting and runs install again on the same project
     expect(w.calls.queries.filter((q) => !/^\s*select\b/i.test(q))).toEqual([]);
