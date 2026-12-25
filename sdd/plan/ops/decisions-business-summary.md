@@ -4292,7 +4292,7 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 - Loại: Bảo mật
 - Trạng thái: Còn hiệu lực
 - Chuyện gì: Các ghi chú tăng cường và một nghi vấn của lần soát ngày 28/11 đã mất, vì nơi lưu báo cáo không còn.
-- Đã quyết: Ngày 26/12 lúc 01:11, bạn chọn "Soát bảo mật lại" (phương án được đề xuất). Một AI soát lại hai phần này trước Gate 2 cuối; ghi chú và nghi vấn được ghi vào hồ sơ. Bạn cài lại công cụ soát trước.
+- Đã quyết: Ngày 26/12 lúc 01:11, bạn chọn "Soát bảo mật lại" (phương án được đề xuất). Một AI soát lại hai phần này trước Gate 2 cuối; ghi chú và nghi vấn được ghi vào hồ sơ. Bạn cài lại công cụ soát trước. Nghi vấn về ứng dụng macOS vẫn chờ bạn thử trên máy Mac (một AI không thử được).
 - Rủi ro: thêm một lần soát, và có thể thêm việc sửa.
 - Nếu muốn đổi: Chấp nhận mất. Lợi: không thêm việc. Hại: có thể còn một điểm yếu chưa ai biết.
 - Nên xem lại: không
