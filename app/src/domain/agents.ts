@@ -50,7 +50,9 @@ export const GRANT_RECORD_KINDS = REQUEST_KINDS.filter((k): k is Exclude<Request
   !(ACT_REQUEST_KINDS as readonly string[]).includes(k));
 
 /** The states of a request (ADR-019 point 2; REQ-INB-03). Only `pending` is open. A request whose subject digest no longer matches,
- *  or whose raiser no longer passes the checks of a new request, is `stale` and cannot be granted. */
+ *  or whose raiser no longer passes the checks of a new request, is `stale` and cannot be granted. A request for a gate is also `stale`
+ *  while the gate refuses its subject because a newer approved revision exists (revision v0.43). A `declined` request of an act kind
+ *  becomes `granted` when its act is recorded later, and its decline record stays (DEC-573). */
 export const REQUEST_STATES = ["pending", "granted", "declined", "withdrawn", "stale"] as const;
 export type RequestState = (typeof REQUEST_STATES)[number];
 export const REQUEST_OPEN_STATES = ["pending"] as const satisfies readonly RequestState[];

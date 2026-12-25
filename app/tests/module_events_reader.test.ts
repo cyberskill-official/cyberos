@@ -133,6 +133,23 @@ describe("a reader module that is off reads nothing (review round 2, L7)", () =>
     expect(await q(`select pg_get_constraintdef(oid) as d from pg_constraint where conname = 'module_switches_module_check'`))
       .toEqual([{ d: "CHECK ((module = ANY (ARRAY['sdd'::text, 'evolve'::text])))" }]);   // the rollback took the mirror away
   });
+  it("a reader that is not entitled is refused entitlement_missing with its reason, never told to be switched on (ADR-018 point 5)", async () => {
+    await withRollback(db, async () => {
+      await db.exec(readersFunction(WITH_PROBE));
+      await probeSwitchable();
+      await setProbe("on");
+      const refusal = async () => { await db.exec("savepoint s"); const e = await read("probe").catch((x: Error) => x); await db.exec("rollback to savepoint s"); return fromPostgres({ message: (e as Error).message }); };
+      await entitleModules(db, ["sdd", "evolve"]);   // the file does not name the reader
+      const missing = await refusal();
+      expect(missing).toMatchObject({ code: "UNPROCESSABLE", reason: "entitlement:entitlement_missing" });
+      expect(missing.message).not.toMatch(/switches it on/);
+      // a file that names it again: the module stays off until S switches it on, so it is the module-off refusal
+      await entitleModules(db, ["sdd", "evolve", "probe"]);
+      expect(await refusal()).toMatchObject({ reason: "module:module_off", module: "probe" });
+      await setProbe("on");
+      expect(await read("probe")).toEqual(await stream(["sdd", "evolve"]));
+    });
+  });
   it("a reader the state function does not know is not switchable, so never off; the permission is checked first", async () => {
     await withRollback(db, async () => {
       await db.exec(readersFunction(WITH_PROBE));

@@ -1,7 +1,9 @@
 // The notice job (T-DAY01-05; spec REQ-DAY-05, REQ-DAY-06, AC-DAY-04, AC-78; ADR-012 points 3 to 7; plan §6 rows DAY-04 and 78),
 // against PGlite with every migration and the in-process SMTP sink, on a fake clock. Synthetic, low-entropy values only.
 import { randomBytes, randomUUID } from "node:crypto";
+import { readdirSync, readFileSync } from "node:fs";
 import net from "node:net";
+import { join } from "node:path";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { mailDigest, noticeMessage, RECORD_RETRY_MS, runNotices, sendNotice, type DigestParams, type NoticeDeps } from "@/domain/notices";
@@ -356,6 +358,96 @@ describe("S switches SDD off during a run (mod01-audit-journey L-4; REQ-MOD-04, 
       expect((await later(w, 26)).sent).toBe(0);
     }
   });
+  /** The mail values changed after their verification: a run sends nothing. */
+  const mismatch = { env: { ...ENV, NOTICE_SMTP_PASSWORD: "changed-and-not-verified" } };
+  const laterWith = (w: Awaited<ReturnType<typeof world>>, hours: number, extra: Partial<NoticeDeps>) => w.run({ now: () => new Date(Date.now() + hours * 3_600_000), ...extra });
+  it("the settings do not match at the first reach after the switch on: the count is kept, nothing is sent, and growth after it is sent when they match (revision v0.43, item H)", async () => {
+    const w = await world();
+    expect((await w.run()).sent).toBe(1);
+    const kept = (await w.kept(U.stephen))!;
+    await setSdd(w, "off"); await w.pending(); await setSdd(w, "on");
+    const first = await laterWith(w, 1, mismatch);
+    expect(first).toMatchObject({ state: "changed_since_verification", sent: 0, reached: 3, complete: true, alerted: false });
+    expect(await w.kept(U.stephen)).toBe(kept + 1);   // the growth of the time off
+    expect(await w.rows()).toHaveLength(1);           // no sent notice is recorded
+    // one time for each person: the next run with the same settings reaches nobody
+    await w.pending();
+    expect(await laterWith(w, 2, mismatch)).toMatchObject({ sent: 0, reached: 0 });
+    expect(await w.kept(U.stephen)).toBe(kept + 1);
+    expect((await later(w, 3)).sent).toBe(1);         // the growth after that reach
+    expect(w.to(EMAIL.stephen)).toBe(2);
+  });
+  it("a run with no switch, or a switch on that recorded no verification, reaches nobody while the settings do not match", async () => {
+    const w = await world();
+    expect(await laterWith(w, 1, mismatch)).toMatchObject({ state: "changed_since_verification", reached: 0, sent: 0 });
+    const v = await world({ verified: false });
+    await setSdd(v, "off"); await setSdd(v, "on"); await v.pending(); await v.verify();
+    expect(await laterWith(v, 1, mismatch)).toMatchObject({ reached: 0, sent: 0 });
+    expect((await later(v, 2)).sent).toBe(1);         // the first run with matching settings sends as ADR-012 point 3 says
+  });
+  it("verified before the switch on and again after it, a person never reached: no notice for the time off (item H, residual 2)", async () => {
+    const w = await world();
+    await setSdd(w, "off"); await setSdd(w, "on"); await w.pending();
+    await w.verify();
+    expect(await later(w, 1)).toMatchObject({ sent: 0, reached: 3 });
+    await w.pending();
+    expect((await later(w, 2)).sent).toBe(1);
+  });
+  it("a person whom a run leaves at its deadline gets the advance at the next run", async () => {
+    const w = await world();
+    await setSdd(w, "off"); await setSdd(w, "on");
+    let t = Date.now() + 3_600_000;
+    const clock = () => new Date(t++);   // each read of the clock is one millisecond later: a deadline of 2 reaches one person
+    const one = await w.run({ ...mismatch, now: clock, deadlineMs: 2 });
+    expect(one).toMatchObject({ complete: false, reached: 1 });
+    t += 3_600_000;
+    const two = await w.run({ ...mismatch, now: clock });
+    expect(two).toMatchObject({ complete: true, reached: 2 });
+    expect(await w.q(`select count(*)::int as n from notice_observations`)).toEqual([{ n: 3 }]);
+  });
+  it("a failed read at the first reach after the switch on records no reach: the next run makes the advance", async () => {
+    const w = await world();
+    await setSdd(w, "off"); await setSdd(w, "on");
+    const base = w.client as unknown as { rpc: (f: string, a: Record<string, unknown>) => Promise<unknown> };
+    const failing = { rpc: async (fn: string, a: Record<string, unknown>) =>
+      fn === "resume_view" && a.p_actor === U.stephen ? { data: null, error: { message: "ERR_NOT_FOUND: test" } } : base.rpc(fn, a) } as unknown as SupabaseClient;
+    await caught(async () => { expect(await runNotices(failing, w.deps({ now: () => new Date(Date.now() + 3_600_000) }))).toMatchObject({ sent: 0, reached: 2, alerted: true }); });
+    expect(await w.kept(U.stephen)).toBeUndefined();
+    expect(await later(w, 2)).toMatchObject({ sent: 0, reached: 3 });
+    expect(w.to(EMAIL.stephen)).toBe(0);
+    expect(await w.kept(U.stephen)).toBeGreaterThan(0);
+  });
+  it("the switch on writes the record; a switch off, and a switch of another module, write none", async () => {
+    for (const verified of [true, false]) {
+      const w = await world({ verified });
+      if (!verified) await w.q(`insert into installation_settings (id, first_owner_email) values (1, 'x@first-owner.example.test')`);   // the row exists without a verification
+      await setSdd(w, "off"); await setSdd(w, "on"); await w.q(`select set_module_state('evolve', 'on', $1, $2)`, [U.stephen, randomUUID()]);
+      expect(await w.q(`select module, state, mail_verified from module_switches order by seq`)).toEqual([
+        { module: "sdd", state: "off", mail_verified: null }, { module: "sdd", state: "on", mail_verified: verified }, { module: "evolve", state: "on", mail_verified: null }]);
+      expect(await w.q(`select mail_verified from module_status('sdd')`)).toEqual([{ mail_verified: verified }]);
+    }
+  });
+  it.each([
+    // the stored verification and the last reach against the switch on, and the record that the migration writes
+    ["before", null, true], ["after", null, false], [null, null, false], ["after", "before", true], ["after", "after", false],
+  ] as const)("the migration's record of an earlier switch on: verified %s, reached %s: %s", async (verified, reached, expected) => {
+    const dir = join(__dirname, "..", "supabase", "migrations");
+    const file = readdirSync(dir).find((x) => x.endsWith("_notice_switch_on.sql"))!;
+    const old = await openLocalAt(String(Number(file.slice(0, 4)) - 1).padStart(4, "0")); const db = old as unknown as Db;
+    try {
+      await seed(db);
+      for (const s of ["off", "on"]) await db.query(`select set_module_state('sdd', $1, $2, $3)`, [s, U.stephen, randomUUID()]);
+      const time = { before: "now() - interval '1 hour'", after: "clock_timestamp() + interval '1 hour'" };
+      if (verified) {
+        await db.query(`select record_mail_verification('h', 587, 'u', 'sender@example.test', $1, $2, $3)`, ["a".repeat(64), "b".repeat(32), JSON.stringify(PARAMS)]);
+        await db.query(`update installation_settings set mail_verified_at = ${time[verified]}`);
+      }
+      if (reached) await db.query(`insert into notice_observations (user_id, last_count, observed_at) values ($1, 0, ${time[reached]})`, [U.stephen]);
+      await db.exec(readFileSync(join(dir, file), "utf8"));
+      expect((await db.query(`select state, mail_verified from module_switches order by seq`)).rows).toEqual([{ state: "off", mail_verified: null }, { state: "on", mail_verified: expected }]);
+      await expect(db.query(`update module_switches set mail_verified = false`)).rejects.toThrow();   // the history is append-only again
+    } finally { await old.close(); }
+  });
   it("a person reached before the switch and admitted again after it gets a notice when their count grew", async () => {
     const w = await world();
     expect((await w.run()).sent).toBe(1);
@@ -532,7 +624,6 @@ describe("configuration (AC-DAY-04, AC-78)", () => {
 });
 
 // review L-3 (DEC-248 clause 1): the outcome codes and the mail states are declared once; the database's check lists equal them
-import { readFileSync } from "node:fs";
 import { NOTICE_RUN_STATES, OUTCOMES } from "@/domain/notices";
 describe("the declared codes equal the database's lists (DEC-248)", () => {
   it("sent_notices.outcome and installation_settings.mail_state", () => {

@@ -115,6 +115,7 @@ describe("who_grants names one person by kind (REQ-INB-04; DEC-456 Q1 and Q3)", 
       ["dangerous_merge", merge(1), projectB, U.stephen],
       ["approved_text_change", { path: "sdd/specs/spec.md", sha256: sha("spec") }, projectB, approverB],
       ["approved_text_change", { path: "sdd/constitution.md", sha256: sha("const"), constitution: true }, projectB, U.stephen],   // Q3
+      ["approved_text_change", { path: "docs/constitution.md", sha256: sha("const-docs"), constitution: true }, projectB, U.stephen],   // revision v0.43, item E
       ["approved_text_change", { path: "sdd/specs/spec.md", sha256: sha("spec"), constitution: false }, projectB, approverB],
       ["approved_text_change", { path: "docs/x.md", sha256: sha("x") }, null, U.stephen],   // no project named: S
       ["open_choice", { question: "Which one?" }, projectB, approverB],
@@ -160,6 +161,7 @@ describe("raise_request: a person or an agent account, a member of the project i
     expect((await raiseAs("agent", "open_choice", { question: "x".repeat(16001) }, null)).status).toBe(422);
     // the constitution's file carries the flag, in one spelling, so it never goes to the approver (DEC-456 Q3; security review)
     for (const subject of [{ path: "sdd/constitution.md", sha256: sha("c") }, { path: "sdd/constitution.md", sha256: sha("c"), constitution: false },
+      { path: "docs/constitution.md", sha256: sha("c") }, { path: "docs/constitution.md", sha256: sha("c"), constitution: false }, { path: "Docs/CONSTITUTION.md", sha256: sha("c") },
       { path: "SDD/Constitution.md", sha256: sha("c") }, { path: " sdd/constitution.md", sha256: sha("c"), constitution: true },
       { path: "sdd/./constitution.md", sha256: sha("c") }, { path: "sdd//constitution.md", sha256: sha("c") }, { path: "/sdd/constitution.md", sha256: sha("c") },
       { path: "sdd/specs/../constitution.md", sha256: sha("c") }, { path: "sdd\\constitution.md", sha256: sha("c") }])

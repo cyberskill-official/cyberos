@@ -24,7 +24,7 @@ export const REQUEST_STATE_WORDS = {
   granted: "Granted",
   declined: "Declined",
   withdrawn: "Withdrawn",
-  stale: "Stale: the subject changed, or the one who asked can no longer ask",
+  stale: "Stale: the subject changed, a newer approved revision replaced it, or the one who asked can no longer ask",
 } as const satisfies Record<RequestState, string>;
 
 export const kindWords = (k: string) => (REQUEST_KIND_WORDS as Record<string, string>)[k] ?? k;
