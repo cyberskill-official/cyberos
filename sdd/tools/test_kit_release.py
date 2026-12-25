@@ -64,12 +64,13 @@ class Release(unittest.TestCase):
 
     def test_each_text_of_the_kit_gives_the_name_spec_driven_delivery(self):   # DEC-331; kit-name-delivery
         def wrong(files): return [(n, m.group(0)) for n, data, _ in files
-                                  for m in re.finditer(r"spec(?:ification)?[-_\s]+driven[-_\s]+(?!(?i:delivery)\b)\w+", data.decode("utf-8"), re.I)]
+                                  for m in re.finditer(r"spec(?:ification)?[-_\s]*driven[-_\s]+\w+", data.decode("utf-8"), re.I)
+                                  if m.group(0) != "Spec-Driven Delivery"]   # the rule of app/tests/name_scan.test.ts
         files = kit_release.members(self.pub, "0.1.0")
         self.assertEqual(wrong(files), [])
         named = [n for n, data, _ in files if b"Spec-Driven Delivery" in data]
         self.assertEqual([n for n in named if "/templates/" in n], ["sdd/tools/templates/AGENTS.md", "sdd/tools/templates/README.md"])
-        for old in ("Spec-Driven Development", "spec driven\ndevelopment", "Specification-driven development"):
+        for old in ("Spec-Driven Development", "spec driven\ndevelopment", "Specification-driven development", "Spec-driven delivery", "spec driven delivery"):
             self.assertEqual(wrong([("seeded.md", old.encode(), False)]), [("seeded.md", old)])
 
     def test_a_release_carries_the_configuration_of_the_notes_that_the_build_gets(self):   # T-NOTE01-03; REQ-NOTE-02, DEC-589
