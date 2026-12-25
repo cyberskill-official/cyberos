@@ -8519,6 +8519,16 @@ begin
     if v_moved and (select kind from users where id = new.user_id) = 'person' and not is_admitted(new.user_id) then
       raise exception 'ERR_UNPROCESSABLE: [god:holder_not_admitted] Only an admitted person is granted GOD. Detail: holder must be an admitted human user' using errcode = 'P0001';
     end if;
+    -- an ended holding becomes live again only for a holder to whom grant_god can grant GOD (0242; REQ-GOD-01). No act sets the two codes aside
+    if old.effective_to is not null and new.effective_to is null then
+      if (select kind from users where id = new.user_id) = 'service' then
+        if not exists (select 1 from service_identities i where i.user_id = new.user_id and i.retired_at is null) then
+          raise exception 'ERR_UNPROCESSABLE: [god:identity_retired] This agent or service identity is retired: it is not granted GOD, and no direction token is made for it. Detail: this service identity is retired' using errcode = 'P0001';
+        end if;
+      elsif not is_admitted(new.user_id) then
+        raise exception 'ERR_UNPROCESSABLE: [god:holder_not_admitted] Only an admitted person is granted GOD. Detail: holder must be an admitted human user' using errcode = 'P0001';
+      end if;
+    end if;
     -- the granter of an identity's holding approved its standing statement (plan §24a, AC-GOD-04; 0187, the review of fc59262e5, M-2)
     if new.granted_by is distinct from old.granted_by and (select kind from users where id = new.user_id) = 'service' then
       raise exception 'ERR_UNPROCESSABLE: [god:standing_statement_missing] A grant of GOD to an agent or service identity needs the standing statement of the risks the organization owner approves with it. Detail: the granter of an identity''s holding is the person who approved its statement, and it does not change' using errcode = 'P0001';
