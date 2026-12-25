@@ -4335,12 +4335,12 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 
 ### DEC-604 - Review các Gate của CyberOS đi qua ứng dụng
 - Loại: Quy tắc
-- Trạng thái: Còn hiệu lực (chờ ba câu hỏi R1 đến R3)
+- Trạng thái: Còn hiệu lực (chờ câu hỏi Q0, rồi R2 và R3)
 - Chuyện gì: Review các Gate của chính CyberOS hiện nằm trên GitHub và trong các file review trong repo.
-- Đã quyết: Ngày 26/12 lúc 01:13, bạn chọn "Chuyển vào ứng dụng ngay" (không phải phương án được đề xuất). Từ Gate 2 tiếp theo, nội dung review đi qua các ô review của ứng dụng. Việc này cần một bản cài chạy thật cho dự án này trước. Kế hoạch và ba câu hỏi cho bạn (bản cài nào, dữ liệu nào, ai làm các bước): sdd/plan/ops/review-in-app-plan-2026-12-26.md. Quy tắc PR trên GitHub giữ nguyên.
+- Đã quyết: Ngày 26/12 lúc 01:13, bạn chọn "Chuyển vào ứng dụng ngay" (không phải phương án được đề xuất). Từ Gate 2 tiếp theo, nội dung review đi qua các ô review của ứng dụng. Việc này cần một bản cài chạy thật cho dự án này trước. Kế hoạch và các câu hỏi cho bạn: sdd/plan/ops/review-in-app-plan-2026-12-26.md. Văn bản tạo một vòng lặp: mọi Gate 2 còn lại chờ review trong ứng dụng, mà bản phát hành đầu tiên lại chờ các Gate 2 đó (DEC-329); câu hỏi Q0 hỏi cách bắt đầu. Quy tắc PR trên GitHub giữ nguyên.
 - Rủi ro: mọi Gate 2 còn lại chờ bản cài và dữ liệu; SDD xong chậm hơn.
 - Nếu muốn đổi: Giữ GitHub và file trong repo. Lợi: không thêm việc. Hại: ứng dụng chưa được dùng thật cho review của chính nó.
-- Nên xem lại: khi trả lời R1 đến R3
+- Nên xem lại: khi trả lời Q0, R2 và R3
 
 ### DEC-605 - Giữ bốn mục cũ
 - Loại: Ghi nhận
