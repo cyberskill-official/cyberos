@@ -1,6 +1,7 @@
 -- T-GOD03-06, revision v0.44 item I (REQ-GOD-03, REQ-GOD-04; plan section 6 row GOD-02). Provisional number.
 -- 1. A GOD change that replaces or empties a value of another act's row, a direction token or a request-log row gets the risk
 --    'auditChange', and its statement warns that the old value is gone. Before, only a delete had a warning on the audit trail.
+--    Its third part does not say that a later act can change the value back: a rule of the record can refuse that act.
 -- 2. The second risk of each standing statement names such a change too. A standing statement that was approved before this migration
 --    stays as it was approved.
 -- No table changes and no stored row changes. A waiting GOD change that gets the warning is stale: its holder proposes it again.
@@ -42,9 +43,13 @@ begin
     ('public.god_statement(uuid, text, text[], text, text, text, jsonb, uuid, boolean, jsonb)',
      $a$  if 'auditLoss' = any(v_risks) then$a$,
      $b$  if 'auditChange' = any(v_risks) then
-    v := v || 'Warning: this act replaces or empties a value in the audit trail: in an override act, a direction token or an entry of the request log. The old value is gone. The override record keeps this statement, which gives the new values, and the fingerprint of the whole row before the change, but no copy of the old value. The way back is a restore from a backup made before this act, or a later act by a person who knows the old value.' || E'\n';
+    v := v || 'Warning: this act replaces or empties a value in the audit trail: in an override act, a direction token or an entry of the request log. The old value is gone. The override record keeps this statement, which gives the new values, and the fingerprint of the whole row before the change, but no copy of the old value. The way back is a restore from a backup made before this act. A later act can write the old value again only when the rules of that record allow it and a person knows the value.' || E'\n';
   end if;
-  if 'auditLoss' = any(v_risks) then$b$)
+  if 'auditLoss' = any(v_risks) then$b$),
+    ('public.god_statement(uuid, text, text[], text, text, text, jsonb, uuid, boolean, jsonb)',
+     $a$         || case when v_ends is null or op.change = 'delete' then op.undo$a$,
+     $b$         || case when p_operation = 'god_change' and 'auditChange' = any(v_risks) then 'The override record keeps no copy of the old value. The warning in part 2 names the way back.' || E'\n'   -- 0249
+                 when v_ends is null or op.change = 'delete' then op.undo$b$)
   ) t(fn, old, new) loop
     v_def := pg_get_functiondef(a.fn::regprocedure);
     if (length(v_def) - length(replace(v_def, a.old, ''))) / length(a.old) <> 1 then

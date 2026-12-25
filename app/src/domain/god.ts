@@ -328,10 +328,13 @@ export const GOD_UNDO_RECORDED = "What the act lets through stays recorded; this
 export const GOD_RISK_TEXT = {
   lockOut: "Warning: this act can lock the organization owner out of the installation. The way back is the installer's owner recovery, which the operator runs. It makes the person it names the only organization owner, and it ends every other holding of the override right.",
   auditLoss: "Warning: this act deletes a part of the audit trail: override acts, direction tokens or entries of the request log. The override record keeps its own entries, each with its statement and fingerprints, but the deleted rows are gone. The way back is a restore from a backup made before this act.",
-  auditChange: "Warning: this act replaces or empties a value in the audit trail: in an override act, a direction token or an entry of the request log. The old value is gone. The override record keeps this statement, which gives the new values, and the fingerprint of the whole row before the change, but no copy of the old value. The way back is a restore from a backup made before this act, or a later act by a person who knows the old value.",
+  auditChange: "Warning: this act replaces or empties a value in the audit trail: in an override act, a direction token or an entry of the request log. The old value is gone. The override record keeps this statement, which gives the new values, and the fingerprint of the whole row before the change, but no copy of the old value. The way back is a restore from a backup made before this act. A later act can write the old value again only when the rules of that record allow it and a person knows the value.",
   approvedAct: "The approval applies the act named as the subject. Each warning below is about that act.",
   standingAdded: "The standing statement of this grant also names the two risks below.",
 } as const;
+/** The line of the third part for a GOD change with the warning auditChange, in the place of the note of god_change, which says that a
+ *  later act can change it back: a rule of the record can refuse that act (migration 0249). */
+export const GOD_AUDIT_CHANGE_UNDO = "The override record keeps no copy of the old value. The warning in part 2 names the way back.";
 /** The lines of the statement of a GOD change or a GOD delete that ends an admission or an identity (REQ-KEY-09, REQ-GOD-04, REQ-GOD-05;
  *  T-GOD02-12): the database's god_end_texts(). god_act_ends() decides from the act which of the two it ends. `effect` is a line of the
  *  second part. `undo` is in the third part, in the place of the note of god_change, which says that a later act can change it back. */

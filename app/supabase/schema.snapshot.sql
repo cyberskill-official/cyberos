@@ -10345,7 +10345,7 @@ begin
   v_ends := god_act_ends(p_operation, p_kind, p_id, p_args);   -- 0245: what ends beyond the subject record
   if v_ends is not null then v := v || (select t.effect from god_end_texts() t where t.ends = v_ends) || E'\n'; end if;
   if 'auditChange' = any(v_risks) then
-    v := v || 'Warning: this act replaces or empties a value in the audit trail: in an override act, a direction token or an entry of the request log. The old value is gone. The override record keeps this statement, which gives the new values, and the fingerprint of the whole row before the change, but no copy of the old value. The way back is a restore from a backup made before this act, or a later act by a person who knows the old value.' || E'\n';
+    v := v || 'Warning: this act replaces or empties a value in the audit trail: in an override act, a direction token or an entry of the request log. The old value is gone. The override record keeps this statement, which gives the new values, and the fingerprint of the whole row before the change, but no copy of the old value. The way back is a restore from a backup made before this act. A later act can write the old value again only when the rules of that record allow it and a person knows the value.' || E'\n';
   end if;
   if 'auditLoss' = any(v_risks) then
     v := v || 'Warning: this act deletes a part of the audit trail: override acts, direction tokens or entries of the request log. The override record keeps its own entries, each with its statement and fingerprints, but the deleted rows are gone. The way back is a restore from a backup made before this act.' || E'\n';
@@ -10397,7 +10397,8 @@ begin
   end if;
 
   v := v || E'\n' || '3. Can it be undone' || E'\n'
-         || case when v_ends is null or op.change = 'delete' then op.undo || E'\n' else '' end   -- the note of god_change says that a later act can change it back
+         || case when p_operation = 'god_change' and 'auditChange' = any(v_risks) then 'The override record keeps no copy of the old value. The warning in part 2 names the way back.' || E'\n'   -- 0249
+                 when v_ends is null or op.change = 'delete' then op.undo || E'\n' else '' end   -- the note of god_change says that a later act can change it back
          || coalesce((select t.undo from god_end_texts() t where t.ends = v_ends) || E'\n', '');
   foreach c in array p_rule_codes loop
     v := v || '- ' || c || ': ' || (select rt.undo from god_rule_texts() rt where rt.code = c) || E'\n';
