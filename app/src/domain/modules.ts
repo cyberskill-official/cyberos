@@ -17,6 +17,7 @@ import { DomainError, fromPostgres } from "@/domain/errors";
 import { isEntitlementState, type EntitlementReason } from "@/domain/entitlement";
 import { TERMS, type Term } from "@/ui/terms";
 import { PROGRESS_STATUSES } from "@/domain/packages";
+import { FINDING_RESOLUTIONS, FINDING_SEVERITIES } from "@/domain/valueSets";
 
 /** A module's state (REQ-MOD-03). No stored switch means the default, which only the database's `module_state` knows (ADR-014 point 2). */
 export const MODULE_STATES = ["on", "off"] as const;
@@ -330,10 +331,10 @@ const SDD: ModuleEntry = {
       inputSchema: input({ revisionId: uuidIn("The package revision."), subjectSha256: shaIn("The SHA-256 of the revision's content, as you read it."), requestId: REQUEST_ID }) },
     { name: "finding_add", kind: "write", method: "POST", route: "/api/v1/submissions/[submissionId]/findings", rights: "admitted",
       summary: "Adds a finding to a delivery version.",
-      inputSchema: input({ submissionId: uuidIn("The delivery version."), submissionSha256: shaIn("The SHA-256 of the delivery version, as you read it."), severity: textIn("How the finding blocks Gate 2.", { enum: ["blocking", "non_blocking"] }), criterionId: textIn("The acceptance criterion the finding is about, if any.", { maxLength: 50 }), text: longTextIn("What you found."), requestId: REQUEST_ID }, ["submissionId", "submissionSha256", "severity", "text", "requestId"]) },
+      inputSchema: input({ submissionId: uuidIn("The delivery version."), submissionSha256: shaIn("The SHA-256 of the delivery version, as you read it."), severity: textIn("How the finding blocks Gate 2.", { enum: [...FINDING_SEVERITIES] }), criterionId: textIn("The acceptance criterion the finding is about, if any.", { maxLength: 50 }), text: longTextIn("What you found."), requestId: REQUEST_ID }, ["submissionId", "submissionSha256", "severity", "text", "requestId"]) },
     { name: "finding_resolve", kind: "write", method: "POST", route: "/api/v1/findings/[findingId]/resolutions", rights: "admitted",
       summary: "Records the resolution of a finding.",
-      inputSchema: input({ findingId: uuidIn("The finding."), status: textIn("The new state of the finding.", { enum: ["resolved", "reopened"] }), rationale: longTextIn("Why."), requestId: REQUEST_ID }) },
+      inputSchema: input({ findingId: uuidIn("The finding."), status: textIn("The new state of the finding.", { enum: [...FINDING_RESOLUTIONS] }), rationale: longTextIn("Why."), requestId: REQUEST_ID }) },
     { name: "progress_report", kind: "write", method: "POST", route: "/api/v1/packages/[packageId]/progress", rights: "admitted",
       summary: "Adds a progress report to a package.",
       inputSchema: input({ packageId: uuidIn("The package."), revisionId: uuidIn("The package revision the report is about, if any."), taskRef: textIn("The task the report is about, if any."), status: textIn("The state of the work.", { enum: PROGRESS_STATUSES }), note: textIn("A note, if any."), requestId: REQUEST_ID }, ["packageId", "status", "requestId"]) },

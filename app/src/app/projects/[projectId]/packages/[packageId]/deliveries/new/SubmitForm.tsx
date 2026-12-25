@@ -11,7 +11,8 @@ import { RunId } from "@/ui/RunId";
 import { RESULTS, parseResultFile, type ResultFill, type StoredResult } from "@/handoff/result";
 import { ZONE, badTimeRefusal, fromZoneInput, when } from "@/ui/ItemList";
 import { PRIMARY } from "@/ui/primary";
-type Decl = { human_id: string; role: "contributor" | "operator"; agent_label: string };
+import type { DeclarationRole } from "@/domain/valueSets";
+type Decl = { human_id: string; role: DeclarationRole; agent_label: string };
 /** A run of the project as run_candidates lists it (0079). */
 export type RunCandidate = { id: string; kind: string; output_commit: string | null; created_at: string; recorded_by: string; out_of_scope_tasks: string[] };
 /** An evidence row of the form. result is "" until the person chooses one (DEC-546). */

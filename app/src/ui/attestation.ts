@@ -1,6 +1,7 @@
 // The statements of the T2 workstation attestation (EVAL-ATTEST-T2, sdd/plan/eval/attestation-T2.md; DEC-019, DEC-020, DEC-083),
 // keyed as the server checks them (attestation_statements, migration 0029; tests/ui/device_attestation.test.ts keeps them equal).
-export type Runtime = "lmstudio" | "ollama";
+import type { Runtime } from "@/domain/valueSets";
+export type { Runtime };
 const COMMON: Array<[string, string]> = [
   ["loopback_only", "The runtime listens on the loopback address only (no serve-on-network, no non-loopback bind)."],
   ["no_cloud_models", "No cloud-routed models are available through the local endpoint (not signed in to a cloud model service; no cloud API key)."],

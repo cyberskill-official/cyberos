@@ -9,6 +9,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { AvailabilityEvent, InferenceRequestResult, JobView, RefusalReason } from "@/domain/inference";
 import type { FailureReason } from "@/domain/connector";
 import type { CloudFailureReason } from "@/domain/providers";
+import type { RefType } from "@/domain/valueSets";
 import { api } from "@/ui/api";
 import { focusLost, useAction } from "@/ui/announce";
 import { aiNextStep, aiRefusalText, allowanceWords, applyRemoval, composeOutcome, fullStop, inferenceSettled, noAnswer, readAnswer, refusalPausedReason, type Resp } from "@/ui/outcomes";
@@ -149,7 +150,7 @@ export function ContextAndRequest({ conversationId, draftId, pausedReason = null
   /** Called once when a followed job completes, so the page reads the stored proposal (REC-AUDIT-005 H3). */
   onProposalReady?: () => void;
 }) {
-  const [refType, setRefType] = useState<"draft" | "object">("draft");
+  const [refType, setRefType] = useState<RefType>("draft");
   const [refId, setRefId] = useState(draftId);
   const unread = initialSelections === null;
   const [unreadSaid, setUnreadSaid] = useState(false);
@@ -235,7 +236,7 @@ export function ContextAndRequest({ conversationId, draftId, pausedReason = null
           state unread after the first render, so a screen reader speaks it; it goes when a read succeeds (review M-3 and R-6 of N2) */}
       <div role="status" data-unread-selections="">{unreadSaid && <p>{UNREAD_SELECTIONS}</p>}</div>
       <div>
-        <select aria-label="Reference type" value={refType} onChange={(e) => setRefType(e.target.value as "draft" | "object")}><option value="draft">draft</option><option value="object">attachment (sha256)</option></select>{" "}
+        <select aria-label="Reference type" value={refType} onChange={(e) => setRefType(e.target.value as RefType)}><option value="draft">draft</option><option value="object">attachment (sha256)</option></select>{" "}
         <input aria-label="Reference (draft id or attachment SHA-256)" value={refId} onChange={(e) => setRefId(e.target.value)} className="app-w-md" />{" "}
         <button disabled={busy || unread} onClick={() => void add()}>Add to the context</button>
       </div>

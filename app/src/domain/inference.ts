@@ -3,6 +3,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { DomainError, fromPostgres } from "./errors";
 import { REQUEST_KEY_REFUSALS } from "./keys";
+import { CONTEXT_REF_TYPES, inSet, type RefType, type RouteClass } from "./valueSets";
 import { ADAPTER_NAMES, adapterOf, cloudEndpointIssue } from "./providers/registry";
 
 async function call<T>(db: SupabaseClient, fn: string, args: Record<string, unknown>): Promise<T> {
@@ -10,9 +11,9 @@ async function call<T>(db: SupabaseClient, fn: string, args: Record<string, unkn
   if (error) throw fromPostgres(error);
   return data as T;
 }
-export type RefType = "draft" | "object";
+export type { RefType };
 export function requireRefType(v: unknown): RefType {
-  if (v !== "draft" && v !== "object") throw new DomainError("UNPROCESSABLE", "refType must be draft or object");
+  if (!inSet(CONTEXT_REF_TYPES, v)) throw new DomainError("UNPROCESSABLE", `refType must be ${CONTEXT_REF_TYPES.join(" or ")}`);
   return v;
 }
 
@@ -88,7 +89,7 @@ export const cancelJob = (db: SupabaseClient, jobId: string, actorId: string, re
 /** The installation's profile catalog for S (0095; REQ-DIST-08, REQ-AI-01): the D-022 conditions text and each profile's state. */
 export type ProfileCatalog = {
   conditions: string; conditions_sha256: string;
-  profiles: Array<{ profile_id: string; name: string; runtime: string; route_class: "local" | "cloud"; model_id: string; paid: boolean; enabled: boolean;
+  profiles: Array<{ profile_id: string; name: string; runtime: string; route_class: RouteClass; model_id: string; paid: boolean; enabled: boolean;
     last_enabled: { at: string; by: string; conditions_sha256: string } | null }>;
 };
 /** S enables or disables one profile. An enable carries the SHA-256 of the D-022 conditions text S confirmed (profile_catalog_view);

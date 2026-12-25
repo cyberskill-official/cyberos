@@ -7,6 +7,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { CurrentQuestion, HistoryItem, OpenProposalStatus, Source } from "@/domain/discovery";
 import type { SaveResult } from "@/domain/drafts";
+import type { AssumptionSetStatus } from "@/domain/valueSets";
 import { ConflictState } from "../../drafts/[draftId]/ConflictState";
 import { ContextAndRequest, type ContextSelection, type OpenJob } from "./ContextAndRequest";
 import { api } from "@/ui/api";
@@ -136,7 +137,7 @@ export function Discovery({ conversationId, draftId, draftVersion, aiState, miss
     const r = await send({ url: `/api/v1/conversations/${conversationId}/assumptions`, key: "assumption-add", body: { text: newA, source: "manual" } });
     if (r.ok) { setNewA(""); await done("Assumption added."); } else s.fail(refused("Assumption not recorded", r));
   });
-  const setAssumption = (id: string, status: "confirmed" | "retracted") => guard(async () => {
+  const setAssumption = (id: string, status: AssumptionSetStatus) => guard(async () => {
     s.begin();
     const r = await send({ url: `/api/v1/assumptions/${id}`, key: `assumption:${id}:${status}`, stateful: true, body: { status }, method: "PATCH" });
     if (r.ok) await done(`Assumption ${status}.`); else s.fail(refused(`Assumption not ${status}`, r));

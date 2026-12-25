@@ -2,6 +2,7 @@
 // (spec §6; C-09/C-11/C-13/C-14; AC-09..14, AC-18). Every write is a transition function.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { DomainError, fromPostgres } from "./errors";
+import type { AuthorizationState, ContributionKind } from "./valueSets";
 
 async function call<T>(db: SupabaseClient, fn: string, args: Record<string, unknown>): Promise<T> {
   const { data, error } = await db.rpc(fn, args);
@@ -23,7 +24,7 @@ export const createPackage = (db: SupabaseClient, a: { projectId: string; title:
   call<{ status: "created"; package_id: string }>(db, "create_package", { p_project: a.projectId, p_title: a.title, p_actor: a.actorId, p_request_id: a.requestId });
 export const createRevision = (db: SupabaseClient, a: { packageId: string; predecessorId: string | null; content: RevisionContent; actorId: string; requestId: string }) =>
   call<{ status: "created"; revision_id: string; rev: number; content_sha256: string }>(db, "create_revision", { p_package: a.packageId, p_predecessor: a.predecessorId, p_content: a.content, p_actor: a.actorId, p_request_id: a.requestId });
-export const declareContribution = (db: SupabaseClient, a: { revisionId: string; humanId: string; kind: "authored" | "applied" | "directed"; agentLabel: string | null; actorId: string; requestId: string }) =>
+export const declareContribution = (db: SupabaseClient, a: { revisionId: string; humanId: string; kind: ContributionKind; agentLabel: string | null; actorId: string; requestId: string }) =>
   call<{ status: "declared"; contribution_id: string }>(db, "declare_contribution", { p_revision: a.revisionId, p_human: a.humanId, p_kind: a.kind, p_agent_label: a.agentLabel, p_actor: a.actorId, p_request_id: a.requestId });
 export const markReady = (db: SupabaseClient, a: { revisionId: string; subjectSha256: string; actorId: string; requestId: string }) =>
   call<{ status: "ready" | "blocked" | "unchanged"; blockers?: string[]; content_sha256?: string }>(db, "mark_ready", { p_revision: a.revisionId, p_subject_sha256: a.subjectSha256, p_actor: a.actorId, p_request_id: a.requestId });
@@ -42,7 +43,7 @@ export const resolveReviewFinding = (db: SupabaseClient, a: { reviewId: string; 
 export const gate1Approve = (db: SupabaseClient, a: { revisionId: string; subjectSha256: string; actorId: string; requestId: string; overrideId?: string | null; rationale?: string | null }) =>
   call<{ status: "approved" | "already_decided"; decision_id: string; revision_id?: string; subject_sha256?: string; superseded_revision_id?: string | null; verdict?: string; actor_id?: string; decided_at?: string; override_id?: string | null; override_rule?: string | null }>(db, "gate1_approve",
     { p_revision: a.revisionId, p_subject_sha256: a.subjectSha256, p_actor: a.actorId, p_request_id: a.requestId, p_override: a.overrideId ?? null, p_rationale: a.rationale ?? null });   // p_override: a recorded GOD override on this exact digest (T-GOD-02)
-export const setAuthorization = (db: SupabaseClient, a: { packageId: string; state: "active" | "paused"; reason: string | null; actorId: string; requestId: string }) =>
+export const setAuthorization = (db: SupabaseClient, a: { packageId: string; state: AuthorizationState; reason: string | null; actorId: string; requestId: string }) =>
   call<{ status: "active" | "paused" }>(db, "set_authorization", { p_package: a.packageId, p_state: a.state, p_reason: a.reason, p_actor: a.actorId, p_request_id: a.requestId });
 /** The progress statuses, declared once for the app: the route validates against this list and the package screen offers it.
  *  The database declares the same set in progress_reports_status_check; tests/value_sets.test.ts pins the two (DEC-248 clause 1). */

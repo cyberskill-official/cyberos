@@ -7,6 +7,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { DomainError, fromPostgres } from "./errors";
+import type { SubjectKind } from "./valueSets";
 import { DIRECTION_TOKEN_MAX_DAYS, DIRECTION_TOKEN_PREFIX, GOD_CODES, GOD_CORRECTION_FIELDS, type DirectionTokenState, type GodActState,
   type GodActApprovalState, type GodActUseState, type GodCorrectionField, type OverrideRule } from "./god";
 
@@ -166,7 +167,7 @@ export async function overrideRuleCodes(db: SupabaseClient, a: { projectId: stri
  *  so such an act could never apply and would stay proposed until its holder cancels it. The check runs only for a current GOD
  *  holder, whom record_override lets read any project's subject (C-06-membership set aside, DEC-437); for anyone else
  *  proposeGodAct refuses with its own code, and nothing about the subject is disclosed (DEC-160). */
-async function overrideSubjectCheck(db: SupabaseClient, a: { projectId: string; subjectKind: "revision" | "delivery"; subjectId: string; subjectSha256: string; actorId: string }) {
+async function overrideSubjectCheck(db: SupabaseClient, a: { projectId: string; subjectKind: SubjectKind; subjectId: string; subjectSha256: string; actorId: string }) {
   if ((await call<boolean>(db, "is_current_god", { p_user: a.actorId })) !== true) return;
   const { data, error } = await db.from(a.subjectKind === "revision" ? "package_revisions" : "submissions").select("project_id, content_sha256")
     .eq("id", a.subjectId).maybeSingle();
@@ -181,7 +182,7 @@ async function overrideSubjectCheck(db: SupabaseClient, a: { projectId: string; 
  *  T-GOD02-04a review round 1, H1): the operation record_override on the project, the rule overridden as the act's rule code, the
  *  subject record, its digest and the rationale as the inputs. The answer is the proposal with the statement; the act's approver
  *  approves it naming the statement's digest (approveGodAct), and only then is the override recorded. */
-export async function proposeOverride(db: SupabaseClient, a: { projectId: string; rule: OverrideRule; subjectKind: "revision" | "delivery"; subjectId: string;
+export async function proposeOverride(db: SupabaseClient, a: { projectId: string; rule: OverrideRule; subjectKind: SubjectKind; subjectId: string;
   subjectSha256: string; rationale: string; actorId: string; requestId: string }) {
   await overrideSubjectCheck(db, a);
   const project = await godSubjectDigest(db, { kind: "projects", id: a.projectId, actorId: a.actorId });
