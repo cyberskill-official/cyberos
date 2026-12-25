@@ -1,6 +1,6 @@
-# Messages and answers of Stephen of 2026-12-26 (evidence for DEC-597 to DEC-605)
+# Messages and answers of Stephen of 2026-12-26 (evidence for DEC-597 to DEC-609)
 
-This file gives Stephen's words exactly as he typed them in the chat of the coordinator session, and the text that he answered, and the questions of two AskUserQuestion calls with their options and his answers. Text is verbatim; nothing is translated or shortened.
+This file gives Stephen's words exactly as he typed them in the chat of the coordinator session, and the text that he answered, and the questions of three AskUserQuestion calls with their options and his answers. Text is verbatim; nothing is translated or shortened.
 
 ## Chat message, typed 00:30:22 +07 (17:30:22 UTC on 2026-12-25): DEC-597
 
@@ -118,3 +118,57 @@ Options:
 
 
 Answer: Giữ cả bốn
+
+## AskUserQuestion toolu_01Haee1NrHUny1aXy3qpxUAS: shown 01:54:55, answered 02:06:31 +07 (18:54:55 and 19:06:31 UTC on 2026-12-25)
+
+Four questions in one call, read from the coordinator session transcript. The questions and the options are the prepared question file word for word.
+
+### Question (Bắt đầu): DEC-606
+
+Bạn chọn đưa review các Gate của CyberOS vào ứng dụng từ Gate 2 tiếp theo (DEC-604). Nhưng văn bản tạo một vòng lặp: mọi Gate 2 còn lại của SDD chờ review trong ứng dụng, mà theo DEC-329 bản phát hành đầu tiên phải có SDD hoàn thiện, tức là đã qua các Gate 2 đó. Bản cài mới từ bản phát hành đầu tiên vì vậy không chứa được review của các Gate 2 này. Bản thật (production), bản thử (staging) và bản phát hành thử đều chờ việc cấp giấy phép (khóa thật) xong. Bạn muốn bắt đầu thế nào?
+
+Options:
+
+- Review trên PR đến khi có bản cài (Recommended): Review của AI vẫn là bình luận trên PR và file trong repo cho đến khi bản cài đầu tiên của dự án CyberOS chạy; từ đó mọi review vào ứng dụng. Lợi: các Gate 2 còn lại không phải chờ; không đổi quy tắc của bản phát hành đầu tiên. Hại: đổi thời điểm của lựa chọn "Chuyển vào ứng dụng ngay"; các Gate 2 của SDD có review nằm ngoài ứng dụng.
+- Giấy phép và bản thật trước: Làm xong việc cấp giấy phép (repo riêng, khóa thật, công cụ ký nhỏ nhất) và đẩy cập nhật lên production trước, rồi review bắt đầu ở đó. Lợi: review vào bản cài thật ngay từ Gate 2 kế tiếp sau đó. Hại: mọi Gate 2 còn lại chờ việc giấy phép và khoảng 150 lần đẩy cập nhật, mỗi lần bạn đồng ý, không quay lại được; lỗi chạm dữ liệu thật.
+- Bản phát hành thử: Cài bản phát hành thử đã đóng băng (thứ tự đã duyệt ở DEC-220 đặt nó trước các Gate 2 cuối) cho dự án CyberOS, với khóa thật, và review các Gate 2 cuối ở đó. Lợi: không đổi quyết định nào; bản cài giống bản khách nhận. Hại: chờ việc cấp giấy phép và bản phát hành thử đóng băng; theo cách chúng tôi hiểu, bản phát hành thử có cả EVOLVE hoàn thiện và đến sau vòng chỉnh giao diện, nên mọi Gate 2 còn lại của SDD cũng chờ EVOLVE.
+- Bản phát hành nhỏ trước: Một bản phát hành đầu tiên chỉ có những gì review cần, trước các Gate 2, cài cho dự án CyberOS. Lợi: review vào một bản cài giống bản khách nhận, không phải chờ EVOLVE. Hại: đổi DEC-329 (bản đầu có SDD và EVOLVE hoàn thiện); vẫn cần việc cấp giấy phép trước; phát hành phần chưa qua Gate 2.
+
+
+Answer: Review trên PR đến khi có bản cài (Recommended)
+
+### Question (Xác nhận máy): DEC-607
+
+Mỗi máy trạm chạy AI gửi một bản xác nhận: máy đó chạy chương trình AI nào, với cấu hình nào. Việc AI trên máy đó chỉ được tính khi bản xác nhận còn hiệu lực. Bạn (chủ tổ chức) thu hồi được bản xác nhận của mọi máy; chủ máy thu hồi được của máy mình. Sau khi thu hồi, máy đó phải xác nhận lại trước khi chạy AI tiếp. Quy tắc bạn chọn ngày 25/12 (DEC-592) chưa nói việc thu hồi này của bạn phải làm trong trình duyệt đã đăng nhập hay không, và hôm nay một thiết bị ghép của bạn làm được việc đó. Bạn chọn cách nào?
+
+Options:
+
+- Chỉ trong trình duyệt (Recommended): Bạn thu hồi bản xác nhận của máy khác chỉ trong trình duyệt đã đăng nhập, giống việc thu hồi thiết bị ghép và việc gỡ thành viên khỏi dự án. Chủ máy vẫn tự thu hồi của máy mình như hôm nay. Lợi: một thiết bị ghép bị lộ không làm ngừng AI trên máy của người khác; quy tắc giống các việc tương tự. Hại: khi có sự cố, bạn phải mở trình duyệt để thu hồi; thêm một việc xây nhỏ.
+- Mọi cách: Việc thu hồi vẫn làm được bằng mọi cách, cả bằng thiết bị ghép, vì nó chỉ lấy bớt quyền, giống việc dừng một máy chạy AI. Lợi: thu hồi nhanh khi có sự cố; không thêm việc xây. Hại: một thiết bị ghép bị lộ làm ngừng được AI trên mọi máy cho đến khi chúng xác nhận lại.
+
+
+Answer: Chỉ trong trình duyệt (Recommended)
+
+### Question (Dữ liệu): DEC-608
+
+Khi review chuyển vào ứng dụng (theo câu "Bắt đầu"), muốn review một Gate 2 trong ứng dụng, ứng dụng cần có gói việc, bản đã duyệt Gate 1 của nó, phiên bản giao hàng và bằng chứng. Văn bản đã duyệt để việc nạp toàn bộ hồ sơ cũ của CyberOS vào ứng dụng ra ngoài bản 1.0 (sau khi phát hành). Đưa dữ liệu nào vào?
+
+Options:
+
+- Chỉ phần review (Recommended): Chỉ đưa vào ứng dụng gói việc, bản duyệt, phiên bản giao hàng và review của Gate đó; hồ sơ trong repo vẫn là bản ghi chính của các Gate. Lợi: không đổi văn bản gốc (baseline). Hại: mỗi gói cần duyệt Gate 1 lại một lần trong ứng dụng cho nội dung bạn đã duyệt; một Gate nằm ở hai nơi.
+- Nạp toàn bộ hồ sơ ngay: Nạp toàn bộ quyết định, công việc và các lần duyệt cũ vào ứng dụng ngay. Lợi: một nơi duy nhất, trong ứng dụng. Hại: phải đổi văn bản gốc (baseline), thêm một bản sửa đổi và một việc xây trước Gate 2 tiếp theo; chậm nhất.
+
+
+Answer: Nạp toàn bộ hồ sơ ngay
+
+### Question (Ai làm): DEC-609
+
+Khi review chuyển vào ứng dụng, ở mỗi Gate có bốn bước: xuất gói cho người review độc lập (một AI, không có tài khoản), tải báo cáo review lên, ghi review vào ứng dụng, rồi ra phán quyết. Văn bản giao các bước này cho người duyệt, tức là bạn. Ai làm ba bước đầu?
+
+Options:
+
+- Bạn làm (Recommended): Bạn đăng nhập và làm cả bốn bước. Lợi: đúng quy tắc đã viết, không cần quyền GOD; phán quyết và review do người giữ, vì bằng chứng do chính các AI làm việc tạo ra thì yếu hơn. Hại: khoảng bốn bước của bạn ở mỗi Gate.
+- AI có GOD làm: Một AI giữ quyền GOD làm ba bước đầu thay bạn, bạn chỉ ra phán quyết. Lợi: một bước của bạn mỗi Gate. Hại: mỗi Gate có một việc dùng quyền GOD, ghi vào hồ sơ GOD; các AI làm ra sản phẩm cũng xử lý review của nó.
+
+
+Answer: Bạn làm (Recommended)

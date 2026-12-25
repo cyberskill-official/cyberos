@@ -2,7 +2,7 @@
 id: OPS-REVIEW-IN-APP-2026-12-26
 title: The reviews of CyberOS's own gates in the application - what "now" needs
 date: 2026-12-26
-status: draft plan for the coordinator and Stephen; no approved file changes by this plan. Section 6 shows a loop in the texts; section 7 has the choices that the texts leave to Stephen, with the coordinator's recommendations; this plan decides none of them.
+status: plan for the coordinator and Stephen; no approved file changes by this plan. Section 6 shows a loop in the texts; section 7 has the choices that the texts leave to Stephen, with the coordinator's recommendations; section 8 gives his answers (DEC-606 to DEC-609), which end the loop. Sections 1 to 7 stay as they were written before the answers.
 derives_from: Stephen's answer "Chuyen vao ung dung ngay" of 2026-12-26 (this branch's decision row; item review-channel); C-36, C-37, C-11; spec REQ-TEAM-03, REQ-TEAM-05, REQ-SRC-07, REQ-J07-01 and the §1 sentence on U-18 A; DEC-307, DEC-322, DEC-389, DEC-513, DEC-540, DEC-571, DEC-575
 owner: Stephen Cheng (the choices and his own steps); Claude (analyst, draft)
 ---
@@ -38,7 +38,7 @@ In every way: sign in with Google as S and approver; create the project (or acce
 
 ## 5. What waits, and what stays on GitHub
 
-- Every remaining Gate 2 waits for this, because the answer applies from the next Gate 2 (the remaining packages: SDD-MOD-01, SDD-KITOFF-01, SDD-GOD-02, SDD-CH-01, SDD-AGT-01, SDD-ENT-01, SDD-NOTE-01 and SDD-INST-01). Each waits for: the installation of Q0 with the migrations of the packages that it shows; the project and its data of R2, the revision of the package included; the delivery with its evidence in the application; the independent review recorded there. Their build does not wait. Section 6 shows that, as the texts stand, the first release cannot be that installation.
+- Before the answers of section 8, our reading was: every remaining Gate 2 waits for this, because the answer applies from the next Gate 2 (the remaining packages: SDD-MOD-01, SDD-KITOFF-01, SDD-GOD-02, SDD-CH-01, SDD-AGT-01, SDD-ENT-01, SDD-NOTE-01 and SDD-INST-01). Each waits for: the installation of Q0 with the migrations of the packages that it shows; the project and its data of R2, the revision of the package included; the delivery with its evidence in the application; the independent review recorded there. Their build does not wait. Section 6 shows that, as the texts stand, the first release cannot be that installation.
 - What stays on GitHub: the pull request rules of C-37 do not change. The independent agent review of each code pull request is still posted on the pull request as a comment under the agent account (DEC-322, DEC-389), and the required check `review-evidence` still reads it there; this is the review of a pull request, not of a gate. Stephen's approval of a dangerous pull request stays on GitHub. The verdict rows stay in decisions.md, and the agent review files stay in the repository until a decision moves them.
 - What moves: the C-36 content of the gate reviews (the independent review of the revision before Gate 1 and of the delivery version before Gate 2).
 
@@ -67,3 +67,14 @@ R2. What data goes in?
 R3. Who does the steps in the application at each gate?
 - You, signed in (the coordinator's recommendation: a gate verdict stays with a person, and Gate 2 evidence that the same agents make is weaker). Lợi: the rules as written; no GOD act. Hại: about four steps of yours at each gate (the export, the upload, the record of the review, the verdict).
 - An agent that holds GOD does the export, the upload and the record for you, and you give the verdict. Lợi: one step of yours at each gate. Hại: a GOD act at each gate, each in the GOD record; the agents that made the work also handle its review.
+
+## 8. Stephen's answers (DEC-606 to DEC-609)
+
+Stephen answered Q0, R2 and R3 in one call; the evidence is sdd/records/evidence/stephen-questions-2026-12-26.md.
+
+- Q0 (DEC-606): way (a). The agent review of each gate stays a comment on the pull request and a review file in the repository until the first installation of CyberOS's own project runs; from then on each gate review goes into the application. So the remaining Gate 2s of SDD (SDD-MOD-01, SDD-KITOFF-01, SDD-GOD-02, SDD-CH-01, SDD-AGT-01, SDD-ENT-01, SDD-NOTE-01 and SDD-INST-01) do not wait for the application, and the loop of section 6 ends. Section 5's first item applies from the first installation, not from the next Gate 2.
+- R2 (DEC-608): the seed load. All the earlier records of CyberOS's own project go into the application, with their original actors and times. Our reading, read with Q0: the load comes before the first gate reviewed in the application, at the first installation of CyberOS's own project; it does not hold the remaining Gate 2s of SDD. It changes baseline U-18 A and D-018 for CyberOS's own records only (a customer installation still starts empty), the sentence of spec section 1 on REQ-SRC-07 steps 4 and 5, and the time of the record move of DEC-307. A revision with its own Gate 1 writes this (item seed-load-revision). The loader of T-READY01-02 (migration 0098) exists; it loads one time only, and nothing builds its bundle from the repository records yet.
+- R3 (DEC-609): Stephen, signed in, does all four steps at each gate. No GOD act does them.
+- The question of item G of revision v0.47 (A-1) in the same call (DEC-607): S revokes the attestation of another person's workstation only in a signed-in browser.
+
+Which installation is the first one stays open: it waits for entitlement-issuer in each way (section 2).

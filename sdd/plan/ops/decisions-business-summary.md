@@ -1,10 +1,10 @@
-# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-605)
+# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-609)
 
 Tài liệu này viết lại các quyết định của dự án bằng ngôn ngữ kinh doanh, để bạn đọc và kiểm tra lại. Bản gốc có hiệu lực là sdd/records/decisions.md. Nếu hai bản khác nhau, bản gốc đúng. Bản này viết theo bản gốc ở commit ee23b8011, với DEC-512 đến DEC-525 thêm sau. Các DEC của các nhánh khác sẽ có số mới và có mục khi các nhánh đó được gộp. Mỗi DEC mới có một mục ở đây (DEC-515). Tài liệu này viết cho Stephen; "bạn" trong tài liệu là Stephen.
 
 Cách đọc: "Quy tắc" thay đổi cách người, agent hoặc sản phẩm hoạt động. "Bảo mật" là một quy tắc thay đổi rủi ro về bí mật, quyền hoặc tài khoản. "Ghi nhận" là kết quả review, phán quyết hoặc sự kiện, không có quy tắc mới. "Kỹ thuật nội bộ" không có ảnh hưởng mà người dùng thấy được. Bạn có thể bỏ qua hai loại sau.
 
-Số lượng: 386 quy tắc, 9 bảo mật, 166 ghi nhận, 44 kỹ thuật nội bộ. 262 mục còn hiệu lực, 216 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
+Số lượng: 389 quy tắc, 10 bảo mật, 166 ghi nhận, 44 kỹ thuật nội bộ. 266 mục còn hiệu lực, 216 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
 
 ## Nên xem lại trước (101 mục)
 
@@ -4335,12 +4335,12 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 
 ### DEC-604 - Review các Gate của CyberOS đi qua ứng dụng
 - Loại: Quy tắc
-- Trạng thái: Còn hiệu lực (chờ câu hỏi Q0, rồi R2 và R3)
+- Trạng thái: Còn hiệu lực (thời điểm do DEC-606 sửa)
 - Chuyện gì: Review các Gate của chính CyberOS hiện nằm trên GitHub và trong các file review trong repo.
 - Đã quyết: Ngày 26/12 lúc 01:13, bạn chọn "Chuyển vào ứng dụng ngay" (không phải phương án được đề xuất). Từ Gate 2 tiếp theo, nội dung review đi qua các ô review của ứng dụng. Việc này cần một bản cài chạy thật cho dự án này trước. Kế hoạch và các câu hỏi cho bạn: sdd/plan/ops/review-in-app-plan-2026-12-26.md. Văn bản tạo một vòng lặp: mọi Gate 2 còn lại chờ review trong ứng dụng, mà bản phát hành đầu tiên lại chờ các Gate 2 đó (DEC-329); câu hỏi Q0 hỏi cách bắt đầu. Quy tắc PR trên GitHub giữ nguyên.
-- Rủi ro: mọi Gate 2 còn lại chờ bản cài và dữ liệu; SDD xong chậm hơn.
+- Rủi ro: trước DEC-606, mọi Gate 2 còn lại chờ bản cài và dữ liệu. Sau DEC-606, review chuyển vào ứng dụng khi bản cài đầu tiên của dự án CyberOS chạy, và các Gate 2 còn lại không chờ.
 - Nếu muốn đổi: Giữ GitHub và file trong repo. Lợi: không thêm việc. Hại: ứng dụng chưa được dùng thật cho review của chính nó.
-- Nên xem lại: khi trả lời Q0, R2 và R3
+- Nên xem lại: không (đã trả lời ở DEC-606 đến DEC-609)
 
 ### DEC-605 - Giữ bốn mục cũ
 - Loại: Ghi nhận
@@ -4349,4 +4349,40 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 - Đã quyết: Ngày 26/12 lúc 01:13, bạn chọn "Giữ cả bốn" (không phải phương án được đề xuất). Cả bốn mục vẫn mở.
 - Rủi ro: danh sách việc mở dài, và chúng có thể làm chậm Gate 2 cuối.
 - Nếu muốn đổi: Đóng 2 và 4, (3) sau. Lợi: danh sách ngắn hơn. Hại: nếu CI vẫn chậm, phải mở lại việc tăng tốc.
+- Nên xem lại: không
+
+### DEC-606 - Review trên PR đến khi có bản cài
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Văn bản tạo một vòng lặp: mọi Gate 2 còn lại chờ review trong ứng dụng, mà bản phát hành đầu tiên lại chờ các Gate 2 đó.
+- Đã quyết: Ngày 26/12 lúc 02:06, bạn chọn "Review trên PR đến khi có bản cài" (phương án được đề xuất). Review của AI vẫn là bình luận trên PR và file trong repo cho đến khi bản cài đầu tiên của dự án CyberOS chạy; từ đó mọi review vào ứng dụng. Các Gate 2 còn lại của SDD không chờ.
+- Rủi ro: các Gate 2 của SDD có review nằm ngoài ứng dụng.
+- Nếu muốn đổi: Làm xong việc cấp giấy phép và đẩy cập nhật lên production trước. Lợi: review vào bản cài thật sớm hơn. Hại: mọi Gate 2 còn lại chờ việc giấy phép và khoảng 150 lần đẩy cập nhật.
+- Nên xem lại: khi bản cài đầu tiên của dự án CyberOS chạy
+
+### DEC-607 - Thu hồi xác nhận máy chỉ trong trình duyệt
+- Loại: Bảo mật
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Bạn thu hồi được bản xác nhận của mọi máy chạy AI, và hôm nay một thiết bị ghép của bạn cũng làm được việc đó.
+- Đã quyết: Ngày 26/12 lúc 02:06, bạn chọn "Chỉ trong trình duyệt" (phương án được đề xuất). Bạn thu hồi bản xác nhận của máy khác chỉ trong trình duyệt đã đăng nhập. Chủ máy vẫn tự thu hồi của máy mình. Bản sửa đổi v0.47 đã viết như vậy; việc xây nhỏ đến sau Gate 1 của nó.
+- Rủi ro: khi có sự cố, bạn phải mở trình duyệt để thu hồi.
+- Nếu muốn đổi: Cho thu hồi bằng mọi cách. Lợi: thu hồi nhanh hơn. Hại: một thiết bị ghép bị lộ làm ngừng được AI trên mọi máy.
+- Nên xem lại: không
+
+### DEC-608 - Nạp toàn bộ hồ sơ cũ của CyberOS vào ứng dụng
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực (chờ bản sửa đổi riêng và Gate 1 của nó)
+- Chuyện gì: Để review một Gate trong ứng dụng, ứng dụng cần gói việc, bản đã duyệt, phiên bản giao hàng và bằng chứng. Văn bản đã duyệt để việc nạp toàn bộ hồ sơ cũ ra ngoài bản 1.0.
+- Đã quyết: Ngày 26/12 lúc 02:06, bạn chọn "Nạp toàn bộ hồ sơ ngay" (không phải phương án được đề xuất). Toàn bộ quyết định, công việc và các lần duyệt cũ, với người và thời điểm gốc, vào ứng dụng. Theo cách chúng tôi hiểu, việc nạp đến trước Gate đầu tiên được review trong ứng dụng, tức là ở bản cài đầu tiên của dự án CyberOS, và các Gate 2 còn lại của SDD không chờ. Bản cài của khách vẫn bắt đầu trống.
+- Rủi ro: cần đổi văn bản gốc (baseline), một bản sửa đổi và một việc xây trước bản cài đầu tiên của dự án CyberOS.
+- Nếu muốn đổi: Chỉ đưa phần review vào. Lợi: không đổi văn bản gốc. Hại: mỗi gói cần duyệt Gate 1 lại trong ứng dụng; một Gate nằm ở hai nơi.
+- Nên xem lại: khi duyệt Gate 1 của bản sửa đổi về việc nạp
+
+### DEC-609 - Bạn làm cả bốn bước của mỗi Gate trong ứng dụng
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Ở mỗi Gate trong ứng dụng có bốn bước: xuất gói cho người review độc lập, tải báo cáo lên, ghi review, rồi ra phán quyết.
+- Đã quyết: Ngày 26/12 lúc 02:06, bạn chọn "Bạn làm" (phương án được đề xuất). Bạn đăng nhập và làm cả bốn bước; không dùng quyền GOD cho việc này.
+- Rủi ro: khoảng bốn bước của bạn ở mỗi Gate.
+- Nếu muốn đổi: Một AI giữ quyền GOD làm ba bước đầu. Lợi: một bước của bạn mỗi Gate. Hại: các AI làm ra sản phẩm cũng xử lý review của nó.
 - Nên xem lại: không
