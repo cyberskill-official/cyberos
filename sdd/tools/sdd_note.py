@@ -71,13 +71,15 @@ SECTIONS = ("Problem", "Proposal", "Evidence")
 MODULE_RE = re.compile(r"[a-z][a-z0-9_]*")
 VERSION_RE = re.compile(r"[0-9A-Za-z][0-9A-Za-z.+-]*")
 # The characters that can hide or reorder text in a terminal or on an issue page: the control characters without the tab and the
-# ends of a line, the direction embeddings, overrides and isolates, and the tag characters, which nobody can see. The marks
+# ends of a line, the line separator U+2028 and the paragraph separator U+2029 (nobody types them, a screen can show nothing for
+# them, and a key can hide in them), the direction embeddings, overrides and isolates, and the tag characters, which nobody can see. The marks
 # U+200E, U+200F and U+061C are permitted: right-to-left languages need them, and they hide no text. The application has the
 # same list; app/tests/support/note_hiding_cases.json holds the cases for both sides.
-HIDING = re.compile("[\x00-\x08\x0b-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069\U000e0000-\U000e007f]")
+HIDING = re.compile("[\x00-\x08\x0b-\x1f\x7f-\x9f\u2028-\u202e\u2066-\u2069\U000e0000-\U000e007f]")
 # The permitted characters that draw nothing: the default-ignorable characters of Unicode that HIDING does not have, and the
 # annotation characters. The ranges are explicit, because Python, JavaScript and SQL have different versions of Unicode.
-# note_unseen_cases.json holds them and the cases for both sides. U+2028 and U+2029 are white space here (SPACES).
+# note_unseen_cases.json holds them and the cases for both sides. U+2028 and U+2029 are refused in a note (HIDING); in a project
+# file they are white space (SPACES).
 UNSEEN = re.compile("[\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180b-\u180f\u200b-\u200f\u2060-\u2065\u206a-\u206f\u3164\ufe00-\ufe0f"
                     "\ufeff\uffa0\ufff0-\ufffb\U0001bca0-\U0001bca3\U0001d173-\U0001d17a\U000e0080-\U000e0fff]")
 # Refusal codes, declared once: every refusal names one of them in its first line.

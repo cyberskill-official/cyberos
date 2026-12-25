@@ -194,7 +194,7 @@ class Notes(unittest.TestCase):
         path = self.note(problem="A short one Acme pays\nand more", by="Kit Tester")
         text = path.read_text(encoding="utf-8")
         with unittest.mock.patch.object(sdd_note, "secret_flags", lambda t: []):
-            for old, new, said in (("Acme pays", "\x1b[8mAcme pays\x1b[28m", "line 11 U+001B"), ("Acme", "\u202eAcme", "line 11 U+202E"),
+            for old, new, said in (("Acme pays", "\x1b[8mAcme pays\x1b[28m", "line 11 U+001B"), ("Acme", "\u202eAcme", "line 11 U+202E"), ("Acme", "Ac\u2028me\u2029", "line 11 U+2028, line 11 U+2029"),
                                    ("Kit Tester", "Kit\bTester", "line 6 U+0008"), ("and more", "and\u2066 more\U000e0041", "line 12 U+2066, line 12 U+E0041")):
                 with self.subTest(said):
                     path.write_text(text.replace(old, new), encoding="utf-8")
@@ -357,6 +357,8 @@ class Notes(unittest.TestCase):
         self.assertEqual([c for _, c in self.flags(self.note(problem=OWN_LINE))], ["project-content"], "sdd/tools/ is the project's here")
 
     def test_a_flag_names_the_line_that_the_preview_shows(self):   # NO-8 c
+        # each character that only str.splitlines() reads as an end of a line is refused in a note: the refusal is off here
+        off = unittest.mock.patch.object(sdd_note, "HIDING", re.compile("(?!)")); off.start(); self.addCleanup(off.stop)
         path = self.note(problem=f"one\u2028two\u2029three\n{PLAN_LINE}")
         with unittest.mock.patch.object(sdd_note, "secret_flags", lambda t: []):
             text = sdd_note.preview(self.root, [path])["text"]
