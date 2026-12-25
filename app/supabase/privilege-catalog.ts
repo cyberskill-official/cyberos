@@ -383,6 +383,8 @@ export const NO_CLIENT_ACCESS: readonly NoClientEntry[] = [
     reason: "the trigger function that records an act's subject project on its insert" },
   { kind: "function", object: "public.god_entry_project(god_record)", since: "0149",
     reason: "the project an entry's subject is in, through its act, a correction's cited entry or a carried override; called only by database functions" },
+  { kind: "function", object: "public.god_entry_subject_project(god_record)", since: "0246",
+    reason: "the project of an entry's subject when the entry is written (T-GOD02-13); called only by append_god_entry" },
   { kind: "function", object: "public.god_entry_json(god_record)", since: "0149",
     reason: "one entry as the readers get it, with the names it names; called only by database functions" },
   { kind: "function", object: "public.god_record_view(uuid, text)", since: "0149",
