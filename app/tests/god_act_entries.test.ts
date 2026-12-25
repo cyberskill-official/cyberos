@@ -116,6 +116,28 @@ describe.skipIf(REMOTE)("an entry that a GOD act makes names the act's approver 
     expect((await i.xq<{ entry_kind: string; approver_id: string }>(`select entry_kind, approver_id from god_record where seq > $1 and entry_kind = 'correction'`, [seq])))
       .toEqual([{ entry_kind: "correction", approver_id: first.id }]);
   });
+  // tasks v0.44 names both kinds of agent for each function: these are the pairs that the cases above leave out
+  it("a directed agent's act of grant_god, rotate_service_credential, retire_service_identity and correct_god_entry names its person; an unattended agent's end_admission names the person who granted it", async () => {
+    i = await installation();
+    const { first, person, directed, unattended } = i;
+    const other = await i.signedIn("other");
+    const spare = (await i.xr("register_service_identity", ["Spare", person.id, true, later(86_400_000), sha(randomUUID()), first.id, rid()])).identity_id as string;
+    await i.xr("grant_god", [spare, "Standing statement: spare (R-54).", first.id, rid(), "session"]);
+    const IDENTITY = ["god:not_owner", "core:not_owner", "god:session_only", "channel:approval_needs_session"];
+    const here = (await i.xq<{ id: string }>(`select god_installation_id()::text as id`))[0].id;
+    const cases: Array<[string, string, string[], string, string, Json, string, string]> = [
+      [directed, "grant_god", ["god:not_owner", "god:session_only"], "users", other.id, {}, "grant", person.id],
+      [directed, "rotate_service_credential", IDENTITY, "service_identities", spare, { p_expires_at: later(86_400_000), p_credential_sha256: sha(randomUUID()) }, "credential", person.id],
+      [directed, "retire_service_identity", IDENTITY, "service_identities", spare, {}, "revocation", person.id],
+      [directed, "correct_god_entry", ["god:not_corrector", "god:session_only"], "installation", here, { p_seq: await i.head(), p_reason: "The drill corrects an entry.", p_fields: { operation: "grant_god" } }, "correction", person.id],
+      [unattended, "end_admission", ["god:not_owner", "core:not_owner", "channel:approval_needs_session"], "users", other.id, { p_reason: "Left" }, "revocation", first.id],
+    ];
+    for (const [agent, op, codes, kind, id, args, entry, approver] of cases) {
+      const seq = await i.head();
+      expect(await i.act(agent, op, codes, kind, id, args), op).toMatchObject({ status: "applied", approved_by: approver });
+      expect((await i.entries(seq)).map((e) => [e.entry_kind, e.approver_id]), op).toEqual([[entry, approver]]);
+    }
+  });
   // the review of 50bfeead3, L-6: the holding triggers read the approver by the same helper, and keep no copy of the rule
   it("the holding triggers read the approver by god_entry_approver", async () => {
     i = await installation();

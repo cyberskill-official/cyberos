@@ -177,6 +177,20 @@ describe("create_direction_token with a used act (REQ-GOD-11, REQ-GOD-09)", () =
         .toMatch(/\[core:input_shape\]/);
     });
   });
+  // tasks v0.44: approval_needs_session of revoke_direction_token is set aside by the act that runs it, not by a used act
+  it("a GOD act that runs revoke_direction_token sets its channel refusal aside; a bearer's own call is refused, and the token stays valid", async () => {
+    await withRollback(db, async () => {
+      const t = (await rpc("create_direction_token", [identity, "s-9", later(DAY), sha("t9"), U.stephen, rid()])).token_id as string;
+      const state9 = async () => (await q<{ s: string }>(`select direction_token_state($1) as s`, [t]))[0].s;
+      expect(await refused(() => rpc("revoke_direction_token", [t, U.stephen, rid(), "paired"]))).toMatch(NEEDS_SESSION);
+      expect(await state9()).toBe("valid");
+      const d = await rpc("god_subject_digest", ["god_direction_tokens", t, holder(), "revoke_direction_token", "{}"]);
+      const p = await rpc("propose_god_act", ["revoke_direction_token", JSON.stringify(["channel:approval_needs_session", "god:not_token_revoker"]), "god_direction_tokens", t,
+        d.subject_sha256, "{}", null, null, holder(), rid()]);
+      expect(await rpc("approve_god_act", [p.act_id, p.statement_sha256, holder(), rid()])).toMatchObject({ status: "applied", result: { status: "revoked", token_id: t } });
+      expect(await state9()).toBe("revoked");
+    });
+  });
   // the review of 50bfeead3, M-2: the helpers of revision v0.30 run only inside the functions that call them. No role runs them.
   it("the new helpers of migrations 0201, 0202 and 0205 have no EXECUTE for anon, authenticated or service_role", async () => {
     const fns = ["god_used_act_operations()", "god_act_operations()", "god_direction_token_subject_sha256(uuid, text)",
