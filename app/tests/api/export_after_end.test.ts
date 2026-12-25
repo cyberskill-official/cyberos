@@ -17,6 +17,7 @@ vi.mock("@/db/server", () => serverMock());
 vi.mock("next/navigation", async (orig) => ({ ...(await orig<object>()), useRouter: () => ({ refresh: () => undefined, push: () => undefined }) }));
 import * as Exports from "@/app/api/v1/exports/route";
 import AdminPage from "@/app/admin/page";
+import { ARCHIVE_HAS } from "@/app/admin/ExportAfterEnd";
 
 const { renderToStaticMarkup } = createRequire(import.meta.url)("react-dom/server") as { renderToStaticMarkup: (el: ReactElement) => string };
 const f = teamFixtures(() => state.db!);
@@ -77,7 +78,7 @@ describe("while SDD is not entitled", () => {
     expect(l.projects.map((p) => [p.project_id, p.name, p.last_exported_at])).toEqual([[state.project, "First project", null], [other, "Other project", null]]);
     const html = await panel();
     expect(html).toContain("<h2>Export your projects</h2>");
-    for (const n of ["First project", "Other project"]) expect(html).toContain(`aria-label="Export ${n}"`);
+    for (const n of ["First project", "Other project"]) expect(html).toContain(`aria-label="Export this project: ${n}"`);
     expect(html.match(/not exported by you yet/g)).toHaveLength(2);
   });
   it("the owner exports a project they are not a member of: the complete records, one row in the export log and one in the request log", async () => {
@@ -88,6 +89,11 @@ describe("while SDD is not entitled", () => {
     const records = r.body.manifest.records as Array<{ type: string; id: string; path: string; sha256: string }>;
     expect(records.map((x) => x.type).sort()).toEqual(["decision", "package_revision", "review"]);
     for (const x of records) expect((await q<{ s: string }>(`select canonical_sha256($1::jsonb) as s`, [JSON.stringify(r.body.files[x.path])]))[0].s, x.path).toBe(x.sha256);
+    // the types of the archive, as the text of the screen and of the guide names them; a change here changes both texts
+    const source = (await q<{ s: string }>(`select pg_get_functiondef('export_project_archive(uuid, uuid, uuid)'::regprocedure) as s`))[0].s;
+    const types = [...source.matchAll(/'type', '(\w+)'/g)].map((m) => m[1].replaceAll("_", " "));
+    expect(types.sort()).toEqual(["decision", "draft version", "independent review", "package revision", "review"]);
+    for (const t of types) expect(ARCHIVE_HAS, t).toContain(`${t}s`);
     const rows = await exportsOf(other);
     expect(rows).toHaveLength(before + 1);
     expect(rows.at(-1)).toEqual({ id: made.export_id, created_by: U.stephen, kind: "project-archive" });
