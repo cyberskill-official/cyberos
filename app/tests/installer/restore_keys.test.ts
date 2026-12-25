@@ -3,6 +3,7 @@
 // export_excluded_tables(), and an export that holds that table is refused); and the restore procedure for a platform backup — a
 // database restored with its key rows — deletes them with `keys reset --cause restored` before the application serves, each
 // removal recorded with the cause restored. PGlite with every migration applied stands in for the databases.
+import { testDir } from "../support/test_dir";
 import { randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -14,12 +15,9 @@ import { dirSource, restoreExport } from "../../installer/restore-export.mjs";
 import { openLocal, seed, U, openRestoreTarget } from "../db";
 import { installed } from "./_installed";
 import { configFile, tmp, values, world } from "./_world";
-import { mkdtempSync as mkdtempPending } from "node:fs";
-import { tmpdir as tmpdirPending } from "node:os";
-import { join as joinPending } from "node:path";
 /** The restore's target in the tests: an identity as one derived from a project reference, and a directory of its own for the
  *  pending receipt file (revision v0.26.4 reading 2). */
-const RESTORE_TARGET = () => ({ identity: "0123456789abcdef", pendingDir: mkdtempPending(joinPending(tmpdirPending(), "god-pending-")) });
+const RESTORE_TARGET = () => ({ identity: "0123456789abcdef", pendingDir: testDir("god-pending-") });
 
 type Q = { query<T = Record<string, unknown>>(sql: string, p?: unknown[]): Promise<{ rows: T[] }> };
 async function withKeys(db: Q) {
