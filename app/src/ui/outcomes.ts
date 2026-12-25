@@ -2,7 +2,7 @@
 // shared by client components and server pages, so each state is tested without a browser. Refusals are worded by @/ui/refusal
 // (T-PILOT01-09, AC-55): one sentence saying what to do, the code in a detail.
 import type { ReactNode } from "react";
-import { idUsedAgain, refusal, resultUnknown } from "@/ui/refusal";
+import { ENDED_TEXT_KEPT, idUsedAgain, refusal, resultUnknown } from "@/ui/refusal";
 import type { InferenceAllowance } from "@/domain/inference";
 
 // ---------- AI unavailable states (F-055) ----------
@@ -62,7 +62,7 @@ export function gate2Refusal(r: Resp, cited: string, current: string | null): Ga
     const d = r.data;
     return { kind: "decided", message: `Already decided: ${field(d, "verdict") ?? "decided"} by the project approver at ${field(d, "decided_at") ?? "an earlier time"}. Retries manufacture nothing.` };
   }
-  return { kind: "message", message: refusal(r, "Not accepted: ") };
+  return { kind: "message", message: refusal(r, "Not accepted: ", "", { ended: ENDED_TEXT_KEPT }) };
 }
 
 // ---------- responses the client must classify before rendering (F-056) ----------
@@ -81,10 +81,12 @@ function isCaptured(d: unknown): boolean {
 }
 
 export function composeOutcome<T = unknown>(r: Resp): { kind: "result"; result: T } | { kind: "message"; message: ReactNode } {
-  if (!r) return { kind: "message", message: refusal(r, "Not sent: ", " Your text is still here.") };
+  // the words for a session that ended say that the text stays, so the tail is not necessary there
+  const message = refusal(r, "Not sent: ", r?.status === 401 ? "" : " Your text is still here.", { ended: ENDED_TEXT_KEPT });
+  if (!r) return { kind: "message", message };
   if (r.status === 409 && !idUsedAgain(r)) return { kind: "message", message: "An AI request for this conversation is already waiting or running." };
   if ([202, 402, 423].includes(r.status) && isCaptured(r.data)) return { kind: "result", result: r.data as T };
-  return { kind: "message", message: refusal(r, "Not sent: ", " Your text is still here.") };
+  return { kind: "message", message };
 }
 
 /** Did the server record an AI request under its request id? A success, or a refusal it captured (402 cap, 423 paused or no key:
@@ -290,3 +292,25 @@ export function allowanceWords(a: InferenceAllowance): string {
  *  staged upload's own path (project, SHA-256, upload id). The PUT does not overwrite (`x-upsert: false`). A 409 means that the
  *  bytes are at the path. The bind measures them. So after a 409 the form goes on to bind. */
 export const putStored = (r: { ok: boolean; status: number }) => r.ok || r.status === 409;
+
+/** The codes of a refusal that is only about the input: the form shows the state correctly, and the person corrects the form. Each
+ *  code of the declarations that is not here tells of the state (tests/ui/refused_controls.test.ts names the side of each code). */
+export const INPUT_CODES: readonly string[] = ["core:catalog_entry_incomplete", "core:estimate_not_cloud", "core:evaluation_missing", "core:input_shape",
+  "core:member_keys_cloud_only", "core:tier_not_allowed", "core:workstation_route_local", "core:workstation_runtime", "god:standing_statement_missing",
+  "god:statement_not_for_person", "sdd:input_shape", "sdd:provenance_missing"];
+/** Whether the page is read again after a refusal (DEC-248 clause 4). The answer is yes for each refusal of the server, except those
+ *  below. A read too many does no harm, because typed text stays while the person can still use the page. A read too few leaves a false
+ *  state on the screen. So a code that nobody named here, or a refusal with no code, reads the page again. The exceptions:
+ *  - A code of INPUT_CODES, and a request id used again (409): they say nothing of the state.
+ *  - 401, the session ended. The new page would be the sign-in screen, and the typed text would be lost. A form that
+ *    keeps its text says so, and says how to go on (ui/refusal.tsx ENDED_TEXT_KEPT). Each other refusal says only: sign in again.
+ *  - No answer that the screen can read (noAnswer: also a fault of the server, 5xx). It is not a refusal. One 503 is a refusal: a maintenance window is open. */
+export const pageStateMoved = (r: { status?: number; data?: unknown } | null): boolean => {
+  if (!r || idUsedAgain(r) || r.status === 401) return false;
+  const reason = (r.data as { reason?: unknown } | null | undefined)?.reason;
+  if (typeof reason === "string" && INPUT_CODES.includes(reason)) return false;
+  return reason === "core:maintenance" || !noAnswer(r);
+};
+/** The person chosen in a list, or none when the list of the page as it is read again does not hold that person. The form then asks for
+ *  a choice, so it never sends a person whom nobody chose. */
+export const stillListed = (chosen: string, people: ReadonlyArray<{ user_id: string }>): string => (people.some((p) => p.user_id === chosen) ? chosen : "");

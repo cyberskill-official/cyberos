@@ -73,7 +73,7 @@ describe("each runner: its state, its work and its spending against its caps (RE
     const r = runner("working", { agent_account: "a1", profile_id: "p1", daily_cap_usd: 10, monthly_cap_usd: 100 });
     expect(runnerFormFor(r)).toEqual({ profile: "p1", daily: "10", monthly: "100" });
     expect(runnerFormFor(undefined)).toEqual({ profile: "", daily: "", monthly: "" });
-    const h = html(createElement(RunnerSet, { accounts: [{ id: "a1", name: "Build agent" }], runners: [r],
+    const h = html(createElement(RunnerSet, { states: { sdd: "on" }, accounts: [{ id: "a1", name: "Build agent" }], runners: [r],
       profiles: [{ id: "p1", name: "Local model", enabled: true }] }));
     expect(h).toMatch(/<option value="p1" selected="">Local model<\/option>/);
     expect(h).toContain('value="10"'); expect(h).toContain('value="100"');
@@ -118,7 +118,7 @@ describe("the stop switch and S's caps (REQ-RUN-03, REQ-RUN-04, REQ-RUN-07; REQ-
     expect(owner).not.toContain("Set the stop switch");
   });
   it("S's form sends both caps and the profile with the confirmation; no profile sends null", () => {
-    const h = html(createElement(RunnerSet, { accounts: [{ id: "a1", name: "Build agent" }], profiles: [{ id: "p1", name: "Local model", enabled: true },
+    const h = html(createElement(RunnerSet, { states: { sdd: "on" }, accounts: [{ id: "a1", name: "Build agent" }], profiles: [{ id: "p1", name: "Local model", enabled: true },
       { id: "p2", name: "Cloud model", enabled: false }], runners: [] }));
     expect(h).toContain("Daily cap in USD");
     expect(h).toContain("Monthly cap in USD");
@@ -128,7 +128,7 @@ describe("the stop switch and S's caps (REQ-RUN-03, REQ-RUN-04, REQ-RUN-07; REQ-
       .toEqual({ agentAccount: "a1", name: "R", profileId: "p1", dailyCapUsd: 5, monthlyCapUsd: 50, providerLimitConfirmed: true });
     expect(runnerBody({ agentAccount: "a1", name: "R", profileId: "", daily: "5", monthly: "50", confirmed: false }).profileId).toBeNull();
     // S registers an agent account on the Organization screen (REQ-GOD-02); the first use of the term links to help (REQ-DAY-08)
-    const none = html(createElement(RunnerSet, { accounts: [], profiles: [], runners: [] }));
+    const none = html(createElement(RunnerSet, { states: { sdd: "on" }, accounts: [], profiles: [], runners: [] }));
     expect(none).toContain("No agent account is registered. Register one on the ");
     expect(none).toMatch(/<a [^>]*href="\/help#term-organization"[^>]*>Organization<\/a> screen first\./);
   });

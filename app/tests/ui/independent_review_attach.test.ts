@@ -51,11 +51,13 @@ const report = () => h.slots.find((s): s is { state: string } => !!s && typeof s
 const recordButton = (tree: ReactElement) => elements(tree).find((e) => e.type === "button" && text(e.props.children as ReactNode).startsWith("Record the independent review"))!;
 const statusText = (tree: ReactElement) => text(elements(tree).find((e) => e.props.role === "status")?.props.children as ReactNode);
 /** Pick a file in the report input. Wait until the handler shows its result, then until the area is no longer busy. */
-async function pick(bytes: string) {
+async function pick(bytes: string): Promise<{ value: string }> {
+  const box = { value: "report.txt", files: [new File([bytes], "report.txt", { type: "text/plain" })] };
   const input = elements(render()).find((e) => e.type === "input" && e.props.type === "file")!;
-  (input.props.onChange as (e: unknown) => void)({ target: { files: [new File([bytes], "report.txt", { type: "text/plain" })] } });
+  (input.props.onChange as (e: unknown) => void)({ target: box });
   await vi.waitFor(() => { const t = render(); expect(alertText(t) + statusText(t)).not.toBe(""); });
   await vi.waitFor(() => expect(elements(render()).find((e) => e.type === "input" && e.props.type === "file")!.props.disabled).toBe(false));
+  return box;
 }
 
 beforeEach(() => {
@@ -84,12 +86,33 @@ describe("a file already bound by another upload is refused by the form (REQ-TEA
   it("already_bound with the person's own upload id: the report is bound to that upload and no alert shows", async () => {
     const own = "33333333-3333-4333-8333-333333333333";
     api.mockResolvedValueOnce({ ok: true, status: 200, data: { status: "already_bound", project_id: PROJECT, sha256: "b".repeat(64), upload_id: own } });
-    await pick("synthetic report bound by the approver\n");
+    expect((await pick("synthetic report bound by the approver\n")).value).toBe("report.txt");
     expect(api).toHaveBeenCalledTimes(1);
     expect(fetch).not.toHaveBeenCalled();
     expect(report()).toMatchObject({ state: "bound", uploadId: own });
     const tree = render();
     expect(alertText(tree)).toBe("");
     expect(statusText(tree)).toBe("Report already in this project and verified; this review uses it.");
+  });
+  it("the session ended: the alert says to choose the file again, and the input is empty, so the same file gives a change", async () => {
+    api.mockResolvedValueOnce({ ok: false, status: 401, data: { error: "UNAUTHENTICATED", message: "session ended; sign in again" } });
+    const box = await pick("synthetic report\n");
+    expect(alertText(render())).toContain("Report not attached: Session ended; sign in again in another tab, then choose the file again. What you typed stays here."); expect(alertText(render())).not.toContain("press the button");
+    expect(box.value).toBe(""); expect(report()).toEqual({ state: "none" });
+  });
+  const staged = () => {
+    api.mockResolvedValueOnce({ ok: true, status: 200, data: { status: "staged", upload_id: "u1", upload_url: "https://storage.example.test/u1", mime: "text/plain" } });
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(null, { status: 200 })));
+  };
+  it("the session ended at the bind step: the alert says to choose the file again", async () => {
+    staged(); api.mockResolvedValueOnce({ ok: false, status: 401, data: { error: "UNAUTHENTICATED", message: "session ended; sign in again" } });
+    expect((await pick("synthetic report\n")).value).toBe(""); expect(alertText(render())).toContain("then choose the file again.");
+  });
+  it("a normal upload keeps its file in the input; after the review is recorded the input is a new, empty one", async () => {
+    staged(); api.mockResolvedValueOnce({ ok: true, status: 200, data: {} });
+    expect((await pick("synthetic report\n")).value).toBe("report.txt"); expect(report()).toMatchObject({ state: "bound", uploadId: "u1" });
+    const key = () => elements(render()).find((e) => e.type === "input" && e.props.type === "file")!.key; const before = key();
+    api.mockResolvedValueOnce({ ok: true, status: 201, data: {} }); (recordButton(render()).props.onClick as () => void)();
+    await vi.waitFor(() => expect(statusText(render())).toBe("Independent review recorded.")); expect(key()).not.toBe(before); expect(report()).toEqual({ state: "none" });
   });
 });
