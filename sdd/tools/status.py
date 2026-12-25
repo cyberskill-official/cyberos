@@ -17,6 +17,7 @@ Standard library only, Python 3.10+ (sdd.toml is read with tomllib where present
   - decisions.md / progress.md are append-only Markdown tables (decisions rows have 5 cells, progress rows 6);
     a literal '|' inside a cell is written '\|'
   - gate verdict rows carry tokens:  gate:1 verdict:approve subject:<40-hex commit>  [scope:SDD-XXX-nn,...]
+                                     (every scope: token after the subject counts)
   - open items carry tokens:         pending:<ID>   resolves:<ID>   (same exact ID to close; processed in order,
                                      so an item can be re-opened)
   - task status rows carry:          task:<T-ID> in the subject cell; the status cell is the task's status
@@ -434,9 +435,8 @@ for i, g, v, sha, t, _ in verdicts: print(f"  {i} Gate {g} {v} → {sha[:8]} ({t
 approved = [sha for i, g, v, sha, t, _ in verdicts if g == "1" and v in GATE1_APPROVED and sha != "?"]
 authorized = {}  # package id -> source
 for i, g, v, sha, t, line in verdicts:
-    m = re.search(r"scope:([A-Za-z0-9,_-]+)", line)
-    if m and g == "1" and v in GATE1_APPROVED:
-        for p in m.group(1).split(","): authorized.setdefault(p.strip(), i)
+    if g == "1" and v in GATE1_APPROVED:
+        for p in records_grammar.gate_scopes(line): authorized.setdefault(p, i)   # one function with sdd_docs.py
 
 # 5. Approved subject vs working tree (all approved paths, not a hard-coded file list)
 h("Approved subject vs working tree")
@@ -2471,7 +2471,8 @@ def names_checks(line):
     placeholder such as checks:x or checks:tbd does not (review 6130228167 lows)"""
     return any(re.search(r"\d", m.group(1)) and re.search(r"[A-Za-z]", m.group(1))
                for m in re.finditer(r"checks:(?!" + FIELD_TOKENS + r")([^|]*?)(?=" + FIELD_TOKENS + r"|\||$)", line))
-ends_after = lambda n: next((num(j) for j, c_, l_ in prg if mark(c_) == "end" and num(j) > n), None)
+SESSION_ENDS = [num(j) for j, c_, l_ in prg if mark(c_) == "end"]   # in the order of the rows, read one time for all completion rows
+ends_after = lambda n: next((x for x in SESSION_ENDS if x > n), None)
 complete_tasks = {}
 # The four status words AGENTS.md declares for a task row's status cell; a qualifier may follow the word. Every completion rule
 # below keys on the prefix "reported complete", so a row under any other word ("done", "Reported complete") would skip them all
