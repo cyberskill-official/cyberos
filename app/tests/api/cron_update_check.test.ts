@@ -104,7 +104,7 @@ describe("the question to the feed: what leaves, and each kind of answer (REQ-CH
     expect(await other(challenge(), Response.json({}))).toEqual(["feed_invalid", 2]);
   });
   it("a large answer ends near the limit, by its declared length or by the bytes that were read", async () => {
-    list = () => new Response("{}", { headers: { "content-length": String(PAGE_MAX_BYTES + 1) } });
+    list = () => Response.json({ tags: ["2027.1.8"] }, { headers: { "content-length": String(PAGE_MAX_BYTES + 1) } });
     expect((await ask()).outcome).toBe("feed_invalid");
     let pulled = 0;
     list = () => new Response(new ReadableStream({ pull(c) { pulled++; c.enqueue(new Uint8Array(8192).fill(32)); } }));
