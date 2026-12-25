@@ -256,6 +256,11 @@ describe("full separation: the run awaits the proof that counts (row 61's dead e
     await t.prove(run, B); await t.assess(sub, B); await t.accept(sub, A, { contract: k.contract_id, run });
     await t.designate(project, C);
     expect(await named(sub.delivery, run, A)).toMatchObject({ proof: { verdict: "pass" }, reviewer_refusal: null });
+    // who becomes the approver after the decision does not change what counted (REQ-ACC-07). The assignment is written as above
+    await t.q(`update approver_assignments set effective_to = now() where project_id = $1 and effective_to is null`, [project]);
+    await t.q(`insert into approver_assignments (project_id, user_id, created_by) values ($1, $2, $3)`, [project, B, U.stephen]);
+    expect((await t.one<{ r: string | null }>(`select proof_person_refusal($1, $2, $3) as r`, [run, sub.submission_id, B])).r).toBeNull();
+    expect(await named(sub.delivery, run, A)).toMatchObject({ proof: { verdict: "pass" }, uncounted_proof: null });
   });
   it("one function gives the reasons, and Gate 2, the offer and the page read it; team.ts has a sentence for each", async () => {
     const def = async (f: string) => (await t.one<{ d: string }>(`select pg_get_functiondef(oid) as d from pg_proc where proname = $1`, [f])).d;
