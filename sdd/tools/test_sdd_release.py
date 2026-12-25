@@ -801,6 +801,24 @@ class Workflow(unittest.TestCase):
         self.assertIn('file="sdd-$VERSION.tar.gz"; if [ -n "$CANDIDATE" ]; then file="sdd-$VERSION-candidate.$CANDIDATE.tar.gz"; fi', a)
         self.assertIn('sha256sum "$RUNNER_TEMP/release/$file"', a); self.assertIn("file: ${{ steps.archive.outputs.file }}", a)
 
+    def test_the_vercel_cli_and_all_its_packages_are_locked(self):   # vercel-cli-lockfile (DEC-549 Q8)
+        """sdd/tools/vercel-cli holds the lock file of the version that the installer's preflight pins. Each package has its
+        SHA-512 and comes from the public npm registry, so a change of the version alone fails here."""
+        root = Path(__file__).resolve().parents[2]; cli = root / "sdd/tools/vercel-cli"
+        want = re.search(r'name: "vercel",[^}]*version: "([0-9.]+)"', (root / "app/installer/preflight.mjs").read_text(encoding="utf-8")).group(1)
+        lock = json.loads((cli / "package-lock.json").read_text(encoding="utf-8")); packages = dict(lock["packages"])
+        self.assertEqual(json.loads((cli / "package.json").read_text(encoding="utf-8"))["dependencies"], {"vercel": want})
+        self.assertEqual(lock["lockfileVersion"], 3); self.assertEqual(packages.pop("")["dependencies"], {"vercel": want})
+        self.assertEqual(packages["node_modules/vercel"]["version"], want); self.assertGreater(len(packages), 100)
+        for name, p in packages.items():
+            self.assertRegex(p.get("integrity", ""), r"^sha512-[A-Za-z0-9+/]{86}==$", name)
+            self.assertTrue(p.get("resolved", "").startswith("https://registry.npmjs.org/"), name)
+        # the operator guide and the fake CLI of the installer tests name the same version, at each place
+        guide = (root / "docs/guide/operator.md").read_text(encoding="utf-8")
+        named = re.findall(r"vercel@([0-9.]+[0-9])|Vercel CLI at exactly version ([0-9.]+[0-9])|requires exactly version ([0-9.]+[0-9])", guide)
+        self.assertGreaterEqual(len(named), 5); self.assertEqual({"".join(n) for n in named}, {want})
+        self.assertIn(f'vercelVersion = "{want}"', (root / "app/tests/installer/_world.ts").read_text(encoding="utf-8"))
+
     def test_the_archive_job_runs_no_application_code_before_the_catalog(self):   # review round 2 of the catalog, M-2
         """vercel build runs the application's source, an ordinary change. It runs in build, which passes only a tar of
         .vercel/output and .next to archive. archive installs the locked packages, checks that typescript resolves to the

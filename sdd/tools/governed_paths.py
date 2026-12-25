@@ -746,6 +746,7 @@ def comparable(root, base):
 
 
 def main(argv=None):
+    sdd_config.show_each_letter()   # a changed file can have a name with a letter that the terminal does not have
     ap = argparse.ArgumentParser(description="Fail when a change touches a path SDD does not govern.")
     ap.add_argument("--base", required=True, help='the commit the change is compared with ("" when there is none)')
     a = ap.parse_args(argv)

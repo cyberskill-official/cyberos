@@ -3,10 +3,10 @@
 // with its SHA-256 in the e2e evidence of T-UX01-02's commit). Self-test: on a seeded source, each form of call is read with
 // its method, and removing one call makes the comparison name it.
 import { describe, it, expect } from "vitest";
-import { mkdtempSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { testDir } from "../support/test_dir";
 import { difference, inventory } from "../../scripts/action-inventory.mjs";
 import { ADDED_SINCE } from "./action_inventory_added";
 
@@ -24,7 +24,7 @@ describe("action inventory (AC-71)", () => {
 
 describe("action inventory self-test (seeded source)", () => {
   const seed = (ui: string) => {
-    const app = mkdtempSync(join(tmpdir(), "inventory-"));
+    const app = testDir("inventory-");
     mkdirSync(join(app, "src/app/api/v1"), { recursive: true }); mkdirSync(join(app, "src/ui"), { recursive: true });
     writeFileSync(join(app, "src/app/api/v1/route.ts"), 'export const x = "/api/v1/receiver";');   // a route handler, not a screen
     writeFileSync(join(app, "src/ui/x.tsx"), ui);

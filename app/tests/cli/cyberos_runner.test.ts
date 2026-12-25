@@ -15,11 +15,11 @@
 import { describe, it, expect, beforeAll, vi } from "vitest";
 import { execFileSync, spawnSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
-import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, statSync, symlinkSync, truncateSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { chmodSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, symlinkSync, truncateSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { deflateSync } from "node:zlib";
+import { testDir } from "../support/test_dir";
 import { boot, as, ctx, res, state, serverMock } from "../api/_harness";
 import { U } from "../db";
 import { teamFixtures, rid } from "../team-fixtures";
@@ -147,7 +147,7 @@ type Fixture = { root: string; bare: string; store: string; worktrees: string; r
 /** A bare repository with branch main: sdd/sdd.toml names the agent account and the approver; the kit's tools are there unless
  *  `tools` is false. `store` is where the runner keeps its own bare repositories. */
 function fixture(o: { tools?: boolean } = {}): Fixture {
-  const root = mkdtempSync(join(tmpdir(), "cyberos-runner-"));
+  const root = testDir("cyberos-runner-");
   const bare = join(root, "origin.git"), seed = join(root, "seed");
   execFileSync("git", ["init", "-q", "--bare", "-b", "main", bare]);
   execFileSync("git", ["init", "-q", "-b", "main", seed]);
@@ -364,7 +364,7 @@ async function setup(o: { tools?: boolean; after?: (s: Seen) => Promise<void>; f
   const api = await runnerApi({ installation: ORIGIN, credential: a.credential, fetchImpl: inst.fetchImpl });
   const env = { ...process.env, [RUNNER_ENV.credential]: a.credential, [RUNNER_ENV.token]: TOKEN, GH_TOKEN: "test-gh-0000", GITHUB_TOKEN: "test-gh-0000",
     SSH_AUTH_SOCK: "/nonexistent/agent.sock", EXAMPLE_API_KEY: "test-key-0000" };
-  const reviewFile = join(mkdtempSync(join(tmpdir(), "cyberos-review-")), "answer.json");
+  const reviewFile = join(testDir("cyberos-review-"), "answer.json");
   const r = newRunner({ api, host: h.host, token: TOKEN, run, env, config: configOf(fx, o.repositories ?? [fx.repo], reviewFile) });
   return { a, fx, h, r, inst, runs, reviewFile, answer: (x) => writeFileSync(reviewFile, JSON.stringify(x)) };
 }
@@ -379,7 +379,7 @@ beforeAll(async () => {
   ({ project } = await f.project(approver, []));
   profile = (await q<{ id: string }>(`insert into profiles (name, runtime, route_class, model_id, enabled, tier) values ($1, 'ollama', 'local', 'm', true, 'T1') returning id`, [`runner-${randomUUID()}`]))[0].id;
   await q(`update org_policy set cap_usd = 100000 where id = 1`);
-  const dir = mkdtempSync(join(tmpdir(), "cyberos-agent-"));
+  const dir = testDir("cyberos-agent-");
   agentScript = join(dir, "agent.mjs");
   writeFileSync(agentScript, AGENT_JS);
   reviewScript = join(dir, "review.mjs");
@@ -979,7 +979,7 @@ describe("review round of 292477aa9: isolation from the worktree, the judged hea
 
   it("H-1: runRunner keeps the two credentials and removes them from the environment that it reads; R1: as the same OS user it does not start", async () => {
     const a = await newAgent(`Runner agent ${randomUUID().slice(0, 8)}`);
-    const dir = mkdtempSync(join(tmpdir(), "cyberos-runner-config-"));
+    const dir = testDir("cyberos-runner-config-");
     const configPath = join(dir, "runner.json");
     writeFileSync(configPath, JSON.stringify({ installation: ORIGIN, store: join(dir, "store"), repositories: ["example-org/x"], worktrees: join(dir, "wt"), agent: ["true"],
       review: ["true"], isolation: { wrapper: ["/usr/bin/env"], reviewWrapper: ["/usr/bin/env"], killAll: ["true"], node: process.execPath }, signing: { key: signingKey, name: AGENT_LOGIN, email: SIGNER_EMAIL } }));
@@ -1009,7 +1009,7 @@ describe("review round of 292477aa9: isolation from the worktree, the judged hea
 
 describe("review round of bb06f8cb6: the agent's process group, report ids, delivery failures", () => {
   it("M-1: a child of the agent that keeps standard output open does not keep the runner waiting, and it is killed", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "cyberos-agent-group-"));
+    const dir = testDir("cyberos-agent-group-");
     const pidFile = join(dir, "pid");
     const line = JSON.stringify({ event: "result", summary: "s" });
     const started = Date.now();
@@ -1157,7 +1157,7 @@ describe("revision v0.31: isolation, signing, [roles] god, the spending request 
   });
 
   it("R1: the real probe run as the runner's own OS user reads the runner's file, env and memory, and writes its file", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "cyberos-probe-"));
+    const dir = testDir("cyberos-probe-");
     const p = await probeIsolation({ wrapper: ["/usr/bin/env"], node: process.execPath, runnerDir: join(dir, "store"), cwd: dir });
     expect(p.isolated).toBe(false);
     expect(p.results).toEqual({ read_file: true, read_env: true, read_memory: true, write_file: true });
@@ -1324,7 +1324,7 @@ describe("review of 968eaa480: hard links, read errors, the agent's processes, t
 
   it("M-1: a process that the agent detached is ended by isolation.killAll before the runner reads the worktree", async () => {
     const s = await setup();
-    const dir = mkdtempSync(join(tmpdir(), "cyberos-kill-"));
+    const dir = testDir("cyberos-kill-");
     const pidFile = join(dir, "pid"), killer = join(dir, "kill-all.mjs");
     writeFileSync(killer, `import { readFileSync, existsSync } from "node:fs";
 const f = process.argv[2];
@@ -1410,7 +1410,7 @@ process.exit(1);
     expect(SNAPSHOT_FILE_MAX).toBe(100 * 1024 * 1024);
     // L-12: the probe gets the signing key's path and tries to read it
     let arg = "";
-    const dir = mkdtempSync(join(tmpdir(), "cyberos-probe-key-"));
+    const dir = testDir("cyberos-probe-key-");
     await probeIsolation({ wrapper: ["w"], runnerDir: join(dir, "store"), cwd: dir, key: "/srv/runner/key",
       run: async (_c, args) => { arg = args[args.length - 1]; return { code: 0, stdout: JSON.stringify({ read_file: false, read_env: false, read_memory: false, write_file: false }), stderr: "" }; } });
     expect(JSON.parse(arg)).toMatchObject({ key: "/srv/runner/key" });
@@ -1448,7 +1448,7 @@ describe("re-review of d303ee0b6: the review wrapper at start, the kill check, .
     await expect(startRunner(r)).rejects.toThrow(/\[runner:runner_not_isolated\] .*Through isolation\.reviewWrapper: .*read_file/);
     const ok = newRunner({ api: s.r.api, host: s.h.host, token: TOKEN, run: runFor("none"), env: process.env, config: s.r.config });
     // what an earlier process left: a folder, a file of a diff, and a link. Another entry of the folder stays
-    const root = reviewRoot(s.r.config), outside = mkdtempSync(join(tmpdir(), "cyberos-outside-"));
+    const root = reviewRoot(s.r.config), outside = testDir("cyberos-outside-");
     writeFileSync(join(outside, "kept.txt"), "x");
     mkdirSync(join(root, "review-old", "app"), { recursive: true });
     writeFileSync(join(root, "review-old.diff"), "x");
@@ -1478,7 +1478,7 @@ describe("re-review of d303ee0b6: the review wrapper at start, the kill check, .
 
   it("L-3: when killAll fails after a review session, the head counts as failed and no new session starts on the next tick", async () => {
     const s = await setup();
-    const dir = mkdtempSync(join(tmpdir(), "cyberos-killcount-"));
+    const dir = testDir("cyberos-killcount-");
     const killer = join(dir, "kill.sh");
     // call 1 ends the coding agent, call 2 is before the review session, call 3 after it fails
     writeFileSync(killer, `#!/bin/sh\necho x >> "${join(dir, "calls")}"\n[ "$(wc -l < "${join(dir, "calls")}")" -lt 3 ]\n`, { mode: 0o755 });
@@ -1552,7 +1552,7 @@ describe("review of f784dd515: a foreign head under auto-merge, one OS user for 
 
   it("M-3: wrappers that run as one OS user refuse the start: the review session reads the coding agent's marker", async () => {
     const s = await setup();
-    const home = mkdtempSync(join(tmpdir(), "cyberos-home-"));
+    const home = testDir("cyberos-home-");
     s.r.config.isolation = { ...s.r.config.isolation, killAll: ["/usr/bin/pkill", "-f", KILL_CHECK_MARK] };
     const run: Run = async (cmd, args, opt) => (args.includes("--input-type=module")
       ? { code: 0, stdout: JSON.stringify({ read_file: false, read_env: false, read_memory: false, write_file: false }), stderr: "" } : execFile(cmd, args, opt));
@@ -1593,7 +1593,7 @@ describe("review of d4acad365: the review environment in the separation check, t
 
   it("L-4: a review home that is not empty gives review_failed for the head, and no review session starts", async () => {
     const s = await setup();
-    const home = mkdtempSync(join(tmpdir(), "cyberos-dirty-home-"));
+    const home = testDir("cyberos-dirty-home-");
     writeFileSync(join(home, ".left"), "x\n");
     s.r.config.isolation = { ...s.r.config.isolation, reviewWrapper: ["/usr/bin/env", `HOME=${home}`] };
     const id = await workItem(s.a, s.fx.repo, { files: ORDINARY });
@@ -1887,7 +1887,7 @@ describe("state audit of 598bb4c6f and guide reviews: the item read before each 
 
   it("guide review H-1: the agent replaces the worktree by a link to a folder with a key: nothing is committed or pushed", async () => {
     const s = await setup();
-    const other = mkdtempSync(join(tmpdir(), "cyberos-other-"));
+    const other = testDir("cyberos-other-");
     mkdirSync(join(other, "app"), { recursive: true });
     writeFileSync(join(other, "app/a.ts"), "export const a = 1;\n");
     writeFileSync(join(other, "runner_signing"), "FAKE KEY, NOT A KEY\n");
@@ -2853,12 +2853,12 @@ describe("runner-review-folder-attributes: the review session sees each file of 
   const text = (e: Entry | undefined) => (e?.base64 == null ? null : Buffer.from(e.base64, "base64").toString("utf8"));
   /** A bare repository with one tree, made from entries, so that a test can hold names that the runner's own commits never have. */
   const treeOf = (entries: { mode: string; name: string | Buffer; body?: string; id?: string }[], format = "sha1") => {
-    const store = join(mkdtempSync(join(tmpdir(), "cyberos-export-")), "s.git");
+    const store = join(testDir("cyberos-export-"), "s.git");
     execFileSync("git", ["init", "-q", "--bare", `--object-format=${format}`, store]);
     const put = (type: string, input: string | Buffer) => execFileSync("git", ["-C", store, "hash-object", "-t", type, "-w", "--stdin", "--literally"], { input, encoding: "utf8" }).trim();
     const id = put("tree", Buffer.concat(entries.map((e) => Buffer.concat([Buffer.from(`${e.mode} `), Buffer.from(e.name), Buffer.from([0]),
       Buffer.from(e.id ?? put("blob", e.body ?? ""), "hex")]))));
-    return { store, id, dir: mkdtempSync(join(tmpdir(), "cyberos-export-dir-")) };
+    return { store, id, dir: testDir("cyberos-export-dir-") };
   };
 
   it("attributes of the head commit take no file out of the folder and change no byte in it", async () => {
@@ -2969,7 +2969,7 @@ describe("runner-review-folder-attributes: the review session sees each file of 
   });
 
   it("runner-review-folder-lows-2: the file of the diff closes after a failed write, and only a whole file gets the mode 0644", () => {
-    const dir = mkdtempSync(join(tmpdir(), "cyberos-diff-file-"));
+    const dir = testDir("cyberos-diff-file-");
     const open = () => readdirSync("/dev/fd").length;
     const before = open();
     for (let i = 0; i < 40; i += 1) {
@@ -3222,7 +3222,7 @@ describe("git attributes in the worktree and in the store", () => {
       return git(w, "rev-parse", "HEAD");
     };
     const one = commitOn(base, { "app/a.ts": "export const a = 2;\n" }), two = commitOn(base, { "app/a.ts": "export const a = 3;\n" });
-    const home = mkdtempSync(join(tmpdir(), "cyberos-home-"));
+    const home = testDir("cyberos-home-");
     mkdirSync(join(home, ".config/git"), { recursive: true });
     writeFileSync(join(home, ".config/git/attributes"), "*.ts -diff merge=union\n");
     const env: Record<string, string | undefined> = { ...process.env, HOME: home };

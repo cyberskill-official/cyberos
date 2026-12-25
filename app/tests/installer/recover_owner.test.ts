@@ -16,7 +16,8 @@ import { OWNER_RECOVERY_REFUSALS, main, parseArgs } from "../../installer/cli.mj
 import { OWNER_RECOVERY_DAYS } from "@/domain/membership";
 import { AUTH_STAND_IN, U, seed } from "../db";
 import { installed } from "./_installed";
-import { DB_PASSWORD, SECRET_NAMES, VERCEL_TOKEN_FIXTURE, configFile, scanReports, tmp, values, world, FIXTURE_DOMAIN } from "./_world";
+import { secretsIn } from "./_secrets";
+import { DB_PASSWORD, VERCEL_TOKEN_FIXTURE, configFile, scanReports, tmp, values, world, FIXTURE_DOMAIN } from "./_world";
 
 const NEW_OWNER = `new.owner@${FIXTURE_DOMAIN}`;
 const REASON = "The owner left on 2026-11-01; their account is closed";
@@ -39,7 +40,6 @@ const rows = async (db: Awaited<ReturnType<typeof installed>>, sql: string) => (
 const roles = async (db: Awaited<ReturnType<typeof installed>>) => ({
   owners: await rows(db, `select * from org_admins order by id`), users: await rows(db, `select * from users order by id`),
   memberships: await rows(db, `select * from memberships order by id`), god: await rows(db, `select * from god_holders order by id`) });
-const secretsIn = (text: string) => [...SECRET_NAMES.map((n) => values()[n]), DB_PASSWORD].filter((s) => text.includes(s));
 
 describe("recover-owner: the command line (exit 2)", () => {
   it("takes --email, --operator and --reason, with --config and --report; no release, nothing else", async () => {
@@ -74,9 +74,9 @@ describe("recover-owner: refused before any connection (exit 1, nothing written)
     if (env) w.io.env = env;
     const before = { ...(await roles(db)), decisions: await rows(db, `select * from installation_decisions`), settings: await rows(db, `select * from installation_settings`) };
     expect(await main([...argv, "--report", report], w.io)).toBe(1);
+    expect(secretsIn(w.output())).toEqual([]);
     expect(w.output()).toMatch(message);
     expect(w.output()).toMatch(/refused: /);
-    expect(secretsIn(w.output())).toEqual([]);
     expect([w.calls.connect, w.calls.fetch.length]).toEqual([0, 0]);
     expect(existsSync(report)).toBe(false);
     expect({ ...(await roles(db)), decisions: await rows(db, `select * from installation_decisions`), settings: await rows(db, `select * from installation_settings`) }).toEqual(before);
@@ -86,8 +86,8 @@ describe("recover-owner: refused before any connection (exit 1, nothing written)
     const dir = tmp(); const report = join(dir, "recover-owner-report.json");
     const before = { ...(await roles(db)), decisions: await rows(db, `select * from installation_decisions`), settings: await rows(db, `select * from installation_settings`) };
     expect(await main([...line({ email: `${VERCEL_TOKEN_FIXTURE}@${FIXTURE_DOMAIN}` }), "--config", configFile(dir), "--report", report], w.io)).toBe(1);
-    expect(w.output()).toMatch(/refused: the report would carry the value of VERCEL_TOKEN\b.*; nothing was recorded/);
     expect(secretsIn(w.output())).toEqual([]);
+    expect(w.output()).toMatch(/refused: the report would carry the value of VERCEL_TOKEN\b.*; nothing was recorded/);
     expect([w.calls.connect, w.calls.fetch.length]).toEqual([0, 0]);
     expect(existsSync(report)).toBe(false);
     expect({ ...(await roles(db)), decisions: await rows(db, `select * from installation_decisions`), settings: await rows(db, `select * from installation_settings`) }).toEqual(before);
@@ -107,6 +107,7 @@ describe("recover-owner on an installation with an S (PGlite, every migration)",
     const dir = tmp(); const report = join(dir, "recover-owner-report.json");
     const before = await roles(db);
     expect(await main([...line({ email: ` New.Owner@${FIXTURE_DOMAIN.toUpperCase()} ` }), "--config", configFile(dir), "--report", report], w.io)).toBe(0);
+    expect(secretsIn(w.output())).toEqual([]);
     expect(w.output()).toMatch(/owner recovery pending: the person named takes the organization owner role at their next verified sign-in, until .*; no role has changed/);
     const d = await rows(db, `select method, actor_id, operator, reason, email, decided_at from installation_decisions`);
     expect(d).toEqual([expect.objectContaining({ method: "owner-recovery-started", actor_id: null, operator: "Pat Operator", reason: REASON, email: NEW_OWNER })]);
@@ -114,12 +115,11 @@ describe("recover-owner on an installation with an S (PGlite, every migration)",
     expect(await roles(db)).toEqual(before);   // no org_admins row, admission, membership or override holding changed
     // the report: the command, the outcome, the owner recovery; no secret, no database URL
     const text = readFileSync(report, "utf8"); const r = JSON.parse(text);
+    expect(secretsIn(text)).toEqual([]);
     expect(r).toMatchObject({ mode: "recover-owner", outcome: "owner recovery pending", operator: "Pat Operator",
       owner_recovery: { email: NEW_OWNER, reason: REASON, method: "owner-recovery-started", replaced_a_pending_one: false } });
     expect(new Date(r.owner_recovery.expires_at).getTime() - new Date(r.owner_recovery.started_at).getTime()).toBe(OWNER_RECOVERY_DAYS * 86_400_000);
     expect(r.configuration).toContain("SDD_DATABASE_URL");
-    expect(secretsIn(text)).toEqual([]);
-    expect(secretsIn(w.output())).toEqual([]);
     expect(text).not.toMatch(/postgres(ql)?:\/\//);
     // the gate's scan over this report (gitleaks where installed) with the seeded secrets of the configuration
     const s = scanReports([dir]);
@@ -138,12 +138,12 @@ describe("recover-owner on an installation with an S (PGlite, every migration)",
       return { ...c, query: async (sql: string, p?: unknown[]) => { const r = await c.query(sql, p); if (/start_owner_recovery/.test(sql)) writeFileSync(report, "taken\n"); return r; } } as never;
     };
     expect(await main([...line(), "--config", configFile(dir), "--report", report], w.io)).toBe(1);
+    expect(secretsIn(w.output())).toEqual([]);
     const [d] = await rows(db, `select to_jsonb(decided_at) #>> '{}' as at, to_jsonb(decided_at + interval '${OWNER_RECOVERY_DAYS} days') #>> '{}' as until, email from installation_decisions`);
     expect(d.email).toBe(NEW_OWNER);   // recorded
     expect(w.output()).toContain(`the owner recovery IS recorded (decision at ${d.at}, pending until ${d.until}); diagnostics show it`);
     expect(w.output()).toMatch(/failed: report: .*already exists/);
     expect(w.output()).not.toContain(NEW_OWNER);
-    expect(secretsIn(w.output())).toEqual([]);
     expect(readFileSync(report, "utf8")).toBe("taken\n");
   });
 
