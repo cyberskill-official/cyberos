@@ -9,7 +9,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { createElement, type ReactElement } from "react";
 import { wordingProblems } from "../../e2e/support/wording";
-import { CASE_TEXT, LABEL_TEXT, SEPARATION_STATEMENT, STATEMENT_TEXT, TEAM_CODES, UNCOUNTED_PROOF_TEXT, type TeamLabel } from "@/domain/team";
+import { CASE_TEXT, LABEL_TEXT, REVIEWER_REFUSAL_TEXT, SEPARATION_STATEMENT, STATEMENT_TEXT, TEAM_CODES, UNCOUNTED_PROOF_TEXT, type TeamLabel } from "@/domain/team";
 import { TraceView, type Trace } from "@/ui/TraceView";
 import { TeamStatement } from "@/ui/TeamStatement";
 import { SHOWN_VALUE_ATTR } from "@/ui/terms";
@@ -37,13 +37,14 @@ describe("the team package's texts read as the walks read a screen", () => {
       STATEMENT_TEXT.reason(2, 1), LABEL_TEXT.one, LABEL_TEXT.oneByReview("Agent X 1.0"), LABEL_TEXT.oneByOverride,
       LABEL_TEXT.twoAssessed("ann@example.test"), LABEL_TEXT.twoReviewed("ben@example.test"), LABEL_TEXT.alsoReviewed("ben@example.test"),
       UNCOUNTED_PROOF_TEXT.lead, ...Object.values(UNCOUNTED_PROOF_TEXT.reasons),
+      REVIEWER_REFUSAL_TEXT.lead, REVIEWER_REFUSAL_TEXT.way, ...Object.values(REVIEWER_REFUSAL_TEXT.reasons),
     ];
     expect(all.flatMap((t) => text(t).map((p) => `${p} in "${t}"`))).toEqual([]);
     // team01-wording-lows L-5: every entry of the text maps, not only the hand-listed ones; a function is called with names and
     // with numbers for each of its parameters, so a text added later is read too
-    const every = [CASE_TEXT, STATEMENT_TEXT, LABEL_TEXT, UNCOUNTED_PROOF_TEXT.reasons].flatMap((m) => Object.values(m as Record<string, unknown>)).flatMap((v) =>
+    const every = [CASE_TEXT, STATEMENT_TEXT, LABEL_TEXT, UNCOUNTED_PROOF_TEXT.reasons, REVIEWER_REFUSAL_TEXT.reasons].flatMap((m) => Object.values(m as Record<string, unknown>)).flatMap((v) =>
       typeof v === "string" ? [v] : typeof v === "function" ? [v(...Array(v.length).fill("ann@example.test")), v(...Array(v.length).fill(2))] as string[] : []);
-    const entries = [CASE_TEXT, STATEMENT_TEXT, LABEL_TEXT, UNCOUNTED_PROOF_TEXT.reasons].reduce((n, m) => n + Object.keys(m).length, 0);
+    const entries = [CASE_TEXT, STATEMENT_TEXT, LABEL_TEXT, UNCOUNTED_PROOF_TEXT.reasons, REVIEWER_REFUSAL_TEXT.reasons].reduce((n, m) => n + Object.keys(m).length, 0);
     expect(every.length).toBeGreaterThanOrEqual(entries);   // each entry gave at least one text
     expect(every.flatMap((t) => text(t).map((p) => `${p} in "${t}"`))).toEqual([]);
   });

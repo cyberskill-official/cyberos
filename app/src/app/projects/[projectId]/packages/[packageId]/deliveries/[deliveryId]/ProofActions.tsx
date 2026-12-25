@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { useAction } from "@/ui/announce";
 import { ENDED_TEXT_KEPT } from "@/ui/refusal";
-import type { UncountedProofReason } from "@/domain/team";
+import type { ReviewerRefusal, UncountedProofReason } from "@/domain/team";
 import type { ProofContractRefusal } from "@/domain/source";
 import { PRIMARY } from "@/ui/primary";
 import { placedRun } from "@/ui/outcomes";
@@ -13,6 +13,8 @@ export type NamedRun = { id: string; kind: string; output_commit: string | null;
   proof: { verdict: string; assessor: string; at: string } | null; can_prove: boolean;
   /** 0254: why no proof of this run counts at Gate 2, whoever records it, or null */
   contract_refusal: ProofContractRefusal | null;
+  /** 0267 (revision v0.47): full separation, why the present evidence reviewer cannot record the proof that this version awaits */
+  reviewer_refusal: ReviewerRefusal | null;
   /** 0133 (review R2-M-1): full separation, the evidence reviewer's newest proof, recorded but not counted at Gate 2, and why */
   uncounted_proof: { verdict: string; assessor: string; at: string; reason: UncountedProofReason | null } | null };
 

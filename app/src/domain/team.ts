@@ -75,6 +75,20 @@ export const UNCOUNTED_PROOF_TEXT = {
 } as const;
 export type UncountedProofReason = keyof typeof UNCOUNTED_PROOF_TEXT.reasons;
 
+/** Full separation: the present evidence reviewer cannot record a proof that counts (delivery_view reviewer_refusal, 0267; AC-61), by the
+ *  reason proof_person_refusal gives. The page says it to each reader, before the acceptance is refused. */
+export const REVIEWER_REFUSAL_TEXT = {
+  lead: "Another evidence reviewer must record the proof of this run. A proof by the present evidence reviewer does not count at delivery acceptance (Gate 2):",
+  reasons: {
+    submitter: "this person submitted this version",
+    declared: "this person is a declared human of this version",
+    approver: "this person is the project approver",
+    creator: "this person recorded the run",
+  },
+  way: "The organization owner designates the evidence reviewer.",
+} as const;
+export type ReviewerRefusal = keyof typeof REVIEWER_REFUSAL_TEXT.reasons;
+
 /** "Require full separation" (REQ-TEAM-07): what turning it on does, said beside the control. */
 export const SEPARATION_STATEMENT = "When on, every project uses the full-separation rules whatever its size: a gate needing one rule override passes with it, a project of fewer than three people cannot pass a gate that needs two, and a one-person project cannot pass delivery acceptance (Gate 2). It governs verdicts recorded after the change; a recorded verdict keeps its label.";
 

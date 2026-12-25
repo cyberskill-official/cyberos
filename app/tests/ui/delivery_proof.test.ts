@@ -127,7 +127,7 @@ describe("Record proof sends one proof per intent", () => {
     const announce = await import("@/ui/announce");
     const spy = vi.spyOn(announce, "useAction").mockImplementation(() => ({ run: (...a: unknown[]) => { calls.push(a); return Promise.resolve(null); }, busy, region: null }) as never);
     try {
-      const run: NamedRun = { id: "r1", kind: "repair", output_commit: null, recorded_by: "a", proof: null, can_prove: true, contract_refusal: null, uncounted_proof: null };
+      const run: NamedRun = { id: "r1", kind: "repair", output_commit: null, recorded_by: "a", proof: null, can_prove: true, contract_refusal: null, reviewer_refusal: null, uncounted_proof: null };
       let press: (() => void) | undefined;
       const find = (n: ReactNode): void => { if (Array.isArray(n)) { n.forEach(find); return; }
         const e = n as ReactElement<{ children?: ReactNode; onClick?: () => void }> | null;
