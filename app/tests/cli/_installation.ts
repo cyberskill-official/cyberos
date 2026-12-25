@@ -18,6 +18,9 @@ import { POST as findingAdd } from "@/app/api/v1/submissions/[submissionId]/find
 import { POST as findingResolve } from "@/app/api/v1/findings/[findingId]/resolutions/route";
 import { POST as progressReport } from "@/app/api/v1/packages/[packageId]/progress/route";
 import { GET as attestations } from "@/app/api/v1/admin/attestations/route";
+import { GET as notesList, POST as noteWrite } from "@/app/api/v1/notes/route";
+import { PUT as noteEdit } from "@/app/api/v1/notes/[noteId]/route";
+import { GET as notePreview } from "@/app/api/v1/notes/preview/route";
 import type { Keychain } from "../../cli/lib.mjs";
 
 export const ORIGIN = "https://cyberos.example.test";
@@ -30,6 +33,8 @@ const ROUTES: Array<[string, string, Handler]> = [
   ["POST", "/api/v1/god/acts/[actId]/cancellation", godActCancel as unknown as Handler],
   ["POST", "/api/v1/submissions/[submissionId]/findings", findingAdd as unknown as Handler],
   ["POST", "/api/v1/findings/[findingId]/resolutions", findingResolve as unknown as Handler],
+  ["GET", "/api/v1/notes", notesList as unknown as Handler], ["POST", "/api/v1/notes", noteWrite as unknown as Handler],
+  ["PUT", "/api/v1/notes/[noteId]", noteEdit as unknown as Handler], ["GET", "/api/v1/notes/preview", notePreview as unknown as Handler],
   ["POST", "/api/v1/packages/[packageId]/progress", progressReport as unknown as Handler], ["GET", "/api/v1/admin/attestations", attestations as unknown as Handler],
 ];
 /** Every route of a declared tool has a handler here, so a test can call each tool (tests/cli/cyberos_login.test.ts). */

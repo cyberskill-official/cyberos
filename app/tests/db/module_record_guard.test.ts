@@ -347,8 +347,10 @@ describe("only the declared writers set the mark, and only the acceptance and th
     // god_subject_row; T-GOD03-10 (0185): agent_has_runner reads public.runners only when to_regclass finds it, by a fixed text
     // with the user passed through USING (no caller input in the text); T-GOD03-06 (0249): god_change_loses_audit_value compares the
     // fields of a change with a row of one of the three declared kinds of god_audit_trail_kinds(), its values passed through USING
+    // T-NOTE01-01: note_content_lines reads each table that note_records() declares, for the project-content rule of a note; the
+    // projects, the lines and the person are passed through USING (no caller input in the text)
     const dynamic = ["agent_has_runner", "export_snapshot", "god_act_subject_lock", "god_change", "god_change_loses_audit_value", "god_delete", "god_delete_files", "god_delete_row", "god_key_record", "god_row_id",
-      "god_run_operation", "god_set_aside_record", "god_subject_project", "god_subject_row", "god_subject_sha256"];
+      "god_run_operation", "god_set_aside_record", "god_subject_project", "god_subject_row", "god_subject_sha256", "note_content_lines"];
     expect(functionDefs.filter((d) => /\bexecute\b/i.test(sql(d.body))).map((d) => d.name).sort()).toEqual(dynamic);
     for (const n of dynamic) for (const d of functionDefs.filter((x) => x.name === n)) expect(d.header, n).toMatch(/\bSECURITY DEFINER\b/);   // why none can change the role
     // the scan is not blind

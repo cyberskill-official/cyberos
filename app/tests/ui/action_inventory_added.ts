@@ -22,4 +22,5 @@ export const ADDED_SINCE = [
   "PUT /api/v1/admin/entitlement/fetch",   // T-ENT01-03 (REQ-UPD-02, S's switch of the entitlement fetch)
   "POST /api/v1/runners", "POST /api/v1/runners/:param/stop", "POST /api/v1/runners/:param/stop/clearance",   // T-RUN01-02 (REQ-RUN-03, REQ-RUN-04, REQ-RUN-07)
   "POST /api/v1/work-items", "POST /api/v1/work-items/:param/stop",   // T-RUN01-02 (REQ-RUN-07)
+  "GET /api/v1/notes/preview", "POST /api/v1/notes", "POST /api/v1/notes/send", "PUT /api/v1/notes/:param",   // T-NOTE01-01 (REQ-NOTE-01, REQ-NOTE-02)
 ];

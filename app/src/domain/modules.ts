@@ -81,9 +81,10 @@ export type EventKind = { kind: string; source: EventSource };
  *  `cyberos.core_write = <name>` and is accepted by that name. An `owner session` (the operator's restore and the upgrade's
  *  migration apply, each the installer script at `path`) is accepted when the session's role (the `role` setting, else the login
  *  role) is a member of the role that owns the guarded table, never by a name alone; no request can take that role. */
-/** Who may see a tool (REQ-CH-05): `admitted` any admitted person, `owner` the organization owner (S) only. The route the tool
+/** Who may see a tool (REQ-CH-05): `admitted` any admitted person, `owner` the organization owner (S) only, `admitted_or_agent` an
+ *  admitted person or an agent account with a current credential. The route the tool
  *  calls checks again, as for the browser (REQ-CH-02): a tool listed is never a right of its own. */
-export const TOOL_RIGHTS = ["admitted", "owner"] as const;
+export const TOOL_RIGHTS = ["admitted", "owner", "admitted_or_agent"] as const;
 export type ToolRights = (typeof TOOL_RIGHTS)[number];
 /** A tool of a module or of the core (REQ-CH-05; T-CH01-03): its name, unique in the installation; `read` or `write`; the method
  *  and the route it calls, one of the declaring entry's operations, never an approval route (REQ-CH-06); one sentence for the
@@ -105,6 +106,15 @@ const REQUEST_ID = uuidIn("A new random id for this request. Send it again only 
 const longTextIn = (description: string): ToolInputField => ({ type: "string", description, minLength: 1, maxLength: 4000 });
 const input = (properties: Record<string, ToolInputField>, required: readonly string[] = Object.keys(properties)): ToolInputSchema =>
   ({ type: "object", properties, required, additionalProperties: false });
+/** The fields of a module-improvement note, for the tools that write and edit one (T-NOTE01-01; the limits of noteText.ts). */
+const NOTE_FIELDS_IN: Record<string, ToolInputField> = {
+  module: textIn("The module the note is about.", { enum: ["core", "sdd", "evolve"] }),   // the ids of MODULES below, tested equal
+  moduleVersion: textIn("The version of the module: the release_version that notes_list gives. If that is null and nobody can tell you the version, give the word unknown.", { minLength: 1, maxLength: 100 }),
+  place: textIn("Where you found it: a screen, a file or a command, in one line.", { minLength: 1, maxLength: 500 }),
+  problem: textIn("What went wrong. Give no project content and no secret.", { minLength: 1, maxLength: 8000 }),
+  proposal: textIn("The proposed change.", { minLength: 1, maxLength: 8000 }),
+  evidence: textIn("The evidence. Give no project content and no secret.", { minLength: 1, maxLength: 8000 }),
+};
 
 // "row trigger": a function that is a row trigger on a module's table; while the module is not entitled, module_write_allowed lets
 // an insert into that table pass, and the trigger keeps only the rows it allows (ADR-018 point 5a; migration entitlement)
@@ -124,8 +134,9 @@ export type ModuleEntry = {
   tabs?: readonly string[];
   operations: readonly string[];
   /** The operations that are approvals (REQ-CH-06; ADR-017 point 4; T-CH01-01): a gate verdict, an acceptance, the approval of a
-   *  GOD act, a direction token, a pairing's approval, S's acts that make or widen authority and the ten session-only acts of
-   *  revision v0.27.1. Each is `<METHOD> <pattern>`: the writing method and a pattern of this entry's operations. A path that
+   *  GOD act, a direction token, a pairing's approval, S's acts that make or widen authority, the ten session-only acts of
+   *  revision v0.27.1, the grant and the decline of an approval request, the switch of the entitlement fetch, a runner's caps and
+   *  the clear of its stop switch, and the send of improvement notes (revision v0.43, DEC-574). Each is `<METHOD> <pattern>`: the writing method and a pattern of this entry's operations. A path that
    *  also has a read (`GET /api/v1/projects`, the read of the evidence reviewer) stays open to a credential for that read
    *  (AC-CH-01). The request reader refuses any bearer on a marked method and path `[channel:approval_needs_session]`, and
    *  the function behind each refuses again every channel but a browser session. tests/channels_declaration.test.ts fails
@@ -162,6 +173,7 @@ const CORE: ModuleEntry = {
     "/account",                                 // My account: a person's own direction tokens (T-GOD02-09) and, while SDD is off, their own keys and email notices (T-STATE02-05)
     "/inbox",                                   // the approval inbox: the requests a person grants and the requests a person raised (T-AGT01-03)
     "/connect", "/connect/cli",                 // the person's paired credentials and the CLI's pairing approval (T-CH01-02)
+    "/notes",                                   // the module-improvement notes: write, preview and send (REQ-NOTE-01; T-NOTE01-01)
     "/runners"],                                // the runner screens: each runner's state, work and spending; work items (T-RUN01-02)
   operations: [
     "/auth/*",
@@ -182,6 +194,7 @@ const CORE: ModuleEntry = {
     "/api/v1/requests/*",               // the approval inbox: raise, read, withdraw, grant, decline (ADR-019 point 2; T-AGT01-02)
     "/api/v1/runners/*",                // the runners: S's runner and caps, the stop switch, a runner's claim, heartbeat and spending (ADR-019 point 4; T-RUN01-01)
     "/api/v1/work-items/*",             // the work items: made by S or a project's approver, reported by the runner (REQ-RUN-07; T-RUN01-01)
+    "/api/v1/notes/*",                  // the module-improvement notes: written, previewed and sent (REQ-NOTE-01 to REQ-NOTE-04; T-NOTE01-01)
   ],
   approvals: [
     "POST /api/v1/admin/god/grants", "POST /api/v1/admin/god/revocations",  // grant_god, revoke_god
@@ -204,6 +217,7 @@ const CORE: ModuleEntry = {
     "POST /connect/authorize",                                              // approve_pairing (ADR-017 point 4; T-CH01-02)
     "POST /api/v1/runners",                                                 // set_runner: a runner's caps (REQ-CH-06; T-RUN01-01)
     "POST /api/v1/runners/[runnerId]/stop/clearance",                       // clear_runner_stop
+    "POST /api/v1/notes/send",                                              // send_notes (REQ-CH-06, revision v0.43, DEC-574; T-NOTE01-01)
   ],
   tools: [
     { name: "god_act_view", kind: "read", method: "GET", route: "/api/v1/god/acts/[actId]", rights: "admitted",
@@ -212,6 +226,20 @@ const CORE: ModuleEntry = {
     { name: "god_act_cancel", kind: "write", method: "POST", route: "/api/v1/god/acts/[actId]/cancellation", rights: "admitted",
       summary: "Cancels a GOD act that is not applied, for its holder, its approver or the organization owner.",
       inputSchema: input({ actId: uuidIn("The GOD act."), requestId: REQUEST_ID }) },
+    // the module-improvement notes (REQ-NOTE-01; T-NOTE01-01). No tool sends a note: a person sends it, after its preview (REQ-NOTE-02)
+    { name: "notes_list", kind: "read", method: "GET", route: "/api/v1/notes", rights: "admitted_or_agent",
+      summary: "Lists the module-improvement notes that you may read, the newest 200 first, and the version of the modules.",
+      inputSchema: input({ projectId: uuidIn("The project, to list its notes only."), before: uuidIn("The id of the last note of an answer, to list the notes older than it.") }, []) },
+    { name: "note_preview", kind: "read", method: "GET", route: "/api/v1/notes/preview", rights: "admitted_or_agent",
+      summary: "Shows the exact text that a send of a module-improvement note gives and each flagged line, and sends nothing.",
+      inputSchema: input({ notes: textIn("The ids of the notes, with a comma between them. The notes are of one module and one version.") }) },
+    { name: "note_write", kind: "write", method: "POST", route: "/api/v1/notes", rights: "admitted_or_agent",
+      summary: "Writes a module-improvement note, which stays in the installation until a person sends it.",
+      inputSchema: input({ projectId: uuidIn("The project you worked in. Leave it out for a note with no project, which only the organization owner reads."), ...NOTE_FIELDS_IN, requestId: REQUEST_ID },
+        [...Object.keys(NOTE_FIELDS_IN), "requestId"]) },
+    { name: "note_edit", kind: "write", method: "PUT", route: "/api/v1/notes/[noteId]", rights: "admitted_or_agent",
+      summary: "Changes the text of a module-improvement note that is not sent.",
+      inputSchema: input({ noteId: uuidIn("The note."), expectedSha256: shaIn("The content_sha256 of the note, as you read it."), ...NOTE_FIELDS_IN, requestId: REQUEST_ID }) },
   ],
   // the backup (D-025), the health check and the nightly GOD record check (REQ-GOD-07; T-GOD02-06)
   // the daily entitlement fetch (REQ-UPD-02; T-ENT01-03): the core's, so it runs whatever a module's state
@@ -235,6 +263,7 @@ const CORE: ModuleEntry = {
     "installation", "entitlement_signers", "entitlement_files",   // the installation id and the entitlement (migration entitlement; T-ENT01-01)
     "entitlement_fetch_switches",                                // S's switch of the entitlement fetch (T-ENT01-03)
     "runners", "work_items", "runner_spend", "runner_spend_refused", "runner_allowances",   // the runner contract (migration runners; T-RUN01-01)
+    "improvement_notes", "object_line_digests",   // the module-improvement notes, and the line digests of stored files for their preview (T-NOTE01-01)
   ],
   eventKinds: [
     { kind: "module_switched", source: { fn: "set_module_state" } },

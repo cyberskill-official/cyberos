@@ -3909,6 +3909,26 @@ class StatusCheck(unittest.TestCase):
                 with self.subTest("the key 0 at HEAD, set above 0 earlier on its line: fails"):
                     self.assertFailsIn(rf"FAIL — {creating}, but enforcement\.god_risks_from_dec is set to {key} by commit {set_at[:12]}", self.gate("push", before=zero))
 
+    def test_a_run_a_person_starts_while_the_kit_is_off_passes_and_says_it_did_not_check(self):   # T-STATE02-07 (R13), AC-103
+        """REQ-KITOFF-02: `status.py --check` that a person starts exits 0 while the kit is off and prints that it did not
+        check. The decision log of the fixture holds a fault, so the same run fails with the kit on: exit 0 alone does not
+        show that nothing was checked."""
+        cfg, dec = self.root / "sdd/sdd.toml", self.root / "sdd/records/decisions.md"
+        with self.commit_clock(), self.fixture_branch() as g:
+            held = [x for x in dec.read_text(encoding="utf-8").split("\n") if x.startswith("| DEC-")]
+            dec.write_text(dec.read_text(encoding="utf-8").replace(held[-1] + "\n", held[-1] + "\n" + held[-1] + "\n"), encoding="utf-8")
+            with self.subTest("the kit on: the fault fails the run"), self.working_branch_at(g, "HEAD"):
+                code, out = run(self.root)
+                self.assertEqual(code, 1, out[-3000:]); self.assertIn("FAIL", out)
+                self.assertNotIn("kit off since", out)
+            cfg.write_text(cfg.read_text(encoding="utf-8") + "\n[kit]\noff = true\n", encoding="utf-8")
+            self.commit(g, "the kit off", "sdd/sdd.toml"); off = g("rev-parse", "HEAD")
+            with self.subTest("the kit off: the run passes and says so"), self.working_branch_at(g, "HEAD"):
+                code, out = run(self.root)
+                self.assertEqual(code, 0, out[-3000:]); self.assertNotIn("FAIL", out)
+                self.assertRegex(out, rf"(?m)^kit off since {off[:12]}[0-9a-f]* .*: the check passes without checking$")
+                self.assertNotIn("Repository", out)   # no section of the check ran
+
     def test_god_lines_merged_while_the_kit_was_off_are_judged_when_it_is_turned_on(self):   # review round 20, M-1 (offgap.py)
         """REQ-KITOFF-04: A adopts the key, B1 turns the kit off ([kit] off = true), B2 adds a GOD row holding a non-ASCII
         character while it is off (its own run passes without checking), C turns it on. The push of C (before = B2) and a

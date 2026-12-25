@@ -10,7 +10,7 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import {
   ACTOR_GOD_FUNCTIONS, APPROVAL_FUNCTIONS, CHANNEL_CODES, CHANNEL_FUNCTIONS, CHANNEL_RULE_CODES, CHANNELS, CREDENTIAL_SOURCES,
-  CREDENTIAL_STATES, FLOW_PARAMETERS, PAIRED_CREDENTIAL_MAX_DAYS, PAIRED_CREDENTIAL_PREFIX, PAIRING_CODE_MINUTES, SESSION_ONLY_GOD_FUNCTIONS,
+  CREDENTIAL_STATES, FLOW_PARAMETERS, PAIRED_CREDENTIAL_MAX_DAYS, PAIRED_CREDENTIAL_PREFIX, PAIRING_CODE_MINUTES, SESSION_ONLY_GOD_FUNCTIONS, SESSION_SEND_FUNCTIONS,
   channelRefusal, loggableUrl, takesChannel,
 } from "@/domain/channels";
 import { GOD_CODES } from "@/domain/god";
@@ -158,6 +158,13 @@ describe("only the reader sets the channel (ADR-017 point 4; DEC-248 clause 1)",
     }
     expect(GOD_CODES.session_only.sentence).toMatch(/signed-in browser session/);
   });
+  it("each function of SESSION_SEND_FUNCTIONS refuses each channel but session before anything else (T-NOTE01-01)", () => {
+    for (const fn of SESSION_SEND_FUNCTIONS) {
+      const forms = routines.filter((r) => r.fn === fn); expect(forms.length, fn).toBe(1);
+      expect(/^\s*(?:declare[\s\S]*?)?begin\s+([\s\S]*?end if;)/i.exec(forms[0].body)?.[1] ?? "", fn)
+        .toMatch(/^if p_channel is distinct from 'session' then\s+raise exception 'ERR_FORBIDDEN: \[core:note_send_needs_session\]/);
+    }
+  });
   it("each call of a channel function from a SQL function names the channel; god_run_operation gives it (revision v0.27.1)", () => {
     // ADR-017 point 4: a call from a SQL function names p_channel, by name or as its last argument; only tests and app/scripts
     // may use the default. god_run_operation calls its operation by a built name and gives p_channel itself (checked below).
@@ -203,11 +210,13 @@ describe("a route never asks about the actor's GOD holding without the channel (
 });
 
 describe("each route that calls an approval function is an approval route (REQ-CH-06; ADR-017 point 4)", () => {
+  // the send of a note is session-only too, so its route is marked (revision v0.43, DEC-574; T-NOTE01-01)
+  const SESSION_FUNCTIONS: readonly string[] = [...APPROVAL_FUNCTIONS, ...SESSION_SEND_FUNCTIONS];
   // every route file of the application: the pairing routes are under /connect, outside /api (T-CH01-02)
   const routeFiles = srcFiles.filter((f) => f.startsWith(join(APP, "src/app")) && f.endsWith(`${sep}route.ts`));
   it("each approval function is called in src by one exported wrapper or by a route", () => {
-    const calls = srcCalls().filter((c) => (APPROVAL_FUNCTIONS as readonly string[]).includes(c.fn));
-    expect(new Set(calls.map((c) => c.fn))).toEqual(new Set(APPROVAL_FUNCTIONS));
+    const calls = srcCalls().filter((c) => SESSION_FUNCTIONS.includes(c.fn));
+    expect(new Set(calls.map((c) => c.fn))).toEqual(new Set(SESSION_FUNCTIONS));
     for (const c of calls) expect(c.holder ?? c.file, `${c.fn} in ${c.file}`).toBeTruthy();
   });
   /** Each exported method handler of a route file with its text, up to the next export. */
@@ -222,16 +231,16 @@ describe("each route that calls an approval function is an approval route (REQ-C
     return s.slice(0, s.search(/^export (?:const|async function) (GET|POST|PUT|PATCH|DELETE)\b/m));
   };
   it("each method handler that names such a wrapper is marked with its method, and each mark names one (revision v0.27.1)", () => {
-    const wrappers = new Set(srcCalls().filter((c) => (APPROVAL_FUNCTIONS as readonly string[]).includes(c.fn) && c.holder).map((c) => c.holder!));
+    const wrappers = new Set(srcCalls().filter((c) => SESSION_FUNCTIONS.includes(c.fn) && c.holder).map((c) => c.holder!));
     const callers = new Set<string>();
     for (const file of routeFiles) {
       // a call of an approval outside every handler would reach no mark: so none is allowed there (review of e10bed65c, L2)
       const pre = preamble(file).replace(/^import\b[^;]*;/gm, "").replace(/^\s*\/\/.*$/gm, "");
       expect([...wrappers].filter((w) => new RegExp(`\\b${w}\\s*\\(`).test(pre)), file).toEqual([]);
-      expect((APPROVAL_FUNCTIONS as readonly string[]).filter((fn) => pre.includes(`"${fn}"`)), file).toEqual([]);
+      expect(SESSION_FUNCTIONS.filter((fn) => pre.includes(`"${fn}"`)), file).toEqual([]);
       for (const h of handlers(file)) {
         const usesWrapper = [...wrappers].some((w) => new RegExp(`\\b${w}\\s*\\(`).test(h.text));
-        const callsDirect = (APPROVAL_FUNCTIONS as readonly string[]).some((fn) => h.text.includes(`"${fn}"`));
+        const callsDirect = SESSION_FUNCTIONS.some((fn) => h.text.includes(`"${fn}"`));
         if (usesWrapper || callsDirect) callers.add(`${h.method} ${routePath(file)}`);
       }
     }
