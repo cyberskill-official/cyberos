@@ -1845,6 +1845,15 @@ describe("no secret value in the inputs of a GOD act (AC-108)", () => {
       expect(e, `${op} ${field}`).toBeInstanceOf(Error);
       expect(e.message, op).toBe(`ERR_UNPROCESSABLE: ${NO_KEY} ${GOD_CODES.secret_in_input.sentence} Detail: ${field}`);
     }
+    // a form in which the check of the fields sees no value: refused by the shape, and neither the value nor the name is repeated
+    const hidden = secret("hidden"), SHAPE = "ERR_UNPROCESSABLE: [core:input_shape] An input is not of the shape the operation takes: the fields to change are an object, and each name is a field of the record";
+    for (const p_fields of [[{ ciphertext: hidden }], `{"ciphertext": "${hidden}"}`, { p_fields: { ciphertext: hidden } }, { CIPHERTEXT: hidden }, { "ciphertext ": hidden }, { '"ciphertext"': hidden },
+      { cipher_text: hidden }, { state: "saved", [hidden]: 1 }, null, undefined]) {
+      const e = await propose({ op: "god_change", codes: KEY_CODES, kind: "provider_keys", id: key, args: { p_fields }, actor: U.stephen, sha: "0".repeat(64) }).catch((x: Error) => x);
+      expect((e as Error).message, JSON.stringify(p_fields)).toBe(SHAPE);
+    }
+    for (const args of [{ ciphertext: hidden }, { p_fields: { state: "saved" }, p_other: hidden }])   // an input that god_change does not take
+      expect((await propose({ op: "god_change", codes: KEY_CODES, kind: "provider_keys", id: key, args, actor: U.stephen, sha: "0".repeat(64) }).catch((x: Error) => x) as Error).message).toContain("[core:input_shape]");
     expect(await count()).toEqual(before);
     for (const { t } of await q<{ t: string }>(`select tablename::text as t from pg_tables where schemaname = 'public'`)) {
       const rows = JSON.stringify((await q<{ r: unknown }>(`select jsonb_agg(to_jsonb(x)) as r from public."${t}" x`))[0].r) ?? "";

@@ -885,8 +885,9 @@ describe("the schema scan (DEC-385 S1 and S3; T-GOD02-04a)", () => {
       "propose_god_act#15": "god_acts",
       "propose_god_act#16": "god_acts",   // the channel of the operation (revision v0.27.1)
       "propose_god_act#17": "god_acts",
-      "propose_god_act#18": "service_identities",   // core:owner_lock_busy: the identity runs unattended only since the locks were chosen (T-OWNER01-03, revision v0.38)
-      "propose_god_act#19": "god_acts",
+      "propose_god_act#18": "god_acts",
+      "propose_god_act#19": "service_identities",   // core:owner_lock_busy: the identity runs unattended only since the locks were chosen (T-OWNER01-03, revision v0.38)
+      "propose_god_act#20": "god_acts",
       "recover_owner#1": "org_admins",   // the owner recovery moved the address but not the role (revision v0.30, R22)
       "approve_god_act#1": "god_acts",
       "cancel_god_act#1": "god_acts",                     // revision v0.26.7: the act does not exist, split from who may cancel it

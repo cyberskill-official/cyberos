@@ -2730,7 +2730,7 @@ CREATE SEQUENCE public.projections_seq_seq AS bigint START 1 INCREMENT 1 MINVALU
 CREATE SEQUENCE public.proofs_seq_seq AS bigint START 1 INCREMENT 1 MINVALUE 1 MAXVALUE 9223372036854775807 OWNED BY proofs.seq;
 
 -- ==============================================================================================================
--- Functions (575 names, 589 signatures): final definitions after all migrations
+-- Functions (576 names, 590 signatures): final definitions after all migrations
 -- ==============================================================================================================
 
 -- acceptance_blockers
@@ -8120,6 +8120,21 @@ begin
 end $function$;
 GRANT EXECUTE ON FUNCTION public.god_change(p_kind text, p_id text, p_fields jsonb, p_actor uuid, p_request_id uuid) TO service_role;
 
+-- god_change_readable
+CREATE OR REPLACE FUNCTION public.god_change_readable(p_operation text, p_subject_kind text, p_args jsonb)
+ RETURNS boolean
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  select case when p_operation is distinct from 'god_change' or not coalesce(god_kind_named(p_subject_kind), false) then true
+              when coalesce(jsonb_typeof(p_args->'p_fields'), '') <> 'object' then false
+              else not exists (select 1 from jsonb_object_keys(p_args->'p_fields') k
+                                where not exists (select 1 from pg_attribute a where a.attrelid = to_regclass(format('public.%I', p_subject_kind))
+                                                   and a.attname = k and a.attnum > 0 and not a.attisdropped and a.attgenerated = '')) end
+$function$;
+-- no EXECUTE beyond the owner: FUNCTION public.god_change_readable(p_operation text, p_subject_kind text, p_args jsonb)
+
 -- god_changes_owner
 CREATE OR REPLACE FUNCTION public.god_changes_owner(p_operation text)
  RETURNS boolean
@@ -9361,7 +9376,7 @@ AS $function$
      'Grants the approval request named as the subject.',
      'The record changes in place: a granted request is not declined later, and the grant stays recorded; the GOD record keeps the fingerprint of what was there before.'),
     ('hand_over_org_admin', 'hand_over_org_admin', 'users', 'p_to', null, 'none',
-     'Hands the organization owner''s role over to the person named as the subject. The outgoing owner keeps GOD as a holder until it is revoked.',
+     'Hands the organization owner''s role over to the person named as the subject. The outgoing owner keeps GOD as a holder until it is revoked. An outgoing owner who is not admitted, or who is a retired agent or service identity, keeps none.',
      'It is not undone by this act: the new organization owner hands the role over again, or the installer''s owner recovery gives the role to the person it names; this one stays.'),
     ('import_project_archive', 'import_project_archive', 'projects', 'p_project', null, 'none',
      'Imports the archive below into the project named as the subject, mapping the people as given.',
@@ -13681,6 +13696,10 @@ begin
   end if;
   select * into op from god_act_operations() o where o.name = p_operation;   -- the used-act operations too (revision v0.30, R7)
   if not found then raise exception 'ERR_UNPROCESSABLE: [core:input_shape] An input is not of the shape the operation takes: the operation % is not one a GOD act runs', coalesce(p_operation, 'named none') using errcode = 'P0001'; end if;
+  -- the fields of a change can be read, so the check after this one sees each value (0247): before any write, and no name is repeated
+  if not god_change_readable(p_operation, p_subject_kind, v_args) then
+    raise exception 'ERR_UNPROCESSABLE: [core:input_shape] An input is not of the shape the operation takes: the fields to change are an object, and each name is a field of the record' using errcode = 'P0001';
+  end if;
   -- no input holds a secret value (0247): before any write, and the field is named, never its value
   if cardinality(god_secret_inputs(p_operation, p_subject_kind, v_args)) > 0 then
     raise exception 'ERR_UNPROCESSABLE: [god:secret_in_input] An input of this GOD act holds a secret value, or a value that is no fingerprint in a field for the fingerprint of a secret. Detail: %', array_to_string(god_secret_inputs(p_operation, p_subject_kind, v_args), ', ') using errcode = 'P0001';

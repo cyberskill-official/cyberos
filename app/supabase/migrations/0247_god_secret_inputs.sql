@@ -10,6 +10,9 @@
 -- 3. The act of save_provider_key stays declared and is always refused: a key is saved on its own route only.
 -- 4. devices.token_hash gets the check that the other digests of secrets have. A row that does not fit held a value that is no digest:
 --    the device is revoked, and the SHA-256 of the row's id and the value replaces it. The device pairs again.
+-- 5. god_change_readable() says if the fields of a GOD change can be read: an object whose names are all columns of the kind. In
+--    another form, a value could pass the check of point 2 and stay in the act, and the act can never apply. So propose_god_act
+--    refuses it with core:input_shape before it writes, and repeats no name and no value. The scan names an older act of that form.
 -- Not checked: free text, such as a reason. The act route also refuses a whole string that has the shape of a provider key.
 
 create function god_secret_fields() returns table(place text, owner text, field text, kind text)
@@ -50,6 +53,18 @@ language sql stable security definer set search_path = public as $$
 $$;
 revoke all on function god_secret_inputs(text, text, jsonb) from public, anon, authenticated, service_role;
 
+-- True when the fields of a GOD change can be read (point 5), and for every other operation. A kind that is no table gives true: the
+-- checks of the subject refuse it. An empty object gives true: it holds no value, and the approval refuses it.
+create function god_change_readable(p_operation text, p_subject_kind text, p_args jsonb) returns boolean
+language sql stable security definer set search_path = public as $$
+  select case when p_operation is distinct from 'god_change' or not coalesce(god_kind_named(p_subject_kind), false) then true
+              when coalesce(jsonb_typeof(p_args->'p_fields'), '') <> 'object' then false
+              else not exists (select 1 from jsonb_object_keys(p_args->'p_fields') k
+                                where not exists (select 1 from pg_attribute a where a.attrelid = to_regclass(format('public.%I', p_subject_kind))
+                                                   and a.attname = k and a.attnum > 0 and not a.attisdropped and a.attgenerated = '')) end
+$$;
+revoke all on function god_change_readable(text, text, jsonb) from public, anon, authenticated, service_role;
+
 -- the code is never set aside: an act that set it aside would carry the value
 do $$
 declare v_def text; a record; v_new text;
@@ -62,7 +77,11 @@ begin
     ('god:secret_in_input'),$b$),
     ('propose_god_act',
      $a$  -- the rule codes: a set of declared codes, at least one;$a$,
-     $b$  -- no input holds a secret value (0247): before any write, and the field is named, never its value
+     $b$  -- the fields of a change can be read, so the check after this one sees each value (0247): before any write, and no name is repeated
+  if not god_change_readable(p_operation, p_subject_kind, v_args) then
+    raise exception 'ERR_UNPROCESSABLE: [core:input_shape] An input is not of the shape the operation takes: the fields to change are an object, and each name is a field of the record' using errcode = 'P0001';
+  end if;
+  -- no input holds a secret value (0247): before any write, and the field is named, never its value
   if cardinality(god_secret_inputs(p_operation, p_subject_kind, v_args)) > 0 then
     raise exception 'ERR_UNPROCESSABLE: [god:secret_in_input] An input of this GOD act holds a secret value, or a value that is no fingerprint in a field for the fingerprint of a secret. Detail: %', array_to_string(god_secret_inputs(p_operation, p_subject_kind, v_args), ', ') using errcode = 'P0001';
   end if;

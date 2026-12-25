@@ -71,6 +71,14 @@ describe("the holding of an outgoing owner (AC-109)", () => {
         expect(await rpc("grant_god", [U.stephen, next, rid()])).toMatchObject({ status: "granted" }); expect(await holds(U.stephen)).toBe(true);
       });
     });
+    if (how === "by a GOD act") it("the statement of a handover act says who keeps no GOD, so the approver approves the effect that comes (REQ-GOD-04)", async () => {
+      await withRollback(db, async () => {
+        const h = await holder(), next = await person();
+        const [{ d }] = await q<{ d: string }>(`select god_act_subject_sha256('hand_over_org_admin', 'users', $1, god_operation_input('hand_over_org_admin', '{}'::jsonb, $1)) as d`, [next]);
+        const p = await rpc("propose_god_act", ["hand_over_org_admin", JSON.stringify(OWNER_CODES), "users", next, d, "{}", null, null, h, rid()]);
+        expect(p.statement).toContain("The outgoing owner keeps GOD as a holder until it is revoked. An outgoing owner who is not admitted, or who is a retired agent or service identity, keeps none.");
+      });
+    });
     it(`${how}: a retired identity gets no holding, the cause is named`, async () => {
       await withRollback(db, async () => {
         const h = await holder(), next = await person(), id = await identity();

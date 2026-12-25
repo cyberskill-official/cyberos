@@ -5,6 +5,7 @@
 -- record gets no grant entry for that owner. An identity that is not retired and has no standing statement stays as before: the
 -- handover is refused with god:standing_statement_missing.
 -- A holding that an earlier handover made is not changed here.
+-- The statement of a handover act says it too, so a handover act that waits becomes stale: its holder proposes it again.
 -- The change is made by anchor, so a change of the same function by another migration before this one stays.
 
 alter table installation_decisions add column no_holding_cause text;
@@ -46,4 +47,15 @@ begin
     v_def := replace(v_def, a.old, a.new);
   end loop;
   execute v_def;
+end $$;
+
+-- the effect that the statement of a handover act shows (god.ts GOD_OPERATIONS)
+do $$
+declare v_def text; v_old constant text := 'The outgoing owner keeps GOD as a holder until it is revoked.';
+begin
+  select pg_get_functiondef('public.god_operations()'::regprocedure) into strict v_def;
+  if (length(v_def) - length(replace(v_def, v_old, ''))) / length(v_old) <> 1 then
+    raise exception 'god_outgoing_owner: the sentence of the handover in god_operations is not there exactly one time';
+  end if;
+  execute replace(v_def, v_old, v_old || ' An outgoing owner who is not admitted, or who is a retired agent or service identity, keeps none.');
 end $$;

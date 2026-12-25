@@ -358,6 +358,8 @@ export const NO_CLIENT_ACCESS: readonly NoClientEntry[] = [
     reason: "the kinds of row that are the audit trail outside the GOD record (god.ts GOD_KIND_RISK); called only by god_act_risks" },
   { kind: "function", object: "public.god_secret_fields()", since: "0247",
     reason: "the fields that hold a secret or the digest of a secret (T-GOD02-14); called only by god_secret_inputs" },
+  { kind: "function", object: "public.god_change_readable(text, text, jsonb)", since: "0247",
+    reason: "whether the fields of a GOD change can be read (T-GOD02-14); called only by propose_god_act, and by the installer's god-secret-scan as the tables' owner" },
   { kind: "function", object: "public.god_secret_inputs(text, text, jsonb)", since: "0247",
     reason: "the fields of a GOD act that hold a refused value, by name (T-GOD02-14); called only by the act functions, and by the installer's god-secret-scan as the tables' owner" },
   { kind: "function", object: "public.god_standing_risks()", since: "0241",
