@@ -4247,7 +4247,7 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 - Trạng thái: Đã xong (việc một lần)
 - Chuyện gì: Bản sửa đổi v0.46 sửa câu sai về ghi chú góp ý cho khớp với ứng dụng, ghi các việc mạnh của bạn chỉ làm trong trình duyệt và việc tắt lúc bảo trì (DEC-592), việc xuất mọi dự án khi giấy phép hết hạn (DEC-593), việc tự chạy bị từ chối khi người chịu trách nhiệm không còn tài khoản, yêu cầu duyệt cho bản giao hàng cũ hiện "cũ", và quy tắc "không thứ gì dùng lại được khi được nhận lại". Review độc lập chạy sáu lượt, lượt cuối 0 lỗi.
 - Đã quyết: Ngày 25/12, lúc 23:54, bạn chọn "Giữ ứng dụng, sửa văn bản" cho ghi chú, và duyệt hai phần còn lại của Gate 1 trên commit b9c1767c7 (chế độ một người). Cách hiểu "Kết thúc tất cả" của chúng tôi nay là văn bản đã duyệt.
-- Rủi ro: thêm năm việc xây; một số việc của bạn qua thiết bị ghép nay phải làm trong trình duyệt.
+- Rủi ro: thêm bốn việc xây, và ghép T-GOD02-10 đã xây; một số việc của bạn qua thiết bị ghép nay phải làm trong trình duyệt.
 - Nếu muốn đổi: Sửa bằng một DEC mới và một bản sửa đổi sau. Lợi: sửa đúng chỗ bạn thấy chưa hợp. Hại: thêm một vòng duyệt.
 - Nên xem lại: không
 

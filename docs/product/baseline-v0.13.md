@@ -5,7 +5,7 @@ status: accepted
 acceptance_scope: detailed-engineering-planning
 owner: Stephen Cheng
 prepared: 2026-12-25
-reviewed: 2026-12-25 (independent agent reviews of the delta and the merged text by a45ee3f606dca681e: candidate 1, 0 high, 0 medium, 3 low; candidate 2 and later, 0, 0, 0)
+reviewed: 2026-12-25 (independent agent reviews of the delta and the merged text by a45ee3f606dca681e: candidate 1 at 838acb213, 0 high, 0 medium, 3 low; then at 826b20870, e5670eac3, ec47f8183, f28124011 and b9c1767c7, 0, 0, 0)
 accepted_by: Stephen Cheng
 acceptance_recorded_at: 2026-12-25 23:54:57 +07 (AskUserQuestion toolu_01QJ49pYxmwyZReViDGvKHkb)
 derives_from: v0.12 (docs/product/baseline-v0.12.md, sha256 e32ec6de538d8f305a8ddc376947a843320e62a44d96019d401c6ca3d1a45523, DEC-591)

@@ -277,7 +277,7 @@ Answer: Mọi dự án (Recommended)
 
 ## AskUserQuestion toolu_01QJ49pYxmwyZReViDGvKHkb: shown 15:59:50, answered 23:54:57 +07 (08:59:50 and 16:54:57 UTC)
 
-Four questions in one call, read from the question file that the coordinator used. That file is the prepared Gate 1 file of revision v0.46 with two changes of words, the same substance: in questions 3 and 4 "S" is written "bạn", and question 2 point (1) adds the sentence "Phần này đã xây và đã review, chưa ghép."
+Four questions in one call, read from the question file that the coordinator used. That file is the prepared Gate 1 file of revision v0.46 with two changes of words. In questions 3 and 4 "S" is written "bạn", with the same substance. Question 2 point (1) replaces "Phần này đã xây trên một nhánh; review chưa xong." with "Phần này đã xây và đã review, chưa ghép.", because the review of T-GOD02-10 had ended.
 
 ### Question (G1 ghi chú): DEC-594
 
