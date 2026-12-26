@@ -1,4 +1,4 @@
--- CyberOS SDD - schema v0, part 269: the gaps of the state audit of 2026-12-26 (sdd/records/audit-2026-12-26-state-gaps.md, findings L-4 to L-7 and L-9;
+-- CyberOS SDD - schema v0, part 269: the gaps of the state audit of 2026-12-26 (sdd/records/audit-2026-12-26-five-places.md, findings L-4 to L-7 and L-9;
 -- DEC-248 clauses 1 to 4). It depends on 0241, 0245, 0250, 0253 and 0257. The number is provisional: it is taken as the next free one at merge.
 --
 -- patch    The bodies change by patch, so that a change of another part to the same function stays. Each row states
