@@ -2,7 +2,7 @@
 id: REV-SDD-049
 title: Revision v0.49 - change manifest (CyberOS's own records loaded once, the export of S session-only, the guard of the 30-day limit, the archive and the tombstone in architecture.md)
 date: 2026-12-26
-status: draft, candidate 4, not reviewed. Stephen answered the four questions of the load (DEC-620 to DEC-623) and question B of revision v0.48 (DEC-618). Not asked: the Gate 1 question. The DEC and PRG numbers of this branch are provisional until it merges (DEC-178).
+status: draft, candidate 5, not reviewed. Stephen answered the four questions of the load (DEC-620 to DEC-623) and question B of revision v0.48 (DEC-618). Not asked: the Gate 1 question. The DEC and PRG numbers of this branch are provisional until it merges (DEC-178).
 derives_from: DEC-608 (seed-load-revision); the coordinator's rulings on H-1 of the review of candidate 1 (the label on a loaded one-person verdict, a change of ADR-013 point 6) and on M-1 of the review of candidate 2 (a person of the earlier records is a third `users.kind`, `earlier`); DEC-620 to DEC-623 (the answers on the load); DEC-618 (v049-export-channel-text) and the coordinator's reading of its routes; the build of T-V048-01 (the guard sdd:attestation_too_long on device_attestations, DEC-614); the review of T-ENT01-07 (L-2 and L-3: the tombstone of a binding, the archive manifest 1.1.0)
 owner: Stephen Cheng (Gate 1); Claude (analyst, draft)
 branch: analyst/v0.49-2026-12-26
@@ -14,7 +14,7 @@ branch: analyst/v0.49-2026-12-26
 
 Id REV-SDD-049. Proposed versions: spec v0.57, plan v0.59, tasks v0.63, architecture.md 0.5, ADR-013 (point 6 amended), constitution v0.22 (one sentence of C-32 changed and one added, adopted with this Gate 1, C-31) and baseline v0.15 (D-018, U-18 and AC-19, accepted in the same call). The branch starts from analyst/v0.48-2026-12-26 at b1ba4c66a, whose approved texts are those of the Gate 1 of revision v0.48 (DEC-615, subject 4031acbdb): spec v0.56, plan v0.58, tasks v0.62, architecture.md 0.4, constitution v0.21 (DEC-616) and baseline v0.14 (DEC-617) govern until this Gate 1.
 
-Proposed scope for the Gate 1 verdict, only the parts that section 2 names: SDD-SETUP-01 and SDD-READY-01 (item A: §1, REQ-SRC-07, AC-19, REQ-DIST-12, plan row 19, T-SETUP01-02, T-READY01-02, the new task T-V049-01), SDD-TEAM-01 (item A: ADR-013 point 6, REQ-TEAM-06, AC-TEAM-04, AC-80, plan row 80, T-TEAM01-03), SDD-ENT-01 and SDD-CH-01 (item B: REQ-ENT-05, REQ-CH-06, AC-ENT-01, plan §6 row ENT-01, architecture.md §3 and §4 point 3, T-V048-01 items A and J), SDD-GOD-02 (item C: REQ-GOD-05), SDD-ENT-01 (item D: architecture.md §4 point 4 and §5).
+Proposed scope for the Gate 1 verdict, only the parts that section 2 names: SDD-SETUP-01 and SDD-READY-01 (item A: §1, REQ-SRC-07, AC-19, REQ-DIST-12, plan row 19, T-SETUP01-02, T-READY01-02, the new task T-V049-01), SDD-TEAM-01 (item A: ADR-013 point 6, REQ-TEAM-06, AC-TEAM-04, AC-80, plan row 80, T-TEAM01-03), SDD-ENT-01 and SDD-CH-01 (item B: REQ-ENT-05, REQ-CH-06, AC-ENT-01, plan §6 row ENT-01, architecture.md §3 and §4 point 3, T-V048-01 items A and J), SDD-GOD-02 (item C: REQ-GOD-05), SDD-ENT-01 (item D: architecture.md §4 point 4 and §5), SDD-CH-01 and SDD-GOD-02 (item E: T-V048-01 item D).
 
 Each "Old" text is quoted from the texts at 8fff8b736 and occurs once there.
 
@@ -26,6 +26,7 @@ Each "Old" text is quoted from the texts at 8fff8b736 and occurs once there.
 | B | S's export of a project that S is not a member of is session-only (DEC-618) | The text points to question B of revision v0.48 | Answered (DEC-618); the three routes are our reading | T-V048-01 |
 | C | A GOD change of `attested_at` extends the 30-day limit, against REQ-GOD-05 of revision v0.48 | The build; the text names no guard | No (DEC-614 covers it); the Gate 1 question states two changes that stay possible | T-V048-01 |
 | D | The tombstone of a binding and the archive manifest 1.1.0 (review of T-ENT01-07, L-2 and L-3) | The text is incomplete | No | T-ENT01-07 (built) |
+| E | T-V048-01 item D has two readings for the codes that the repair of migration 0250 ended | The text | No (the coordinator's ruling) | T-V048-01 |
 | V | Versions and headers | - | No | None |
 
 ## 2. The change
@@ -87,6 +88,13 @@ Text:
 
 (0.5, revision v0.49) A complete project archive has schemaVersion 1.1.0 (T-ENT01-07). It adds `persons` (the path, the digest and the count of persons.json), `excluded` (each part that is left out, with its reason) and, in the record of a package revision or a draft version, `row` (the other columns of that record, because its file has the content only)."
 
+### E. T-V048-01 item D: the codes that the repair of migration 0250 ended
+
+What the text says now: item D of T-V048-01 says that the repair of T-GOD02-16 (migration 0250) writes `admission_ended` for the codes of persons who are not admitted, and also that every other old code row stays null. The build cannot do the first: 0250 runs before migration 0274 adds the column, and later nobody can tell these codes from other ended codes (found by af9a7fdb09c32a090; the coordinator's ruling). The text now says that these codes stay null, as the other old rows, and that only the end of an admission after 0274 writes `admission_ended`. REC-AUDIT-007 is a record and stays as it is. No other approved text states this.
+
+Text:
+- sdd/tasks/tasks.md. Old: "and the end of an admission (T-GOD02-16, its migration and its repair of the codes of persons who are not admitted) writes `admission_ended`;" New: "and the end of an admission after the migration of this task (T-GOD02-16) writes `admission_ended`; (revision v0.49) the codes that the repair of T-GOD02-16 (migration 0250) ended stay null, as the other old code rows, because that repair runs before the column exists and later nobody can tell those codes from other ended codes;"
+
 ### V. Versions and headers
 
 Text: tasks v0.63 (its header, its derives_from line and one row of section 1, "v0.49 package"), plan v0.59 (its header and derives_from line), spec v0.57 (its header, a "Decided for SPEC v0.57" paragraph and a row of the revision table), architecture.md 0.5 (its header, its title line and the list of changes in its approval line), ADR-013 (its status line), constitution v0.22 (its version and status lines).
@@ -98,7 +106,7 @@ Text: tasks v0.63 (its header, its derives_from line and one row of section 1, "
 | sdd/specs/sdd-first-gui/spec.md | A (§1, REQ-SRC-07, AC-19, REQ-TEAM-06, AC-TEAM-04, AC-80, REQ-DIST-12), B, C, V |
 | sdd/plan/adr/ADR-013-team-size-review-rules.md | A (point 6), V |
 | sdd/plan/plan.md | A, B, V |
-| sdd/tasks/tasks.md | A (the new task T-V049-01, T-SETUP01-02, T-READY01-02, T-TEAM01-03), B (T-V048-01), V |
+| sdd/tasks/tasks.md | A (the new task T-V049-01, T-SETUP01-02, T-READY01-02, T-TEAM01-03), B and E (T-V048-01), V |
 | sdd/plan/architecture.md | B (§3, §4 point 3), D, V |
 | docs/constitution.md | A, V |
 | docs/product/baseline-v0.15-draft.md, docs/product/baseline-v0.15.md | A (its own acceptance in the same call; not approved text of this package) |
@@ -127,4 +135,5 @@ status.py, plain and with GITHUB_BASE_REF=main: the expected failure "approved c
 - Candidate 1. Review a45ee3f606dca681e of d6358aa04: 1 high, 5 medium, 7 low. Fixed in candidate 2: H-1 (the coordinator's ruling: CyberOS's own load writes the label for each one-person verdict; ADR-013 point 6, AC-80, plan row 80 and T-TEAM01-03 change, with REQ-TEAM-06 and AC-TEAM-04; a change, not a reading), M-1 (T-V048-01 names the third route and the guard), M-2 (the text of the guard as 0274 has it), M-3 (REQ-DIST-12), M-4 (the evidence reviewer), M-5 (the recovered report counts only if it names the exact reviewed head or package SHA; our proposal), L-1 to L-7.
 - Candidate 2. Review a45ee3f606dca681e of 374ad80df: 0 high, 1 medium, 2 low. Fixed in candidate 3: M-1 (the coordinator's ruling: a person of the earlier records is a `users` row of a third kind, `earlier`, with a placeholder address that is never shown, sent or exported; only the loader creates it; sign-in, admission, membership, a role, a designation outside the load and every mail path refuse it; its kind never changes; persons.json gives its name and kind and no email; T-V049-01 names the files, the archive migration included), L-1 (the T-V049-01 row is inserted before the edits of item B, so its Old text is the row at 8fff8b736), L-2 (T-SETUP01-02 in the active voice).
 - Candidate 3. Review a45ee3f606dca681e of b2485ebfc: 0 high, 1 medium, 1 low. Fixed in candidate 4: M-1 (the `users` row of kind `earlier` is our reading of DEC-621, stated in item A, in T-V049-01 and in section 5 for the Gate 1 question, because a ruling of the coordinator is not Stephen's answer), L-1 (T-V049-01 in the active voice).
-- Candidate 4: not reviewed.
+- Candidate 4. Review a45ee3f606dca681e of 2bf18bdd5: 0 high, 0 medium, 0 low.
+- Candidate 5: item E added (T-V048-01 item D, the codes that the repair of migration 0250 ended stay null; found by af9a7fdb09c32a090). Not reviewed.
