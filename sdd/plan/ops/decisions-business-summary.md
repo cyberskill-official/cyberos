@@ -1,12 +1,12 @@
-# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-627)
+# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-628)
 
 Tài liệu này viết lại các quyết định của dự án bằng ngôn ngữ kinh doanh, để bạn đọc và kiểm tra lại. Bản gốc có hiệu lực là sdd/records/decisions.md. Nếu hai bản khác nhau, bản gốc đúng. Bản này viết theo bản gốc ở commit ee23b8011, với DEC-512 đến DEC-525 thêm sau. Các DEC của các nhánh khác sẽ có số mới và có mục khi các nhánh đó được gộp. Mỗi DEC mới có một mục ở đây (DEC-515). Tài liệu này viết cho Stephen; "bạn" trong tài liệu là Stephen.
 
 Cách đọc: "Quy tắc" thay đổi cách người, agent hoặc sản phẩm hoạt động. "Bảo mật" là một quy tắc thay đổi rủi ro về bí mật, quyền hoặc tài khoản. "Ghi nhận" là kết quả review, phán quyết hoặc sự kiện, không có quy tắc mới. "Kỹ thuật nội bộ" không có ảnh hưởng mà người dùng thấy được. Bạn có thể bỏ qua hai loại sau.
 
-Số lượng: 399 quy tắc, 11 bảo mật, 173 ghi nhận, 44 kỹ thuật nội bộ. 276 mục còn hiệu lực, 224 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
+Số lượng: 400 quy tắc, 11 bảo mật, 173 ghi nhận, 44 kỹ thuật nội bộ. 277 mục còn hiệu lực, 224 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
 
-## Nên xem lại trước (101 mục)
+## Nên xem lại trước (102 mục)
 
 Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, nghĩa vụ pháp lý hoặc người nắm quyền.
 
@@ -111,6 +111,7 @@ Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, n
 - DEC-535 - Thay đổi bảo mật: runner được sửa CI của cyberos ngay bây giờ
 - DEC-537 - Gate 2 của runner không cần chạy thử trên staging và chỉ cần đóng lỗi nhỏ của runner
 - DEC-577 - Cảnh báo tổ chức đặt đầy đủ trong cyberos
+- DEC-628 - Soát toàn bộ văn bản trước khi viết lại theo ASD-STE100, và mọi lựa chọn về ý nghĩa do bạn quyết
 
 ## Tất cả quyết định, theo thứ tự
 
@@ -4548,3 +4549,12 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 - Rủi ro: có thêm một loại dòng người cần kiểm tra ở mọi chỗ lọc người; bạn phải mở trình duyệt để lấy file; hai việc GOD đó vẫn làm được, có ghi lại, trong hạn 30 ngày.
 - Nếu muốn đổi: Người review cũ vào một bảng riêng. Lợi: không có dòng người mới trong bảng người. Hại: việc xây lớn hơn.
 - Nên xem lại: không
+
+### DEC-628 - Soát toàn bộ văn bản trước khi viết lại theo ASD-STE100, và mọi lựa chọn về ý nghĩa do bạn quyết
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Trước khi viết lại theo ASD-STE100, agent (model fable, mức cao) soát toàn bộ văn bản: tài liệu, quy luật, hiến chương, quy tắc làm việc, quyết định và sổ hiệu lực, để tìm chỗ phi logic và chỗ có thể gộp. Mỗi phát hiện thành một câu hỏi cho bạn, có ngữ cảnh, các lựa chọn với lợi và hại, và khuyến nghị kèm lý do.
+- Đã quyết: Ngày 26/12 khoảng 14:01, bạn viết: "khi viết lại toàn bộ theo ASD-STE100, quét toàn bộ (dùng model fable, effor high) tài liệu, quy luật, hiến chương, quy tắc và quyết định (tôi có sót gì thì gợi ý nhé) hiện có để xem có gì phi logic không, có thể gộp nếu cần thiết không, và tôi muốn tự mình duyệt lại một lần toàn bộ nên hãy đặt câu hỏi (kèm ngữ cảnh), đưa ra các lựa chọn (kèm lợi và hại), rồi khuyến nghị của bạn (kèm lý do). Vì tôi là người khai sinh ra CyberOS nên tôi muốn mọi thứ sẽ phải tuân theo ý định của mình chứ không giao phó hoàn toàn việc quyết định cho bạn (AI, hay các agents khác)". Từ đó: việc soát và câu trả lời của bạn đi trước việc viết lại; một thay đổi ý nghĩa có bản sửa đổi và Gate 1 riêng; việc viết lại sau đó không đổi ý nghĩa. Quy tắc mới cho agent (mục 7 của "How agents work"): lựa chọn về ý nghĩa do bạn quyết, và cách đọc của agent ghi là "cách đọc của chúng tôi" cho đến khi bạn xác nhận.
+- Rủi ro: thêm nhiều đợt câu hỏi cho bạn; việc viết lại bắt đầu muộn hơn. Quy tắc mới chạm quyền GOD bạn giao ngày 13/12 (DEC-505); quyết định này chưa nói chạm tới đâu, câu hỏi đó ở đợt đầu.
+- Nếu muốn đổi: Viết lại trước, soát sau. Lợi: việc viết lại bắt đầu ngay. Hại: văn bản được viết lại hai lần khi bạn đổi ý nghĩa; người review khó phân biệt thay đổi câu chữ với thay đổi ý nghĩa.
+- Nên xem lại: có

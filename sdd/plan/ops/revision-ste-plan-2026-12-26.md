@@ -2,7 +2,7 @@
 id: REV-SDD-STE-PLAN-2
 title: The ASD-STE100 rewrite, the yyyy.m.n versions and C-37 - the plan after Stephen's answer of 2026-12-26
 date: 2026-12-26
-status: draft plan, not a package. No approved file changes by this plan. It replaces sections 2, 4 and 8 of sdd/plan/ops/revision-ste-draft.md; the other sections of that draft stay (the one rule, how the meaning stays the same, what Stephen sees, the answers of DEC-411 and DEC-412, the risks).
+status: draft plan, not a package. No approved file changes by this plan. It replaces sections 2, 4 and 8 of sdd/plan/ops/revision-ste-draft.md; the other sections of that draft stay (the one rule, how the meaning stays the same, what Stephen sees, the answers of DEC-411 and DEC-412, the risks). DEC-628 changed section 6 of this plan, and for content changes after the scan it replaces section 6 of the draft.
 derives_from: Stephen's answer "Giu lua chon cu: lam ngay" of 2026-12-26 (this branch's decision row), DEC-410, DEC-411, DEC-412 (the STE rewrite now, one Gate 1 for each file group), DEC-372 and DEC-373 (yyyy.m.n), DEC-408 and DEC-409 (the lows rule and the four standards), DEC-359 (ordered lists, no dates)
 owner: Stephen Cheng (each Gate 1, and adoption C-31 for the constitution); Claude (analyst, draft)
 ---
@@ -67,13 +67,17 @@ Before the first file changes its version line:
 
 ## 6. The order of the steps (no dates)
 
-1. Revision v0.47 with C-37 (section 2), to its Gate 1 with constitution v0.20.
-2. Group 0 (the word list) and the check tool, each with its review.
-3. The version inventory, the baseline delta for D-035 and D-044, and the tool task for both forms (section 5).
-4. Group 1, to its Gate 1; it is the first file group in the new versions.
-5. Groups 2 to 6 as section 3 orders, each to its own Gate 1.
-6. Track B (AGENTS.md, the guides, the agent definitions, the templates) in ordinary pull requests beside them.
-7. After the last group: the standing register and the guides point at the rewritten texts, and ste-revision, calver-revision and c37-four-standards-text close.
+DEC-628 changed this order: the scan and Stephen's answers come before the rewrite, and the rewrite changes no meaning.
+
+1. Revision v0.47 with C-37 (section 2), to its Gate 1 with constitution v0.20 (done, DEC-610).
+2. The scan (DEC-628). Agents on the model fable at high effort read the approved texts, the constitution, the working rules, the decision rows and the standing register. They list logic faults, conflicts and possible merges. Each finding becomes a question to Stephen with its context, the options with their good and bad points, and a recommendation with its reason.
+3. Stephen's answers, in batches. Each change of meaning goes into its own revision and gets its own Gate 1 before the rewrite of its group starts. This replaces section 6 of the draft for content changes that come after the scan.
+4. Group 0 (the word list) and the check tool, each with its review.
+5. The version inventory, the baseline delta for D-035 and D-044, and the tool task for both forms (section 5).
+6. Group 1, to its Gate 1; it is the first file group in the new versions. The rewrite changes no meaning (section 4).
+7. Groups 2 to 6 as section 3 orders, each to its own Gate 1.
+8. Track B (AGENTS.md, the guides, the agent definitions, the templates) in ordinary pull requests beside them.
+9. After the last group: the standing register and the guides point at the rewritten texts, and ste-revision, calver-revision and c37-four-standards-text close.
 
 ## 7. Risks of "now"
 
