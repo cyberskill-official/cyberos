@@ -2,7 +2,7 @@
 id: REV-SDD-047
 title: Revision v0.47 - change manifest (corrections that the builds and their reviews found, release notes by ids only, C-37 with the four standards)
 date: 2026-12-26
-status: draft, candidate 1, not reviewed. Not asked: the Gate 1 question is not sent to Stephen. The DEC and PRG numbers of this branch are provisional until it merges (DEC-178).
+status: approved at Gate 1 (DEC-610, package ee2399641, scope as section 0, in one-person mode with the overrides of DEC-283); the texts of candidate 6; constitution v0.20 adopted (DEC-611); the questions of the package answered (DEC-612, DEC-613). Spec v0.55, plan v0.57, tasks v0.61, ADR-013 and ADR-019 govern from DEC-610. Next: the builds of section 7. This status line was corrected when the branch merged main (it still said candidate 1).
 derives_from: V-4 of the review of e95dfa516 (god-membership-send-statement); agt01-acceptance-stale-text (S/wt-agt5, df522c6de); O-2 of the review of S/wt-s246 at bd75992e4; the review of S/wt-v45b at e95dfa516 (the approved list); A-1 to A-3 of the review of T-CH01-07 (PRG-5018 on S/wt-ch7); M-1 of the review of T-ENT01-06 by aaec9d80af95a7dee; Stephen's answers DEC-598 (C-37 now, c37-four-standards-text) and DEC-603 (release notes by ids only)
 owner: Stephen Cheng (Gate 1, and adoption C-31 of constitution v0.20); Claude (analyst, draft)
 branch: analyst/v0.47-2026-12-26
@@ -172,3 +172,8 @@ Constitution v0.20: the Gate 1 question names C-37's new paragraph in plain word
 - Candidate 4. Review a45ee3f606dca681e of 9c64cde19: 0 high, 3 medium, 4 low. Fixed: M-1 (ADR-013 point 7 changes with item H), M-2 (the importer accepts 1.0.0 and 1.1.0; an old importer refuses 1.1.0 and the files stay readable), M-3 (object bindings and bound uploads written), L-1 (the GOD entries with no reader check), L-2 (the key columns: our reading), L-3 (the object access route), L-4 (\"is removed from\").
 - Candidate 5. Review a45ee3f606dca681e of f3927bc8e: 0 high, 0 medium, 1 low. Fixed: L-1 (improvement notes have their own reason, marked as our reading, and a note written in a project is excluded on purpose; the citation of the baseline is deleted, because the baseline sentence is about the record of each email notice).
 - Candidate 6. Review a45ee3f606dca681e of 2878b22c4: 0 high, 0 medium, 1 low. Fixed: L-1 (the second part of the reason comes from REQ-NOTE-04).
+- Candidate 6 (ee2399641). Review a45ee3f606dca681e: 0 high, 0 medium, 0 low. Gate 1 approved it (DEC-610); Stephen adopted constitution v0.20 (DEC-611) and answered the two questions of the package (DEC-612, DEC-613) in the same call.
+
+## 9. The Gate 1 question (Vietnamese, as Stephen saw it)
+
+Three questions of one AskUserQuestion call in the coordinator session (toolu_0118J4d1UGBvoR6tSMVZdWcX), shown 02:08:26 and answered 02:11:34 +07 on 2026-12-26. The answers: "Gate 1 v0.47" Duyệt, nhận v0.20 (Recommended) (DEC-610, DEC-611); the question on the proof control, Chỉ mời người tính được (Recommended) (DEC-613); the question on the names in the archive, Ghi tên và email công việc (DEC-612). The three questions and all options are the prepared question file word for word. The verbatim text, with the options, is in sdd/records/evidence/stephen-questions-2026-12-26.md.
