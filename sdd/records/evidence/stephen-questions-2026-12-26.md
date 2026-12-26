@@ -1,6 +1,6 @@
-# Messages and answers of Stephen of 2026-12-26 (evidence for DEC-597 to DEC-623)
+# Messages and answers of Stephen of 2026-12-26 (evidence for DEC-597 to DEC-627)
 
-This file gives Stephen's words exactly as he typed them in the chat of the coordinator session, and the text that he answered, and the questions of seven AskUserQuestion calls with their options and his answers. Text is verbatim; nothing is translated or shortened.
+This file gives Stephen's words exactly as he typed them in the chat of the coordinator session, and the text that he answered, and the questions of eight AskUserQuestion calls with their options and his answers. Text is verbatim; nothing is translated or shortened.
 
 ## Chat message, typed 00:30:22 +07 (17:30:22 UTC on 2026-12-25): DEC-597
 
@@ -331,3 +331,31 @@ Options:
 
 
 Answer: Khôi phục hoặc cài lại (Recommended)
+
+## AskUserQuestion toolu_01KEdnMiQ85R79DC5WDRDzws: shown 13:46:13, answered 13:56:18 +07 (06:46:13 and 06:56:18 UTC)
+
+Two questions in one call, read from the coordinator session transcript. The questions and the options are the prepared question file (SHA-256 1f73446167b7401af836c82082a90311654f4e2cabd9a10c9faa08860675272f) word for word.
+
+### Question (Gate 1 v0.49): DEC-624, DEC-625 and DEC-626
+
+Gate 1 cho bản sửa đổi v0.49 (gói tại commit 244e7c4e98bc00fd042cc029f1a3bd5f13f5c996; review độc lập 0 lỗi nặng, 0 trung bình, 0 nhẹ). Bản này đưa vào văn bản các câu trả lời của bạn về việc nạp hồ sơ cũ của CyberOS (DEC-608, DEC-620 đến DEC-623) và về việc xuất dữ liệu chỉ trong trình duyệt (DEC-618), cộng một chốt chặn hạn 30 ngày của bản xác nhận máy chạy AI, hai câu về bản lưu dự án, và một câu sửa việc ghi lý do kết thúc của mã ghép máy cũ (mã cũ đã dùng để ghép máy ghi 'đã ghép'; các mã khác, kể cả mã bị kết thúc khi gỡ người trước đây, vẫn để trống lý do). Ba điểm khác với văn bản đã duyệt hoặc là đề xuất của chúng tôi: (1) Thay đổi ADR-013 (một quyết định kiến trúc đã duyệt): hôm nay mọi phán quyết được nạp không có nhãn. Bản này cho mỗi phán quyết một người được nạp mang nhãn "Một người", như hiến chương C-32 muốn cho một phán quyết trong bản cài; review độc lập của agent được ghi cùng nhãn khi có báo cáo đã lưu. Khi không có review hoặc không có báo cáo đã lưu, nhãn không ghi review nào và phán quyết mang dấu "thiếu" (DEC-622), để không ai đọc nhầm là đã review. Mọi hồ sơ nạp khác vẫn không có nhãn. (2) Hiến chương v0.22 sửa một câu của C-32 (bỏ chữ "sau khi phát hành", vì hồ sơ vào ứng dụng trước) và thêm một câu nói điều (1). (3) Đề xuất của chúng tôi: trước khi đóng gói, công cụ lưu báo cáo review còn nằm trong bình luận PR thành file trong kho mã, có đường dẫn và dấu kiểm tra nội dung. Một báo cáo như vậy chỉ thay cho báo cáo đã lưu khi nó ghi đúng commit hoặc gói được review; nếu không, dấu "thiếu" ở lại. Cùng câu trả lời này: chấp nhận hiến chương v0.22 và văn bản gốc v0.15 (cho phép riêng bản cài CyberOS nạp hồ sơ của chính nó một lần; khách hàng vẫn bắt đầu trống; và sửa AC-19: phán quyết cũ thiếu một phần được nạp như đã duyệt, có dấu ghi phần thiếu (DEC-622)). Bạn có duyệt không?
+
+Options:
+
+- Duyệt, nhận v0.22 và v0.15 (Recommended): Duyệt gói, chấp nhận hiến chương v0.22 và văn bản gốc v0.15. Lợi: mỗi phán quyết một người được nạp cho thấy một người đã làm nó và có review hay không; việc xây bộ nạp bắt đầu được. Hại: một ADR đã duyệt và bài kiểm tra của nó đổi; một số phán quyết cũ hiện dấu "thiếu" cạnh nhãn.
+- Không duyệt: Giữ văn bản hiện nay. Lợi: không đổi ADR-013 và hiến chương. Hại: văn bản vẫn nói việc nạp hồ sơ cũ nằm ngoài bản 1.0, nên bộ nạp không xây được theo các câu trả lời của bạn; phán quyết nạp không có nhãn nên không thấy được một người đã làm.
+
+
+Answer: Duyệt, nhận v0.22 và v0.15 (Recommended)
+
+### Question (Cách đọc): DEC-627
+
+Hai cách đọc của chúng tôi trong bản v0.49, và một sự thật để bạn biết. (A) Người review cũ (DEC-621): bạn chọn rằng bản cài không lưu email hay tài khoản của người không còn là thành viên. Chúng tôi ghi người đó là một dòng chỉ có tên: không đăng nhập được, không có khóa, không có địa chỉ thật (chỉ một địa chỉ giả không bao giờ hiện, gửi hay xuất), không bao giờ thành thành viên. Theo cách đọc của chúng tôi, đó không phải là tài khoản. Nếu người đó quay lại, họ nhận tài khoản mới, và hồ sơ cũ vẫn ở với tên cũ. (B) Xuất chỉ trong trình duyệt (DEC-618): ngoài việc xuất và các trang của bản lưu, khi giấy phép mô-đun đã hết hạn, việc mở file đính kèm của một dự án mà bạn không phải thành viên cũng chỉ làm được trong trình duyệt, vì file là một phần của bản lưu. Sự thật (không cần trả lời): chốt chặn mới chỉ giữ hạn 30 ngày. Một việc GOD, có ghi lại, vẫn làm được hai điều: cho bản xác nhận của một máy tính dùng cho một máy khác, hoặc cho một bản xác nhận đã kết thúc có hiệu lực lại. Cả hai vẫn hết hạn chậm nhất 30 ngày sau lúc xác nhận. Nếu bạn muốn chặn cả hai, hãy ghi ở ô "Other". Bạn có đồng ý hai cách đọc A và B không?
+
+Options:
+
+- Đồng ý A và B (Recommended): Lợi: bộ nạp giữ đúng người làm mà không lưu email hay quyền của người đó; một thiết bị ghép bị lộ không lấy được file của dự án bạn không phải thành viên. Hại: có thêm một loại dòng người mới cần kiểm tra ở mọi chỗ lọc người; bạn phải mở trình duyệt để lấy file.
+- Không đồng ý: Ghi ở ô "Other" điểm nào bạn đọc khác. Lợi: văn bản theo đúng cách bạn hiểu. Hại: bản v0.49 phải sửa và review lại trước khi xây; nếu A bị từ chối, người review cũ vào một bảng riêng và việc xây lớn hơn.
+
+
+Answer: Đồng ý A và B (Recommended)

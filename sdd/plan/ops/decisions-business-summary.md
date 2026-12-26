@@ -1,10 +1,10 @@
-# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-623)
+# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-627)
 
 Tài liệu này viết lại các quyết định của dự án bằng ngôn ngữ kinh doanh, để bạn đọc và kiểm tra lại. Bản gốc có hiệu lực là sdd/records/decisions.md. Nếu hai bản khác nhau, bản gốc đúng. Bản này viết theo bản gốc ở commit ee23b8011, với DEC-512 đến DEC-525 thêm sau. Các DEC của các nhánh khác sẽ có số mới và có mục khi các nhánh đó được gộp. Mỗi DEC mới có một mục ở đây (DEC-515). Tài liệu này viết cho Stephen; "bạn" trong tài liệu là Stephen.
 
 Cách đọc: "Quy tắc" thay đổi cách người, agent hoặc sản phẩm hoạt động. "Bảo mật" là một quy tắc thay đổi rủi ro về bí mật, quyền hoặc tài khoản. "Ghi nhận" là kết quả review, phán quyết hoặc sự kiện, không có quy tắc mới. "Kỹ thuật nội bộ" không có ảnh hưởng mà người dùng thấy được. Bạn có thể bỏ qua hai loại sau.
 
-Số lượng: 398 quy tắc, 11 bảo mật, 170 ghi nhận, 44 kỹ thuật nội bộ. 275 mục còn hiệu lực, 221 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
+Số lượng: 399 quy tắc, 11 bảo mật, 173 ghi nhận, 44 kỹ thuật nội bộ. 276 mục còn hiệu lực, 224 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
 
 ## Nên xem lại trước (101 mục)
 
@@ -4511,4 +4511,40 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 - Đã quyết: Ngày 26/12 lúc 12:38, bạn chọn "Khôi phục hoặc cài lại" (phương án được đề xuất): trước việc đầu tiên sau lần nạp, khôi phục bản sao lưu làm ngay trước lần nạp hoặc cài lại bản trống, rồi nạp lại; sau đó chỉ sửa bằng quyết định mới.
 - Rủi ro: cần bản sao lưu đúng lúc; khôi phục làm mất mọi việc làm sau bản sao lưu.
 - Nếu muốn đổi: Lệnh gỡ nạp. Lợi: gỡ được bất cứ lúc nào. Hại: một lối xóa hồ sơ trong ứng dụng.
+- Nên xem lại: không
+
+### DEC-624 - Gate 1 duyệt bản sửa đổi v0.49
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Bản sửa đổi v0.49 đưa vào văn bản việc nạp hồ sơ cũ của CyberOS (DEC-608, DEC-620 đến DEC-623), việc xuất dữ liệu chỉ trong trình duyệt (DEC-618), chốt chặn hạn 30 ngày của máy chạy AI, hai câu về bản lưu dự án và một câu về lý do kết thúc của mã ghép máy cũ. Nó đổi ADR-013: mỗi phán quyết một người được nạp mang nhãn "Một người", và mang dấu "thiếu" khi không có review đã lưu.
+- Đã quyết: Ngày 26/12 lúc 13:56, bạn chọn "Duyệt, nhận v0.22 và v0.15" (phương án được đề xuất) cho gói tại commit 244e7c4e9. Review độc lập: 0 lỗi nặng, 0 trung bình, 0 nhẹ.
+- Rủi ro: một ADR đã duyệt và bài kiểm tra của nó đổi; một số phán quyết cũ hiện dấu "thiếu" cạnh nhãn.
+- Nếu muốn đổi: Không duyệt. Lợi: ADR-013 và hiến chương không đổi. Hại: bộ nạp không xây được theo các câu trả lời của bạn, và phán quyết nạp không cho thấy một người đã làm.
+- Nên xem lại: không
+
+### DEC-625 - Chấp nhận hiến chương v0.22
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Hiến chương v0.22 sửa một câu của C-32 và thêm một câu: hồ sơ của CyberOS vào ứng dụng trước Gate đầu tiên được review ở đó, và mỗi phán quyết một người được nạp mang nhãn, không phải quyền GOD.
+- Đã quyết: Ngày 26/12 lúc 13:56, bạn chấp nhận hiến chương v0.22 cùng Gate 1 của v0.49. Có hiệu lực khi PR mang quyết định này được ghép.
+- Rủi ro: không có rủi ro mới ngoài DEC-624.
+- Nếu muốn đổi: Một hiến chương mới. Lợi: đổi đúng câu bạn muốn. Hại: thêm một lần chấp nhận.
+- Nên xem lại: không
+
+### DEC-626 - Chấp nhận baseline v0.15
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Baseline v0.15 thêm năm câu vào v0.14, không bỏ câu nào: riêng bản cài CyberOS nạp hồ sơ cũ của chính nó một lần, khách hàng vẫn bắt đầu trống, và AC-19 cho phép một phán quyết cũ thiếu một phần được nạp như đã duyệt, có dấu ghi phần thiếu.
+- Đã quyết: Ngày 26/12 lúc 13:56, bạn chấp nhận baseline v0.15 (SHA-256 4d17a6ba...). Đây không phải Gate 1. Tag baseline-v0.15-accepted do bạn tạo sau khi PR được ghép.
+- Rủi ro: các file ở lại kho mã đọc được khi kho còn công khai; một phán quyết có dấu không đủ theo quy tắc hôm nay.
+- Nếu muốn đổi: Một baseline mới. Lợi: đổi đúng câu bạn muốn. Hại: thêm một lần chấp nhận, và việc nạp chờ.
+- Nên xem lại: không
+
+### DEC-627 - Người review cũ chỉ là một tên, và file đính kèm cũng chỉ mở trong trình duyệt
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Hai cách đọc của bản v0.49. (A) Người review cũ là một dòng chỉ có tên: không đăng nhập được, không có khóa, không có địa chỉ thật, nên không phải tài khoản. (B) Khi giấy phép mô-đun hết hạn, file đính kèm của dự án bạn không phải thành viên cũng chỉ mở trong trình duyệt.
+- Đã quyết: Ngày 26/12 lúc 13:56, bạn chọn "Đồng ý A và B" (phương án được đề xuất). Bạn không thêm giới hạn cho hai việc GOD vẫn làm được với bản xác nhận máy chạy AI.
+- Rủi ro: có thêm một loại dòng người cần kiểm tra ở mọi chỗ lọc người; bạn phải mở trình duyệt để lấy file; hai việc GOD đó vẫn làm được, có ghi lại, trong hạn 30 ngày.
+- Nếu muốn đổi: Người review cũ vào một bảng riêng. Lợi: không có dòng người mới trong bảng người. Hại: việc xây lớn hơn.
 - Nên xem lại: không

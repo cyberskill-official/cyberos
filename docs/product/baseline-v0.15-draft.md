@@ -1,7 +1,7 @@
 ---
 id: BASELINE-SDD-001
 version: 0.15
-status: draft - the readable list of the v0.15 deltas; not accepted. The merged text docs/product/baseline-v0.15.md is built by sdd/records/evidence/baseline/v015-merge-2026-12-26/merge_v015.py from the accepted v0.14 subject and this file.
+status: accepted with the merged text (DEC-626, subject sha256 4d17a6ba7209e4119d3f6775f3f70649aad66b538bb2c4767927bc0d9a3a9524, 485212 bytes); the readable list of the v0.15 deltas. The merged text docs/product/baseline-v0.15.md is built by sdd/records/evidence/baseline/v015-merge-2026-12-26/merge_v015.py from the accepted v0.14 subject and this file.
 derives_from: v0.14 accepted subject sha256 32ed43ae94520b72ba3127f25d01c6ff3a4820fded7a39787f99e4b04284e219 (docs/product/baseline-v0.14.md, DEC-617)
 revision_scope: D-018, U-18 and AC-19 (CyberOS's own installation loads its own earlier records once; DEC-608, DEC-620 to DEC-623)
 open_item: none
