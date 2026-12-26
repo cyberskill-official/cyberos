@@ -1,6 +1,6 @@
-# Messages and answers of Stephen of 2026-12-26 (evidence for DEC-597 to DEC-619)
+# Messages and answers of Stephen of 2026-12-26 (evidence for DEC-597 to DEC-623)
 
-This file gives Stephen's words exactly as he typed them in the chat of the coordinator session, and the text that he answered, and the questions of six AskUserQuestion calls with their options and his answers. Text is verbatim; nothing is translated or shortened.
+This file gives Stephen's words exactly as he typed them in the chat of the coordinator session, and the text that he answered, and the questions of seven AskUserQuestion calls with their options and his answers. Text is verbatim; nothing is translated or shortened.
 
 ## Chat message, typed 00:30:22 +07 (17:30:22 UTC on 2026-12-25): DEC-597
 
@@ -276,3 +276,58 @@ cyberskill-plugins-sync    selected
 ```
 
 The read before it and the coordinator's request between the reads are in sdd/records/evidence/ops/app-permissions-2026-12-26/reads.md.
+
+## AskUserQuestion toolu_01FLE4CrT6ARDSd11yv5tFnp: shown 12:36:38, answered 12:38:54 +07 (05:36:38 and 05:38:54 UTC)
+
+Four questions in one call, read from the coordinator session transcript. The questions and the options are the prepared question file (SHA-256 5ca470147e9a12a82a666bdb917f2c43ef72cb247815b1f868c6e5d3d0cc0ae4) word for word.
+
+### Question (Hồ sơ khác): DEC-620
+
+Bạn đã chọn nạp toàn bộ hồ sơ cũ của CyberOS vào ứng dụng (DEC-608), một lần, trước Gate đầu tiên được review trong ứng dụng. Văn bản đã duyệt (REQ-SRC-07 bước 4) đòi giữ người làm và thời điểm gốc của mỗi hồ sơ. Ứng dụng có chỗ sẵn cho 79 phán quyết Gate, gói việc, bản sửa đổi, giao hàng, bằng chứng và báo cáo tiến độ của từng gói. Hai nhóm không có chỗ sẵn: khoảng 540 quyết định khác (trong 619) và khoảng 5.000 dòng nhật ký tiến độ (phần lớn ghi phiên làm việc và việc còn mở, không thuộc gói nào). Về file bằng chứng (khoảng 450 MB, khoảng 4.700 file), đề xuất của chúng tôi cho cả ba cách: chỉ các file mà một phán quyết được nạp trỏ tới vào kho file của bản cài, sau khi được quét tìm bí mật và địa chỉ riêng (khoảng 280 file có địa chỉ email); các file khác ở lại kho mã, mỗi file có dấu kiểm tra nội dung và đường dẫn. Đề xuất này hẹp hơn chữ "toàn bộ" của DEC-608: ứng dụng không giữ các file ở lại. Hôm nay kho mã cyberos còn công khai, nên ai cũng mở được các file ở lại cho đến khi bạn chuyển kho sang riêng tư. Mọi thành viên dự án CyberOS, cả người thêm sau này, mở được các file đã vào. Nếu bạn muốn mọi file đều vào ứng dụng, hãy ghi điều đó ở ô "Other". Hai nhóm quyết định và nhật ký nạp vào đâu?
+
+Options:
+
+- Tệp kèm chỉ mục (Recommended): Nạp sổ quyết định và nhật ký tiến độ như tệp đính kèm nguyên văn, cộng một chỉ mục nhỏ trong ứng dụng: mỗi quyết định và mỗi dòng nhật ký một mục, chỉ có mã số, người làm, thời điểm gốc và chỗ trong tệp; người làm ghi đúng như trong hồ sơ, ví dụ một phiên AI hoặc "theo lời người điều phối", không cần tài khoản. Lợi: giữ người làm và thời điểm của từng hồ sơ như DEC-608 đòi; tìm và kiểm tra được từng mục; chỉ thêm một bảng nhỏ và một danh sách trong khung "Seed load" của màn hình Tổ chức. Hại: muốn đọc nội dung phải mở tệp; vẫn là thêm một bảng phải xây và review.
+- Chỉ tệp đính kèm: Nạp sổ quyết định và nhật ký tiến độ như tệp đính kèm nguyên văn, không có chỉ mục. Lợi: ít việc xây nhất; người đọc thấy nguyên văn. Hại: người làm và thời điểm của từng quyết định chỉ nằm trong chữ của tệp; màn hình không hiện, không lọc và không kiểm tra được từng mục, nên văn bản phải ghi rằng việc giữ người làm gốc được thỏa theo cách này.
+- Danh sách Hồ sơ đầy đủ: Thêm một danh sách chỉ đọc "Hồ sơ": mỗi quyết định và mỗi dòng nhật ký là một mục, có toàn bộ nội dung, người làm và thời điểm gốc. Lợi: đọc, tìm và lọc từng mục ngay trên màn hình. Hại: một màn hình và một bảng lớn hơn phải xây, review và giữ; lần nạp xong muộn hơn.
+
+
+Answer: Tệp kèm chỉ mục (Recommended)
+
+### Question (Người cũ): DEC-621
+
+Bộ nạp chỉ ghi một người là người làm khi người đó là thành viên đã được nhận vào bản cài. Khoảng 26 phán quyết đầu (trước DEC-283) có review và đánh giá bằng chứng của một người review trước đây, không còn là thành viên. Văn bản đã duyệt đòi giữ người làm gốc của mỗi hồ sơ, và quy tắc tài khoản (REQ-ACC-02) nói việc gỡ một người không viết lại người làm của hồ sơ cũ. Bộ nạp kiểm tra rằng người review khác người duyệt. Hồ sơ của người đó ghi thế nào?
+
+Options:
+
+- Người trong hồ sơ cũ (Recommended): Ghi người đó là "người trong hồ sơ cũ": chỉ có tên như trong hồ sơ, không đăng nhập, không quyền, không email. Bộ nạp nhận người này là người review khác người duyệt, chỉ cho hồ sơ được nạp. Lợi: giữ đúng người làm (REQ-ACC-02); bản cài không lưu email hay tài khoản của người không còn là thành viên. Hại: một loại người mới trong ứng dụng; loại này không bao giờ qua kiểm tra đăng nhập hay thành viên; chỉ bộ nạp nhận nó làm người review cũ, và mỗi chỗ kiểm tra phải được thử với loại này; thêm việc xây và review.
+- Tài khoản đã kết thúc: Tạo một tài khoản với email công việc cũ, nhận vào chỉ để nạp, rồi kết thúc việc nhận ngay sau lần nạp. Lợi: không cần loại người mới; các phán quyết hai người nạp như đã xảy ra. Hại: bản cài lưu tên và email công việc của người không còn là thành viên, và mọi bản lưu trọn bộ dự án ghi chúng (DEC-612); trong một khoảng ngắn có một tài khoản đang được nhận.
+- Chỉ ghi trong nguồn: Ghi phần việc của người đó dưới tên bạn, người nạp, và ghi tên gốc trong nguồn gốc của dòng. Lợi: không có loại người mới, không có tài khoản. Hại: màn hình hiện bạn là người review phán quyết của chính bạn, nên bộ nạp từ chối các phán quyết đó; trái với REQ-ACC-02 và phải sửa văn bản về giữ người làm gốc.
+
+
+Answer: Người trong hồ sơ cũ (Recommended)
+
+### Question (Thiếu phần): DEC-622
+
+Một số phán quyết cũ thiếu một phần mà Gate hôm nay đòi. Chúng tôi đã đếm từ hồ sơ, chưa nạp: trong 79 phán quyết (65 Gate 1, 14 Gate 2), 47 phán quyết Gate 1 ở chế độ một người (từ DEC-286) không lưu báo cáo review độc lập của đúng bản được duyệt thành file; hồ sơ chỉ ghi người review và số lỗi, mà ứng dụng đòi file báo cáo có dấu kiểm tra nội dung. 3 phán quyết đầu của chế độ này không có review độc lập nào. Một phần báo cáo có thể lấy lại từ bình luận trên PR; số này chỉ biết khi chạy thử. Theo mã phạm vi, các phán quyết này chạm 29 trong 39 gói; 19 gói (trong đó có GOD-02, CH-01, MERGE-01, RUN-01, ENT-01) chỉ có phán quyết loại này. Phần đánh giá của 14 Gate 2 chưa đếm chắc được. Văn bản gốc bạn đã chấp nhận (AC-19) nói: khi nạp, phán quyết thiếu bằng chứng không được thành "đã duyệt". Bộ nạp hôm nay từ chối cả lần nạp khi gặp phán quyết như vậy, và một phán quyết chưa duyệt chặn mọi phán quyết sau của cùng gói. Chúng tôi đề xuất "Nạp, đánh dấu thiếu", vì với hai cách kia 19 gói hiện như chưa từng được duyệt, sai với điều đã xảy ra. Bộ nạp làm gì với các phán quyết này?
+
+Options:
+
+- Nạp, đánh dấu thiếu (Recommended): Nạp như đã duyệt, với một dấu ghi rõ phần nào thiếu. Lợi: hồ sơ đúng với điều đã xảy ra; người đọc thấy chỗ yếu. Hại: trái với AC-19, nên văn bản gốc phải đổi và bạn phải chấp nhận lại văn bản gốc; ứng dụng có phán quyết không đủ theo quy tắc hôm nay, chỉ phân biệt bằng dấu.
+- Nạp như chưa duyệt: Nạp gói đó, ghi phán quyết là chưa duyệt và ghi rõ phần nào thiếu; phán quyết gốc vẫn đọc được trong hồ sơ. Lợi: đúng AC-19, văn bản gốc không đổi; "đã duyệt" trong ứng dụng chỉ có một nghĩa. Hại: các gói đã duyệt và đã làm xong hiện như chưa duyệt; người đọc có thể duyệt lại chúng, nên mỗi gói này mang một dòng giải thích; các phán quyết sau trong cùng gói, xây trên bản chưa duyệt đó, cũng không nạp được như đã duyệt nếu bộ nạp không đổi: 19 gói không có bản nào đã duyệt, 10 gói khác chỉ còn một bản đã duyệt cũ của hai người.
+- Từ chối cả lần nạp: Không nạp gì cho đến khi mọi phán quyết đủ phần, như bộ nạp làm hôm nay. Lợi: hồ sơ trong ứng dụng đều đủ theo quy tắc hôm nay. Hại: phần thiếu không bổ sung được về sau (không ai tạo lại một đánh giá chưa từng có), nên hồ sơ cũ không bao giờ vào được ứng dụng, trái với DEC-608.
+
+
+Answer: Nạp, đánh dấu thiếu (Recommended)
+
+### Question (Gỡ nạp): DEC-623
+
+Bộ nạp chạy một lần cho mỗi bản cài, và hồ sơ trong ứng dụng không sửa hay xóa được. Văn bản đã duyệt đòi chạy thử bộ nạp với hồ sơ thử trước, và kiểm tra nội dung trên màn hình trước khi ứng dụng thành nơi ghi chính thức (REQ-SRC-07 bước 5, AC-19). Nếu lần nạp thật vẫn sai (ví dụ nhầm người hoặc thiếu tệp), lấy lại thế nào?
+
+Options:
+
+- Khôi phục hoặc cài lại (Recommended): Trước việc đầu tiên làm trong ứng dụng sau lần nạp: khôi phục bản sao lưu làm ngay trước lần nạp, hoặc cài lại bản trống, rồi nạp lại. Sau việc đầu tiên đó, chỗ sai chỉ sửa bằng một quyết định mới. Lợi: ứng dụng không có lệnh xóa hồ sơ. Hại: cần một bản sao lưu của đúng bản cài, làm ngay trước lần nạp, và gói dịch vụ phải cho khôi phục; khôi phục đưa mọi dữ liệu về lúc sao lưu, nên mất mọi việc làm sau đó (ví dụ ghép máy, nhận người); phát hiện sai muộn thì chỉ sửa bằng quyết định mới.
+- Lệnh gỡ nạp: Thêm một việc gỡ lần nạp, chỉ bạn làm được, trong trình duyệt. Lợi: gỡ được bất cứ lúc nào. Hại: một lối xóa hồ sơ trong ứng dụng, trái với quy tắc hồ sơ không xóa được và với việc nạp một lần; phải xây và review thêm.
+
+
+Answer: Khôi phục hoặc cài lại (Recommended)

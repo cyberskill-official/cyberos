@@ -1,10 +1,10 @@
-# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-619)
+# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-623)
 
 Tài liệu này viết lại các quyết định của dự án bằng ngôn ngữ kinh doanh, để bạn đọc và kiểm tra lại. Bản gốc có hiệu lực là sdd/records/decisions.md. Nếu hai bản khác nhau, bản gốc đúng. Bản này viết theo bản gốc ở commit ee23b8011, với DEC-512 đến DEC-525 thêm sau. Các DEC của các nhánh khác sẽ có số mới và có mục khi các nhánh đó được gộp. Mỗi DEC mới có một mục ở đây (DEC-515). Tài liệu này viết cho Stephen; "bạn" trong tài liệu là Stephen.
 
 Cách đọc: "Quy tắc" thay đổi cách người, agent hoặc sản phẩm hoạt động. "Bảo mật" là một quy tắc thay đổi rủi ro về bí mật, quyền hoặc tài khoản. "Ghi nhận" là kết quả review, phán quyết hoặc sự kiện, không có quy tắc mới. "Kỹ thuật nội bộ" không có ảnh hưởng mà người dùng thấy được. Bạn có thể bỏ qua hai loại sau.
 
-Số lượng: 394 quy tắc, 11 bảo mật, 170 ghi nhận, 44 kỹ thuật nội bộ. 271 mục còn hiệu lực, 221 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
+Số lượng: 398 quy tắc, 11 bảo mật, 170 ghi nhận, 44 kỹ thuật nội bộ. 275 mục còn hiệu lực, 221 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
 
 ## Nên xem lại trước (101 mục)
 
@@ -4475,4 +4475,40 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 - Đã quyết: Ngày 26/12 lúc 12:14, bạn dán lần đọc mới và nhắn "tôi nghĩ vầy là ổn". Còn lại: vercel, cloudflare-workers-and-pages, claude và cs-team-portal-app trên mọi kho; cyberskill-commit-identity và cyberskill-plugins-sync trên một số kho; một mục không có tên.
 - Rủi ro: bốn app trên mọi kho cũng tự có quyền trên mỗi kho mới. Mục không có tên chưa biết là app nào.
 - Nếu muốn đổi: Giới hạn vercel và claude vào các kho chọn sẵn, tạm ngưng cloudflare-workers-and-pages và cs-team-portal-app nếu không dùng. Lợi: một app bị lộ chạm được ít kho hơn. Hại: mỗi kho mới cần thêm app bằng tay.
+- Nên xem lại: không
+
+### DEC-620 - Sổ quyết định và nhật ký nạp thành tệp kèm chỉ mục
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Khi nạp hồ sơ cũ của CyberOS (DEC-608), khoảng 540 quyết định và khoảng 5.000 dòng nhật ký không có chỗ sẵn trong ứng dụng.
+- Đã quyết: Ngày 26/12 lúc 12:38, bạn chọn "Tệp kèm chỉ mục" (phương án được đề xuất). Hai sổ nạp nguyên văn thành tệp đính kèm, cộng một chỉ mục nhỏ: mỗi mục có mã số, người làm, thời điểm gốc và chỗ trong tệp. Chỉ các file bằng chứng mà một phán quyết được nạp trỏ tới mới vào, sau khi quét bí mật và địa chỉ riêng.
+- Rủi ro: các file ở lại kho mã ai cũng mở được khi kho còn công khai.
+- Nếu muốn đổi: Danh sách Hồ sơ đầy đủ. Lợi: đọc từng mục ngay trên màn hình. Hại: thêm một màn hình và một bảng lớn phải xây.
+- Nên xem lại: không
+
+### DEC-621 - Người review cũ ghi là người trong hồ sơ cũ
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Khoảng 26 phán quyết đầu có review của một người không còn là thành viên; bộ nạp chỉ ghi người đã được nhận vào bản cài.
+- Đã quyết: Ngày 26/12 lúc 12:38, bạn chọn "Người trong hồ sơ cũ" (phương án được đề xuất): chỉ có tên như trong hồ sơ, không đăng nhập, không quyền, không email; chỉ bộ nạp nhận người này làm người review cũ.
+- Rủi ro: một loại người mới; mỗi chỗ kiểm tra đăng nhập và thành viên phải được thử với loại này.
+- Nếu muốn đổi: Tài khoản đã kết thúc. Lợi: không cần loại người mới. Hại: bản cài lưu email của người không còn là thành viên.
+- Nên xem lại: không
+
+### DEC-622 - Phán quyết cũ thiếu phần nạp như đã duyệt, có đánh dấu
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: 47 phán quyết Gate 1 một người không lưu file báo cáo review độc lập; 19 gói chỉ có phán quyết loại này.
+- Đã quyết: Ngày 26/12 lúc 12:38, bạn chọn "Nạp, đánh dấu thiếu" (phương án được đề xuất). Phán quyết nạp như đã duyệt, với dấu ghi rõ phần thiếu. AC-19 đổi trong văn bản gốc v0.15, chỉ cho lần nạp của CyberOS; bạn chấp nhận cùng Gate 1 của v0.49.
+- Rủi ro: ứng dụng có phán quyết không đủ theo quy tắc hôm nay, chỉ phân biệt bằng dấu.
+- Nếu muốn đổi: Nạp như chưa duyệt. Lợi: đúng AC-19. Hại: 19 gói hiện như chưa từng được duyệt.
+- Nên xem lại: không
+
+### DEC-623 - Lần nạp sai lấy lại bằng khôi phục hoặc cài lại
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Bộ nạp chạy một lần và hồ sơ không xóa được; một lần nạp sai cần một cách lấy lại.
+- Đã quyết: Ngày 26/12 lúc 12:38, bạn chọn "Khôi phục hoặc cài lại" (phương án được đề xuất): trước việc đầu tiên sau lần nạp, khôi phục bản sao lưu làm ngay trước lần nạp hoặc cài lại bản trống, rồi nạp lại; sau đó chỉ sửa bằng quyết định mới.
+- Rủi ro: cần bản sao lưu đúng lúc; khôi phục làm mất mọi việc làm sau bản sao lưu.
+- Nếu muốn đổi: Lệnh gỡ nạp. Lợi: gỡ được bất cứ lúc nào. Hại: một lối xóa hồ sơ trong ứng dụng.
 - Nên xem lại: không
