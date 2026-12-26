@@ -2,7 +2,7 @@
 id: REV-SDD-048
 title: Revision v0.48 - change manifest (corrections that the state audit REC-AUDIT-007 found, the names in the complete project archive, the check tool of the plain-English rewrite)
 date: 2026-12-26
-status: draft, candidate 11, not reviewed. Question A is answered (DEC-614: option 1). Not asked: the Gate 1 question and question B. The DEC and PRG numbers of this branch are provisional until it merges (DEC-178).
+status: draft, candidate 12, not reviewed. Question A is answered (DEC-614: option 1). Not asked: the Gate 1 question and question B. The DEC and PRG numbers of this branch are provisional until it merges (DEC-178).
 derives_from: DEC-614 (question A, option 1); REC-AUDIT-007 (sdd/records/audit-2026-12-26-five-places.md) M-2, M-4, L-8 and L-14 (v048-state-texts); REC-AUDIT-008 (sdd/records/audit-2026-12-26-god-states.md) M-1, M-2 and L-7; owner-export-channel (PRG-5339); adr013-point5-counts (PRG-4939); the report of the build of T-ENT01-07; DEC-612 (v048-archive-persons); DEC-598 and sdd/plan/ops/revision-ste-plan-2026-12-26.md section 4 (STE group 0)
 owner: Stephen Cheng (Gate 1; question A); Claude (analyst, draft)
 branch: analyst/v0.48-2026-12-26
@@ -110,7 +110,7 @@ Text:
 - sdd/plan/adr/ADR-019-agent-account-inbox-runner.md. Old: "their refusal codes (`not_request_granter`, `request_stale`, " New: "their refusal codes (`not_request_granter`, `request_stale`, `request_not_approvable_now` (revision v0.48; a reason, not a refusal), "
 - sdd/specs/sdd-first-gui/spec.md. Old: "and `agent_request_closed` after a withdrawal or staleness," New: "and `agent_request_closed` after a withdrawal or staleness (other than the stale state with the code `agent:request_not_approvable_now`, which keeps the wait; revision v0.48),"
 - sdd/tasks/tasks.md. Old: "and `agent_request_closed` (state `stopped`) after a withdrawal or staleness," New: "and `agent_request_closed` (state `stopped`) after a withdrawal or staleness (other than the stale state with the code `agent:request_not_approvable_now`, which keeps the wait; tasks v0.62, revision v0.48),"
-- sdd/specs/sdd-first-gui/spec.md. Old: "and they stay stale (revision v0.27.4 Q8)." New: "and they stay stale (revision v0.27.4 Q8). (Revision v0.48) A pending request of kind `god_act` whose act nobody can approve now reads stale with the code `agent:request_not_approvable_now`, reads pending again when the act can be approved again, and after a decline or a withdrawal in that state stays declined or withdrawn (REQ-INB-03)."
+- sdd/specs/sdd-first-gui/spec.md. Old: "and they stay stale (revision v0.27.4 Q8)." New: "and they stay stale (revision v0.27.4 Q8). (Revision v0.48) A pending request of kind `god_act` whose act nobody can approve now reads stale with the code `agent:request_not_approvable_now`. It reads pending again when the act can be approved again. A decline or a withdrawal in that state is recorded, and the request does not read pending again. A declined one still follows its act (revision v0.43) (REQ-INB-03)."
 
 ### I. Each end of a direction token in the state table (REC-AUDIT-008 L-7)
 
@@ -195,4 +195,5 @@ status.py, plain and with GITHUB_BASE_REF=main: the expected failure "approved c
 - Candidate 8. Review a45ee3f606dca681e of f5cb559a0: 0 high, 0 medium, 0 low.
 - Candidate 9: item H says what a decline and a withdrawal do in its derived stale state, the inbox line of that state, and REQ-RUN-07 (found by the build of M-2). Review a45ee3f606dca681e of efa8f3aee: 0 high, 1 medium, 1 low. Fixed in candidate 10: M-1 (the state has its own code `agent:request_not_approvable_now`, never set aside, in REQ-INB-03, REQ-AGT-02, ADR-019 points 3 and 6, REQ-RUN-07 and T-V048-01; `agent:request_stale` wins where another reason holds too; the code lists of the build named), L-1 (docs/guide/runner.md and docs/guide/org-admin.md are in the Files cell, with what each says).
 - Candidate 10. Review a45ee3f606dca681e of 34b75b891: 0 high, 2 medium, 1 low. Fixed in candidate 11: M-1 (the code is a reason only; `grant_request` still refuses a `god_act` request with `core:input_shape`; `STORED_REFUSAL_CODES` does not change), M-2 (AC-RUN-01 and T-RUN01-03 take the exception; AC-INB-01 names the state too), L-1 (docs/guide/approver.md in the Files cell, with what it says). A full search of "stale", "staleness", "request_stale" and "agent_request_closed" in the spec, the plan, the ADRs, the tasks, the guides and the baseline found no other place that must change.
-- Candidate 11: not reviewed.
+- Candidate 11. Review a45ee3f606dca681e of d9ff7e375: 0 high, 1 medium, 2 low; it agreed with the classification of the search, and added spec line 658 (changes, this package) and plan line 430 (another meaning). Fixed in candidate 12: M-1 (AC-INB-01: a declined request still follows its act, DEC-573), L-1 (the section 1 row names T-RUN01-03), L-2 (the AC-INB-01 sentence in short sentences).
+- Candidate 12: not reviewed.
