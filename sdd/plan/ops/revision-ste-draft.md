@@ -2,7 +2,7 @@
 id: REV-SDD-STE-DRAFT
 title: Plan for the ASD-STE100 revision - a rewrite of the approved texts that changes no meaning (draft manifest)
 date: 2026-12-06
-status: draft plan, not a package. No approved file is changed by this plan. The revision gets its number when it goes to Gate 1. The questions of section 9 are answered (DEC-411, DEC-412).
+status: draft plan, not a package. No approved file is changed by this plan. The revision gets its number when it goes to Gate 1. The questions of section 9 are answered (DEC-411, DEC-412). Sections 2, 4 and 8 are replaced by sdd/plan/ops/revision-ste-plan-2026-12-26.md; DEC-628 puts a scan and Stephen's answers before the rewrite, and a content change after the scan gets its own revision (section 6 of that plan).
 derives_from: DEC-410 (ASD-STE100 for all new text, and this revision with its Gate 1), DEC-411 and DEC-412 (the ten answers), DEC-409 (the four standards), DEC-408 (lows before Gate 2), DEC-407 (finishing SDD is v0.26 and v0.27 to their Gate 2s), DEC-372 and DEC-373 (yyyy.m.n versions, calver-revision, open), DEC-359 (ordered lists, no dates)
 owner: Stephen Cheng (Gate 1, and adoption C-31 for the constitution); Claude (analyst, draft)
 branch: analyst/record-four-standards-2026-12-06
