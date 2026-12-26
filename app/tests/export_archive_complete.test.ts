@@ -243,6 +243,14 @@ describe("the archive of a real project (AC-23, AC-ENT-01)", () => {
       expect((await t.one<{ d: string }>(`select indexdef as d from pg_indexes where indexname = 'request_log_no_project'`)).d).toContain("(project_id IS NULL) AND (operation <> 'heartbeat_runner'::text)");
     });
   });
+  it("a request that only the request id of a record names is in the history", async () => {
+    await withRollback(state.db!, async () => {
+      await q(`set local session_replication_role = 'replica'`); await q(`alter table request_log disable trigger user`);
+      await q(`update request_log set project_id = null, response = '{}' where request_id = $1`, [firstRequest]);
+      const ids = (await q<{ id: string }>(`select project_archive_requests($1) as id`, [project])).map((r) => r.id);
+      expect(ids).toContain(firstRequest);
+    });
+  });
   it("an account that only the identity map of an import names is in persons.json", async () => {
     await withRollback(state.db!, async () => {
       const row = (await columns()).filter((c) => c.t === "recovery_imports");
