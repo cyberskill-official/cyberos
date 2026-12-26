@@ -37,17 +37,29 @@ $a$  insert into installation_decisions (method, actor_id, email, request_id, re
     values ('admission-ended', a.holder, new.email, a.run_request_id, 'Ended by the GOD act ' || a.id || ' (' || a.operation || ').', new.id);
   perform end_admission_rights(old.id, a.holder, a.operation, a.approved_by, a.run_request_id);$a$);
 
--- The acts before this migration. The act's row does not say if the person was admitted when it ran. So a person who was never admitted
--- (no admitted_by) gets no decision, and neither does an act that came after another end with no admission between them.
-insert into installation_decisions (method, actor_id, email, decided_at, request_id, reason, subject_user)
-  select 'admission-ended', a.holder, u.email, a.decided_at, a.run_request_id, 'Ended by the GOD act ' || a.id || ' (' || a.operation || ').', u.id
+-- The acts before this migration, found by their GOD record entries (REQ-KEY-09, revision v0.48). An act gets the decision only when the
+-- request log shows an admission of the person before it (admit_user, first_owner or recover_owner), with no end between the two, and no
+-- decision of an ended admission comes after it. Without that proof the person gets none: a decision could then show a wrong end.
+-- decided_at is the time when the act was applied. A person whose row an act deleted has no row for a decision to name, unless the same
+-- account signed in again.
+with ends as (
+  select a.id, a.operation, a.holder, a.run_request_id, a.decided_at as at, u.id as person, u.email
     from god_acts a join users u on u.id = try_uuid(a.subject_id)
-   where a.state = 'applied' and a.operation = 'god_change' and a.subject_kind = 'users' and u.kind = 'person' and u.admitted_by is not null
-     and jsonb_typeof(a.args->'p_fields'->'admitted_at') = 'null'
-     and not exists (select 1 from installation_decisions d
-                      where d.method = 'admission-ended' and d.subject_user = u.id and d.decided_at <= a.decided_at
-                        and not exists (select 1 from request_log r where r.operation = 'admit_user' and r.response->>'user_id' = u.id::text
-                                          and r.created_at >= d.decided_at and r.created_at <= a.decided_at));
+   where a.state = 'applied' and a.subject_kind = 'users' and u.kind = 'person'
+     and (a.operation = 'god_delete' or (a.operation = 'god_change' and jsonb_typeof(a.args->'p_fields'->'admitted_at') = 'null'))
+     and exists (select 1 from god_record r where r.act_id = a.id and r.operation = a.operation and r.entry_kind <> 'carried')
+), admissions as (
+  select case when l.operation = 'admit_user' then try_uuid(l.response->>'user_id') else l.actor_id end as person, l.created_at as at
+    from request_log l where l.operation in ('admit_user', 'first_owner', 'recover_owner')
+)
+insert into installation_decisions (method, actor_id, email, decided_at, request_id, reason, subject_user)
+  select 'admission-ended', e.holder, e.email, e.at, e.run_request_id, 'Ended by the GOD act ' || e.id || ' (' || e.operation || ').', e.person
+    from ends e
+   where not exists (select 1 from installation_decisions d where d.method = 'admission-ended' and d.subject_user = e.person and d.decided_at >= e.at)
+     and exists (select 1 from admissions m where m.person = e.person and m.at <= e.at
+       and not exists (select 1 from ends x where x.person = e.person and x.id <> e.id and x.at >= m.at and x.at <= e.at)
+       and not exists (select 1 from installation_decisions d where d.method = 'admission-ended' and d.subject_user = e.person
+                        and d.decided_at >= m.at and d.decided_at <= e.at));
 
 -- M-3 -------------------------------------------------------------------------------------------------------------------------------
 select v0272_patch('org_admin_view(uuid)', $a$jsonb_build_object('user_id', u.id, 'email', u.email, 'created_at', u.created_at) order by u.created_at, u.email)$a$,
