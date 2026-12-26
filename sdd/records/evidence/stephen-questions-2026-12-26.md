@@ -1,6 +1,6 @@
-# Messages and answers of Stephen of 2026-12-26 (evidence for DEC-597 to DEC-639)
+# Messages and answers of Stephen of 2026-12-26 (evidence for DEC-597 to DEC-640)
 
-This file gives Stephen's words exactly as he typed them in the chat of the coordinator session, and the text that he answered, and the questions of fifteen AskUserQuestion calls with their options and his answers. Text is verbatim; nothing is translated or shortened.
+This file gives Stephen's words exactly as he typed them in the chat of the coordinator session, and the text that he answered, and the questions of sixteen AskUserQuestion calls with their options and his answers. Text is verbatim; nothing is translated or shortened.
 
 ## Chat message, typed 00:30:22 +07 (17:30:22 UTC on 2026-12-25): DEC-597
 
@@ -552,3 +552,22 @@ Options:
 
 
 Answer: Bỏ hai điểm BA đã che (Recommended)
+
+## AskUserQuestion toolu_015ocRC9JZCeHE92f2sEYJBu: shown 00:33:25, answered 00:34:46 +07 on 2026-12-27 (17:33:25 and 17:34:46 UTC on 2026-12-26)
+
+### Question (Câu 7): DEC-640
+
+Câu 7. Khi các Gate chuyển vào ứng dụng, ai làm bốn bước ở mỗi Gate?
+Hiện nay: ngày 26/12 lúc 02:06 bạn chọn tự làm cả bốn bước trong ứng dụng: xuất gói review, tải báo cáo lên, ghi review, ra phán quyết. Câu 2 nói về kho mã: AI giữ GOD (quyền cao nhất) ra phán quyết thay bạn. Hai điều này kéo về hai phía (cách đọc của chúng tôi).
+Ví dụ: một gói việc xong lúc bạn vắng. Theo lựa chọn 02:06 nó chờ bạn; theo lý do ở Câu 2 AI nghiệm thu.
+Lựa chọn lúc 02:06 (theo khuyến nghị) ủng hộ lựa chọn thứ hai; lời ở Câu 2 (tự viết) "[...] hoàn toàn có thể tự làm việc" ủng hộ lựa chọn đầu (cách đọc của chúng tôi).
+Khuyến nghị: lựa chọn đầu, vì lý do ở Câu 2 cũng đúng cho ứng dụng (cách đọc của chúng tôi).
+
+Options:
+
+- AI giữ GOD làm (Recommended): Như trong kho mã: với việc có bản ghi BA đủ câu, AI giữ GOD làm cả bốn bước thay bạn khi một review độc lập (ở Gate 1 có so với câu trả lời BA) báo 0 lỗi; mọi việc được ghi là làm thay bạn. Lợi: một quy tắc cho cả hai nơi; việc không chờ bạn. Hại: các AI làm ra sản phẩm cũng nghiệm thu nó; bằng chứng yếu hơn của một người; đổi lựa chọn lúc 02:06.
+- Bạn làm cả bốn bước: Giữ lựa chọn lúc 02:06; quyền ra phán quyết của AI hết khi các Gate chuyển vào ứng dụng. Lợi: review và phán quyết do một người giữ. Hại: khoảng bốn bước của bạn ở mỗi Gate; việc chờ khi bạn vắng; theo cách đọc của chúng tôi, trái lý do bạn nêu ở Câu 2.
+- AI ba bước, bạn phán quyết: AI giữ GOD làm ba bước đầu, bạn chỉ ra phán quyết. Lợi: một bước của bạn ở mỗi Gate; phán quyết vẫn là của bạn. Hại: việc vẫn chờ bạn ở mỗi Gate; mỗi Gate có một việc dùng quyền GOD; hẹp hơn lựa chọn ở Câu 2; bạn đã không chọn cách này lúc 02:06.
+
+
+Answer: AI giữ GOD làm (Recommended)

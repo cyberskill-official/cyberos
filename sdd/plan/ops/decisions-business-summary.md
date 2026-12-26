@@ -1,10 +1,10 @@
-# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-639)
+# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-640)
 
 Tài liệu này viết lại các quyết định của dự án bằng ngôn ngữ kinh doanh, để bạn đọc và kiểm tra lại. Bản gốc có hiệu lực là sdd/records/decisions.md. Nếu hai bản khác nhau, bản gốc đúng. Bản này viết theo bản gốc ở commit ee23b8011, với DEC-512 đến DEC-525 thêm sau. Các DEC của các nhánh khác sẽ có số mới và có mục khi các nhánh đó được gộp. Mỗi DEC mới có một mục ở đây (DEC-515). Tài liệu này viết cho Stephen; "bạn" trong tài liệu là Stephen.
 
 Cách đọc: "Quy tắc" thay đổi cách người, agent hoặc sản phẩm hoạt động. "Bảo mật" là một quy tắc thay đổi rủi ro về bí mật, quyền hoặc tài khoản. "Ghi nhận" là kết quả review, phán quyết hoặc sự kiện, không có quy tắc mới. "Kỹ thuật nội bộ" không có ảnh hưởng mà người dùng thấy được. Bạn có thể bỏ qua hai loại sau.
 
-Số lượng: 409 quy tắc, 11 bảo mật, 175 ghi nhận, 44 kỹ thuật nội bộ. 286 mục còn hiệu lực, 226 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
+Số lượng: 410 quy tắc, 11 bảo mật, 175 ghi nhận, 44 kỹ thuật nội bộ. 287 mục còn hiệu lực, 226 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
 
 ## Nên xem lại trước (102 mục)
 
@@ -4379,7 +4379,7 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 - Nếu muốn đổi: Chỉ đưa phần review vào. Lợi: không đổi văn bản gốc. Hại: mỗi gói cần duyệt Gate 1 lại trong ứng dụng; một Gate nằm ở hai nơi.
 - Nên xem lại: khi duyệt Gate 1 của bản sửa đổi về việc nạp
 
-### DEC-609 - Bạn làm cả bốn bước của mỗi Gate trong ứng dụng
+### DEC-609 - Bạn làm cả bốn bước của mỗi Gate trong ứng dụng (đổi bởi DEC-640 cho việc có bản ghi BA, từ dòng cấp quyền)
 - Loại: Quy tắc
 - Trạng thái: Còn hiệu lực
 - Chuyện gì: Ở mỗi Gate trong ứng dụng có bốn bước: xuất gói cho người review độc lập, tải báo cáo lên, ghi review, rồi ra phán quyết.
@@ -4656,4 +4656,13 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 - Đã quyết: Ngày 27/12 lúc 00:32, bạn chọn "Bỏ hai điểm BA đã che" (phương án được đề xuất). Khi việc có bản ghi BA đủ câu: bỏ phán quyết Gate và đổi văn bản đã duyệt; chi tiền chỉ dừng khi vượt 200 USD một tháng. Bốn điểm kia giữ (đẩy cơ sở dữ liệu, phát hành, lựa chọn chưa định, việc đã bị từ chối); ban hành hiến chương vẫn là của bạn. Việc chưa có bản ghi vẫn dừng ở cả bảy. Văn bản đổi trong bản sửa đổi sau; chưa áp trước dòng cấp quyền.
 - Rủi ro: bạn đọc phán quyết sau khi AI đã ra.
 - Nếu muốn đổi: Giữ cả bảy. Lợi: mỗi phán quyết vẫn qua bạn. Hại: quyền bạn cho ở Câu 2 chỉ còn trên giấy.
+- Nên xem lại: không
+
+### DEC-640 - Trong ứng dụng, AI giữ GOD làm bốn bước ở mỗi Gate
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Ngày 26/12 lúc 02:06 bạn chọn tự làm cả bốn bước ở mỗi Gate trong ứng dụng (DEC-609); Câu 2 cho AI giữ GOD ra phán quyết thay bạn trong kho mã.
+- Đã quyết: Ngày 27/12 lúc 00:34, bạn chọn "AI giữ GOD làm" (phương án được đề xuất). Với việc có bản ghi BA đủ câu, AI giữ GOD làm cả bốn bước thay bạn (xuất gói review, tải báo cáo lên, ghi review, ra phán quyết) khi review độc lập báo 0 lỗi; mọi việc được ghi là làm thay bạn. Điều này đổi DEC-609 cho loại việc đó, từ dòng cấp quyền và sau bản sửa đổi sau; tới lúc đó DEC-609 vẫn giữ.
+- Rủi ro: các AI làm ra sản phẩm cũng nghiệm thu nó; bằng chứng yếu hơn của một người.
+- Nếu muốn đổi: Bạn làm cả bốn bước. Lợi: review và phán quyết do một người giữ. Hại: việc chờ khi bạn vắng.
 - Nên xem lại: không
