@@ -227,20 +227,25 @@ describe("the archive of a real project (AC-23, AC-ENT-01)", () => {
     const again = (await whole(post(A, project))).body;
     expect(again.history.filter((h: Json) => h.kind === "object_access")).toEqual([expect.objectContaining({ sha256: BOUND, actor_id: A, allowed: true })]);
   });
-  it("a refused and a repeated request to mark a revision ready are in the history; a heartbeat of a runner is not, and the index leaves the heartbeats out", async () => {
+  it("a refused and a repeated request to mark a revision ready are in the history; the rows that name only a runner are not, and the index leaves them out", async () => {
     await withRollback(state.db!, async () => {
       const { package_id: fresh } = await t.rpc("create_package", [project, "Not ready", A, rid()]);
       const draft = await t.one<{ id: string; d: string }>(`insert into package_revisions (package_id, project_id, rev, content, content_sha256, created_by) values ($1, $2, 1, '{}', canonical_sha256('{}'), $3) returning id, content_sha256 as d`, [fresh, project, A]);
       const done = await t.one<{ id: string; d: string }>(`select id, content_sha256 as d from package_revisions where package_id = $1 and status = 'approved'`, [pkg]);
-      const asked: string[] = [], beat = rid();
+      const asked: string[] = [], beats = [rid(), rid(), rid()], claimed = rid();
       for (const [r, status] of [[draft, "blocked"], [done, "unchanged"]] as const) {
         const id = rid(); asked.push(id);
         expect(await t.rpc("mark_ready", [r.id, r.d, A, id])).toMatchObject({ status, revision_id: r.id });
       }
-      await q(`insert into request_log (request_id, operation, actor_id, response) values ($1, 'heartbeat_runner', $2, $3)`, [beat, B, JSON.stringify({ seen: [pkg] })]);
+      const log = (id: string, operation: string, status: string) => q(`insert into request_log (request_id, operation, actor_id, response) values ($1, $2, $3, $4)`, [id, operation, B, JSON.stringify({ status, seen: [pkg] })]);
+      await log(beats[0], "heartbeat_runner", "renewed"); await log(beats[1], "claim_work_item", "none"); await log(beats[2], "report_runner_spend", "recorded");
+      await log(claimed, "claim_work_item", "claimed");   // it names its work item
       const ids = (await t.one<{ r: Json }>(`select project_archive_content($1, $2, '{}') as r`, [project, A])).r.history.map((h: Json) => h.request_id);
-      expect(ids).toEqual(expect.arrayContaining(asked)); expect(ids).not.toContain(beat);
-      expect((await t.one<{ d: string }>(`select indexdef as d from pg_indexes where indexname = 'request_log_no_project'`)).d).toContain("(project_id IS NULL) AND (operation <> 'heartbeat_runner'::text)");
+      expect(ids).toEqual(expect.arrayContaining([...asked, claimed])); for (const id of beats) expect(ids).not.toContain(id);
+      // the index has exactly the rows that the search opens, so its condition is the condition of the search
+      await q(`set local enable_seqscan = off`); await q(`set local enable_bitmapscan = off`);
+      const plan = (await q<Record<string, string>>(`explain select l.request_id from request_log l where l.project_id is null and l.operation not in ('heartbeat_runner', 'report_runner_spend') and (l.operation <> 'claim_work_item' or l.response ->> 'status' is distinct from 'none')`)).map((r) => Object.values(r)[0]).join("\n");
+      expect(plan).toContain("request_log_no_project"); expect(plan).not.toContain("Filter");
     });
   });
   it("a request that only the request id of a record names is in the history", async () => {

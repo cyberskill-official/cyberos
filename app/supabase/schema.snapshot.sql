@@ -2243,7 +2243,7 @@ CREATE TABLE public.request_log (
 );
 ALTER TABLE public.request_log ENABLE ROW LEVEL SECURITY;
 CREATE INDEX request_log_actor_project_at ON public.request_log USING btree (actor_id, project_id, created_at DESC);
-CREATE INDEX request_log_no_project ON public.request_log USING btree (request_id) WHERE ((project_id IS NULL) AND (operation <> 'heartbeat_runner'::text));
+CREATE INDEX request_log_no_project ON public.request_log USING btree (request_id) WHERE ((project_id IS NULL) AND (operation <> ALL (ARRAY['heartbeat_runner'::text, 'report_runner_spend'::text])) AND ((operation <> 'claim_work_item'::text) OR ((response ->> 'status'::text) IS DISTINCT FROM 'none'::text)));
 CREATE INDEX request_log_of_project ON public.request_log USING btree (project_id, request_id) WHERE (project_id IS NOT NULL);
 CREATE TRIGGER request_log_args BEFORE INSERT ON public.request_log FOR EACH ROW EXECUTE FUNCTION request_log_set_args();
 CREATE TRIGGER request_log_immutable BEFORE DELETE OR UPDATE ON public.request_log FOR EACH ROW EXECUTE FUNCTION forbid_change();
@@ -13221,7 +13221,7 @@ AS $function$
     jsonb_build_object('what', 'object_uploads', 'part', 'uploads that no record uses', 'count', p_unused_uploads, 'reason', 'A file that no record uses is not evidence.'),
     jsonb_build_object('what', 'inference_jobs', 'part', 'key_id, key_owner', 'reason', 'They name the AI key of a member, which stays with the member.'),
     jsonb_build_object('what', 'request_log', 'part', 'response, args_sha256', 'reason', 'The stored answer of a request repeats the records and can name the AI key of a member.'),
-    jsonb_build_object('what', 'request_log', 'part', 'requests that name no record of the project', 'reason', 'They are requests of the organization, the heartbeats of the runners, or old requests whose answer names no record.'),
+    jsonb_build_object('what', 'request_log', 'part', 'requests that name no record of the project', 'reason', 'They are requests of the organization, the heartbeats, the claims with no work and the spending reports of the runners, or old requests whose answer names no record.'),
     jsonb_build_object('what', 'export_files', 'reason', 'The kept files of earlier exports repeat the records of this archive.'),
     jsonb_build_object('what', 'exports', 'part', 'the manifest of an earlier archive', 'reason', 'It repeats the list of the records. Its SHA-256 is in the record of the export.'),
     jsonb_build_object('what', 'trace.json', 'reason', 'The application makes the trace from these records. The export of a task bundle has it.'),
@@ -13271,9 +13271,9 @@ AS $function$
   ), named as materialized (select record_id as id from r), asked as materialized (select request_id as id from r where request_id is not null)
   select l.request_id from request_log l where l.project_id = p_project
   union select l.request_id from request_log l where l.request_id in (select try_uuid(id) from asked)
-  -- the condition of the index request_log_no_project: a runner logs one heartbeat each minute, so these rows are never opened
+  -- the condition of the index request_log_no_project: a runner logs a heartbeat and a claim each minute, so the rows that name only the runner are never opened
   union select l.request_id from request_log l
-   where l.project_id is null and l.operation <> 'heartbeat_runner'
+   where l.project_id is null and l.operation not in ('heartbeat_runner', 'report_runner_spend') and (l.operation <> 'claim_work_item' or l.response ->> 'status' is distinct from 'none')
      and exists (select 1 from jsonb_path_query(l.response, 'strict $.**') v where jsonb_typeof(v) = 'string' and v #>> '{}' in (select id from named))
 $function$;
 -- no EXECUTE beyond the owner: FUNCTION public.project_archive_requests(p_project uuid)
