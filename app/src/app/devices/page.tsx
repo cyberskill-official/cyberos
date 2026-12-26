@@ -7,6 +7,7 @@ import { attestationEnds, noAttestationText, revokedDeviceText } from "@/ui/atte
 import { AttestForm, DeviceControls, PairingCode, RefreshOnReturn, type CurrentAttestation } from "./DeviceActions";
 import { nextStep, workstationSteps } from "./steps";
 import { offScreen } from "@/ui/ModuleOff";
+import { notAdmittedNow } from "@/ui/notAdmitted";
 export const dynamic = "force-dynamic";
 
 // My workstation (T-PLAN03-07, pairing-attestation-gui; REQ-AI-08–11; EVAL-ATTEST-T2; as three steps, REQ-J01-07 (3), T-UX01-03):
@@ -56,7 +57,7 @@ export default async function DevicesPage() {
       <RefreshOnReturn />
       <h1>My workstation</h1>
       <p data-purpose>Connect your workstation in three steps, so AI work can run on it.</p>
-      {!meError && !me?.admitted_at && <p><strong>Your account is not admitted yet, so pairing and attestation are refused; ask your organization owner to admit it.</strong></p>}
+      {!meError && !me?.admitted_at && <p><strong>{notAdmittedNow("pairing and attestation are refused", frame.owner)}</strong></p>}
       <Panel title="Connect your workstation">
         <ol className="app-steps">{steps.map((st) => <li key={st.n} data-step={st.n} data-state={st.state}>
           <strong>{st.title}</strong> <span className="app-tag">{st.state}</span> <small>{st.note}</small>

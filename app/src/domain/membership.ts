@@ -184,8 +184,8 @@ export const endAdmission = (db: SupabaseClient, a: { userId: string; reason: un
 
 // ---------- an ended admission (REC-AUDIT-006 DB1-9, option A) ----------
 
-/** A person who is not admitted is in one of two states (DEC-248 clause 1): waiting (never admitted), or ended (S ended the
- *  admission and nobody admitted the person again). admitted_at is null in both states, so the admission-ended decision tells them
+/** A person who is not admitted is in one of two states (DEC-248 clause 1): waiting (never admitted), or ended (S or a
+ *  GOD act ended the admission and nobody admitted the person again). admitted_at is null in both states, so the admission-ended decision tells them
  *  apart. A new admission sets admitted_at, so the person is no longer listed as not admitted at all. */
 export type AdmissionEnd = { subject_user: string | null; email: string; decided_at: string };
 /** The time of the latest admission end of each person, by user id or by email. */

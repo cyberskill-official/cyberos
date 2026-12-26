@@ -4,7 +4,7 @@ import { when } from "@/ui/ItemList";
 import { offScreen } from "@/ui/ModuleOff";
 import type { GodActView } from "@/domain/godActs";
 import { tokenStateText } from "@/domain/god";
-import { ACT_APPROVAL_STATE_TEXT, ACT_STATE_TEXT, ACT_USE_STATE_TEXT, isActState, isNameLine, isRiskLine, nameSegments, shownLines, statementSections, valueSegments, type StatementSection } from "../../statement";
+import { ACT_APPROVAL_STATE_TEXT, ACT_USE_STATE_TEXT, actStateText, isActState, isNameLine, isRiskLine, nameSegments, shownLines, statementSections, valueSegments, type StatementSection } from "../../statement";
 import { StatementActions } from "./StatementActions";
 export const dynamic = "force-dynamic";
 
@@ -29,7 +29,7 @@ export default async function GodActPage({ params }: { params: Promise<{ actId: 
     <Shell frame={frame}>
       <h1>Statement of the risks</h1>
       <p data-purpose>An override act sets aside the rules named below. Read what it changes, whether it can be undone, who it affects and what the override record keeps; nothing changes until its approver approves this statement.</p>
-      <p data-act-state={a.state}><strong>{isActState(a.state) ? ACT_STATE_TEXT[a.state] : `State: ${a.state}`}</strong></p>
+      <p data-act-state={a.state}><strong>{isActState(a.state) ? actStateText({ state: a.state, unattended: a.unattended }) : `State: ${a.state}`}</strong></p>
       {/* The server gives the approval state of a proposed act for this reader (review round 1, M-1). An act that is out of date
           cannot be approved, so the line below about the change replaces this text (review 1a M-1 of batch D2). */}
       {a.stale_reason === null && ACT_APPROVAL_STATE_TEXT[a.approval_state] && <p data-act-approval-state={a.approval_state}>{ACT_APPROVAL_STATE_TEXT[a.approval_state]}</p>}

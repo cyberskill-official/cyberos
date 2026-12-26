@@ -76,7 +76,7 @@ import { createInterface } from "node:readline";
 import { clearInterval, clearTimeout, setInterval, setTimeout } from "node:timers";
 import { TextDecoder } from "node:util";
 import { apiClient, CliError, refusalText } from "./lib.mjs";
-import { autoMergeOn, execFile, gitEnv, gitSafe, MERGE_STEPS, mergeConditions, mergeStep, REQUEST_STATE, reviewLine, sameLogin } from "./runner_merge.mjs";
+import { autoMergeOn, execFile, gitEnv, gitSafe, MERGE_STEPS, mergeConditions, mergeStep, REQUEST_NOT_APPROVABLE_NOW, REQUEST_STATE, reviewLine, sameLogin } from "./runner_merge.mjs";
 import { CodeHostError, githubHost } from "./runner_github.mjs";
 import { checkKillAll, checkSeparateUsers, exportTree, godList, listsLogin, mergeTree, probeIsolation, REVIEW_LIMITS, reviewHomeEmpty, signedCommit, snapshotTree, tomlAt } from "./runner_isolation.mjs";
 
@@ -466,12 +466,13 @@ async function autoMergeOffAtStop(r, h, cause, code = "auto_merge_off_at_stop") 
 }
 
 /** The step that ends a work item at each closed state of the request that the coding agent asked for (revision v0.33, DEC-532).
- *  A pending request keeps the wait. */
+ *  A pending request keeps the wait, and so does a stale one with the reason REQUEST_NOT_APPROVABLE_NOW. */
 export const AGENT_REQUEST_ENDS = { [REQUEST_STATE.granted]: "agent_request_granted", [REQUEST_STATE.declined]: "agent_request_declined",
   [REQUEST_STATE.withdrawn]: "agent_request_closed", [REQUEST_STATE.stale]: "agent_request_closed" };
 
 /** A work item waits on the request that the coding agent asked for (revision v0.33, DEC-532; spec REQ-RUN-07). That request is
  *  of a kind other than dangerous_merge. The runner reads the request. While the request is pending, the item keeps the wait.
+ *  It also keeps the wait while nobody can approve the request's GOD act, because that request can wait again (REQ-INB-03).
  *  The request can close: S grants it, S declines it, or it becomes withdrawn or stale. Then the runner withdraws its own pending
  *  dangerous_merge requests of the item's pull request. After that, it reports agent_request_granted, agent_request_declined or
  *  agent_request_closed. The runner does not close, merge or update the pull request. At a cap the runner may not write. Then
@@ -496,7 +497,7 @@ async function endAgentRequest(r, h) {
       return null;
     }
     delete r.said[`request_unreadable:${h.item.id}`];   // the read succeeded
-    step = Object.hasOwn(AGENT_REQUEST_ENDS, q.state) ? AGENT_REQUEST_ENDS[q.state] : null;
+    step = q.stale_code !== REQUEST_NOT_APPROVABLE_NOW && Object.hasOwn(AGENT_REQUEST_ENDS, q.state) ? AGENT_REQUEST_ENDS[q.state] : null;
     kind = q.kind;
     if (!step) return null;
   }

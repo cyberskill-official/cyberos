@@ -207,7 +207,8 @@ describe("a gate request whose revision a newer approved one replaced is stale (
     expect(await body("gate2_accept")).not.toContain("current_approved_revision");
     for (const fn of ["revision_out_of_date(", "submission_revision_superseded(", "submission_version_superseded("]) expect(await body("gate_superseded_codes")).toContain(fn);
     expect(await body("request_superseded_code")).toContain("gate_superseded_codes(");
-    for (const fn of ["request_state", "request_stale_code"]) expect(await body(fn)).toContain("request_superseded_code(r)");
+    expect(await body("request_state")).toContain("request_takes_answer(r)");
+    for (const fn of ["request_takes_answer", "request_stale_code"]) expect(await body(fn)).toContain("request_superseded_code(r)");
     // the codes of the database are STALE_CODES, and the first two are refusals of a gate
     const codes = [...(await body("gate_superseded_codes") + await body("request_stale_code")).matchAll(/'((?:sdd|agent):[a-z_]+)'/g)].map((m) => m[1]);
     expect([...new Set(codes)].sort()).toEqual([...STALE_CODES].sort());

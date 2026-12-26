@@ -41,6 +41,7 @@ export type MergeStep = "working" | "failed" | "restarted" | "no_repository" | "
   | "request_unreadable" | "step_failed" | "auto_merge_off_at_request_end" | "run_failed";
 export function autoMergeOn(p: { merged?: boolean; state?: string; autoMerge?: boolean } | null | undefined): boolean;
 export const REQUEST_STATE: { pending: "pending"; granted: "granted"; declined: "declined"; withdrawn: "withdrawn"; stale: "stale" };
+export const REQUEST_NOT_APPROVABLE_NOW: "agent:request_not_approvable_now";
 export const GATE_CHECK: "gate";
 export const REVIEW_CHECK: "review-evidence";
 export const REVIEW_RUN: "review evidence";

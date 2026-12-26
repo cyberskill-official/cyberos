@@ -5,6 +5,7 @@ import { TERMS } from "@/ui/terms";
 import { CAUSE_TEXT, type KEY_EVENTS, type MyKeysView, type SlotView } from "@/domain/keys";
 import { KeyControl } from "./KeyActions";
 import { offScreen } from "@/ui/ModuleOff";
+import { notAdmittedNow } from "@/ui/notAdmitted";
 export const dynamic = "force-dynamic";
 
 // My AI keys (T-KEYS01-03; spec REQ-KEY-03, REQ-KEY-07, REQ-KEY-10, REQ-UI-04): the person's own provider key per cloud profile that
@@ -20,7 +21,7 @@ export default async function KeysPage() {
   const head = <><h1>My AI keys</h1><p data-purpose>{TERMS.find((t) => t.term === "My AI keys")?.explain}</p></>;
   // the view refuses a person who is not admitted (ERR_FORBIDDEN): the screen says why, as My workstation does
   if (!("data" in v)) return (
-    <Shell frame={frame}>{head}<p><strong>Your account is not admitted yet, so you cannot save a key; ask your organization owner to admit it.</strong></p></Shell>);
+    <Shell frame={frame}>{head}<p><strong>{notAdmittedNow("you cannot save a key", frame.owner)}</strong></p></Shell>);
   const { profiles, history } = v.data;
   const first = profiles.find((p) => p.member_keys_allowed && (p.slot.state === "none" || p.slot.state === "removed"))?.profile_id;
   return (

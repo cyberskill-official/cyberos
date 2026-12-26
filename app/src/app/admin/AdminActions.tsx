@@ -179,14 +179,14 @@ export function GodToggle({ userId, email, isGod }: { userId: string; email: str
  *  rule overrides are listed beside it: they keep that right after the handover, and the new owner holds it as owner, without a grant
  *  (SPEC v0.18 REQ-GOD-01, superseding DEC-262 for who holds GOD). The list names every current holder, the agents and service
  *  identities among them marked "(agent)" as the role list marks them (REQ-DIST-14: the handover screen names the current GOD
- *  holders; review round 1, M2).
+ *  holders; review round 1, M2). `absentHolders`: the holders who are not admitted now, as the role list names them.
  *  On success the refreshed page no longer shows the owner's controls (the result is announced by the page's region). */
 /** The typed confirmation names the chosen person: their address, ignoring case and surrounding spaces. */
 export const confirmsName = (email: string, typed: string): boolean => typed.trim().toLowerCase() === email.trim().toLowerCase();
-export function OwnerHandover({ users, identities = [] }: { users: AdminUser[]; identities?: AdminIdentity[] }) {
+export function OwnerHandover({ users, identities = [], absentHolders = [] }: { users: AdminUser[]; identities?: AdminIdentity[]; absentHolders?: string[] }) {
   const { run, region, busy } = useAdminAction();
   const candidates = users.filter((u) => !u.is_org_admin);
-  const holders = [...users.filter((u) => u.is_god).map((u) => u.email), ...identities.filter((i) => i.is_god).map((i) => `${i.name} (${identityName(i.purpose)})`)];
+  const holders = [...users.filter((u) => u.is_god).map((u) => u.email), ...absentHolders, ...identities.filter((i) => i.is_god).map((i) => `${i.name} (${identityName(i.purpose)})`)];
   // the person shown, named and sent is one value: the choice while it is listed, else the first listed (selectedDraft)
   const [chosen, setChosen] = useState(candidates[0]?.user_id ?? ""); const [typed, setTyped] = useState("");
   const toId = selectedDraft(chosen, candidates.map((c) => ({ id: c.user_id }))); const to = candidates.find((c) => c.user_id === toId);

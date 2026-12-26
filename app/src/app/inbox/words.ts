@@ -24,7 +24,7 @@ export const REQUEST_STATE_WORDS = {
   granted: "Granted",
   declined: "Declined",
   withdrawn: "Withdrawn",
-  stale: "Stale: the subject changed, a newer one replaced it, or the one who asked can no longer ask",
+  stale: "Stale: the subject changed, a newer one replaced it, the one who asked can no longer ask, or nobody can approve its act now",
 } as const satisfies Record<RequestState, string>;
 
 /** Why a request is stale, one sentence for each code of the server (stale_code). */
@@ -32,6 +32,7 @@ export const STALE_CODE_WORDS = {
   "sdd:revision_superseded": "A newer approved revision exists, so the gate refuses this subject.",
   "sdd:version_superseded": "A later version of this delivery exists, so the gate refuses this version.",
   "agent:request_stale": "The subject changed after the request was raised, or its raiser can no longer raise it.",
+  "agent:request_not_approvable_now": "Nobody can approve the override act now. The request waits again when the act can be approved again.",
 } as const satisfies Record<StaleCode, string>;
 
 export const kindWords = (k: string) => (REQUEST_KIND_WORDS as Record<string, string>)[k] ?? k;

@@ -164,7 +164,7 @@ describe("a refusal reads the page again, and a refused input does not", () => {
  *  INPUT_CODES. */
 const STATE_CODES = [
   "C-06-membership", "C-10", "C-11", "C-12", "C-26", "agent:account_not_current", "agent:agent_unattended", "agent:lease_lost", "agent:not_request_granter",
-  "agent:not_request_party", "agent:not_runner_manager", "agent:request_own_grant", "agent:request_stale", "agent:runner_budget_reached",
+  "agent:not_request_party", "agent:not_runner_manager", "agent:request_not_approvable_now", "agent:request_own_grant", "agent:request_stale", "agent:runner_budget_reached",
   "agent:runner_cap_reached", "agent:runner_caps_unset", "agent:runner_limit_not_confirmed", "agent:runner_owner_act", "agent:runner_profile_not_enabled",
   "agent:runner_spend_refused", "agent:runner_stopped", "channel:agent_credential_unknown", "channel:approval_needs_session", "channel:credential_invalid", "channel:credential_not_self",
   "channel:credential_wrong_route", "channel:foreign_origin", "channel:not_credential_party", "channel:paired_not_god", "channel:remote_mcp_off", "channel:session_and_credential", "connector:pair_person_only",
