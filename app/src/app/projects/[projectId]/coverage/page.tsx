@@ -4,6 +4,7 @@ import { Tabs, projectTabs } from "@/ui/Tabs";
 import { Gate, Panel, Shell } from "@/ui/Shell";
 import { CoverageActions, LeaveGeneratedScope } from "./CoverageActions";
 import { offScreen } from "@/ui/ModuleOff";
+import { eligibilityText } from "@/ui/storedWords";
 export const dynamic = "force-dynamic";
 /** `generated_scope`: Gate 2 counts the unit as generated scope (generated_scope_units, the function that Gate 2 reads; 0266). */
 type Unit = { unit: string; classification: string; generated_scope: boolean; rationale: string; provenance: Record<string, unknown>; eligibility: string; versions: number; last_proof: { id: string; kind: string; verdict: string; run_manifest_id: string; at: string } | null };
@@ -37,7 +38,7 @@ export default async function CoveragePage({ params }: { params: Promise<{ proje
               {l.data.filter((u) => u.classification === g).map((u) => <tr key={u.unit}><td><code>{u.unit}</code>
                 {/* the mark and the approver's control (REQ-SRC-08, AC-95) */}
                 {u.generated_scope && <><div><strong>Generated scope</strong> at delivery acceptance (Gate 2){u.classification === "generated" ? "" : ": the project approver did not record the change to this classification"}</div>
-                  {approver && <LeaveGeneratedScope projectId={projectId} unit={u} />}</>}</td><td>{u.eligibility}</td><td>{u.rationale}</td><td><Provenance p={u.provenance} /></td><td>{u.last_proof ? `${u.last_proof.kind}: ${u.last_proof.verdict} (run ${u.last_proof.run_manifest_id.slice(0, 8)})` : "—"}</td><td>{u.versions}</td></tr>)}
+                  {approver && <LeaveGeneratedScope projectId={projectId} unit={u} />}</>}</td><td>{eligibilityText(u.eligibility)}</td><td>{u.rationale}</td><td><Provenance p={u.provenance} /></td><td>{u.last_proof ? `${u.last_proof.kind}: ${u.last_proof.verdict} (run ${u.last_proof.run_manifest_id.slice(0, 8)})` : "—"}</td><td>{u.versions}</td></tr>)}
             </tbody></table>}
         </Panel>))}
       {/* the five classification groups are this screen's sections; recording a unit is behind its summary (at most five, REQ-UI-03 (4)) */}

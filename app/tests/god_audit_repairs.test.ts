@@ -88,7 +88,7 @@ describe("M-1: an admission that a GOD change ended is ended, not waiting (REQ-K
         from installation_decisions d join god_acts a on a.run_request_id = d.request_id where d.method = 'admission-ended'`);
       expect(made.map((m) => [m.who, m.act, m.same]).sort()).toEqual([[ended, a, true], [again, b, true], [again, c, true]].sort());
       expect(await q(`select actor_id from installation_decisions where method = 'admission-ended' and subject_user = $1`, [twice])).toEqual([{ actor_id: U.stephen }]);
-      expect(await q(`select 1 from pg_proc where proname = 'v0269_patch'`)).toEqual([]);
+      expect(await q(`select 1 from pg_proc where proname = 'v0272_patch'`)).toEqual([]);
     } finally { state.db = now; await old.close(); }
   }, 120_000);
 });
@@ -151,25 +151,12 @@ describe("L-4: a direction token does not direct an agent that runs unattended",
   }));
 });
 
-describe("L-5: one function says if a pairing code is open (DEC-248 clause 2)", () => {
-  const CALLERS = ["pair_device(text,text,text)", "end_admission_rights(uuid,uuid,text,uuid,uuid)", "export_snapshot()", "pairing_code_open(uuid)"];
-  const open = (who: string) => rpc("pairing_code_open", [who]);
-  it("the states: used first, then expired at its expiry, else open", async () => {
-    expect((await q(`select pairing_code_state(now(), now() + interval '1 minute') as used, pairing_code_state(now(), now()) as late, pairing_code_state(null, now()) as expired,
-      pairing_code_state(null, now() + interval '1 second') as open`))[0]).toEqual({ used: "used", late: "used", expired: "expired", open: "open" });
-  });
-  it("each place that asks calls it, and the expiry comes from pairing_code_expiry", async () => {
-    for (const f of CALLERS) { const [{ d }] = await q<{ d: string }>(`select pg_get_functiondef($1::regprocedure) as d`, [f]); expect(d, f).toContain("pairing_code_state("); expect(d, f).not.toMatch(/pairing_codes[^;]*used_at is null/); }
-    expect((await q<{ d: string }>(`select pg_get_functiondef('create_pairing_code(uuid,uuid,text)'::regprocedure) as d`))[0].d).toContain("pairing_code_expiry(now())");
-  });
-  it("My workstation shows the server's state: open, then not open when the code expires or is used, and never another person's", inTx(async () => {
-    const x = await person("Person X");
-    const step = async () => { as(x); return /data-step="1" data-state="([^"]+)"/.exec(renderToStaticMarkup(await DevicesPage()))?.[1]; };
-    const none = await step(); await rpc("create_pairing_code", [U.stephen, rid()]); expect(await step()).toBe(none);
-    const { code } = await rpc("create_pairing_code", [x, rid()]); expect(await open(x)).toBe(true); expect(await step()).toBe("done"); expect(none).not.toBe("done");
-    await q(`update pairing_codes set expires_at = now() where user_id = $1`, [x]); expect(await open(x)).toBe(false); expect(await step()).toBe(none);
-    expect(await rpc("pair_device", [code, "Laptop", sha("t")])).toMatchObject({ status: "refused", reason: "sdd:pairing_invalid" });
-    const next = (await rpc("create_pairing_code", [x, rid()])).code; expect(await rpc("pair_device", [next, "Laptop", sha("t")])).toMatchObject({ status: "paired" }); expect(await open(x)).toBe(false);
+describe("L-5: one function gives the expiry of a pairing code (0269 has the function that says if a code is open)", () => {
+  it("create_pairing_code takes the time from pairing_code_expiry, and the answer to the person agrees", inTx(async () => {
+    const [{ d }] = await q<{ d: string }>(`select pg_get_functiondef('create_pairing_code(uuid,uuid,text)'::regprocedure) as d`);
+    expect(d).toContain("pairing_code_expiry(now())"); expect(d).not.toContain("interval");
+    const x = await person("Person X"); const { expires_in_seconds } = await rpc("create_pairing_code", [x, rid()]);
+    expect((await q(`select extract(epoch from expires_at - now())::int as s from pairing_codes where user_id = $1`, [x]))[0]).toEqual({ s: expires_in_seconds });
   }));
 });
 

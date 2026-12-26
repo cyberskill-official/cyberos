@@ -24,7 +24,8 @@ import { TeamLabel, type TeamLabelView } from "@/ui/TeamLabel";
 import { offScreen } from "@/ui/ModuleOff";
 import type { GodEntry, GodProjectEntries } from "@/ops/godRecord";
 import { GodBadges } from "@/app/god/GodEntries";
-import { verdictText } from "@/ui/verdict";
+import { needsOtherReview, verdictText } from "@/ui/verdict";
+import { declarationRoleText, findingStatusText, severityText } from "@/ui/storedWords";
 import { PRIMARY } from "@/ui/primary";
 export const dynamic = "force-dynamic";
 type Sub = { id: string; version: number; revision_id: string; revision_rev: number; revision_sha256: string; is_current_revision: boolean; output_ref: string; output_sha256: string | null;
@@ -45,7 +46,7 @@ type Sub = { id: string; version: number; revision_id: string; revision_rev: num
     history: Array<{ version: number; status: string; rationale: string; by: string; at: string }> }> };
 type View = { delivery: { id: string; project_id: string; title: string; created_at: string }; package: { id: string; title: string }; is_approver: boolean; can_add_version: boolean;
   evidence_reviewer: EvidenceReviewer; is_evidence_reviewer: boolean;
-  is_god: boolean; override_rules: string[]; submissions: Sub[]; team_case: TeamCase;
+  is_god: boolean; override_rules: string[]; submissions: Sub[]; team_case: TeamCase; full_separation_required: boolean;
   /** 0185 (D-083): true when the reader is a current GOD holder and the organization owner is the approver. The reader accepts
    *  for the owner, and the decision names both; each version's review_condition_met is then the owner's, as gate2_accept decides
    *  for the owner. reader_member is false for a holder who is no member: the members' controls are not offered. */
@@ -127,6 +128,7 @@ export default async function DeliveryPage({ params }: { params: Promise<{ proje
   const newVersionPrimary = !!st && st.stage.stage === "new-version" && st.facts.delivery?.id === deliveryId && v.can_add_version;
   // the verdict's controls: the approver's, or a GOD holder's for the organization owner (D-083); the members' controls need a member
   const decides = v.is_approver || !!v.for_owner;
+  const otherNeeded = (s: Sub) => needsOtherReview({ met: s.review_condition_met, decided: s.decision !== null, reviews: s.independent_reviews });
   const needsReviewOf = (s: Sub) => v.team_case !== "one" && !s.review_condition_met && !v.is_approver && member && !s.decision;
   const reviewPrimary = (s: Sub) => s === latest && needsReviewOf(s) && !newVersionPrimary && primaryCriterion(s) === null && !primaryProof(s);
   // the assessments first for whoever records them in the package's case (REQ-DAY-02; T-DAY01-03); every part stays on the screen
@@ -147,13 +149,13 @@ export default async function DeliveryPage({ params }: { params: Promise<{ proje
           <div className="app-spaced">Implements revision <Link href={`${base}/revisions/${s.revision_id}`}>#{s.revision_rev}</Link> {sha(s.revision_sha256, "revision fingerprint")}{s.is_current_revision ? " (current approved)" : " — superseded; reconcile and resubmit against the current approved revision"} · output {sha(s.output_sha256, "output fingerprint")} · record {sha(s.content_sha256, "record fingerprint")}</div>
           <p>Submitted by {s.submitter} on {when(s.at)} · tool: {s.tool_label ?? "—"} (tool and submitter are not attribution)</p>
           <Provenance p={provOf(s.id)} />
-          <p><strong>Accountable:</strong> {s.declarations.length === 0 ? <em>none declared</em> : s.declarations.map((d) => `${d.email} (${d.role}${d.agent_label ? `, via ${d.agent_label}` : ""})`).join("; ")}</p>
-          {s.declarations.filter((d) => provOf(d.id)).map((d) => <div key={d.id}><small>Declaration of {d.email} ({d.role}): </small><Provenance p={provOf(d.id)} /></div>)}
+          <p><strong>Accountable:</strong> {s.declarations.length === 0 ? <em>none declared</em> : s.declarations.map((d) => `${d.email} (${declarationRoleText(d.role)}${d.agent_label ? `, via ${d.agent_label}` : ""})`).join("; ")}</p>
+          {s.declarations.filter((d) => provOf(d.id)).map((d) => <div key={d.id}><small>Declaration of {d.email} ({declarationRoleText(d.role)}): </small><Provenance p={provOf(d.id)} /></div>)}
           {s.reviews.filter((r) => provOf(r.id)).map((r) => <div key={r.id}><small>Review by {r.reviewer}: </small><Provenance p={provOf(r.id)} /></div>)}
           {!assessFirst && evidenceOf(s)}
           {s.findings.length > 0 && <><h3>Findings</h3><ul>{s.findings.map((f) => (
-            <li key={f.id}>{findingLabel(f.code)} [{f.severity.replace("_", "-")}{f.criterion_id ? `, ${f.criterion_id}` : ""}] <strong>{f.status}</strong> — {f.text} <small>(raised by {f.raised_by})</small>
-              {f.history.length > 0 && <ul>{f.history.map((h) => <li key={h.version}><small>{h.status} by {h.by}: {h.rationale} ({when(h.at)})</small></li>)}</ul>}</li>))}</ul></>}
+            <li key={f.id}>{findingLabel(f.code)} [{severityText(f.severity)}{f.criterion_id ? `, ${f.criterion_id}` : ""}] <strong>{findingStatusText(f.status)}</strong> — {f.text} <small>(raised by {f.raised_by})</small>
+              {f.history.length > 0 && <ul>{f.history.map((h) => <li key={h.version}><small>{findingStatusText(h.status)} by {h.by}: {h.rationale} ({when(h.at)})</small></li>)}</ul>}</li>))}</ul></>}
           {/* blockers are Gate 2 blockers only on a version Gate 2 can still decide; on an accepted or earlier version they stay listed
               as open issues (tombstoned evidence, open findings), never as "no blockers" (REC-AUDIT-005 db-delivery-1#2, #4) */}
           {decidable ? (s.acceptance_blockers.length > 0 ? <><p><strong>Would block delivery acceptance (Gate 2):</strong></p><ul>{s.acceptance_blockers.map((b, i) => <li key={i}><Plain text={b} /></li>)}</ul></>
@@ -177,21 +179,21 @@ export default async function DeliveryPage({ params }: { params: Promise<{ proje
               decides only an undecided version; a decided one lists its reviews, since its reviewer may be appointed approver later */}
           {/* one person (REQ-TEAM-03): the independent review of this exact version stands in for the other member's review */}
           {v.team_case === "one" && !s.decision && <p><strong><Term offered={OWN_MODULE_SCREEN}>Independent review</Term> of this exact version:</strong> {s.review_condition_met ? "recorded — it takes the place of the review by another member"
-            : <em>required — {TEAM_CODES.independent_review_missing.sentence}</em>}</p>}
+            : <em>required — {otherNeeded(s) ? "No independent review of this exact version that does not name you is recorded." : TEAM_CODES.independent_review_missing.sentence}</em>}</p>}
           {v.team_case !== "one" && s.approver_contributed && <p><strong>Own-contribution review (by another member):</strong> {(s.decision ? s.reviews.length === 0 : !s.review_present) ? <em>required — the approver contributed to this delivery
             {s.reviews.length > 0 && " (the review on record is by the current approver, so it does not count)"}</em>
             : s.reviews.map((r) => `${r.reviewer}: ${r.examined}`).join("; ")}</p>}
           {s.overrides.length > 0 && <details><summary>Rule overrides on version {s.version} ({s.overrides.length})</summary><OverrideList overrides={s.overrides} title={`Rule overrides on version ${s.version}`} /></details>}
           {/* the independent review (REQ-TEAM-05): listed wherever recorded; recorded by the approver while the case is one person */}
           {(v.team_case === "one" || s.independent_reviews.length > 0) && <IndependentReviewForm projectId={v.delivery.project_id} kind="delivery" subjectId={s.id}
-            subjectSha={s.content_sha256} reviews={s.independent_reviews} canRecord={v.is_approver && v.team_case === "one"} />}
+            subjectSha={s.content_sha256} reviews={s.independent_reviews} canRecord={v.is_approver && v.team_case === "one"} teamCase={v.team_case} fullSeparation={v.full_separation_required} decided={s.decision !== null} otherNeeded={otherNeeded(s)} />}
           <h3>Decision</h3>
           {v.for_owner && <p>You act for the organization owner, who is the approver here. You record the acceptance for the owner, and the decision names the owner and you.</p>}
           <ReviewActions deliveryId={deliveryId} submissionId={s.id} submissionSha={s.content_sha256} outputRef={s.output_ref} criteria={s.criteria} findings={s.findings.filter((f) => f.can_resolve).map((f) => ({ id: f.id, code: f.code, status: f.status }))}
             isApprover={decides} canAccept={decides && decidable} member={member}
             needsReview={needsReviewOf(s)} reviewPrimary={reviewPrimary(s)} blockers={s.acceptance_blockers} scopeBlockers={s.scope_blockers}
             projectId={v.delivery.project_id} isGod={v.is_god && decidable} overrideRules={v.override_rules}
-            reviewRequired={!s.review_condition_met} oneCase={v.team_case === "one"} overrides={s.overrides.filter((o) => o.subject_sha256 === s.content_sha256)}
+            reviewRequired={!s.review_condition_met} oneCase={v.team_case === "one"} otherNeeded={otherNeeded(s)} overrides={s.overrides.filter((o) => o.subject_sha256 === s.content_sha256)}
             generatedScope={s.generated_scope} attributed={s.declarations.some((d) => d.role === "contributor")} />
           {s.note && <p><small>Note: {s.note}</small></p>}
   </>); };

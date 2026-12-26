@@ -1,8 +1,7 @@
 // The state rule, clause 1 (DEC-248; REC-AUDIT-005 section 5, first class): a value set is declared once, and every other layer
 // imports that declaration or is tested against it. The database declares its sets in check constraints, in override_rules()
 // and in a function's own `not in (...)` list; the lists named in PINNED below are pinned to them here, so the two cannot drift
-// apart unseen. Sets the app still copies by hand elsewhere (adapter names) are not pinned yet: REC-AUDIT-005 section 5, open item
-// sm-audit-lows.
+// apart unseen. Each list of src/domain/valueSets.ts is pinned here (state audit L-10).
 // The snapshot is the generated current schema, kept current by the gate (npm run schema:check).
 // To pin another set: export its list from the domain module that wraps the table and add one line to PINNED.
 import { describe, it, expect, beforeAll } from "vitest";
@@ -17,6 +16,9 @@ import { PROPOSAL_STATUSES } from "@/domain/discovery";
 import { HANDOVER_REFUSALS, INSTALLATION_DECISION_METHODS } from "@/domain/membership";
 import { KEY_EVENTS, KEY_REFUSALS, OWNER_KINDS, REMOVAL_CAUSES, SLOT_STATES, STORED_STATES } from "@/domain/keys";
 import { REVIEWER_KINDS } from "@/domain/independentReviews";
+import { ENTITLEMENT_SOURCES } from "@/domain/entitlement";
+import { IDENTITY_PURPOSES } from "@/domain/agents";
+import * as sets from "@/domain/valueSets";
 import { RESULTS } from "@/handoff/result";
 import { open, type Db } from "./db";
 
@@ -59,11 +61,30 @@ const PINNED: Array<[string, readonly string[]]> = [
   ["inference_jobs_key_source_check", OWNER_KINDS],   // REQ-KEY-05: a request's key source (0117)
   ["independent_reviews_reviewer_kind_check", REVIEWER_KINDS],   // sm2 C-6: who made an independent review (0123)
   ["evidence_items_result_check", RESULTS.map((r) => r.stored)],   // DEC-546: the result of a check (T-PILOT01-11)
+  // state audit L-10: the sets of src/domain/valueSets.ts, and two that their own module declares
+  ["adapter_configs_adapter_check", sets.TOOLKIT_ADAPTERS], ["adapter_migrations_adapter_check", sets.TOOLKIT_ADAPTERS],
+  ["adapter_migrations_step_check", sets.MIGRATION_STEPS], ["assumptions_status_check", sets.ASSUMPTION_STATUSES],
+  ["authorizations_state_check", sets.AUTHORIZATION_STATES], ["context_selections_ref_type_check", sets.CONTEXT_REF_TYPES],
+  ["contributions_kind_check", sets.CONTRIBUTION_KINDS], ["conversations_status_check", sets.CONVERSATION_STATUSES],
+  ["device_attestations_runtime_check", sets.RUNTIMES], ["entitlement_files_source_check", ENTITLEMENT_SOURCES],
+  ["exports_kind_check", sets.EXPORT_KINDS], ["findings_severity_check", sets.FINDING_SEVERITIES],
+  ["finding_resolutions_status_check", sets.FINDING_RESOLUTIONS], ["lessons_status_check", sets.LESSON_STATUSES],
+  ["overrides_subject_kind_check", sets.SUBJECT_KINDS], ["independent_reviews_subject_kind_check", sets.SUBJECT_KINDS],
+  ["objects_mirror_status_check", sets.MIRROR_STATUSES], ["profiles_route_class_check", sets.ROUTE_CLASSES],
+  ["proofs_verdict_check", sets.PROOF_VERDICTS], ["questions_source_check", sets.RECORD_SOURCES],
+  ["assumptions_source_check", sets.RECORD_SOURCES], ["proposals_source_check", sets.RECORD_SOURCES],
+  ["recovery_claims_status_check", sets.RECOVERY_CLAIM_STATUSES], ["recovery_imports_provenance_check", sets.RECOVERY_PROVENANCES],
+  ["service_identities_purpose_check", IDENTITY_PURPOSES], ["submission_declarations_role_check", sets.DECLARATION_ROLES],
 ];
 
 describe("a value set is declared once: the app's lists equal the database's (DEC-248 clause 1)", () => {
   it.each(PINNED)("%s", (name, list) => {
     expect(drift(name, list)).toEqual({ missingInApp: [], unknownToDatabase: [] });
+  });
+  it("each list of valueSets.ts is pinned, or is a part of a pinned list", () => {
+    const pinned = new Set<unknown>(PINNED.map(([, l]) => l));
+    const loose = Object.entries(sets).filter(([, v]) => Array.isArray(v) && !pinned.has(v)).map(([k]) => k);
+    expect(loose.sort()).toEqual(["ASSUMPTION_SET_STATUSES", "EXPORT_REQUEST_KINDS", "FINDING_STATUSES"]);
   });
   it("a seeded drift is reported in both directions, and a set the schema does not declare is an error, not a pass", () => {
     expect(drift("progress_reports_status_check", ["not started", "in progress", "blocked", "done"]))

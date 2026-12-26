@@ -197,7 +197,7 @@ export const NO_CLIENT_ACCESS: readonly NoClientEntry[] = [
   { kind: "function", object: "public.record_independent_review(text, uuid, text, text, text, text, uuid, uuid, uuid)", since: "0123",
     reason: "the approver records an independent review, called by the routes as the service role (per-call check); a client call would choose its own actor" },
   { kind: "function", object: "public.independent_review_ok(text, uuid, text)", since: "0123",
-    reason: "the newest independent review a gate counts (ADR-013 point 5), read inside the gates as the service role" },
+    reason: "the independent review a gate counts (ADR-013 point 5; DEC-416), read inside the gates, the two views and the trace as the service role" },
   { kind: "function", object: "public.remove_member_by_owner(uuid, uuid, uuid, uuid, text)", since: "0253",
     reason: "S removes a member on the project identifier (REQ-TEAM-08), called by the route as the service role (per-call check); a client call would choose its own actor" },
   { kind: "function", object: "public.team_actor_allowed(uuid, uuid, text, uuid)", since: "0126",
@@ -824,4 +824,6 @@ export const NO_CLIENT_ACCESS: readonly NoClientEntry[] = [
     reason: "whether a GOD act has the effect of an act of the rule (REQ-CH-06); called only by propose_god_act and god_act_stale_reason" },
   { kind: "function", object: "public.proof_person_refusal(uuid, uuid, uuid)", since: "0268",
     reason: "why the proof of a person does not count for a version in full separation (AC-61); called only by generation_proof_assessor_ok, proof_offered and delivery_view" },
+  { kind: "function", object: "public.has_open_pairing_code(uuid)", since: "0269",
+    reason: "whether the person has an open pairing code, for the page My workstation; the service role's, called with the signed-in person" },
 ];

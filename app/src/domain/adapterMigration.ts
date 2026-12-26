@@ -13,6 +13,7 @@ import { GOD_SDD_CODES } from "./god";
 import { requireUuid } from "./membership";
 import { requireSha } from "./packages";
 import { pinnedVersion, probeFor, replayed, toRevisionInput } from "./projections";
+import { inSet, TOOLKIT_ADAPTERS, type MigrationStep } from "./valueSets";
 
 async function call<T>(db: SupabaseClient, fn: string, args: Record<string, unknown>): Promise<T> {
   const { data, error } = await db.rpc(fn, args);
@@ -66,14 +67,14 @@ export function migrationReport(src: Sources, adapter: string, from: string | nu
 }
 
 const adapterOf = (b: Record<string, unknown>) => {
-  if (typeof b.adapter !== "string" || !["speckit", "openspec"].includes(b.adapter)) throw new DomainError("UNPROCESSABLE", "adapter must be speckit or openspec");
+  if (!inSet(TOOLKIT_ADAPTERS, b.adapter)) throw new DomainError("UNPROCESSABLE", `adapter must be ${TOOLKIT_ADAPTERS.join(" or ")}`);
   return b.adapter;
 };
 const versionOf = (v: unknown) => { if (typeof v !== "string" || !/^[0-9A-Za-z.+-]{1,40}$/.test(v)) throw new DomainError("UNPROCESSABLE", "toVersion must be an adapter version"); return v; };
 
 export async function dryRunMigration(db: SupabaseClient, projectId: string, b: Record<string, unknown>, actorId: string, registry: VersionRegistry = ADAPTER_VERSIONS) {
   const adapter = adapterOf(b); const to = versionOf(b.toVersion); const requestId = requireUuid(b.requestId, "requestId");
-  type DryRun = { status: "dry_run" | "failed"; migration_id: string; report_sha256: string };
+  type DryRun = { status: Extract<MigrationStep, "dry_run" | "failed">; migration_id: string; report_sha256: string };
   // A retry of a dry-run already recorded gets the stored answer. It has no `report`: a new one can be different after an apply, and then it
   // does not agree with `report_sha256`.
   const stored = await replayed<DryRun>(db, requestId, "record_migration_dry_run", actorId);

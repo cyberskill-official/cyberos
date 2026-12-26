@@ -65,8 +65,8 @@ describe("the discovery page shows the context a request will send (REC-AUDIT-00
 describe("the discovery page offers every stored AI proposal, and applying one ends it (REC-AUDIT-005 H3)", () => {
   const page = async () => renderToStaticMarkup(await DiscoveryPage({ params: Promise.resolve({ projectId: state.project, conversationId: conversation }) }));
   const add = async (intent: string, base: number, status = "proposed", ageSeconds = 0) => (await state.db!.query<{ id: string; created_at: Date }>(
-    `insert into proposals (conversation_id, project_id, source, base_version, content, status, created_by, created_at)
-     values ($1, $2, 'ai', $3, $4, $5, $6, now() - ($7 || ' seconds')::interval) returning id, created_at`,
+    `insert into proposals (conversation_id, project_id, source, base_version, content, status, created_by, created_at, applied_version)
+     values ($1, $2, 'ai', $3, $4, $5, $6, now() - ($7 || ' seconds')::interval, case when $5 = 'applied' then $3::int end) returning id, created_at`,
     [conversation, state.project, base, JSON.stringify({ intent }), status, U.demo, ageSeconds])).rows[0];
   const status = async (id: string) => (await state.db!.query<{ status: string }>(`select status from proposals where id = $1`, [id])).rows[0].status;
   const draftNow = async () => (await state.db!.query<{ v: number; content: { intent: string } }>(

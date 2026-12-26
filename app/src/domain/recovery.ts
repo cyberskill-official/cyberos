@@ -7,11 +7,12 @@ import { createHash } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { unzip } from "@/ui/zip";
 import { DomainError, fromPostgres } from "./errors";
+import type { RecoveryProvenance } from "./valueSets";
 
 export type RecoveryArchive = { manifest: Record<string, unknown>; files: Record<string, unknown>; history: unknown[]; objects: Record<string, string> };
 export type RecoveryImport = {
   status: "imported"; import_id: string; project_id: string; export_id: string; manifest_sha256: string;
-  provenance: "recorded-export" | "operator-confirmed"; complete: boolean;
+  provenance: RecoveryProvenance; complete: boolean;
   records: { held: number; differs: number; claim: number; claimed_before: number; missing: number };
   events: { present: number; claimed_before: number; claim: number };
   attachments: { held: number; bytes_verified: number; missing: number };

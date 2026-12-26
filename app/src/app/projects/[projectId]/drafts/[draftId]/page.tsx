@@ -11,6 +11,7 @@ import { arrange } from "@/ui/roles";
 import { DomainError } from "@/domain/errors";
 import { offScreen } from "@/ui/ModuleOff";
 import { discoveryName } from "@/ui/ItemList";
+import { conversationText } from "@/ui/storedWords";
 
 export default async function DraftPage({ params, searchParams }: { params: Promise<{ projectId: string; draftId: string }>; searchParams?: Promise<{ tab?: string | string[] }> }) {
   const moduleOff = await offScreen("/projects/[projectId]/drafts/[draftId]"); if (moduleOff) return moduleOff;   // the module gate, after sign-in and before any read (T-MOD01-03)
@@ -43,7 +44,7 @@ export default async function DraftPage({ params, searchParams }: { params: Prom
         <Panel title="Start a discovery"><StartDiscovery projectId={projectId} draftId={draftId} primary /></Panel>
         <Panel title="Discoveries of this draft">
           {convError ? <p>The discoveries are unavailable right now.</p> : conversations.length === 0 ? <p>None yet. Start one above.</p>
-            : <ul>{conversations.map((c) => <li key={c.id}><Link href={`/projects/${projectId}/discovery/${c.id}`}>{discoveryName(c.intent, c.created_at)}</Link> ({c.status})</li>)}</ul>}
+            : <ul>{conversations.map((c) => <li key={c.id}><Link href={`/projects/${projectId}/discovery/${c.id}`}>{discoveryName(c.intent, c.created_at)}</Link> ({conversationText(c.status)})</li>)}</ul>}
         </Panel>
       </> : <>
         <p data-purpose>Write this draft by hand. Once it has content, make a package from it.</p>
