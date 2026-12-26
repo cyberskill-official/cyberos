@@ -41,9 +41,9 @@ Facts of the push:
 
 ## The suite
 
-The run took from 00:49 to 03:16 and ended with stop S21: 391 files, 4841 tests passed, 20 failed, 102 not run. Two failures are the known faults. The other 18 are new. All 18 are faults of the tests or of the test harness. This analysis found no product fault, no wrong grant and no fault of a migration.
+The run took from 00:49 to 03:16 and ended with stop S21: 391 files, 4841 tests passed, 20 failed, 102 not run. Two failures are the known faults. The other 18 are new. The analysis gives a test or harness cause for all 18. The container shows each cause. For the first owner test, the staging log does not confirm it. The analysis found no product fault, no wrong grant and no fault of a migration.
 
-The proofs ran on 2026-12-26 on a local PostgreSQL 17 container at the pinned commit, with migrations 0001 to 0239. A delay proxy gave each trip to the database 48 ms or 126 ms. No proof used staging.
+The proofs ran on 2026-12-26 on a local PostgreSQL 17 container at the pinned commit, with migrations 0001 to 0239. A delay proxy gave each trip to the database 48 ms or 126 ms. No proof used staging. `analysis.txt` has the result lines, the probe and the proxy.
 
 | Failed test | Error text | Verdict |
 |---|---|---|
@@ -70,7 +70,9 @@ The proofs ran on 2026-12-26 on a local PostgreSQL 17 container at the pinned co
 
 **A: the test expects one of two correct answers.** The second call waits for the owner lock for 800 ms (migration 0231). After that it is refused with core:owner_lock_busy. A slow trip keeps the first call open for longer than 800 ms.
 
-- The three tests pass with no delay and at 48 ms. At 126 ms the same three fail, and only these, in the file alone.
+- The three tests pass with no delay and at 48 ms. At 126 ms the same three fail, and only these, when the file runs alone on its own database.
+- One earlier run at 126 ms had a fourth failure, "the configured person's two callbacks race". The race probe used the same database at that time. In the run alone this test passes.
+- On the container all three fail with "did not wait for ...". On staging the first one has this text, and the other two show core:owner_lock_busy. The text depends on the moment at which the test looks.
 - A probe held the first handover open for 0 to 3000 ms, 5 times for each of 7 lengths. The second call always waited. It got god:not_owner up to 700 ms, and core:owner_lock_busy from 900 ms. It never moved the role, and one owner stayed.
 - For the first test in the table, the staging log does not hold the final answer of the second call. So its cause on staging is very probable, not proved.
 - The log also has one unhandled error, core:owner_lock_busy. It comes from the call `first_owner` in the third test.
@@ -97,7 +99,7 @@ The proofs ran on 2026-12-26 on a local PostgreSQL 17 container at the pinned co
 - With a limit of 45 or 60 seconds at 126 ms, all five kinds of error text came back on the container, which has only the grants of the migrations.
 - With a limit of 600 seconds at 126 ms, all 19 tests of `package_revision_screens` pass. The two runner tests of this table pass with that limit at 48 ms and at 126 ms, when the test M-2 does not run before them at 126 ms.
 
-**The speed of staging in this run.** One trip took about 45 ms for most of the run, and about 130 to 150 ms in some periods. In `api/god_check` it changed from 46 to 127 ms at about 01:26, in the middle of the file. It was slow in the files that ran at 01:34 to 01:37 and at 02:11 to 02:23. At 02:41, a few minutes after the highest load of the Mac, it was 45 ms. So the load of the Mac does not explain the slow periods. The way to the database or its server does, and this run cannot say which.
+**The speed of staging in this run is an estimate.** Nobody measured a trip on staging. The time of a test on staging, minus its time with no distance, was divided by its number of calls to the database. The number of calls comes from the container, for eight files (`analysis.txt`, part 3). This gives about 45 ms for one trip in most of these files, and about 130 to 150 ms in some periods. In `api/god_check` it changed from 46 to 127 ms at about 01:26, in the middle of the file. It was slow in the counted files that ran at 01:34 to 01:37 and at 02:11 to 02:23. At 02:41 it was about 45 ms, a few minutes after a high load of the Mac (103 to 126 at 02:35). So the load is not a likely cause. But no load is written down for the slow periods, and their cause is not known.
 
 **The smallest fixes**
 
@@ -117,7 +119,7 @@ The guard read staging after the suite, in a read-only session (the end of `suit
 
 - `god_record` has 1002 entries: 362 acts, 470 grants, 164 revocations, 3 corrections and 3 credentials. It had 428 before the suite. The chain is whole. The tests cannot remove these entries.
 - There is no live GOD holding.
-- One installation row, one entitlement key of the release `test` and one entitlement file stay. SDD is on.
+- One installation row, one entitlement key of the release `test` and one entitlement file stay. SDD is entitled. The guard does not read the switch of the module.
 - 4 people, 1 project, 3 memberships, 1 approver assignment, 1 owner of the organization, 1 organization policy, 1 device, 1 pairing code, 1 pairing failure and 1 request log entry stay from the last test files.
 - 4 module events, 9 rows of `module_core_writers` and 64 rows of `module_record_kinds` are there.
 - The schema agrees with the snapshot, with the same two permitted differences as before the suite.
@@ -129,5 +131,6 @@ The next guard of staging meets this state, and not an empty one. It must accept
 ## Files
 
 - `command.txt`, `guard.py`, `STOPS.md`, `make_pins.py`, `guard_container_test.py`, `container-test.txt`: the run order, the guard and its proof.
+- `analysis.txt`: the proofs of the section "The suite".
 - `<step>.txt` and `<step>-exit.txt`: the output and the exit of each step. `once.txt` states the change of "once".
 - The report of the suite, `suite-vitest-7926bc61.json`, is in `sdd/records/evidence/staging/baa9092573df208c57647a46eaa5a47ffb023c8a/vitest.json`. Its SHA-256 is `7926bc613624b68b80bb9e7493d70e208bf1695fc0f6456e5380a3296b04d825`.
