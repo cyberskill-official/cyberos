@@ -239,7 +239,7 @@ const CORE: ModuleEntry = {
       summary: "Shows a GOD act and its statement to a party of the act.",
       inputSchema: input({ actId: uuidIn("The GOD act.") }) },
     { name: "god_act_cancel", kind: "write", method: "POST", route: "/api/v1/god/acts/[actId]/cancellation", rights: "admitted",
-      summary: "Cancels a GOD act that is not applied, for its holder, its approver or the organization owner.",
+      summary: "Cancels a proposed GOD act, for its holder or its approver. The organization owner cancels one only when its direction token is not valid or the holding of its holder changed.",
       inputSchema: input({ actId: uuidIn("The GOD act."), requestId: REQUEST_ID }) },
     // the module-improvement notes (REQ-NOTE-01; T-NOTE01-01). No tool sends a note: a person sends it, after its preview (REQ-NOTE-02)
     { name: "notes_list", kind: "read", method: "GET", route: "/api/v1/notes", rights: "admitted",

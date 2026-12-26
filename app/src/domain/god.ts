@@ -72,10 +72,11 @@ export type GodActUseState = (typeof GOD_ACT_USE_STATES)[number];
 /** An act's approval state for one actor (DEC-248 clauses 2 and 4; state audit of T-GOD02-08, M-2, and its review round 1, M-1), in
  *  the order the database's god_act_approval_state() decides them: not_proposed (the act is not proposed, or it runs unattended);
  *  holding_changed (its holder's holding is not the holding at the proposal; for each reader, because nobody can approve the act);
- *  not_approver (the actor is not its approver, or is not admitted); token_not_valid (its direction token is not valid); secret_in_input
+ *  not_approver (the actor is not its approver); approver_not_admitted (the actor is its approver, but is not admitted now);
+ *  token_not_valid (its direction token is not valid); secret_in_input
  *  (proposed before migration god_secret_inputs, and an input holds a value that a new act may not hold); else waits. Only an act in the
  *  state waits can be approved. */
-export const GOD_ACT_APPROVAL_STATES = ["not_proposed", "holding_changed", "not_approver", "token_not_valid", "secret_in_input", "waits"] as const;
+export const GOD_ACT_APPROVAL_STATES = ["not_proposed", "holding_changed", "not_approver", "approver_not_admitted", "token_not_valid", "secret_in_input", "waits"] as const;
 export type GodActApprovalState = (typeof GOD_ACT_APPROVAL_STATES)[number];
 /** The only changes of an act's state, each made by an act function (ADR-016 point 3; review round 2, N6). */
 export const GOD_ACT_TRANSITIONS = {
@@ -1395,7 +1396,7 @@ export const DIRECTION_TOKEN_PREFIX = "cyos_dir_";
 /** A direction token's states (REQ-GOD-09; revision v0.26.8, DEC-414), in the order the database's direction_token_state() decides
  *  them: revoked; expired (its expiry counted as at most DIRECTION_TOKEN_MAX_DAYS after it was made); not_directable (its person is
  *  no longer admitted, or is neither the identity's answerable person nor the organization owner, or the identity is retired: audit
- *  L-5, T-GOD02-08; DEC-434); else valid. Each with its plain
+ *  L-5, T-GOD02-08; DEC-434; or the identity runs unattended, so no person directs it: 0269); else valid. Each with its plain
  *  words for the screens. Only a valid token lets an act be proposed or approved. */
 export const DIRECTION_TOKEN_STATES = {
   revoked: "revoked",
@@ -1497,7 +1498,7 @@ export const GOD_OUTSIDE_OPERATIONS = {
     "is_current_evidence_reviewer", "is_admitted", "is_current_god", "is_current_member", "is_org_admin", "maintenance_guard", "maintenance_view",
     "member_keys_offered", "mirror_objects", "mirror_parity_last", "module_state", "module_status", "my_direction_tokens", "my_paired_credentials", "my_projects", "my_provider_keys_view",
     "notice_mail_settings", "notice_setting_view", "ops_freshness", "ops_god_unattended", "ops_request_hash", "ops_schema_migration", "org_admin_view", "owner_recovery_view", "package_deliveries",
-    "package_handoffs", "package_view", "paired_credentials_admin_view", "paired_credential_id", "pairing_code_matches", "profile_catalog_view", "project_adapters", "project_admin_view", "project_drafts",
+    "package_handoffs", "package_view", "paired_credentials_admin_view", "paired_credential_id", "pairing_code_matches", "pairing_code_open", "profile_catalog_view", "project_adapters", "project_admin_view", "project_drafts",
     "project_profiles_view", "project_projection_sources", "project_team_case", "project_team_statement", "project_view",
     "projection_files", "projection_source", "provider_keys_admin_view", "recovery_imports_view", "replay",
     "resume_view", "revision_projections", "revision_view", "run_candidates", "separation_view", "staged_attachment",

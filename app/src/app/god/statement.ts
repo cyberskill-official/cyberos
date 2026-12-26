@@ -112,6 +112,10 @@ export const ACT_STATE_TEXT: Record<GodActState, string> = {
   cancelled: "Cancelled: nothing changed and no entry was added.",
   stale: "Stale: the holding, the subject or what the statement lists changed after the statement was made, so nothing changed and no entry was added. Propose the act again to approve a new statement.",
 };
+/** The same line for one act. No person approved the statement of an unattended act: the standing statement covers it (REQ-GOD-09;
+ *  state audit of GOD, L-1). */
+export const actStateText = (a: { state: GodActState; unattended: boolean }): string => a.state === "applied" && a.unattended
+  ? "Applied at once under the standing statement of the agent's override right, and its entry is in the override record." : ACT_STATE_TEXT[a.state];
 /** What the screen says of an applied act's use state, from the server (state audit of T-GOD02-08, M-1); none says nothing. */
 export const ACT_USE_STATE_TEXT: Record<GodActUseState, string | null> = {
   none: null,
@@ -125,6 +129,7 @@ export const ACT_USE_STATE_TEXT: Record<GodActUseState, string | null> = {
 export const ACT_APPROVAL_STATE_TEXT: Record<GodActApprovalState, string | null> = {
   not_proposed: null,
   not_approver: null,
+  approver_not_admitted: "You are its approver, but you are not admitted now, so you cannot approve it. The organization owner admits a person again on the Organization screen. The owner does this for themselves too.",
   token_not_valid: null,
   holding_changed: "Its holder's override right changed after the proposal, so nobody can approve it. Cancel it, or propose it again.",
   secret_in_input: "An input of this act holds a secret value, so nobody can approve it. Cancel it, and propose it again without that value.",

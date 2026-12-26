@@ -7,6 +7,7 @@ import { attestationEnds, noAttestationText } from "@/ui/attestation";
 import { AttestForm, DeviceControls, PairingCode, RefreshOnReturn, type CurrentAttestation } from "./DeviceActions";
 import { nextStep, workstationSteps } from "./steps";
 import { offScreen } from "@/ui/ModuleOff";
+import { notAdmittedNow } from "@/ui/notAdmitted";
 export const dynamic = "force-dynamic";
 
 // My workstation (T-PLAN03-07, pairing-attestation-gui; REQ-AI-08–11; EVAL-ATTEST-T2; as three steps, REQ-J01-07 (3), T-UX01-03):
@@ -41,10 +42,10 @@ export default async function DevicesPage() {
   }
   const until = (a: CurrentAttestation) => when(attestationEnds(a));
   // the person's own pairing code still open (issued, unused, not expired): step 1 done before the device is paired
-  // (expiry compared here, as a time: only the person's unused codes are read, a handful at most)
-  const { data: codes, error: codeError } = await db.from("pairing_codes").select("expires_at").eq("user_id", actorId).is("used_at", null);
+  // (the database decides if a code is open: pairing_code_state, 0269)
+  const { data: open, error: codeError } = await db.rpc("pairing_code_open", { p_actor: actorId });
   if (codeError) console.error("devices: pairing code read failed:", codeError.message);
-  const openCode = (codes ?? []).some((c) => new Date(c.expires_at as string).getTime() > Date.now());
+  const openCode = open === true;
   const active = (devices ?? []).filter((d) => !d.revoked_at);
   const steps = workstationSteps({ admitted: meError ? null : !!me?.admitted_at, openCode, paired: active.length > 0,
     confirmed: active.some((d) => current.has(d.id as string)) });
@@ -56,7 +57,7 @@ export default async function DevicesPage() {
       <RefreshOnReturn />
       <h1>My workstation</h1>
       <p data-purpose>Connect your workstation in three steps, so AI work can run on it.</p>
-      {!meError && !me?.admitted_at && <p><strong>Your account is not admitted yet, so pairing and attestation are refused; ask your organization owner to admit it.</strong></p>}
+      {!meError && !me?.admitted_at && <p><strong>{notAdmittedNow("pairing and attestation are refused", frame.owner)}</strong></p>}
       <Panel title="Connect your workstation">
         <ol className="app-steps">{steps.map((st) => <li key={st.n} data-step={st.n} data-state={st.state}>
           <strong>{st.title}</strong> <span className="app-tag">{st.state}</span> <small>{st.note}</small>

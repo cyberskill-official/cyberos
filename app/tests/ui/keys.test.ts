@@ -136,7 +136,7 @@ describe("each slot state is loaded from the server (REQ-KEY-07, AC-73)", () => 
     as(U.pending);
     const html = await page();
     expect(html).toContain("data-app-frame");
-    expect(html).toContain("Your account is not admitted yet, so you cannot save a key");
+    expect(html).toContain("Your account is not admitted now, so you cannot save a key. Ask your organization owner to admit it.");
     expect(html).not.toContain('type="password"');
   });
 });

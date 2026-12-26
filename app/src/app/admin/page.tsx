@@ -41,7 +41,7 @@ const ORGANIZATION = TERMS.find((t) => t.term === "Organization")!;
 const PURPOSE_ALONE = "The organization owner's administration: people, AI, maintenance and modules.";
 
 type View = {
-  pending: Array<{ user_id: string; email: string; created_at: string }>;
+  pending: Array<{ user_id: string; email: string; created_at: string; is_god: boolean; is_org_admin: boolean }>;
   users: AdminUser[];
   identities: AdminIdentity[];
   projects: Array<{ project_id: string; name: string; approver: { user_id: string; email: string } | null; evidence_reviewer: { user_id: string; email: string } | null;
@@ -93,6 +93,9 @@ export default async function AdminPage(props?: AdminProps) {
   const v = l.data;
   // an ended admission is shown as ended, not as waiting (DB1-9): admitted_at is null in both states
   const ended = admissionEnds((await admissionEndsNow()) ?? [], "subject_user");
+  // the owner holds GOD as owner also when not admitted, so both lists of the holders name such a person (REQ-GOD-01, REQ-DIST-14)
+  const absentHolders = v.pending.filter((u) => u.is_god).map((u) => ({ user_id: u.user_id,
+    label: `${u.email} (${u.is_org_admin ? "organization owner, " : ""}${ended.has(u.user_id) ? "admission ended" : "not admitted"})` }));
   // the tabs (REQ-UI-04): People, the default, so /admin#admission lands on admission; Projects; AI; Maintenance; Modules, after
   // Maintenance (REQ-MOD-03). All are rendered on the server and the others hidden, so what the screen offered before stays in its markup
   const t = (await searchParams)?.tab; const tab = t === "projects" || t === "ai" || t === "maintenance" || t === "modules" ? t : "people";
@@ -169,6 +172,7 @@ export default async function AdminPage(props?: AdminProps) {
         {/* the role list names every holder and marks each identity as what it is (REQ-GOD-01); the owner holds it as owner (SPEC v0.18).
             Only an override act ends the owner's right while the role stays; the owner then grants it to themselves again here (REQ-GOD-01) */}
         <ul>{v.users.map((u) => <li key={u.user_id}>{u.email}{u.is_org_admin ? " (organization owner)" : ""} — {u.is_god ? "may record overrides" : u.is_org_admin ? "no override right: an override act ended it" : "no override right"} {(!u.is_org_admin || !u.is_god) && <GodToggle userId={u.user_id} email={u.email} isGod={u.is_god} />}</li>)}
+          {absentHolders.map((u) => <li key={u.user_id}>{u.label} — may record overrides</li>)}
           {(v.identities ?? []).filter((i) => i.is_god).map((i) => <li key={i.user_id}>{i.name} ({identityName(i.purpose)}) — may record overrides</li>)}</ul>
       </Panel>
       <section id="identities">
@@ -188,7 +192,7 @@ export default async function AdminPage(props?: AdminProps) {
               {(i.answerable_changes ?? []).length > 0 && <details><summary>Changes of who answers for {i.name}</summary>
                 <ul>{(i.answerable_changes ?? []).map((c) => <li key={c.change_id}>{when(c.changed_at)}: from {c.from_email ?? "a person"} to {c.to_email ?? "a person"}, by {c.changed_by_email ?? "the organization owner"}</li>)}</ul></details>}
               {/* revision v0.26.8 (REQ-GOD-09): its direction tokens with their states, and the acts that wait on a token that is not valid */}
-              {!i.unattended && <DirectionTokenList tokens={i.tokens ?? []} who="person" cancel />}</li>)}</ul>)}
+              {(!i.unattended || (i.tokens ?? []).length > 0) && <DirectionTokenList tokens={i.tokens ?? []} who="person" cancel />}</li>)}</ul>)}
           <IdentityRegister people={v.users} />
         </Panel>
       </section>
@@ -208,7 +212,7 @@ export default async function AdminPage(props?: AdminProps) {
         <Panel title="Owner handover">
           <p>There is one organization owner at a time. Handing over ends your role and starts the chosen person&apos;s in one step, recorded
             with you, them and the time; your past actions stay as they are, and admissions, memberships, approvers and evidence reviewers do not change.</p>
-          <OwnerHandover users={v.users} identities={v.identities ?? []} />
+          <OwnerHandover users={v.users} identities={v.identities ?? []} absentHolders={absentHolders.map((u) => u.label)} />
         </Panel>
       </section>
       </>)}
