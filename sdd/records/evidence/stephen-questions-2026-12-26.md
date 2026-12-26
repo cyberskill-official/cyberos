@@ -1,4 +1,4 @@
-# Messages and answers of Stephen of 2026-12-26 (evidence for DEC-597 to DEC-618)
+# Messages and answers of Stephen of 2026-12-26 (evidence for DEC-597 to DEC-619)
 
 This file gives Stephen's words exactly as he typed them in the chat of the coordinator session, and the text that he answered, and the questions of six AskUserQuestion calls with their options and his answers. Text is verbatim; nothing is translated or shortened.
 
@@ -257,3 +257,22 @@ Options:
 
 
 Answer: Chỉ trong trình duyệt (Recommended)
+
+## Chat message, typed 12:14:06 +07 (05:14:06 UTC): DEC-619
+
+Stephen's message, the words and then the pasted read:
+
+tôi nghĩ vầy là ổn
+
+```
+gh api --paginate "orgs/cyberskill-official/installations?per_page=100" --jq '.installations[]|[.app_slug,.repository_selection,.suspended_at]|@tsv'
+vercel    all    
+        
+cloudflare-workers-and-pages    all    
+claude    all    
+cyberskill-commit-identity    selected    
+cs-team-portal-app    all    
+cyberskill-plugins-sync    selected    
+```
+
+The read before it and the coordinator's request between the reads are in sdd/records/evidence/ops/app-permissions-2026-12-26/reads.md.
