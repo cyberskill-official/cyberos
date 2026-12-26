@@ -20,7 +20,7 @@ const one = async <T = Record<string, unknown>>(on: PGlite, sql: string, p: unkn
 
 beforeAll(async () => {
   db = await openLocalAt(BEFORE); const project = (await seed(db)).project; await db.exec(AUTH_STAND_IN);
-  const device = async (user: string) => (await one<{ id: string }>(db, `insert into devices (user_id, name, token_hash) values ($1, 'old', $2) returning id`, [user, randomUUID()])).id;
+  const device = async (user: string) => (await one<{ id: string }>(db, `insert into devices (user_id, name, token_hash) values ($1, 'old', $2) returning id`, [user, createHash("sha256").update(randomUUID()).digest("hex")])).id;
   id.person = await device(U.demo); id.ended = await device(U.outsider); id.unknown = await device(U.stephen); id.open = await device(U.stephen);
   await db.query(`select revoke_device($1, $2, $3)`, [id.person, U.demo, randomUUID()]);
   await db.query(`select end_admission($1, 'left', $2, $3)`, [U.outsider, U.stephen, randomUUID()]);

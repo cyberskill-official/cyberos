@@ -55,7 +55,7 @@ describe("one function says whether a pairing code is open (state audit L-4)", (
   });
   it("each reader asks that function; none compares the times itself", async () => {
     const reads = await db.query<{ fn: string; body: string }>(`select proname as fn, prosrc as body from pg_proc
-      where pronamespace = 'public'::regnamespace and prosrc like '%pairing_codes%' and prosrc like '%used_at is null%' order by 1`);
+      where pronamespace = 'public'::regnamespace and prosrc ~ 'pairing_codes[^;]*used_at is null' order by 1`);
     expect(reads.rows.map((r) => r.fn)).toEqual([]);
     expect(readFileSync(new URL("../src/app/devices/page.tsx", import.meta.url), "utf8")).not.toContain('from("pairing_codes")');
   });

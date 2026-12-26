@@ -189,7 +189,7 @@ export const RULE_COLUMNS_FREE: Record<string, readonly string[]> = {
   pairing_codes: ["created_at"],
   pairing_authorizations: ["device_label", "created_at", "credential_id"],
   paired_credentials: ["device_label", "created_at", "revoked_by", "last_used_at"],
-  devices: ["name", "paired_at", "last_seen_at"],
+  devices: ["name", "paired_at", "last_seen_at", "revoked_by"],
   device_attestations: ["statements", "attested_by", "revoked_by", "request_id"],
   provider_keys: ["saved_at", "saved_by"],
   installation_decisions: ["actor_id", "email", "request_id", "operator", "reason", "statement_sha256", "subject_user", "no_holding_cause"],
