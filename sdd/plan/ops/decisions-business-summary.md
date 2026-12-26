@@ -1,10 +1,10 @@
-# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-670)
+# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-671)
 
 Tài liệu này viết lại các quyết định của dự án bằng ngôn ngữ kinh doanh, để bạn đọc và kiểm tra lại. Bản gốc có hiệu lực là sdd/records/decisions.md. Nếu hai bản khác nhau, bản gốc đúng. Bản này viết theo bản gốc ở commit ee23b8011, với DEC-512 đến DEC-525 thêm sau. Các DEC của các nhánh khác sẽ có số mới và có mục khi các nhánh đó được gộp. Mỗi DEC mới có một mục ở đây (DEC-515). Tài liệu này viết cho Stephen; "bạn" trong tài liệu là Stephen.
 
 Cách đọc: "Quy tắc" thay đổi cách người, agent hoặc sản phẩm hoạt động. "Bảo mật" là một quy tắc thay đổi rủi ro về bí mật, quyền hoặc tài khoản. "Ghi nhận" là kết quả review, phán quyết hoặc sự kiện, không có quy tắc mới. "Kỹ thuật nội bộ" không có ảnh hưởng mà người dùng thấy được. Bạn có thể bỏ qua hai loại sau.
 
-Số lượng: 430 quy tắc, 17 bảo mật, 177 ghi nhận, 46 kỹ thuật nội bộ. 307 mục còn hiệu lực, 226 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
+Số lượng: 431 quy tắc, 17 bảo mật, 177 ghi nhận, 46 kỹ thuật nội bộ. 307 mục còn hiệu lực, 226 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
 
 ## Nên xem lại trước (102 mục)
 
@@ -819,7 +819,7 @@ Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, n
 
 ### DEC-116 - Dự án AI thử nghiệm tách ra kho riêng
 - Loại: Quy tắc
-- Trạng thái: Đã thay bằng DEC-667 (theo cách đọc của chúng tôi)
+- Trạng thái: Còn hiệu lực (việc chuyển kho đã thay bằng DEC-667, theo cách đọc của chúng tôi)
 - Chuyện gì: Một kỹ sư làm một mảng AI (nhiều PR nháp) nằm ngoài quy trình SDD và chưa được duyệt kế hoạch.
 - Đã quyết: Mảng AI là thử nghiệm, chuyển sang kho riêng, không merge vào CyberOS cho đến khi có bản sửa nền tảng và Gate 1 cho nó. Kiểm tra tự động từ chối mọi thay đổi ngoài các thư mục SDD quản lý. Không có ngoại lệ nào cho việc dùng AI trên cloud.
 - Nếu muốn đổi: Giữ mảng AI trong kho CyberOS trên nhánh riêng. Lợi: kỹ sư làm tiếp dễ hơn. Hại: kỹ sư giữ quyền ghi trên CyberOS, trái với DEC-097.
@@ -911,7 +911,7 @@ Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, n
 
 ### DEC-130 - Hạ quyền team chính; giữ hai ngoại lệ
 - Loại: Quy tắc
-- Trạng thái: Còn hiệu lực
+- Trạng thái: Đã sửa bởi DEC-667 và DEC-668
 - Chuyện gì: Khi thực hiện DEC-117, thấy hai người là chủ tổ chức trên GitHub (không hạ quyền được ở mức kho) và một kỹ sư cần quyền ghi cho mảng AI.
 - Đã quyết: Team chính bị hạ xuống quyền phân loại. Kỹ sư mảng AI giữ quyền ghi. Hai chủ tổ chức giữ quyền admin. Cả hai ngoại lệ là rủi ro được chấp nhận, theo dõi đến khi quy tắc người sở hữu code chạy.
 - Nếu muốn đổi: Hạ cả hai chủ tổ chức xuống thành viên thường. Lợi: chỉ bạn và Demo có quyền cao. Hại: hai người đó mất quyền quản trị tổ chức.
@@ -2127,7 +2127,7 @@ Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, n
 
 ### DEC-329 - Bản phát hành đầu có hai module SDD và EVOLVE
 - Loại: Quy tắc
-- Trạng thái: Còn hiệu lực
+- Trạng thái: Đã thay bằng DEC-671
 - Chuyện gì: Bạn muốn bản phát hành đầu có hai module hoàn chỉnh.
 - Đã quyết: Bản đầu gồm SDD và EVOLVE hoàn chỉnh: phần kho mã (gói có ký, vòng tự kiểm tra và sửa, nút dừng khẩn, trần chi tiêu, một dự án thí điểm thứ hai) và phần ứng dụng (màn hình EVOLVE và công tắc bật tắt từng module). Agent ước tính bản đầu dời sang tháng 2 hoặc tháng 3 năm 2027 thay vì tháng 1.
 - Nếu muốn đổi: Chỉ làm phần kho mã của EVOLVE trong bản đầu. Lợi: phát hành sớm hơn khoảng ba đến bốn tuần. Hại: chưa có màn hình và công tắc module trong ứng dụng.
@@ -4935,4 +4935,13 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 - Đã quyết: Ngày 27/12 lúc 02:16, bạn chọn "Ghi trước cho bốn loại" (phương án được đề xuất). Dòng ghi trước chỉ bắt buộc cho: kho công khai hay riêng tư; ai có đường tắt; các kiểm tra bắt buộc; vai trò chủ hoặc quản trị. Cài đặt khác chỉ cần dòng đọc lại sau.
 - Rủi ro: duyệt phát hành, ứng dụng gắn vào tổ chức và quyền của token nằm ngoài bốn loại.
 - Nếu muốn đổi: Giữ quy tắc cũ. Lợi: quy tắc chặt nhất. Hại: quy tắc đã bị lỡ nhiều lần.
+- Nên xem lại: không
+
+### DEC-671 - Bản đầu (2026.12.1) là SDD hoàn thiện; CHAT và EVOLVE xây song song sau đó
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Ngày 29/11 bạn chọn bản phát hành đầu gồm hai module SDD và EVOLVE (DEC-329); EVOLVE chưa có mã nào.
+- Đã quyết: Ngày 27/12 lúc 02:24, bạn viết ở ô "Other": bạn đã đổi ý định; bản đầu (2026.12.1) là SDD hoàn thiện; bạn muốn gấp rút hoàn thiện trong vòng 1-2 ngày nữa; sau đó module CHAT và EVOLVE được xây song song tiếp. Thời gian là mong muốn của bạn, ghi bằng lời bạn. Điều này thay DEC-329.
+- Rủi ro: bản đầu không có EVOLVE; văn bản đã duyệt về phạm vi bản đầu phải sửa.
+- Nếu muốn đổi: Hai module, như đã chọn. Lợi: khách nhận sản phẩm trọn. Hại: khách đầu tiên đến muộn hơn.
 - Nên xem lại: không

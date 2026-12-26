@@ -1,6 +1,6 @@
-# Messages and answers of Stephen of 2026-12-26 (evidence for DEC-597 to DEC-670)
+# Messages and answers of Stephen of 2026-12-26 (evidence for DEC-597 to DEC-671)
 
-This file gives Stephen's words exactly as he typed them in the chat of the coordinator session, and the text that he answered, and the questions of forty-six AskUserQuestion calls with their options and his answers. Text is verbatim; nothing is translated or shortened.
+This file gives Stephen's words exactly as he typed them in the chat of the coordinator session, and the text that he answered, and the questions of forty-seven AskUserQuestion calls with their options and his answers. Text is verbatim; nothing is translated or shortened.
 
 ## Chat message, typed 00:30:22 +07 (17:30:22 UTC on 2026-12-25): DEC-597
 
@@ -1153,3 +1153,21 @@ Options:
 
 
 Answer: Ghi trước cho bốn loại (Recommended)
+
+## AskUserQuestion toolu_01C1ZtZmQnsdsFHT3t47kjZn: shown 02:17:06, answered 02:24:41 +07 on 2026-12-27 (19:17:06 and 19:24:41 UTC on 2026-12-26)
+
+### Question (Câu 29): DEC-671
+
+Câu 29. Thứ đầu tiên một khách nhận được gồm những gì?
+Hiện nay: ngày 29/11 bạn chọn: bản phát hành đầu gồm hai module hoàn thiện, SDD và EVOLVE (vòng tự soát và sửa mã), kể cả phần trong ứng dụng. Của EVOLVE chưa có mã nào; nó có 24 tiêu chí và cần hai kho mã thử. "Làm xong SDD" là 9 gói việc ngày 6/12; 8 gói trong đó chưa nghiệm thu.
+Ví dụ: một khách hỏi khi nào dùng được SDD; câu trả lời hiện nay là sau khi EVOLVE cũng xong.
+Lời 29/11 (tự viết) "không, tôi muốn 1.0.0 (hay 2027.1.1) có 2 modules SDD và EVOLVE hoàn thiện" ủng hộ lựa chọn đầu.
+Khuyến nghị: lựa chọn đầu, vì đó là lời bạn, nói sau khi đã nghe phương án kia (cách đọc của chúng tôi); khách đầu tiên đến muộn hơn.
+
+Options:
+
+- Hai module, như bạn chọn (Recommended): Bản đầu cho khách gồm SDD và EVOLVE hoàn thiện. Chúng tôi chỉ đặt một tên cho mỗi mốc và lập lại danh sách việc còn lại. Lợi: đúng lời bạn 29/11; khách nhận sản phẩm trọn. Hại: chưa khách nào nhận được gì tới khi EVOLVE xong, mà EVOLVE chưa bắt đầu; không ai nói được còn bao nhiêu việc trước lần bán đầu, tới khi có danh sách mới.
+- SDD trước, EVOLVE sau: Khách đầu nhận một bản chỉ có SDD, EVOLVE tắt; bản có hai module đến sau. Lợi: có khách, phản hồi và doanh thu sớm hơn. Hại: trái lời bạn 29/11; hai lần phát hành và hai lần kiểm; điều khoản bản quyền, công cụ cấp bản quyền và lần cài thử của người ngoài phải xong sớm hơn.
+
+
+Answer: Tôi đã đổi ý định, bản đầu (2026.12.1) là SDD hoàn thiện, tôi muốn gấp rút hoàn thiện trong vòng 1-2 ngày nữa, sau đó module CHAT và EVOLVE được xây song song tiếp
