@@ -328,3 +328,27 @@ describe("a member-key decision carries the time of its insert (REC-AUDIT-006 DB
     });
   });
 });
+
+// State audit L-6 (0269): "newest" is read from a time. The writer waits for a lock first, so the time is the time of the insert, not
+// the start of the transaction. PGlite has one connection, so a sleep stands for the wait.
+describe("an event of a key carries the time after the wait (state audit L-6)", () => {
+  it("a removal that waited behind a replacement is the newest event, and its answer gives the time of the event", async () => {
+    await withRollback(db, async () => {
+      await seed(db); const p = await cloud();
+      await db.query(`select pg_sleep(0.2)`);   // stands for the wait on the lock of the slot
+      const saved = await save(p) as { saved_at: string };
+      const removed = await removeKey(client(), { profileId: p, ownerKind: "organization", ownerUser: null, cause: "removed_by_owner", actorId: U.stephen, requestId: randomUUID() }, KEKS) as { removed_at: string };
+      const ev = (await db.query<{ event: string; ms: number; at: string }>(`select event, extract(epoch from (at - now())) * 1000 as ms, to_jsonb(at) #>> '{}' as at from provider_key_events where profile_id = $1 order by at`, [p])).rows;
+      expect(ev.map((e) => e.event)).toEqual(["saved", "removed"]);
+      for (const e of ev) expect(Number(e.ms), e.event).toBeGreaterThanOrEqual(200);
+      expect([new Date(saved.saved_at).getTime(), new Date(removed.removed_at).getTime()]).toEqual(ev.map((e) => new Date(e.at).getTime()));
+      expect((await db.query<{ s: { state: string } }>(`select provider_key_slot($1, 'organization', null) as s`, [p])).rows[0].s.state).toBe("removed");
+    });
+  });
+  it("each table whose newest row decides something takes the time of the insert", async () => {
+    const d = (await db.query<{ c: string; d: string }>(`select a.adrelid::regclass || '.' || t.attname as c, pg_get_expr(adbin, adrelid) as d from pg_attrdef a
+      join pg_attribute t on t.attrelid = a.adrelid and t.attnum = a.adnum
+      where (a.adrelid::regclass::text, t.attname) in (('provider_key_events', 'at'), ('decisions', 'decided_at'), ('profile_enablements', 'decided_at')) order by 1`)).rows;
+    expect(d).toEqual(["decisions.decided_at", "profile_enablements.decided_at", "provider_key_events.at"].map((c) => ({ c, d: "clock_timestamp()" })));
+  });
+});

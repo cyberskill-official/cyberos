@@ -3,6 +3,7 @@
 // and after an export (summary of its manifest). No live role of its own: the export control's region announces the export
 // (T-QUAL01-06, one region per message), and the manifest is read on demand.
 import type { ReactNode } from "react";
+import { exportKindText } from "@/ui/storedWords";
 export const EXPORT_WARNING = "An exported copy leaves this system: it cannot be recalled or revoked once downloaded or shared.";
 
 export type ExportManifest = {
@@ -23,7 +24,7 @@ export function ExportSummary({ manifest: m, exportId }: { manifest: ExportManif
   const present = m.attachments.filter((a) => a.present).length; const absent = m.attachments.length - present;
   return (
     <div className="cs-card app-flat app-box">
-      <div><strong>Exported {m.kind}</strong> {folded("export record", <code>{exportId}</code>)}{m.project ? ` from ${m.project.name}` : ""}.
+      <div><strong>Exported {exportKindText(m.kind)}</strong> {folded("export record", <code>{exportId}</code>)}{m.project ? ` from ${m.project.name}` : ""}.
         {" "}Scope: {scopeText(m.export?.scope) === "whole project" ? "whole project" : folded("as listed in the manifest", <code>{scopeText(m.export?.scope)}</code>)}.</div>
       <p>Complete: <strong>{m.completeness.complete ? "yes" : "no"}</strong>. Attachments: {present} present, {absent} missing.</p>
       {m.completeness.missing.length === 0 ? <p>Missing objects: none.</p>

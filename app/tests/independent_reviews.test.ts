@@ -189,7 +189,7 @@ describe("the record, its reading and the views", () => {
     const rv = (await one<{ r: { team_case: string; independent_reviews: Array<Record<string, unknown>> } }>(`select revision_view($1, $2) as r`, [solo.rev.id, A.id])).r;
     expect(rv.team_case).toBe("one");
     expect(rv.independent_reviews.map((r) => r.identity)).toEqual(["Annabel Leeds", "Leeann", "Ann Leeway"]);
-    expect(Object.keys(rv.independent_reviews[0]).sort()).toEqual(["examined", "id", "identity", "kind", "recorded_at", "recorded_by", "report_sha256", "subject_sha256"]);
+    expect(Object.keys(rv.independent_reviews[0]).sort()).toEqual(["counts", "examined", "id", "identity", "kind", "recorded_at", "recorded_by", "report_sha256", "subject_sha256"]);
     expect(rv.independent_reviews[0]).toMatchObject({ kind: "agent", examined: "the whole revision", recorded_by: A.email, subject_sha256: solo.rev.sha });
     expect(rv.independent_reviews[0].report_sha256).toMatch(/^[0-9a-f]{64}$/);
     await record({ kind: "delivery", subject: solo.sub.id, sha: solo.sub.sha, reviewerKind: "person", identity: "Outside Reviewer", examined: "version 1", upload: report, actor: A.id });

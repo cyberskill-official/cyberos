@@ -19,7 +19,7 @@ describe("Roll back stays offered while the server would roll back (db-source-ad
     // newest first, as project_adapters lists them
     const h = html([row("dry_run", "0.2.0", "0.1.0", "3"), row("applied", "0.1.0", "0.2.0", "2"), row("dry_run", "0.1.0", "0.2.0", "1")]);
     expect(h).toContain(">Roll back to 0.1.0</button>");
-    expect(h).toContain("Last migration step: dry_run 0.2.0 → 0.1.0");   // the last step line still shows the newest row
+    expect(h).toContain("Last migration step: dry run 0.2.0 → 0.1.0");   // the last step line still shows the newest row
   });
   it("a newest rolled-back row offers no rollback, whatever dry-run follows", () => {
     expect(html([row("dry_run", "0.2.0", "0.1.0", "4"), row("rolled_back", "0.2.0", "0.1.0", "3"), row("applied", "0.1.0", "0.2.0", "2")])).not.toContain("Roll back to");

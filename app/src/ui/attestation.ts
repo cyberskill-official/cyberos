@@ -1,6 +1,7 @@
 // The statements of the T2 workstation attestation (EVAL-ATTEST-T2, sdd/plan/eval/attestation-T2.md; DEC-019, DEC-020, DEC-083),
 // keyed as the server checks them (attestation_statements, migration 0029; tests/ui/device_attestation.test.ts keeps them equal).
-export type Runtime = "lmstudio" | "ollama";
+import type { Runtime } from "@/domain/valueSets";
+export type { Runtime };
 const COMMON: Array<[string, string]> = [
   ["loopback_only", "The runtime listens on the loopback address only (no serve-on-network, no non-loopback bind)."],
   ["no_cloud_models", "No cloud-routed models are available through the local endpoint (not signed in to a cloud model service; no cloud API key)."],
@@ -41,3 +42,7 @@ export function noAttestationText(last: { attested_at: string; expires_at: strin
   if (last.revoked_at) return `attestation revoked ${when(last.revoked_at)} by ${last.revoked_by === actorId ? "you" : "an organization owner"}`;
   return `attestation expired ${when(attestationEnds(last))}`;
 }
+/** Why a paired workstation is revoked, for its owner: when, and by whom (devices.revoked_by, 0269). The end of an admission revokes each
+ *  workstation of the person. An override act can revoke it, too. An old row can have no name. */
+export const revokedDeviceText = (d: { revoked_at: string; revoked_by: string | null }, actorId: string, when: (at: string) => string): string =>
+  `revoked ${when(d.revoked_at)}${d.revoked_by ? ` by ${d.revoked_by === actorId ? "you" : "an organization owner or a holder of the override right"}` : "; who did it is not recorded"}`;
