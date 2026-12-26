@@ -34,6 +34,7 @@ import { apiClient, listTools } from "../../cli/lib.mjs";
 import { handleMessage } from "../../cli/mcp.mjs";
 import { installationFetch, memoryKeychain, ORIGIN } from "../cli/_installation";
 import { scan } from "../keys_seed";
+import { withSessionCode } from "../_session_code";
 
 // the key routes' own addresses: a key is saved only in a request whose hash left the key out (KEY_ROUTE_FIELDS, migration 0230)
 const KEYS = "http://test.local/api/v1/keys";
@@ -45,10 +46,14 @@ const files = (dir: string): string[] => readdirSync(dir).flatMap((f) => {
 /** What only the key module and the sender may name: the column, the secret function and the in-memory decryption. */
 const SECRET_READS = /\bciphertext\b|provider_key_secret|decryptForSend|\bunseal\b/;
 const MAY_READ = ["domain/keys.ts", "domain/providers/"];
+/** The one other text that names the column: the entry of RULE_RECORDS in domain/channels.ts. It is a list of column names, for the
+ *  browser-only rule, and it reads nothing. The scan leaves out this one line of that file only. */
+const DECLARED = /^ {2}provider_keys: \{ fields: \[[a-z_", ]+\], onDelete: true \},$/m;
+const source = (p: string) => { const s = readFileSync(join(SRC, p), "utf8"); return p === join("domain", "channels.ts") ? s.replace(DECLARED, "") : s; };
 
 describe("no route, page or other module reads a key back (REQ-KEY-08)", () => {
   it("only the key module and the server sender name the ciphertext, the secret function or the decryption", () => {
-    const readers = files(SRC).map((p) => relative(SRC, p)).filter((p) => SECRET_READS.test(readFileSync(join(SRC, p), "utf8")));
+    const readers = files(SRC).map((p) => relative(SRC, p)).filter((p) => SECRET_READS.test(source(p)));
     expect(readers.filter((p) => !MAY_READ.some((m) => p.startsWith(m)))).toEqual([]);
     expect(readers).toContain("domain/keys.ts");
   });
@@ -145,7 +150,7 @@ describe("the key routes' answers and the key screens carry no key (T-KEYS01-03;
   async function act(operation: string, kind: string, id: string, args: Record<string, unknown> = {}, status = 200) {
     as(GOD);
     const [{ s }] = await q<{ s: string }>(`select god_subject_sha256($1, $2) as s`, [kind, id]);
-    const a = await res(GodActs.POST(req("POST", { operation, ruleCodes: ["C-26"], subjectKind: kind, subjectId: id, subjectSha256: s, args, requestId: randomUUID() })));
+    const a = await res(GodActs.POST(req("POST", { operation, ruleCodes: await withSessionCode(q, operation, ["C-26"], kind, id, args, GOD), subjectKind: kind, subjectId: id, subjectSha256: s, args, requestId: randomUUID() })));
     expect(a).toMatchObject({ status: 201 });
     const r = await res(GodApproval.POST(req("POST", { statementSha256: a.body.statement_sha256, requestId: randomUUID() }), ctx({ actId: a.body.act_id })));
     expect(r).toMatchObject({ status, body: status === 200 ? { status: "applied" } : { reason: "core:invariant" } });

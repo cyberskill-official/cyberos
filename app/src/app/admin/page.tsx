@@ -75,6 +75,7 @@ const FEED_TEXT: Record<EndpointState, string | null> = { set: null,
   not_set: "No release feed is set on this installation. While that is so, the check asks nothing and sends nothing, also when it is on. Your operator sets the feed's address and grant token (operator guide, section 6).",
   malformed: "The release feed's address or grant token on this installation is not one that the check can use. While that is so, the check asks nothing and sends nothing, also when it is on. Your operator corrects them (operator guide, section 6)." };
 type SeedLoad = { loaded: false } | { loaded: true; bundle_sha256: string; source_commit: string; project: string; rows: Record<string, number>; loaded_at: string; loaded_by: string };
+const SEED_STATE = { loaded: "loaded", not_loaded: "not loaded", unavailable: "state unavailable" };
 
 // Organization administration for S (J-01; REQ-J01-02, AC-03, DEC-073; REC-AUDIT-004 F-053). Every control posts to an existing
 // route whose transition function checks the role again; this page only reads org_admin_view (S only).
@@ -129,6 +130,8 @@ export default async function AdminPage(props?: AdminProps) {
   const seedModule = MODULES.find((x) => x.recordKinds.includes("bootstrap_loads"));
   const seedOff = !!seedModule && shownState(states, seedModule.id) === "off";
   const sl = seedOff ? null : await loadView<SeedLoad>("bootstrap_load_view", {});
+  // no line for a viewer whom the read refuses (FORBIDDEN), and a line that says so when the read fails
+  const seed = !sl ? null : "data" in sl ? (sl.data.loaded ? "loaded" : "not_loaded") : "error" in sl && sl.error === "ERROR" ? "unavailable" : null;
   const catalog = "data" in pc ? pc.data : null;
   const al = ok(PART_OPERATIONS.attestations) ? await loadView<{ attestations: AttestationRow[] }>("attestation_listing", {}) : null;
   const attestations = al && "data" in al ? al.data.attestations : null;
@@ -308,13 +311,16 @@ export default async function AdminPage(props?: AdminProps) {
               {i.complete ? "" : ", incomplete"}; {outcomes(i)}; {i.actors.unmapped.length} people unmapped</li>))}</ul></details>}
         </Panel>
       </section>}
-      {sl && "data" in sl && <Panel title="Seed load">
-        {/* the sentence says what the seed is, not the heading again; who loads it is said once, below (review L-7 of N2); the task id
+      {/* Six sections are too many for one tab (REQ-UI-03 (4)), so the seed load is in expandable detail. The closed line names its state, and
+          a failed read opens the detail. A load that stops keeps nothing (one transaction), so it reads "not loaded". */}
+      {seed && <details id="seed-load" className="app-reveal" open={seed === "unavailable"}><summary>Seed load: {SEED_STATE[seed]}</summary>
+        {/* the sentence says what the seed is, not the summary again; who loads it is said once, below (review L-7 of N2); the task id
             stays out of the screen (ux01-08-review-lows) */}
         <p>The seed holds the records of this product.</p>
-        {sl.data.loaded ? <div className="app-spaced">Loaded {when(sl.data.loaded_at)} by {sl.data.loaded_by} into {sl.data.project}: bundle {sha(sl.data.bundle_sha256)} from commit {sha(sl.data.source_commit)}; {Object.entries(sl.data.rows).map(([t, n]) => `${n} ${t}`).join(", ")}.</div>
+        {!sl || !("data" in sl) ? <p>The state of the seed load is unavailable right now; try again shortly.</p>
+          : sl.data.loaded ? <div className="app-spaced">Loaded {when(sl.data.loaded_at)} by {sl.data.loaded_by} into {sl.data.project}: bundle {sha(sl.data.bundle_sha256)} from commit {sha(sl.data.source_commit)}; {Object.entries(sl.data.rows).map(([t, n]) => `${n} ${t}`).join(", ")}.</div>
           : <p>Not loaded. The seed is loaded once, by the organization owner, with the load script at handover; this page then shows it.</p>}
-      </Panel>}
+      </details>}
       <section id="remote-mcp">
         <Panel title="Remote MCP">
           <p>{REMOTE_MCP_STATEMENT}</p>

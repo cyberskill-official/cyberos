@@ -1,4 +1,4 @@
-// The state audit of GOD, M-2 (revision v0.48 item H; REQ-INB-03; ADR-019 point 3; DEC-248 clause 2; migration god_act_request_stale): a
+// The state audit of GOD, M-2 (revision v0.48 item H; REQ-INB-03; ADR-019 point 3; DEC-248 clause 2; migration v048_god_act_request): a
 // request for a GOD act that nobody can approve now reads stale in the inbox, in the waiting count of the email and in the request's
 // own answers, as My work does. Nothing is stored, so the request waits again when the act can be approved again. Until then its decline and
 // the raiser's withdrawal work as for a pending request, and the request does not come back after one of them.
@@ -74,6 +74,13 @@ describe("a request for a GOD act that nobody can approve now", () => {
       expect(await rpc("decline_request", [id, director, rid()])).toMatchObject({ status: "unchanged", request: { state } });
       expect(await rpc("withdraw_request", [id, agent, rid()])).toMatchObject({ status: "unchanged", request: { state } });
     }));
+  it("a request that was declined in this state becomes granted when its act is applied later; its decline record stays (DEC-573)", () => withRollback(db, async () => {
+    const { act, id } = await directed(); await rpc("set_answerable_person", [agent, holder, U.stephen, rid()]); await rpc("decline_request", [id, director, rid()]);
+    await rpc("set_answerable_person", [agent, director, U.stephen, rid()]);
+    const [{ s }] = await q<{ s: string }>(`select statement_sha256 as s from god_acts where id = $1`, [act]);
+    expect(await rpc("approve_god_act", [act, s, director, rid()])).toMatchObject({ status: "applied" });
+    expect(await answer(id)).toMatchObject({ state: "granted", grants: [{ decision: "declined", person: director }] });
+  }));
   it("the same persons as for a pending request: each other person gets the same refusal", () => withRollback(db, async () => {
     const { id } = await directed();
     const refusals = async () => { const out: string[] = [];

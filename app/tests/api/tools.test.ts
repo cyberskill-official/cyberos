@@ -12,6 +12,7 @@ import { U } from "../db";
 import { isApprovalRoute, moduleOf, MODULES, TOOL_RIGHTS } from "@/domain/modules";
 import { credentialDigest, newCredential } from "@/domain/identities";
 import { newPairedCredential, newPairingCode, secretDigest } from "@/domain/pairing";
+import { FINDING_RESOLUTIONS, FINDING_SEVERITIES } from "@/domain/valueSets";
 vi.mock("@/db/server", () => serverMock());
 import { GET as listTools } from "@/app/api/v1/tools/route";
 
@@ -60,12 +61,11 @@ describe("the declaration's tools (REQ-CH-05, REQ-CH-06)", () => {
   it("the enums and the text limits of the finding tools are the route's own value sets and limits (review L-e)", () => {
     const deliveries = readFileSync(join(APP, "src/domain/deliveries.ts"), "utf8");
     const body = (fn: string) => new RegExp(`export const ${fn} = [^]*?\n};?\n`).exec(deliveries)![0];
-    /** The values the route accepts for a field: the literals of its `b.field !== "x" && b.field !== "y"` check. */
-    const accepted = (fn: string, field: string) =>
-      [...new RegExp(`if \\((b\\.${field} !== "[a-z_]+"(?: && )?)+\\)`).exec(body(fn))![0].matchAll(/"([a-z_]+)"/g)].map((m) => m[1]);
+    // each function checks its field against the set of valueSets.ts, and refuses a value outside it
+    expect(body("raiseFinding")).toContain("if (!inSet(FINDING_SEVERITIES, b.severity)) throw"); expect(body("resolveFinding")).toContain("if (!inSet(FINDING_RESOLUTIONS, b.status)) throw");
     const tool = (name: string) => declared.find((t) => t.name === name)!.inputSchema.properties;
-    expect([...tool("finding_add").severity.enum!]).toEqual(accepted("raiseFinding", "severity"));
-    expect([...tool("finding_resolve").status.enum!]).toEqual(accepted("resolveFinding", "status"));
+    expect([...tool("finding_add").severity.enum!]).toEqual([...FINDING_SEVERITIES]);
+    expect([...tool("finding_resolve").status.enum!]).toEqual([...FINDING_RESOLUTIONS]);
     // deliveries.ts `text` refuses empty text and text over its default limit
     const max = Number(/const text = \(v: unknown, name: string, max = (\d+)\)/.exec(deliveries)![1]);
     expect(/!v\.trim\(\)/.test(/const text = [^\n]*\n[^\n]*/.exec(deliveries)![0])).toBe(true);

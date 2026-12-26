@@ -88,7 +88,8 @@ export const AGENT_CODES = {
    *  recorded for S with the holder named. A decline stays with the person that who_grants names. */
   not_request_granter: "This is refused because only the person that the rule names grants or declines this request. A GOD holder also grants a request of the organization owner, but not a GOD act request, and does not decline it. An agent account grants only as a GOD holder, by a GOD act.",
   request_stale: "This is refused because the subject of the request changed after it was raised, or its raiser can no longer raise it. The raiser raises a new request.",
-  /** A request of kind god_act while nobody can approve its act (REQ-INB-03; ADR-019 point 3). No GOD act sets it aside. */
+  /** A request of kind god_act while nobody can approve its act (REQ-INB-03; ADR-019 points 3 and 6). It is a reason (STALE_CODES), and
+   *  no function refuses with it. No GOD act sets it aside. */
   request_not_approvable_now: "This is refused because nobody can approve the GOD act of this request now. The request waits again when the act can be approved again.",
   runner_stopped: "This is refused because the runner's stop switch is set. The organization owner clears it.",
   runner_cap_reached: "This is refused because the runner reached its daily or monthly spending cap. The organization owner grants more by a spending request.",
