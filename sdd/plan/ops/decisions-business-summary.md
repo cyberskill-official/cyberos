@@ -4482,7 +4482,7 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 - Loại: Quy tắc
 - Trạng thái: Còn hiệu lực
 - Chuyện gì: Khi nạp hồ sơ cũ của CyberOS (DEC-608), khoảng 540 quyết định và khoảng 5.000 dòng nhật ký không có chỗ sẵn trong ứng dụng.
-- Đã quyết: Ngày 26/12 lúc 12:38, bạn chọn "Tệp kèm chỉ mục" (phương án được đề xuất). Hai sổ nạp nguyên văn thành tệp đính kèm, cộng một chỉ mục nhỏ: mỗi mục có mã số, người làm, thời điểm gốc và chỗ trong tệp. Chỉ các file bằng chứng mà một phán quyết được nạp trỏ tới mới vào, sau khi quét bí mật và địa chỉ riêng.
+- Đã quyết: Ngày 26/12 lúc 12:38, bạn chọn "Tệp kèm chỉ mục" (phương án được đề xuất). Hai sổ nạp nguyên văn (địa chỉ email bị che: DEC-630) thành tệp đính kèm, cộng một chỉ mục nhỏ: mỗi mục có mã số, người làm, thời điểm gốc và chỗ trong tệp. Chỉ các file bằng chứng mà một phán quyết được nạp trỏ tới mới vào, sau khi quét bí mật và địa chỉ riêng.
 - Rủi ro: các file ở lại kho mã ai cũng mở được khi kho còn công khai.
 - Nếu muốn đổi: Danh sách Hồ sơ đầy đủ. Lợi: đọc từng mục ngay trên màn hình. Hại: thêm một màn hình và một bảng lớn phải xây.
 - Nên xem lại: không
@@ -4572,7 +4572,7 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 - Loại: Quy tắc
 - Trạng thái: Còn hiệu lực
 - Chuyện gì: Nhật ký quyết định và nhật ký tiến độ có 25 chỗ ghi 4 địa chỉ email (của bạn, của người review trước đây, của giám khảo thứ ba, và hộp thư chung). Ba điều đã duyệt không cùng đúng được: bộ quét dừng khi gặp địa chỉ, nhật ký vào nguyên từng byte, và không lưu email của người không phải thành viên.
-- Đã quyết: Ngày 26/12 lúc 22:06, bạn chọn "Che cả bốn địa chỉ" (phương án được đề xuất). Nhật ký vào ứng dụng là bản sao đã che mọi email, kèm SHA-256 và commit của bản gốc và danh sách chỗ đã che. Báo cáo và file bằng chứng vẫn giữ nguyên từng byte. Văn bản đổi trong một bản sửa đổi nhỏ có Gate 1.
+- Đã quyết: Ngày 26/12 lúc 22:06, bạn chọn "Che cả bốn địa chỉ" (phương án được đề xuất). Nhật ký vào ứng dụng là bản sao đã che mọi email, kèm SHA-256 và commit của bản gốc và danh sách chỗ đã che; điều này đổi việc nạp nguyên văn của DEC-620 cho các địa chỉ. Báo cáo và file bằng chứng vẫn giữ nguyên từng byte, như REQ-SRC-07 đã ghi. Văn bản đổi trong một bản sửa đổi nhỏ có Gate 1.
 - Rủi ro: nhật ký trong ứng dụng không giống từng byte với bản gốc; ai cần địa chỉ phải mở kho mã.
 - Nếu muốn đổi: Chỉ che hai địa chỉ của người không phải thành viên. Lợi: giữ nhiều văn bản gốc hơn. Hại: cần hai quy tắc, và mọi thành viên dự án đọc được địa chỉ của bạn.
 - Nên xem lại: không
@@ -4590,7 +4590,7 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 - Loại: Quy tắc
 - Trạng thái: Còn hiệu lực
 - Chuyện gì: Với 53 phán quyết cũ ở chế độ một người, cần một nguyên tắc: báo cáo review nào được tính.
-- Đã quyết: Ngày 26/12 lúc 22:06, bạn chọn "Trước khi duyệt thì tính" (phương án được đề xuất). Báo cáo lưu trước khi duyệt được tính, cả khi vòng cuối đọc bản ngay trước các sửa lỗi nhẹ của chính vòng đó; nhãn ghi rõ bản đã đọc. Báo cáo viết sau khi duyệt không tính. Kết quả: 7 phán quyết có báo cáo, 43 mang dấu thiếu báo cáo. Câu trả lời của DEC-622 vẫn giữ.
+- Đã quyết: Ngày 26/12 lúc 22:06, bạn chọn "Trước khi duyệt thì tính" (phương án được đề xuất). Báo cáo lưu trước khi duyệt được tính, cả khi vòng cuối đọc bản ngay trước các sửa lỗi nhẹ của chính vòng đó; trang của phán quyết ghi rõ bản đã đọc (lời của nhãn sẽ quyết trong bản sửa đổi nhỏ). Báo cáo viết sau khi duyệt không tính. Kết quả: 7 phán quyết có báo cáo, 43 mang dấu thiếu báo cáo, 3 mang dấu không có review. Câu trả lời của DEC-622 vẫn giữ.
 - Rủi ro: các sửa cuối không ai review lại; ở 3 trong 4 trường hợp chúng đổi nội dung văn bản được duyệt.
 - Nếu muốn đổi: Chỉ tính báo cáo trên đúng bản đã duyệt. Lợi: quy tắc đơn giản nhất. Hại: 4 phán quyết có review thật vẫn mang dấu thiếu.
 - Nên xem lại: không
