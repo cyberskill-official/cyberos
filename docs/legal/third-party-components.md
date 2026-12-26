@@ -8,18 +8,18 @@ Facts for CyberSkill's lawyer, read on 2026-12-27 at commit `74e891fe3`. This li
 - The licence files were read in installed copies of the application packages on a Mac. In the copy that was used for the production packages, they have the versions of the lock file. Where a package is installed, the licence in its `package.json` agrees with the lock file.
 - Packages for other operating systems are not installed there, so only the lock file was read for them. This includes the Linux builds, which a release uses.
 - The licences of the packages of the installer come from its lock file.
-- No signed release archive was opened. So this is the list of what can be in a release. It is not the list of what is in it.
+- This is the list of what can be in a release. It is not the list of what is in it. The only signed archive that we could read is an old candidate, built by GitHub on Linux on 2026-11-13. Section 7 says what it holds. No archive of the present code exists yet.
 
 ## 2. Components with an unclear licence, or a licence with conditions on distribution
 
 | # | Component | What the files say | What is open |
 |---|---|---|---|
-| T-1 | `@img/sharp-libvips-*` 1.3.4, ten platform builds | LGPL-3.0-or-later. The README of the package says that it holds libvips, glib, pango, fribidi, libexif, libheif, librsvg and proxy-libintl under LGPLv3, cairo under MPL-1.1, aom under BSD-2-Clause and the Alliance for Open Media Patent License 1.0, freetype under the FreeType License, mozjpeg under the zlib, IJG and BSD-3-Clause licences, and others under MIT, BSD and similar licences. The Mac build holds no licence file | Is the Linux build in a release archive? A build on a Mac traced the Mac version, so we expect the Linux version |
-| T-2 | `@img/sharp-win32-*` and `@img/sharp-wasm32` 0.35.5 | Apache-2.0 and LGPL-3.0-or-later. The `wasm32` build also names MIT | Not expected in a build on Linux. Not checked in an archive |
-| T-3 | `caniuse-lite` 1.0.30001814 | CC-BY-4.0, a licence that asks for attribution | It was not in the files that a build on a Mac traced. Not checked in an archive |
-| T-4 | `@vercel/og`, inside `next` | MPL-2.0. The folder also holds a Noto Sans font file | It was not in the files that a build on a Mac traced. Not checked in an archive |
+| T-1 | `@img/sharp-libvips-*` 1.3.4, ten platform builds | LGPL-3.0-or-later. The README of the package names the libraries inside it. LGPLv3: libvips, glib, pango, fribidi, libexif, libheif, librsvg and proxy-libintl. MPL-1.1: cairo. BSD-2-Clause and the Alliance for Open Media Patent License 1.0: aom. FreeType License: freetype. zlib, IJG and BSD-3-Clause: mozjpeg. The others are under MIT, BSD and similar licences. The Mac build holds no licence file | Is the Linux build in the archive of the customer build? A build on a Mac traced the Mac version. The signed archive of 2026-11-13, with the same version of `sharp` in its lock file, holds no file of `sharp` or `libvips` |
+| T-2 | `@img/sharp-win32-*` and `@img/sharp-wasm32` 0.35.5 | Apache-2.0 and LGPL-3.0-or-later. The `wasm32` build also names MIT | Not expected in a build on Linux. Not in the signed archive of 2026-11-13 |
+| T-3 | `caniuse-lite` 1.0.30001814 | CC-BY-4.0, a licence that asks for attribution | A build on a Mac did not trace it. It is not in the signed archive of 2026-11-13 |
+| T-4 | `@vercel/og`, inside `next` | MPL-2.0. The folder also holds a Noto Sans font file | A build on a Mac did not trace it. It is not in the signed archive of 2026-11-13 |
 | T-5 | `@cyberskill/design` 3.3.2, CyberSkill's own package | UNLICENSED. The LICENSE file reserves all rights, says that further uses need a written grant, and speaks of materials "whose provenance/distribution review is recorded as pending" | Its compiled styles are in the application. Which materials have a review that is pending? Is one of them in the compiled styles? |
-| T-6 | The fonts in `@cyberskill/design`: Be Vietnam Pro, JetBrains Mono and Manrope | SIL Open Font License 1.1, with a licence file for each. The notices file of the package contradicts itself: it lists the font files under `fonts/`, and it also says that version 3 ships no font files. The installed package holds font files | The built style sheet that was read loads no font file. Not checked in an archive |
+| T-6 | The fonts in `@cyberskill/design`: Be Vietnam Pro, JetBrains Mono and Manrope | SIL Open Font License 1.1, with a licence file for each. The notices file of the package contradicts itself: it lists the font files under `fonts/`, and it also says that version 3 ships no font files. The installed package holds font files | The style sheet that was built on a Mac with version 3.3.2 loads no font file. The signed archive of 2026-11-13 was built with version 2.8.0. It holds 33 font files and no font licence file |
 | T-7 | `@next/env`, `client-only`, `is-node-process` and `@next/swc-*` | MIT in the lock file. The installed copies hold no licence file. `@next/swc-*` is a compiler for the build | Where is the licence text and the copyright line of each one? |
 | T-8 | Code copied into `next` (section 6) | 15 entries have a `package.json` with no licence, and 8 have no `package.json`. Some entries that name a licence hold no licence text | The licence of each entry with no statement |
 | T-9 | `app/src/domain/noteSecretRules.json` | An export of the default rules of the program gitleaks 8.30.1, with changes. The application holds it. We found no licence statement for these rules in the repository. We understand that gitleaks is under MIT, but we did not read that at its source | The licence of the rules and its copyright line |
@@ -145,7 +145,7 @@ The lock file has 105 production packages: 63 MIT, 19 Apache-2.0, 10 LGPL-3.0-or
 
 ### Packages that the lock file marks as development or optional
 
-`detect-libc` and `semver` were in the files that a build on a Mac traced, so a release can hold them. The others are tools for tests and types.
+`detect-libc` and `semver` were in the files that a build on a Mac traced. The signed archive of 2026-11-13 holds no folder of them. The others are tools for tests and types.
 
 | Component | Version | Licence |
 |---|---|---|
@@ -193,9 +193,22 @@ The operator installs Node.js 22 or later, the Supabase CLI 2.119.0, the Vercel 
 - With no `package.json`: `@mswjs/interceptors`, `@next/react-refresh-utils`, `cssnano-simple`, `hash.js`, `image-detector`, `next-devtools`, `next-server` and `postcss-plugin-stub-for-cssnano-simple`.
 - A build on a Mac traced these entries of the two lists: `@mswjs/interceptors`, `busboy`, `hash.js`, `image-detector` and `next-devtools`. It also traced `string-hash` (CC0-1.0).
 
-## 7. What was not checked
+## 7. The signed archive of 2026-11-13
 
-- A signed release archive. A list for a customer build must come from the archive of that build.
+GitHub built and signed the archive of candidate 3 of the old name 1.0.0 on 2026-11-13. A copy is in this public repository since 2026-11-14: `sdd/records/evidence/dist/dist01-run3-2026-11-14/sdd-1.0.0.tar.gz`, SHA-256 `2737b01044c9c8171185a5596ee5f2f7cb60dbe1fff58a8592879bfdcab88dd2`. Its signature is good with the release key. We read its list of files on 2026-12-27:
+
+- It holds 728 files. Its licence state is `placeholder`.
+- Package folders with third-party code: `next` 15.5.28, `react` 19.3.0, `react-dom` 19.3.0, `styled-jsx` 5.1.6, `@swc/helpers` 0.5.15 and `client-only` 0.0.1.
+- Code copied into `next`: `@opentelemetry/api`, `babel`, `babel-code-frame`, `bytes`, `hash.js`, `jsonwebtoken`, `next-server`, `source-map`, `stacktrace-parser` and `ws`. This list differs from the one of the Mac build in section 6.
+- 33 font files of the families Be Vietnam Pro, JetBrains Mono and Space Grotesk, from version 2.8.0 of the design system.
+- No file with `sharp`, `libvips`, `@vercel/og` or `caniuse-lite` in its name.
+- `licence-notice.md`, the placeholder, is the only file with a licence or a notice in its name. So the third-party code and the fonts in this archive have no separate licence file with them.
+
+This archive is older than the present code. It does not hold the module core, the entitlement or version 3.3.2 of the design system. Other packages can be compiled into its bundles.
+
+## 8. What was not checked
+
+- An archive of the present code. The archive of candidate 1 of 2026.12.1 can replace section 7. A list for a customer build must come from the archive of that build.
 - The Linux builds of `sharp` and `libvips`, their files and their licence texts.
 - Which code is compiled into the bundles. A bundle does not name each package that it holds.
 - The licence texts, word for word, against the licence names in the lock file.

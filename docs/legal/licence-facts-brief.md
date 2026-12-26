@@ -6,28 +6,30 @@ This repository is public. So this brief holds no address, no bank data and no n
 
 ## 1. What this brief is for
 
-- The first release is 2026.12.1, and it holds the module SDD only (DEC-671). It is for CyberSkill's own and test installations. This is Stephen's answer to choice K1 of the release plan, as the coordinator reported on 2026-12-27. Its decision row is not on this branch.
+- The first release is 2026.12.1, and it holds the module SDD only (DEC-671). It is for CyberSkill's own and test installations. This is Stephen's decision (DEC-673).
 - The first customer gets a later build, with licence terms. This brief is for that build. Its name is not known yet, and it is not decided if it holds more modules than SDD.
-- Until the terms exist, releases go only to CyberSkill's own and test installations (DEC-192). The facts below describe the code at commit `74e891fe3`. The customer build can differ, so read this brief again against that build.
+- Until the terms exist, releases go only to CyberSkill's own and test installations (DEC-192). The facts below describe the code at commit `74e891fe3`, which is now in main.
+- The customer build will differ. Stephen redoes the whole user interface before 2026.12.1 (DEC-679), and changes to some rights come after it (DEC-677). So read this brief again against that build.
 
 ## 2. What SDD is
 
 SDD (Spec-Driven Delivery) is CyberSkill's software to run a software project from an approved specification to an accepted delivery. People sign in with the Google accounts of their organization. The members of a project write and review a specification, and an approver approves it (Gate 1). People or coding agents do the work. A delivery comes with its evidence, an evidence reviewer assesses it, and the approver accepts one exact delivery (Gate 2). SDD records who did each act and when.
 
-AI help is optional and off in a new installation. It uses a model that the organization runs itself, or an AI provider with a key of the organization or, if the organization permits it, of a member (D-036, DEC-284, DEC-288, DEC-289).
+AI help is optional and off in a new installation. It uses a model that the organization runs itself, or an AI provider. For a provider, the key belongs to the organization. If the organization permits it, a member can use an own key (D-036, DEC-284, DEC-288, DEC-289).
 
 ## 3. How it reaches an organization
 
-- **On the organization's own accounts.** The organization installs SDD on its own Supabase project (database, sign-in, file storage), its own Vercel project (web application) and its own Google sign-in. CyberSkill does not host it, does not operate it and holds no access to it (ADR-009, REQ-DIST-01, REQ-DIST-02).
+- **On the organization's own accounts.** The organization uses its own Supabase project for the database and the sign-in. It uses its own Vercel project for the web application and the files. The Google sign-in is its own too. CyberSkill does not host it, does not operate it and holds no access to it (ADR-009, REQ-DIST-01, REQ-DIST-02).
 - **One organization for each installation.** A second organization needs a second installation (D-027, REQ-DIST-01).
-- **One signed archive for each release**, `sdd-<version>.tar.gz`. The signature is made in GitHub with a key that only the release process holds. The installer refuses an archive whose signature is not good (DEC-225, AC-DIST-05).
-- **The channel is not set up.** The plan is a private package store with read access for each customer (T-DIST01-12). Today a signed archive exists only as a file of a GitHub run. The repository is public, so we expect that each person with a GitHub account can download that file for 90 days. This was not checked.
-- **The source code is public today.** The repository `cyberskill-official/cyberos` is public and has no licence file. Stephen keeps it public for now (DEC-664). The coordinator reports his later answer that he makes it private after the release of SDD. The specification says that SDD is proprietary, privately distributed and never open source (REQ-DIST-10).
+- **One signed archive for each release**, `sdd-<version>.tar.gz`. GitHub makes the signature with a key in a protected environment. Stephen keeps an offline copy of the key. The installer refuses an archive whose signature is not good (DEC-225, AC-DIST-05).
+- **The channel is not set up.** The plan is a private package store with read access for each customer (T-DIST01-12). Today GitHub keeps a signed archive for 90 days as a file of the run that made it. The repository is public, so we expect that each person with a GitHub account can download that file. This was not checked.
+- **One signed archive is public with no time limit.** It is in this repository since 2026-11-14, as evidence of a test installation. It is candidate 3 of the old name 1.0.0, built on 2026-11-13. Its signature is good with the release key, and its licence notice is the placeholder that grants no licence. Its path and its contents are in section 7 of [`third-party-components.md`](third-party-components.md). It holds third-party code and font files with no separate licence file. The history of the repository also keeps it.
+- **The source code is public today.** The repository `cyberskill-official/cyberos` is public and has no licence file. Stephen keeps it public for now (DEC-664) and makes it private after the release of SDD (DEC-672). The specification says that SDD is proprietary, privately distributed and never open source (REQ-DIST-10).
 - **Versions.** A release has the name `YEAR.MONTH.BUILD` (DEC-305). A correction goes only into the newest build. A build has support while the month of its release is this month or the month before, and the newest build always has it (U-28).
 
 **Q1.** What does the public source code with no licence file mean for the terms of the customer build, also after the repository becomes private?
 
-**Q2.** Do signed candidates that people could download before the terms exist need an act of CyberSkill?
+**Q2.** Do the signed candidates that people could or can download need an act of CyberSkill? This includes the archive of 2026-11-13 in the public repository.
 
 ## 4. What a release archive contains
 
@@ -37,7 +39,7 @@ AI help is optional and off in a new installation. It uses a model that the orga
 | `migrations/`, `schema.snapshot.sql` | The database schema as SQL text | CyberSkill |
 | `privilege-catalog.json` | The list of permitted database rights | CyberSkill |
 | `installer/` | The Node program that installs, upgrades, restores and checks | CyberSkill. Its packages `pg` and `nodemailer` are not in the archive |
-| `cli/` | A command line tool that connects coding agents to an installation. It is in the archive from pull request 752 on | CyberSkill, no third-party package |
+| `cli/` | A command line tool that connects coding agents to an installation. It is not in candidate 1 of 2026.12.1. It is in later builds | CyberSkill, no third-party package |
 | Operator guide, release notes | Documents. The notes name tasks by number only (DEC-603) | CyberSkill |
 | Licence notice | Today a placeholder. It says that it grants no licence | To be written |
 | `kit.json` | A reference to one version of the SDD kit. The kit is not in the archive. A repository gets it by a separate grant (DEC-103) | CyberSkill |
@@ -62,7 +64,7 @@ This part is new since the brief of 2026-11-03. The old sentence "nothing in the
 - CyberSkill cannot switch off an installation from outside before the end time of its file.
 - Payment is outside the application (REQ-ENT-01).
 - The mechanism is built, but the public key and the signing tool do not exist yet. Each file is refused today.
-- It is an open choice of Stephen if SDD needs a real entitlement file in 2026.12.1 (choice K3).
+- The approved text asks for the file also for SDD (D-070). So the real key must exist before release 2026.12.1.
 
 **Q5.** What must the terms say about the end of the file, the switch-off of SDD and the export after the end?
 
@@ -73,11 +75,11 @@ This part is new since the brief of 2026-11-03. The old sentence "nothing in the
 The full list, with the version and the licence of each component, is [`third-party-components.md`](third-party-components.md). Its section 2 names the components with an unclear licence or with conditions on distribution. In short:
 
 - The lock file of the application has 105 production packages: 63 MIT, 19 Apache-2.0, 14 with LGPL-3.0-or-later alone or together with other licences, 4 ISC, and one each under MIT-0, BSD-3-Clause, 0BSD and CC-BY-4.0. One is CyberSkill's own package, marked UNLICENSED.
-- The 14 packages with LGPL parts are builds of the image libraries `sharp` and `libvips` for different systems. We expect that a Linux build of `libvips` is in a release archive. No archive was opened.
+- The 14 packages with LGPL parts are builds of the image libraries `sharp` and `libvips` for different systems. A build on a Mac used them. The signed archive of 2026-11-13, which GitHub built on Linux, holds no file of them. No archive of the present code exists yet.
 - Other licences with conditions: MPL-2.0 (`@vercel/og`, inside Next.js), MPL-1.1 (`cairo`, inside `libvips`), CC-BY-4.0 (`caniuse-lite`) and the SIL Open Font License (fonts of the design system).
 - Some components have no licence text or no licence statement in the installed copy.
 
-**Q7.** What do the LGPL parts ask of CyberSkill and of the customer, if they are in the archive? The installed application runs on Vercel, on the account of the customer.
+**Q7.** If the archive of the customer build holds the LGPL parts, what do they ask of CyberSkill and of the customer? The installed application runs on Vercel, on the account of the customer.
 
 **Q8.** Who confirms the final list against the archive of the customer build, and when?
 
@@ -107,17 +109,22 @@ The full list, with the version and the licence of each component, is [`third-pa
 ## 9. What the records say about the terms
 
 - One set of terms is planned for SDD, the kit and the distribution of the design system (DEC-224).
-- Not decided (U-11): the kind of licence, the price, the duration, the scope, changes by the customer, access to the source code, warranty, liability, response times of support, the law that applies, the end of the contract, and the data of the customer after it.
+- Not decided (U-11):
+  - the kind of licence, the price, the duration and the scope
+  - changes by the customer, and access to the source code
+  - warranty, liability and the law that applies
+  - response times of support
+  - the end of the contract, and the data of the customer after it
 - Support is by email in business hours (D-035). The planned times for a published security correction are 7 days for a critical fault and 30 days for a high one (DEC-072). To install it is the act of the organization.
 - The records say nothing about export control, sanctions or taxes on licence fees.
 - DEC-299 permitted first drafts by an agent for the review of the lawyer. They are in this folder, dated 2026-11-27, and they are not in force. They are older than DEC-671 and than the facts of section 5. This brief does not change them.
 - The records say that a lawyer is engaged (PRG-1779). They hold no reply of the lawyer to the drafts that we found.
 
-**Q12.** Are the drafts of 2026-11-27 still useful as a base, now that each module needs an entitlement file and the first release holds the module SDD only?
+**Q12.** Are the drafts of 2026-11-27 still useful as a base? Two facts are new: each module needs an entitlement file, and the first release holds the module SDD only.
 
 ## 10. What was not checked
 
-- A signed release archive. The contents in section 4 come from the build tool and the code.
+- An archive of the present code. The contents in section 4 come from the build tool and the code. Only the archive of 2026-11-13 was read.
 - The live settings on GitHub and the npm page of the design system.
 - The grant and the notices in the repository of the design system. Only the installed package was read.
 - The facts against a customer build, which does not exist yet.
@@ -127,5 +134,5 @@ The full list, with the version and the licence of each component, is [`third-pa
 - `docs/product/baseline-v0.15.md`; `sdd/plan/adr/ADR-009-self-hosted-distribution.md`
 - `sdd/specs/sdd-first-gui/spec.md`: REQ-DIST, REQ-ENT, REQ-UPD, REQ-DAY and REQ-VER
 - `sdd/tasks/tasks.md`: T-DIST01-11, T-DIST01-12
-- `sdd/records/decisions.md`: DEC-072, DEC-103, DEC-192, DEC-222 to DEC-225, DEC-284, DEC-288, DEC-289, DEC-292, DEC-299, DEC-305, DEC-603, DEC-664, DEC-671
+- `sdd/records/decisions.md`: DEC-072, DEC-103, DEC-192, DEC-222 to DEC-225, DEC-284, DEC-288, DEC-289, DEC-292, DEC-299, DEC-305, DEC-603, DEC-664, DEC-671 to DEC-673, DEC-677, DEC-679
 - `sdd/tools/sdd_release.py`, `app/package-lock.json`, `app/installer/package-lock.json`
