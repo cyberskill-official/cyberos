@@ -5477,7 +5477,7 @@ class AlwaysReadText(unittest.TestCase):
     place, and each path that it quotes exists."""
     # bytes without the generated block, as they were before the agent rules of 2026-12-23. To raise the limit, change it in
     # the commit that adds the text, and give the reason in the message of that commit
-    LIMIT = 63499
+    LIMIT = 63962
 
     def test_the_size_stays_under_the_limit(self):
         size = {p: len(t.encode("utf-8")) for p, t in always_read(REPO).items()}

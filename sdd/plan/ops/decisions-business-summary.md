@@ -1,10 +1,10 @@
-# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-640)
+# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-644)
 
 Tài liệu này viết lại các quyết định của dự án bằng ngôn ngữ kinh doanh, để bạn đọc và kiểm tra lại. Bản gốc có hiệu lực là sdd/records/decisions.md. Nếu hai bản khác nhau, bản gốc đúng. Bản này viết theo bản gốc ở commit ee23b8011, với DEC-512 đến DEC-525 thêm sau. Các DEC của các nhánh khác sẽ có số mới và có mục khi các nhánh đó được gộp. Mỗi DEC mới có một mục ở đây (DEC-515). Tài liệu này viết cho Stephen; "bạn" trong tài liệu là Stephen.
 
 Cách đọc: "Quy tắc" thay đổi cách người, agent hoặc sản phẩm hoạt động. "Bảo mật" là một quy tắc thay đổi rủi ro về bí mật, quyền hoặc tài khoản. "Ghi nhận" là kết quả review, phán quyết hoặc sự kiện, không có quy tắc mới. "Kỹ thuật nội bộ" không có ảnh hưởng mà người dùng thấy được. Bạn có thể bỏ qua hai loại sau.
 
-Số lượng: 410 quy tắc, 11 bảo mật, 175 ghi nhận, 44 kỹ thuật nội bộ. 287 mục còn hiệu lực, 226 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
+Số lượng: 414 quy tắc, 11 bảo mật, 175 ghi nhận, 44 kỹ thuật nội bộ. 291 mục còn hiệu lực, 226 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
 
 ## Nên xem lại trước (102 mục)
 
@@ -4665,4 +4665,40 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 - Đã quyết: Ngày 27/12 lúc 00:34, bạn chọn "AI giữ GOD làm" (phương án được đề xuất). Với việc có bản ghi BA đủ câu, AI giữ GOD làm cả bốn bước thay bạn (xuất gói review, tải báo cáo lên, ghi review, ra phán quyết) khi review độc lập báo 0 lỗi; mọi việc được ghi là làm thay bạn. Điều này đổi DEC-609 cho loại việc đó, từ dòng cấp quyền và sau bản sửa đổi sau; tới lúc đó DEC-609 vẫn giữ.
 - Rủi ro: các AI làm ra sản phẩm cũng nghiệm thu nó; bằng chứng yếu hơn của một người.
 - Nếu muốn đổi: Bạn làm cả bốn bước. Lợi: review và phán quyết do một người giữ. Hại: việc chờ khi bạn vắng.
+- Nên xem lại: không
+
+### DEC-641 - Tới dòng cấp quyền, agent theo danh sách như người giữ GOD
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Tới khi có dòng cấp GOD, bốn nguồn quy tắc khác nhau nói agent khi nào phải hỏi bạn.
+- Đã quyết: Ngày 27/12 lúc 00:36, bạn chọn "Danh sách như người giữ" (phương án được đề xuất). Agent tự làm, trừ các việc mà người giữ GOD cũng hỏi bạn trước và các điểm dừng còn lại sau Câu 6; không ghi phán quyết hay quyết định thay bạn; không gạt quy tắc. Danh sách ghi một lần trong AGENTS.md; muốn đổi phải có bạn duyệt. Câu hỏi về giới hạn của ủy quyền ngày 13/12 đã xong.
+- Rủi ro: triển khai, đổi hệ thống thật, tạo hạ tầng và đổi cài đặt từ xa không còn chờ bạn, trừ khi rơi vào một dòng.
+- Nếu muốn đổi: Theo quy tắc chung. Lợi: chặt nhất. Hại: nhiều câu hỏi nhất; trái lời bạn ngày 13/12.
+- Nên xem lại: không
+
+### DEC-642 - Agent phụ chỉ dùng GOD khi đề bài nêu tên
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Văn bản chỉ nói một agent phụ (phiên review) được dùng GOD; các agent phụ khác dùng chung tài khoản nhưng chưa có quy tắc.
+- Đã quyết: Ngày 27/12 lúc 00:43, bạn chọn "Agent phụ được nêu tên" (phương án được đề xuất). Agent phụ chỉ dùng quyền GOD khi đề bài của phiên chính nêu rõ việc đó; agent phụ khác chuẩn bị, tìm rồi trả kết quả. Văn bản đổi trong bản sửa đổi sau; chưa áp trước dòng cấp quyền.
+- Rủi ro: phiên chính tự xét agent nào được nêu; bạn không duyệt từng đề bài.
+- Nếu muốn đổi: Chỉ phiên chính và ghi hồ sơ. Lợi: một nơi chịu trách nhiệm. Hại: phiên chính thành chỗ nghẽn.
+- Nên xem lại: không
+
+### DEC-643 - Cấp GOD không hết hạn hằng tháng; thu quyền là ngưng ngay
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Bản đã duyệt cho lần cấp GOD hết ở buổi rà soát hằng tháng nếu bạn không gia hạn (đề xuất của agent ngày 12/12).
+- Đã quyết: Ngày 27/12 lúc 00:48, bạn viết ở ô "Other": "tôi đang thắc mắc vì sao GOD phải hết hạn và cấp lại hàng tháng? Tôi muốn cấp là cấp, còn tháo (revoke) là ngưng ngay (nhưng vẫn có cơ chế ngăn không cho xoá khi đang còn gì chạy dang dở sẽ bịảnh hướng)". Lần cấp giữ tới khi bạn thu; thu là ngưng ngay, có cơ chế giữ việc đang dở. Khóa truy cập là chuyện riêng, có thể vẫn cần đổi định kỳ. Văn bản đã duyệt và hiến chương đổi trong bản sửa đổi sau; hiến chương cần bạn ban hành.
+- Rủi ro: quyền bị quên vẫn còn trong hồ sơ tới khi bạn thu.
+- Nếu muốn đổi: Ngày hết hạn do máy kiểm. Lợi: quyền tự tắt. Hại: việc của AI dừng giữa chừng khi bạn gia hạn trễ.
+- Nên xem lại: không
+
+### DEC-644 - Thu GOD khi AI đang làm dở: ngưng ngay, giữ việc dở
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Văn bản cho bạn thu quyền ngay, nhưng không nói gì về việc AI đang làm dở.
+- Đã quyết: Ngày 27/12 lúc 00:50, bạn chọn "Ngưng ngay, giữ việc dở" (phương án được đề xuất). AI mất quyền ngay, không làm thêm bước nào; việc dở được giữ và liệt kê; chưa xử lý hết danh sách thì chưa xoá được tài khoản AI; một bước đang ghi dữ liệu chạy xong hoặc hoàn lại rồi mới dừng. Văn bản đổi trong bản sửa đổi sau.
+- Rủi ro: việc dở nằm chờ tới khi bạn giao người khác hoặc huỷ; phải xây thêm.
+- Nếu muốn đổi: Bạn chọn mỗi lần thu. Lợi: linh hoạt. Hại: thêm một bước lúc gấp.
 - Nên xem lại: không

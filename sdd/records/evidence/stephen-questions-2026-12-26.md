@@ -1,6 +1,6 @@
-# Messages and answers of Stephen of 2026-12-26 (evidence for DEC-597 to DEC-640)
+# Messages and answers of Stephen of 2026-12-26 (evidence for DEC-597 to DEC-644)
 
-This file gives Stephen's words exactly as he typed them in the chat of the coordinator session, and the text that he answered, and the questions of sixteen AskUserQuestion calls with their options and his answers. Text is verbatim; nothing is translated or shortened.
+This file gives Stephen's words exactly as he typed them in the chat of the coordinator session, and the text that he answered, and the questions of twenty AskUserQuestion calls with their options and his answers. Text is verbatim; nothing is translated or shortened.
 
 ## Chat message, typed 00:30:22 +07 (17:30:22 UTC on 2026-12-25): DEC-597
 
@@ -571,3 +571,83 @@ Options:
 
 
 Answer: AI giữ GOD làm (Recommended)
+
+## AskUserQuestion toolu_011V5Y7NatfkzVBMwEX8vtdZ: shown 00:35:39, answered 00:36:51 +07 on 2026-12-27 (17:35:39 and 17:36:51 UTC on 2026-12-26)
+
+### Question (Câu 8): DEC-641
+
+Câu 8. Tới khi có dòng cấp GOD, agent làm việc theo quy tắc nào?
+Hiện nay: chưa agent nào giữ GOD (quyền cao nhất). Bốn nguồn khác nhau: lời bạn 13/12; sổ quyết định và ghi chú agent (chỉ hỏi khi chi tiền, mâu thuẫn logic, phá hủy không lấy lại được); bảy điểm dừng (bạn chọn 28/11); quy tắc chung (việc có hậu quả lớn cần bạn cho phép).
+Ví dụ: xóa nhánh mã cũ. Theo ghi chú agent tự xóa; theo quy tắc chung thì hỏi bạn.
+Lời 13/12 (qua lời chuyển) "[...] làm mọi thứ, không cần phải hỏi [...]" ủng hộ lựa chọn thứ ba; lựa chọn 12/12 cho người giữ GOD ủng hộ lựa chọn đầu (cách đọc của chúng tôi).
+Khuyến nghị: lựa chọn đầu, vì agent chưa được cấp không nên rộng hơn người giữ (đề xuất của chúng tôi).
+
+Options:
+
+- Danh sách như người giữ (Recommended): Agent tự làm, trừ các việc mà người giữ GOD cũng hỏi trước (sáu việc đã nêu trước Câu 6 và các điểm dừng còn lại). Không ghi phán quyết, quyết định thay bạn; không gạt quy tắc. Lợi: một danh sách trước và sau khi cấp. Hại: hẹp hơn lời 13/12; triển khai, đổi hệ thống thật, tạo hạ tầng và đổi cài đặt từ xa không còn chờ bạn, trừ khi rơi vào một dòng; phải sửa quy tắc chung.
+- Theo quy tắc chung: Tới khi có dòng cấp, agent hỏi bạn trước mỗi thay đổi có hậu quả lớn. Lợi: chặt nhất trong lúc các bước bảo vệ chưa xong. Hại: nhiều câu hỏi nhất; công việc chậm; trái lời bạn ngày 13/12.
+- Chỉ ba ngoại lệ của ghi chú: Agent chỉ hỏi khi chi tiền, gặp mâu thuẫn logic, hoặc phá hủy không lấy lại được; mọi việc khác tự làm, kể cả phát hành và đẩy cơ sở dữ liệu chính. Lợi: gần nhất với lời 13/12; ít câu hỏi nhất. Hại: agent chưa được cấp lại rộng quyền hơn người giữ GOD; trái các lựa chọn của bạn ngày 28/11 và 12/12.
+
+
+Answer: Danh sách như người giữ (Recommended)
+
+## AskUserQuestion toolu_01UxHFCJuph12KUjq45yf2ea: shown 00:37:09, answered 00:43:35 +07 on 2026-12-27 (17:37:09 and 17:43:35 UTC on 2026-12-26)
+
+### Question (Câu 9): DEC-642
+
+Câu 9. Agent phụ do phiên của bạn mở có được dùng quyền GOD không?
+Hiện nay: quyền GOD (quyền cao nhất) chỉ dùng trong phiên bạn mở hoặc chỉ đạo, và việc chạy theo lịch bạn nêu tên. Văn bản chỉ nói một agent phụ: phiên review, đăng bài review thay lời duyệt của bạn ở thay đổi nguy hiểm. Agent phụ khác thì chưa, dù chúng dùng chung một tài khoản.
+Ví dụ: một agent phụ hiểu sai đề bài mà giữ GOD thì ghi được phán quyết thay bạn.
+Ngày 12/12 (qua lời chuyển) bạn không chọn cách chỉ phiên điều phối và phân tích (gần lựa chọn thứ ba): ủng hộ hai lựa chọn đầu (cách đọc của chúng tôi).
+Khuyến nghị: lựa chọn đầu, vì nó giữ lựa chọn 12/12 và mỗi lần dùng quyền có đề bài nêu rõ (đề xuất của chúng tôi).
+
+Options:
+
+- Agent phụ được nêu tên (Recommended): Một agent phụ chỉ dùng quyền GOD khi đề bài của phiên chính nêu rõ việc đó, ví dụ agent ghi hồ sơ, agent gộp mã hoặc agent review. Agent phụ khác chuẩn bị, tìm rồi trả kết quả về. Lợi: mỗi lần dùng quyền truy được về một đề bài. Hại: phiên chính tự xét agent nào được nêu; đề bài dài hơn; bạn không duyệt từng đề bài.
+- Mọi agent phụ: Mỗi agent phụ làm việc của bạn dưới tài khoản agent đều dùng được quyền GOD. Lợi: nhanh nhất; nhiều việc chạy song song. Hại: nhiều agent cùng giữ quyền cao nhất; agent phụ biết ít ngữ cảnh nhất lại quyết thay bạn; hồ sơ khó đọc lại hơn.
+- Chỉ phiên chính và ghi hồ sơ: Chỉ phiên bạn nói chuyện và một agent ghi hồ sơ dùng quyền GOD. Lợi: một nơi chịu trách nhiệm; sai sót của agent phụ qua thêm một lần xem. Hại: gần với cách bạn đã không chọn ngày 12/12; phiên chính thành chỗ nghẽn; phải sửa văn bản đã duyệt về phiên review đăng bài.
+
+
+Answer: Agent phụ được nêu tên (Recommended)
+
+## AskUserQuestion toolu_01CEG341Na57yKufy3YWyrQ6: shown 00:43:51, answered 00:48:52 +07 on 2026-12-27 (17:43:51 and 17:48:52 UTC on 2026-12-26)
+
+### Question (Câu 10): DEC-643
+
+Câu 10. Lần cấp GOD cho AI hết hạn theo cách nào?
+Hiện nay: lần cấp GOD (quyền cao nhất) hết ở buổi rà soát hằng tháng kế tiếp nếu bạn không gia hạn (bạn chọn 12/12, theo khuyến nghị, qua lời chuyển). Không công cụ nào đọc ngày hết hạn, và dòng ghi "đã hết" lại cần bạn duyệt. Hồ sơ có buổi rà soát tháng 11; tháng 12 chưa có.
+Ví dụ: bạn cấp GOD rồi vắng hai tháng. Khóa của AI trên GitHub hết hạn nên AI dừng việc ở đó, nhưng hồ sơ vẫn ghi nó giữ GOD và không kiểm tra nào báo lỗi.
+Lựa chọn 12/12 ủng hộ lựa chọn thứ ba; hồ sơ không có lời nào bạn tự viết về thời hạn (cách đọc của chúng tôi).
+Khuyến nghị: lựa chọn đầu, vì quy tắc cho lúc bạn vắng không nên cần đến bạn (đề xuất của chúng tôi).
+
+Options:
+
+- Ngày hết hạn do máy kiểm (Recommended): Dòng cấp ghi một ngày hết hạn; sau ngày đó công cụ từ chối mọi việc AI làm với tư cách người giữ GOD, có buổi rà soát hay không. Lợi: quyền trong hồ sơ tự tắt cả khi không ai làm gì. Hại: phải sửa công cụ và văn bản đã duyệt; nếu bạn gia hạn trễ, việc của AI dừng giữa chừng.
+- Giữ rà soát, thêm cảnh báo: Quyền vẫn hết ở buổi rà soát; công cụ cảnh báo khi quá một tháng không có buổi rà soát. Lợi: sửa ít. Hại: cảnh báo không tắt quyền; nếu bạn vắng, quyền GOD của AI trong hồ sơ vẫn còn.
+- Giữ như đã duyệt: Việc hết hạn do một phiên agent ghi lại sau buổi rà soát. Lợi: không sửa gì; đúng lựa chọn của bạn ngày 12/12. Hại: giới hạn thời gian trong hồ sơ chỉ có trên giấy; chỉ ngày hết hạn của khóa truy cập trên GitHub dừng được AI.
+
+
+Answer (written in "Other"): tôi đang thắc mắc vì sao GOD phải hết hạn và cấp lại hàng tháng? Tôi muốn cấp là cấp, còn tháo (revoke) là ngưng ngay (nhưng vẫn có cơ chế ngăn không cho xoá khi đang còn gì chạy dang dở sẽ bịảnh hướng)
+
+## AskUserQuestion toolu_01XBC6sDvdHBp4LvC9RKUJG2: shown 00:49:17, answered 00:50:21 +07 on 2026-12-27 (17:49:17 and 17:50:21 UTC on 2026-12-26)
+
+### Question (Câu 10b): DEC-644
+
+Câu 10b (câu thêm). Bạn thu GOD của AI khi nó đang làm dở một việc: việc dở đó xử lý thế nào?
+
+Bạn vừa viết: "tháo (revoke) là ngưng ngay (nhưng vẫn có cơ chế ngăn không cho xoá khi đang còn gì chạy dang dở sẽ bị ảnh hưởng)".
+
+Ví dụ: AI đang gộp ba thay đổi, đã xong một. Bạn bấm thu quyền vì thấy nó làm sai. Hai thay đổi còn lại dừng ngay, hay làm nốt rồi mới dừng?
+
+Hiện nay: văn bản đã duyệt cho bạn thu ngay, nhưng không nói gì về việc đang dở.
+
+Khuyến nghị: lựa chọn đầu, vì nó giữ được cả hai ý của bạn: quyền ngưng ngay, còn việc dở không bị mất (cách đọc của mình).
+
+Options:
+
+- Ngưng ngay, giữ việc dở (Recommended): AI mất quyền ngay, không làm thêm bước nào. Việc dở được giữ nguyên và liệt kê; chưa xử lý hết danh sách thì chưa xoá được tài khoản AI. Lợi: chặn được AI làm sai mà không mất việc. Hại: việc dở nằm chờ tới khi bạn giao người khác hoặc huỷ; một bước đang ghi dữ liệu phải chạy xong hoặc hoàn lại rồi mới dừng; phải xây thêm.
+- Chặn thu tới khi xong: Còn việc dở thì hệ thống chưa cho thu quyền. Lợi: không việc nào bị đứt giữa chừng. Hại: AI làm sai vẫn giữ quyền cao nhất đúng lúc bạn muốn dừng nó; trái ý "ngưng ngay"; một việc bị treo có thể chặn bạn thu quyền mãi; phải xây thêm.
+- Bạn chọn mỗi lần thu: Hệ thống cho bạn xem việc dở, rồi bạn chọn "ngưng ngay" hoặc "xong việc này rồi ngưng". Lợi: linh hoạt theo từng tình huống. Hại: thêm một bước lúc gấp; nếu bạn chọn chờ xong, AI còn giữ quyền thêm một lúc; phải xây nhiều hơn.
+
+
+Answer: Ngưng ngay, giữ việc dở (Recommended)
