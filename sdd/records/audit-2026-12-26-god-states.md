@@ -32,7 +32,7 @@ Paths are under `app/` of the branch if no other folder is given. "Snapshot" is 
 | Paired credential | `paired_credential_state` | No finding in the states |
 | Admission end | `end_admission_rights` for the effect, the `admission-ended` decision for the display | The effect is the same on each path. The display is not: M-1. Words: L-9 |
 | Notice of unattended acts | `god_unattended_entries`, `ops_god_unattended`, `god_notice_people` | Two definitions: L-2. One repeated rule: L-3 |
-| Standing statement | the open `god_holders` row | No new finding. PRG-5078 (`god03-old-standing-statements`) stays open with Stephen |
+| Standing statement | the open `god_holders` row | No new finding. The open item `god03-old-standing-statements` stays open with Stephen |
 
 ## 2. Medium
 
@@ -94,7 +94,7 @@ Paths are under `app/` of the branch if no other folder is given. "Snapshot" is 
 - A later GOD change can hide an unattended act from the alert: no. `god_acts_guard` lets a GOD change alter only `request_id` of another act.
 - "Decide on the override act" differs between the guide and My work: no, they agree.
 - A stale act leaves its request open: no. `god_acts_close_requests` also runs for `stale`.
-- A token becomes valid again after an ended admission: no, 0250 revokes it. After a change of the answerable person it can, as spec row 190 and PRG-5142 say.
+- A token becomes valid again after an ended admission: no, 0250 revokes it. After a change of the answerable person it can, as spec row 190 and task T-GOD02-16 say.
 
 ## 5. Seen, not counted
 

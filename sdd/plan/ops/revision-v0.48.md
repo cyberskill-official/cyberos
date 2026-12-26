@@ -3,7 +3,7 @@ id: REV-SDD-048
 title: Revision v0.48 - change manifest (corrections that the state audit REC-AUDIT-007 found, the names in the complete project archive, the check tool of the plain-English rewrite)
 date: 2026-12-26
 status: approved at Gate 1 (DEC-615, package 4031acbdb, scope as section 0, in one-person mode with the overrides of DEC-283); the texts of candidate 12; constitution v0.21 adopted (DEC-616); baseline v0.14 accepted (DEC-617); question B answered (DEC-618). Spec v0.56, plan v0.58, tasks v0.62, ADR-013, ADR-018 and ADR-019 govern from DEC-615. Next: the builds of section 7. The DEC and PRG numbers of this branch are provisional until it merges (DEC-178).
-derives_from: DEC-614 (question A, option 1); REC-AUDIT-007 (sdd/records/audit-2026-12-26-five-places.md) M-2, M-4, L-8 and L-14 (v048-state-texts); REC-AUDIT-008 (sdd/records/audit-2026-12-26-god-states.md) M-1, M-2 and L-7; owner-export-channel (PRG-5339); adr013-point5-counts (PRG-4939); the report of the build of T-ENT01-07; DEC-612 (v048-archive-persons); DEC-598 and sdd/plan/ops/revision-ste-plan-2026-12-26.md section 4 (STE group 0)
+derives_from: DEC-614 (question A, option 1); REC-AUDIT-007 (sdd/records/audit-2026-12-26-five-places.md) M-2, M-4, L-8 and L-14 (v048-state-texts); REC-AUDIT-008 (sdd/records/audit-2026-12-26-god-states.md) M-1, M-2 and L-7; owner-export-channel; adr013-point5-counts; the report of the build of T-ENT01-07; DEC-612 (v048-archive-persons); DEC-598 and sdd/plan/ops/revision-ste-plan-2026-12-26.md section 4 (STE group 0)
 owner: Stephen Cheng (Gate 1; question A); Claude (analyst, draft)
 branch: analyst/v0.48-2026-12-26
 ---
@@ -119,14 +119,14 @@ What the text says now: the row of the direction token in the state table of the
 Text:
 - sdd/specs/sdd-first-gui/spec.md. Old: "revoked by its person or S; expired at its expiry, at most 90 days after it was made; Not directable is derived, so the token is Valid again, within its expiry, when its person may direct the identity again (REQ-GOD-09) |" New: "revoked by its person or S, or by the end of its person's admission or of the identity (REQ-KEY-09; named by revision v0.48); expired at its expiry, at most 90 days after it was made; Not directable is derived, so the token is Valid again, within its expiry, when its person is the identity's answerable person or S again (REQ-GOD-09); a revoked token is never Valid again |"
 
-### J. The channel of S's export of a project that S is not a member of (owner-export-channel, PRG-5339)
+### J. The channel of S's export of a project that S is not a member of (owner-export-channel)
 
 What the text says now: REQ-ENT-05 (revision v0.46, DEC-593) lets S export each project, also one that S is not a member of, while the module is not entitled. REQ-CH-06 (DEC-592) makes each act of S session-only that changes who has access, a secret, where data is sent or whether the installation runs, and lists examples; the export is not in the lists, and an export is a read, not a change. No approved text decides whether this export is session-only. Which side is wrong: neither; the texts do not decide. The choice is Stephen's (question B, section 5), asked in the call of this Gate 1. The text points to the answer, as item H of revision v0.47 did, and T-V048-01 builds it.
 
 Text:
 - sdd/specs/sdd-first-gui/spec.md. Old: "and the application records each export. [v0.8 proposal 10; AC-ENT-01]" New: "and the application records each export. (P, revision v0.48) Whether S's export of a project that S is not a member of is session-only (REQ-CH-06) is as question B of the manifest of revision v0.48 decides. [v0.8 proposal 10; AC-ENT-01]"
 
-### K. What `independent_review_ok` does (adr013-point5-counts, PRG-4939)
+### K. What `independent_review_ok` does (adr013-point5-counts)
 
 What the text says now: ADR-013 point 5 says that `independent_review_ok` returns the id of the newest record for the exact digest. What the build does (T-TEAM01-02, DEC-416 DB1-10 A): for a decided subject it returns the review that the decision's label names; for a subject with no decision, the newest valid review, and only while the team case is `one`. Which side is wrong: the text. The smallest correction: point 5 says what the function does.
 
