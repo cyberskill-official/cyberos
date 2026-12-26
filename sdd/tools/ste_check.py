@@ -136,10 +136,6 @@ def groups(text):
     return full
 
 
-def cells(row):
-    return [c.strip() for c in re.split(r"(?<!\\)\|", row.strip().strip("|"))]
-
-
 def numbers(text):
     return Counter([m.group(0) for m in NUMBER.finditer(text)] + [WORDS[m.group(1).lower()] for m in NUMBER_WORD.finditer(text)])
 
@@ -158,7 +154,7 @@ def read(kind, text):
     if kind == "row":
         # the first cell with its spaces when it is an id: one word with a digit, or with two capital letters at its
         # start (the plan row ROSTER). Other words can change, and each cell is compared
-        out["start of the row"] = [(re.match(r"\s*\|\s*(?=\S*\d|[A-Z]{2})[^\s|]+\s*(?:\||$)", text) or re.match(r"\s*\|\s*", text)).group(0)]; out["count of cells"] = [str(len(cells(text)))]
+        out["start of the row"] = [(re.match(r"\s*\|\s*(?=\S*\d|[A-Z]{2})[^\s|]+\s*(?:\||$)", text) or re.match(r"\s*\|\s*", text)).group(0)]; out["count of cells"] = [str(len(sdd_config.raw_cells(text)))]
     return out
 
 
@@ -175,7 +171,7 @@ def differs(name, old, new):
 
 def differences(kind, x, y):
     """The words of each difference between the two texts of a group. A row with the same count of cells is compared cell by cell."""
-    was, now = read(kind, x), read(kind, y); a, b = cells(x), cells(y)
+    was, now = read(kind, x), read(kind, y); a, b = sdd_config.raw_cells(x), sdd_config.raw_cells(y)
     by_cell = kind == "row" and len(a) == len(b)
     out = [d for name in was if (not by_cell or name in ("start of the row", "count of cells")) and (d := differs(name, was[name], now[name]))]
     return out + ([f"cell {n}, {d}" for n, (p, q) in enumerate(zip(a, b), 1) for d in differences("prose", p, q)] if by_cell else [])
@@ -196,7 +192,7 @@ def compare(old, new):
     for n, ((kind, x), (kind_b, y)) in enumerate(zip_longest(a, b, fillvalue=("none", "")), 1):
         if kind == "heading": under = x.lstrip("# ")
         first = IDENTIFIER.search(x) or IDENTIFIER.search(y)
-        ident = (cells(x)[0] if kind == "row" and x else "") or (first.group(0) if first else f"under {under}")
+        ident = (sdd_config.raw_cells(x)[0] if kind == "row" and x else "") or (first.group(0) if first else f"under {under}")
         # each paragraph has its own pair where the two texts have the same count of them
         parts = [x.split("\n\n"), y.split("\n\n")] if aligned and kind == "prose" else [[x], [y]]
         if len(parts[0]) != len(parts[1]): parts = [[x], [y]]
