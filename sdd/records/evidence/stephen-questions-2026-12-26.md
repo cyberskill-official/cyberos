@@ -1,6 +1,6 @@
-# Messages and answers of Stephen of 2026-12-26 (evidence for DEC-597 to DEC-644)
+# Messages and answers of Stephen of 2026-12-26 (evidence for DEC-597 to DEC-647)
 
-This file gives Stephen's words exactly as he typed them in the chat of the coordinator session, and the text that he answered, and the questions of twenty AskUserQuestion calls with their options and his answers. Text is verbatim; nothing is translated or shortened.
+This file gives Stephen's words exactly as he typed them in the chat of the coordinator session, and the text that he answered, and the questions of twenty-three AskUserQuestion calls with their options and his answers. Text is verbatim; nothing is translated or shortened.
 
 ## Chat message, typed 00:30:22 +07 (17:30:22 UTC on 2026-12-25): DEC-597
 
@@ -651,3 +651,60 @@ Options:
 
 
 Answer: Ngưng ngay, giữ việc dở (Recommended)
+
+## AskUserQuestion toolu_01JWVq9R11rV6kjaN9RTNDec: shown 00:50:51, answered 00:52:18 +07 on 2026-12-27 (17:50:51 and 17:52:18 UTC on 2026-12-26)
+
+### Question (Câu 11): DEC-645
+
+Câu 11. Khi không liên lạc được với bạn và có việc gấp, ai được làm gì?
+Hiện nay: các việc AI giữ GOD (quyền cao nhất, gạt được mọi quy tắc) phải hỏi bạn trước, và các việc chỉ bạn làm, đều chờ bạn. Chưa văn bản nào nói về lúc bạn vắng. Ba người khác là chủ mã của hai thư mục, nhưng không ai được giao việc cho lúc bạn vắng. Hướng dẫn giao cho khách hứa sửa lỗi bảo mật nghiêm trọng trong 7 ngày.
+Ví dụ: một khóa ký bị lộ lúc bạn vắng 8 ngày. Bản sửa cần một lần phát hành, mà phát hành chờ bạn.
+Bạn chưa nói gì về điểm này.
+Khuyến nghị: lựa chọn đầu, vì sự cố được chặn ngay mà không quyền nào rời tay bạn lâu dài (đề xuất của chúng tôi).
+
+Options:
+
+- AI chỉ được khóa lại (Recommended): Khi không liên lạc được với bạn, AI giữ GOD chỉ được làm việc thu hẹp quyền và lấy lại được: thu một khóa, tắt một việc tự động, khóa một nhánh; rồi báo bạn ngay. Phát hành và chi tiền vẫn chờ. Lợi: sự cố được chặn trong vài giờ. Hại: AI tự xét thế nào là gấp; khóa nhầm thì việc dừng tới khi bạn về; bản sửa vẫn chờ.
+- Một người thứ hai: Bạn nêu tên một người được duyệt một danh sách đóng các việc khẩn, ví dụ phát hành bản sửa bảo mật và thu khóa. Lợi: bản sửa tới được khách khi bạn vắng; một người quyết. Hại: thêm một người giữ quyền mạnh; bạn phải chọn và hướng dẫn người đó; bỏ nguyên tắc chỉ mình bạn.
+- Không ai, việc chờ: Ghi rõ rằng khi bạn vắng không ai làm thay, mọi việc chờ. Lợi: không quyền nào rời tay bạn; đơn giản. Hại: lời hứa 7 ngày với khách có thể bị lỡ; phải hạ lời hứa đó trong hướng dẫn cho khớp.
+
+
+Answer: AI chỉ được khóa lại (Recommended)
+
+## AskUserQuestion toolu_01Jjh183RPTm3U6YBJ9dqTQR: shown 00:52:41, answered 00:55:50 +07 on 2026-12-27 (17:52:41 and 17:55:50 UTC on 2026-12-26)
+
+### Question (Câu 12): DEC-646
+
+Câu 12. Ở sản phẩm, AI giữ GOD có được ra phán quyết và nghiệm thu thay chủ không?
+Hiện nay: mã đã xây, chưa nghiệm thu. Chủ tổ chức cấp được GOD (quyền cao nhất) cho một AI. Khi đó AI ra được phán quyết Gate, lời nghiệm thu, và duyệt yêu cầu gửi tới chủ (chi tiền, phát hành).
+Ví dụ: một khách cấp GOD cho AI; AI nghiệm thu việc do AI làm, chủ chỉ thấy khi đọc hồ sơ.
+Lời 2/12 (tự viết) "[...] không cần có hạn chế cho quyền GOD" và lựa chọn 12/12 áp dụng cho cả sản phẩm (không phải khuyến nghị, qua lời chuyển) ủng hộ lựa chọn đầu; Câu 2 và Câu 7 (ở CyberSkill) cùng hướng (cách đọc của chúng tôi).
+Khuyến nghị: lựa chọn đầu, vì bạn đã chọn hướng này hai lần cho sản phẩm (đề xuất của chúng tôi).
+
+Options:
+
+- Giữ như đã duyệt (Recommended): Chủ nào cấp GOD cho AI thì tự chịu trách nhiệm. Lợi: không xây thêm; đúng lời bạn 2/12 và lựa chọn 12/12. Hại: sau một lần cấp, AI quyết thay chủ ở mọi bản cài; lý do bạn nêu ở Câu 2 (việc đã qua BA với bạn) không chắc đúng ở khách; lời hứa của sản phẩm rằng hai Gate do người quyết không còn đúng theo mặc định.
+- Mặc định tắt, chủ tự bật: Sản phẩm giao ra với phần này tắt; chủ tổ chức bật được trong trình duyệt sau khi đọc lời báo rủi ro. Lợi: khách được bảo vệ sẵn; chủ vẫn có quyền chọn. Hại: thêm một giới hạn mặc định cho AI giữ GOD, loại giới hạn bạn đã từ chối 2/12; phải xây thêm một cài đặt; cần một bản sửa đổi; ở CyberSkill bạn phải bật nó (Câu 7).
+- Cấm ở mọi bản cài: AI giữ GOD không bao giờ ra phán quyết, nghiệm thu hay duyệt yêu cầu thay chủ; người giữ GOD vẫn làm được. Lợi: một quy tắc cho mọi nơi; hai Gate luôn do người quyết. Hại: trái lời bạn 2/12, lựa chọn 12/12 và câu trả lời của bạn ở Câu 7; bỏ phần mã đã xây.
+
+
+Answer: Giữ như đã duyệt (Recommended)
+
+## AskUserQuestion toolu_01CvHhWSLC4JEtZuKx7SxHC1: shown 00:56:09, answered 00:58:43 +07 on 2026-12-27 (17:56:09 and 17:58:43 UTC on 2026-12-26)
+
+### Question (Câu 13): DEC-647
+
+Câu 13. Ở sản phẩm, ai giữ GOD được cấp GOD, thu GOD của chủ và đổi chủ?
+Hiện nay: mã đã xây. Mọi bên giữ GOD (quyền cao nhất), người hay AI, làm được các việc đó, kể cả đưa một AI lên làm chủ. Ở CyberSkill chỉ có quy tắc "chỉ bạn cấp và thu" ngăn.
+Ví dụ: ở một khách, một AI giữ GOD bị văn bản xấu dẫn dắt gỡ chủ; chỉ còn thủ tục khôi phục chủ.
+Lựa chọn 2/10 và 3/12 ủng hộ lựa chọn thứ hai. Ngày 7/12 bạn chọn "Bỏ tuyệt đối tất cả" (không phải khuyến nghị, qua lời chuyển): ủng hộ lựa chọn thứ ba (cách đọc của chúng tôi). Lời 2/12 (tự viết) và lựa chọn 13/12 cũng ủng hộ lựa chọn thứ ba.
+Khuyến nghị: lựa chọn đầu, vì AI không nên định đoạt ai nắm quyền (đề xuất của chúng tôi); nó trái lời 7/12.
+
+Options:
+
+- Người được, AI thì không (Recommended): Một AI hay việc tự động giữ GOD không cấp, không thu GOD, không đổi chủ, không thành chủ; ứng dụng từ chối ở mọi bản cài. Người giữ GOD vẫn làm được. Lợi: không AI nào tự nhân quyền hay gỡ chủ. Hại: trái lời bạn 2/12 và 7/12, và lựa chọn 13/12 không cho ứng dụng chặn ở CyberSkill; phải sửa mã; một người giữ GOD vẫn khóa được chủ.
+- Chỉ chủ cấp và thu: Chỉ chủ tổ chức cấp và thu GOD; không việc GOD nào đổi chủ hay thu quyền của chủ. Lợi: bảo vệ chủ mạnh nhất; đúng lựa chọn 2/10 và 3/12. Hại: đảo lựa chọn "Bỏ tuyệt đối tất cả" ngày 7/12 và lựa chọn 13/12; sửa nhiều mã hơn; khi chủ mất quyền truy cập chỉ còn thủ tục khôi phục chủ.
+- Giữ như hiện nay: Mọi bên giữ GOD, người hay AI, đều làm được các việc trên. Lợi: không sửa gì; đúng lời bạn 2/12 và 7/12. Hại: một AI giữ GOD gỡ được chủ ở mọi khách; khách có luật yếu hơn quy tắc CyberSkill giữ cho mình; ở CyberSkill chỉ có quy tắc ngăn.
+
+
+Answer: Người được, AI thì không (Recommended)
