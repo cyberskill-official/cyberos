@@ -1,10 +1,10 @@
-# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-675)
+# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-679)
 
 Tài liệu này viết lại các quyết định của dự án bằng ngôn ngữ kinh doanh, để bạn đọc và kiểm tra lại. Bản gốc có hiệu lực là sdd/records/decisions.md. Nếu hai bản khác nhau, bản gốc đúng. Bản này viết theo bản gốc ở commit ee23b8011, với DEC-512 đến DEC-525 thêm sau. Các DEC của các nhánh khác sẽ có số mới và có mục khi các nhánh đó được gộp. Mỗi DEC mới có một mục ở đây (DEC-515). Tài liệu này viết cho Stephen; "bạn" trong tài liệu là Stephen.
 
 Cách đọc: "Quy tắc" thay đổi cách người, agent hoặc sản phẩm hoạt động. "Bảo mật" là một quy tắc thay đổi rủi ro về bí mật, quyền hoặc tài khoản. "Ghi nhận" là kết quả review, phán quyết hoặc sự kiện, không có quy tắc mới. "Kỹ thuật nội bộ" không có ảnh hưởng mà người dùng thấy được. Bạn có thể bỏ qua hai loại sau.
 
-Số lượng: 433 quy tắc, 19 bảo mật, 177 ghi nhận, 46 kỹ thuật nội bộ. 311 mục còn hiệu lực, 226 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
+Số lượng: 435 quy tắc, 20 bảo mật, 178 ghi nhận, 46 kỹ thuật nội bộ. 315 mục còn hiệu lực, 226 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
 
 ## Nên xem lại trước (102 mục)
 
@@ -4980,4 +4980,40 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 - Đã quyết: Ngày 27/12 lúc 02:45, bạn chọn "Từ khi kho riêng tư" (phương án được đề xuất). Cảnh báo ở lại cyberos như đã xây và bắt đầu khi kho riêng tư, sau bản đầu; AI nhận GOD sau đó. Tới lúc đó bạn tự duyệt và nghiệm thu mọi việc.
 - Rủi ro: tới lúc đó không gì báo bạn khi cài đặt bảo vệ hay danh sách chủ tổ chức đổi.
 - Nếu muốn đổi: Ngay bây giờ, bản rút gọn. Lợi: bạn được báo sớm; lần cấp GOD không chờ. Hại: người ngoài thấy là có thay đổi; phải sửa công cụ.
+- Nên xem lại: không
+
+### DEC-676 - Mỗi gói của bản đầu nhận một lời nghiệm thu riêng
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: 15 gói đã duyệt, chưa nghiệm thu (đếm 27/12). Ngày 9/12 bạn chọn: gói nào xong thì hỏi Gate 2 của nó ngay (DEC-466).
+- Đã quyết: Ngày 27/12 lúc 03:12, bạn chọn "Mỗi gói một lời" (phương án được đề xuất). Lựa chọn 9/12 giữ nguyên. Tới sau bản đầu, mỗi lời nghiệm thu là của bạn. Theo cách đọc của chúng tôi, như lựa chọn nói: mã gộp sau một lời làm bằng chứng của nó cũ đi, nên các phép thử chạy lại trên bản thử đã chốt.
+- Rủi ro: tới 15 lời nghiệm thu; các phép thử chạy lại trên bản thử đã chốt.
+- Nếu muốn đổi: Một lời cho mọi gói. Lợi: bằng chứng thu một lần, trên đúng mã sẽ phát hành. Hại: một gói yếu chặn tất cả; trái lựa chọn 9/12.
+- Nên xem lại: không
+
+### DEC-677 - Bốn thay đổi về GOD vào bản kế tiếp, không vào bản đầu
+- Loại: Bảo mật
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Ở Câu 14 tới 17 bạn chọn bốn thay đổi về GOD ở sản phẩm (DEC-648, DEC-654 tới DEC-656); chưa xây. Bản đầu chỉ tới bản cài của CyberSkill và bản cài thử (DEC-673).
+- Đã quyết: Ngày 27/12 lúc 03:15, bạn chọn "Cả bốn ở bản kế tiếp" (phương án được đề xuất). Bản đầu giữ quy tắc GOD hiện nay; cả bốn thay đổi xong trước bản cho khách đầu. Như lựa chọn nói, tới bản kế tiếp bạn không cấp GOD cho việc tự động hay AI ở các bản cài đó.
+- Rủi ro: nếu bạn vẫn cấp GOD cho việc tự động hay AI ở bản đầu, chúng xóa hẳn và đổi quyền truy cập được mà không ai duyệt.
+- Nếu muốn đổi: Hai điểm nguy hiểm trước. Lợi: phần nguy hiểm đóng trước bản cài đầu tiên. Hại: hai bản sửa đổi; bản đầu muộn hơn.
+- Nên xem lại: không
+
+### DEC-678 - Làm lại toàn bộ giao diện của nền tảng
+- Loại: Ghi nhận
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Câu 30e hỏi bao nhiêu phần của đợt sửa giao diện (DEC-347) vào bản đầu.
+- Đã quyết: Ngày 27/12 lúc 03:19, bạn viết ở ô "Other": bạn dự định làm lại toàn bộ UI/UX của nền tảng vì hiện tại vẫn rất khó sử dụng. Việc này mở rộng đợt sửa giao diện của DEC-281 và DEC-347. Lúc làm được hỏi ở Câu 30m (DEC-679).
+- Rủi ro: bản đầu chờ việc làm lại giao diện.
+- Nếu muốn đổi: Chỉ sửa điểm chặn việc chính. Lợi: bản đầu sớm hơn. Hại: bố cục rối và nhiều chữ giải thích vẫn còn.
+- Nên xem lại: không
+
+### DEC-679 - Làm lại giao diện trước bản đầu 2026.12.1
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Bạn muốn làm lại toàn bộ giao diện (DEC-678) nhưng chưa nói lúc nào.
+- Đã quyết: Ngày 27/12 lúc 03:23, bạn chọn "Trước bản đầu" (không phải phương án được đề xuất). Bản 2026.12.1 ra với giao diện mới, chỉ có SDD. Theo cách đọc của chúng tôi, lựa chọn này thay mong muốn 1-2 ngày ở Câu 29 (DEC-671); phạm vi của DEC-671 giữ nguyên. Một agent chuẩn bị các hướng thiết kế và bản mẫu để bạn chọn.
+- Rủi ro: không kịp 1-2 ngày; bạn phải chọn hướng thiết kế trước, rồi mọi màn hình đổi; CHAT và EVOLVE bắt đầu muộn hơn.
+- Nếu muốn đổi: Ngay sau bản đầu. Lợi: bản đầu sớm; bạn góp ý từ việc dùng thật. Hại: đội CyberSkill dùng giao diện khó một thời gian.
 - Nên xem lại: không

@@ -1,6 +1,6 @@
-# Messages and answers of Stephen of 2026-12-26 (evidence for DEC-597 to DEC-675)
+# Messages and answers of Stephen of 2026-12-26 (evidence for DEC-597 to DEC-679)
 
-This file gives Stephen's words exactly as he typed them in the chat of the coordinator session, and the text that he answered, and the questions of fifty-two AskUserQuestion calls with their options and his answers. Text is verbatim; nothing is translated or shortened.
+This file gives Stephen's words exactly as he typed them in the chat of the coordinator session, and the text that he answered, and the questions of fifty-six AskUserQuestion calls with their options and his answers. Text is verbatim; nothing is translated or shortened.
 
 ## Chat message, typed 00:30:22 +07 (17:30:22 UTC on 2026-12-25): DEC-597
 
@@ -1266,3 +1266,78 @@ Options:
 
 
 Answer: Từ khi kho riêng tư (Recommended)
+
+## AskUserQuestion toolu_01Uqc62rZkVR3Jp47NLeF6e9: shown 02:50:01, answered 03:12:34 +07 on 2026-12-27 (19:50:01 and 20:12:34 UTC on 2026-12-26)
+
+### Question (Câu 30c): DEC-676
+
+Câu 30c. Các gói còn lại của bản đầu nhận một lời nghiệm thu chung, hay mỗi gói một lời?
+Hiện nay: 15 gói đã duyệt, chưa nghiệm thu (đếm 27/12); phần lớn thuộc bản đầu. Ngày 9/12 bạn chọn (qua lời chuyển): gói nào xong thì hỏi Gate 2 (lời nghiệm thu) của nó ngay, không chờ gói khác. Tới sau bản đầu, mỗi lời nghiệm thu là của bạn (Câu 22b, 22d). Mã gộp sau một lời làm mã sẽ phát hành khác mã đã nghiệm thu.
+Ví dụ: bạn nghiệm thu gói thứ ba; gói thứ tư gộp thêm mã; phép thử của gói thứ ba phải chạy lại.
+Lựa chọn 9/12 ủng hộ lựa chọn đầu.
+Khuyến nghị: lựa chọn đầu, vì đó là lựa chọn 9/12 của bạn về đúng điểm này (cách đọc của chúng tôi).
+
+Options:
+
+- Mỗi gói một lời (Recommended): Giữ lựa chọn 9/12: gói nào đủ bằng chứng thì hỏi ngay. Lợi: mỗi lần đọc ngắn; gói yếu không chặn gói khác. Hại: tới 15 lời nghiệm thu; mã gộp sau một lời làm bằng chứng của nó cũ đi, nên các phép thử chạy lại trên bản thử đã chốt (cách đọc của chúng tôi).
+- Một lời cho mọi gói: Một lời nghiệm thu trên bản thử đã chốt, kèm một bảng: từng gói, tiêu chí, phép thử, kết quả. Lợi: bằng chứng thu một lần, trên đúng mã sẽ phát hành; ngày 3/11 và 13/11 bạn đã nghiệm thu nhiều gói bằng một lời. Hại: trái lựa chọn 9/12; một gói yếu chặn tất cả; bạn đọc nhiều trong một lần.
+
+
+Answer: Mỗi gói một lời (Recommended)
+
+## AskUserQuestion toolu_017THJDsWkmJwZJ8fwRdFAZZ: shown 03:14:11, answered 03:15:38 +07 on 2026-12-27 (20:14:11 and 20:15:38 UTC on 2026-12-26)
+
+### Question (Câu 30d): DEC-677
+
+Câu 30d. Các thay đổi về GOD bạn chọn ở Câu 14 tới 17 có vào bản đầu không?
+Hiện nay: ở Câu 14 tới 17 bạn chọn bốn thay đổi về GOD (quyền cao nhất) ở sản phẩm: việc tự động không xóa hẳn, không đổi quyền truy cập khi chưa ai duyệt; AI không gạt "chỉ trình duyệt"; chủ mới xác nhận quyền sau bàn giao; một danh sách đóng. Chưa xây; mỗi cái cần bản sửa đổi và mã; danh sách đóng chờ Câu 52 tới 53e. Bản đầu chỉ tới bản cài của CyberSkill và bản cài thử (Câu 30); ở đó chỉ bạn cấp GOD.
+Ví dụ: bạn cấp GOD cho một việc tự động ở bản đầu; nó xóa hẳn dữ liệu mà không ai duyệt.
+Bạn chưa nói gì về điểm này.
+Khuyến nghị: lựa chọn đầu, vì ở bản đầu rủi ro chỉ có khi bạn tự cấp (đề xuất của chúng tôi).
+
+Options:
+
+- Cả bốn ở bản kế tiếp (Recommended): Bản đầu giữ quy tắc GOD hiện nay; cả bốn thay đổi xong trước bản cho khách đầu. Lợi: bản đầu ngắn nhất; nó chỉ tới bản cài của CyberSkill và bản cài thử (Câu 30). Hại: tới bản kế tiếp, bạn không cấp GOD cho việc tự động hay AI ở các bản cài đó; nếu cấp, chúng xóa hẳn và đổi quyền truy cập được mà không ai duyệt.
+- Hai điểm nguy hiểm trước: Câu 14 và 15 vào bản đầu; Câu 16 và danh sách đóng (Câu 17) vào bản kế tiếp. Lợi: phần nguy hiểm đóng trước bản cài đầu tiên; bản đầu không chờ các câu hỏi về danh sách đóng. Hại: hai bản sửa đổi; quy tắc GOD đổi lần nữa ở bản sau; bản đầu muộn hơn lựa chọn đầu.
+- Cả bốn trước bản đầu: Cả bốn thay đổi vào bản đầu. Lợi: một bộ quy tắc GOD ngay từ bản đầu. Hại: bản đầu chờ từng câu hỏi về danh sách đóng, rồi lời duyệt của bạn, rồi mã; muộn nhất trong ba lựa chọn.
+
+
+Answer: Cả bốn ở bản kế tiếp (Recommended)
+
+## AskUserQuestion toolu_01JRo6vgvsyq6i4JZRKbygrS: shown 03:16:08, answered 03:19:19 +07 on 2026-12-27 (20:16:08 and 20:19:19 UTC on 2026-12-26)
+
+### Question (Câu 30e): DEC-678
+
+Câu 30e. Bao nhiêu phần của đợt sửa giao diện vào bản đầu?
+Hiện nay: ngày 30/11 bạn chọn một đợt sửa giao diện trên mọi màn hình trước khi chốt bản thử; lần soát nêu 17 thay đổi ở 16 màn hình. Một thay đổi đã làm; đợt sửa chưa bắt đầu (theo hồ sơ). Bản nháp được viết bằng cách gõ JSON (một dạng mã) vào một ô; nút tạo gói bấm được cả khi bản nháp trống.
+Ví dụ: một người mới phải gõ JSON để viết bản nháp đầu tiên.
+Lời 30/11 (tự viết) "[...] cần rà soát toàn bộ giao diện [...]" ủng hộ lựa chọn thứ hai; lời ở Câu 29 (tự viết) "gấp rút" cùng hướng với lựa chọn đầu (cách đọc của chúng tôi).
+Khuyến nghị: lựa chọn đầu, vì nó gỡ điểm chặn việc chính mà không chờ 16 màn hình (đề xuất của chúng tôi).
+
+Options:
+
+- Chỉ điểm chặn việc chính (Recommended): Bản đầu có một biểu mẫu thường thay ô JSON, và nút tạo gói chỉ bấm được khi bản nháp có nội dung. Phần còn lại của đợt sửa vào bản kế tiếp. Lợi: người không rành kỹ thuật làm được việc chính; bản đầu không chờ 16 màn hình. Hại: trái lời 19/11 và 30/11: bố cục rối và nhiều chữ giải thích vẫn còn ở bản đầu.
+- Cả đợt, như đã chọn: Mọi thay đổi của lần soát vào bản đầu. Lợi: đúng lời 30/11; ấn tượng đầu tốt hơn. Hại: nhiều màn hình đổi; vài thay đổi cần bạn duyệt văn bản trước; mọi ảnh chụp và phép thử trên trình duyệt chạy lại; bản đầu muộn hơn nhiều.
+- Không sửa gì ở bản đầu: Cả đợt sửa vào bản kế tiếp. Lợi: ngắn nhất. Hại: người dùng phải gõ JSON để viết bản nháp; khó gọi đó là "SDD hoàn thiện" (cách đọc của chúng tôi); trái lời 19/11 và 30/11.
+
+
+Answer: tôi dự định sẽ revise lại toàn bộ UI/UX của nền tảng vì hiện tại vẫn rất khó sử dụng
+
+## AskUserQuestion toolu_01QpuqtySM6hnxBwpRz4v4jz: shown 03:21:04, answered 03:23:00 +07 on 2026-12-27 (20:21:04 and 20:23:00 UTC on 2026-12-26)
+
+### Question (Câu 30m): DEC-679
+
+Câu 30m. Bạn muốn làm lại toàn bộ giao diện trước hay sau bản đầu 2026.12.1?
+Hiện nay: ở Câu 30e bạn viết sẽ làm lại toàn bộ giao diện vì "hiện tại vẫn rất khó sử dụng", nhưng chưa nói lúc nào. Bản đầu chỉ tới bản cài của CyberSkill và bản cài thử (Câu 30). Muốn viết bản nháp, người dùng còn phải gõ JSON (một dạng mã).
+Ví dụ: làm lại trước bản đầu thì đội CyberSkill chờ, nhưng chỉ phải học một giao diện.
+Lời ở Câu 29 (tự viết) "gấp rút hoàn thiện trong vòng 1-2 ngày" cùng hướng với lựa chọn đầu và ba; lời ở Câu 30e cùng hướng với lựa chọn hai (cách đọc của chúng tôi).
+Khuyến nghị: lựa chọn đầu, vì làm lại toàn bộ không vừa 1-2 ngày, và khách chưa thấy bản đầu (đề xuất của chúng tôi).
+
+Options:
+
+- Ngay sau bản đầu (Recommended): Bản đầu chỉ thay ô JSON bằng biểu mẫu thường và sửa nút tạo gói. Làm lại toàn bộ ngay sau đó, xong trước bản cho khách đầu. Lợi: bản đầu sớm; bạn góp ý từ việc dùng thật. Hại: đội CyberSkill dùng giao diện khó một thời gian; biểu mẫu có thể phải làm lại; màn hình CHAT và EVOLVE nên chờ thiết kế mới.
+- Trước bản đầu: Bản đầu ra với giao diện mới. Lợi: "SDD hoàn thiện" dễ dùng ngay từ bản đầu; ảnh chụp và phép thử giao diện chỉ làm lại một lần. Hại: không kịp 1-2 ngày; cần bạn chọn hướng thiết kế trước, rồi sửa mọi màn hình; CHAT và EVOLVE bắt đầu muộn hơn.
+- Sau bản đầu, không sửa gì trước: Bản đầu giữ nguyên giao diện hiện nay; làm lại toàn bộ sau đó. Lợi: ngắn nhất; không làm việc sẽ bị thay. Hại: đội CyberSkill phải gõ JSON để viết bản nháp cho tới khi có giao diện mới; khó gọi đó là "SDD hoàn thiện" (cách đọc của chúng tôi).
+
+
+Answer: Trước bản đầu
