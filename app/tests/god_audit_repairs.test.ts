@@ -204,7 +204,7 @@ describe("L-2 and L-8: what the guides say", () => {
 describe("L-9: a screen says who admits the person now", () => {
   const pages = async (who: string) => { as(who); return [await DevicesPage(), await (KeysPage as unknown as () => Promise<ReactElement>)()].map((e) => text(renderToStaticMarkup(e))); };
   it("a person whose admission ended asks the owner; the owner gets the link to the Organization screen", async () => {   // no transaction: the refusal of the keys view would end it
-    
+
     const x = await person("Person X"); await rpc("end_admission", [x, "left", U.stephen, rid()]);
     for (const h of await pages(x)) { expect(h).toContain("Your account is not admitted now, so "); expect(h).toContain("Ask your organization owner to admit it."); expect(h).not.toContain("not admitted yet"); }
     await change("users", U.stephen, GONE, holder);
