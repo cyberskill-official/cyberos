@@ -4,7 +4,7 @@ section, the runs and the call that is not correct.
 
   python3 -m unittest sdd/tools/test_ste_check.py
 """
-import contextlib, io, re, subprocess, sys, tempfile, unittest, unittest.mock
+import ast, contextlib, io, re, subprocess, sys, tempfile, unittest, unittest.mock
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -54,13 +54,14 @@ class Compare(unittest.TestCase):
         self.differs("D-004, REQ-GATE-02", "REQ-GATE-02, D-004", "identifier: another order, C-10, D-004, REQ-GATE-02, ADR-016 point 3 became C-10, REQ-GATE-02, D-004")
 
     def test_a_plan_row_id(self):
-        self.differs("| 72 |", "| 73 |", "first cell of the row: missing | 72 |; added | 73 |")
-        self.differs("| GOD-05 |", "| The row |", "first cell of the row: missing | GOD-05 |")
+        self.differs("| 72 |", "| 73 |", "start of the row: missing | 72 |; added | 73 |")
+        self.differs("| GOD-05 |", "| The row |", "start of the row: missing | GOD-05 |")
 
     def test_the_marks_that_a_tool_reads(self):
         self.differs("## 4.", "### 4.", "mark of the heading: missing ## ; added ### "); self.differs("## 4.", " ## 4.", "mark of the heading")
+        self.assertEqual(faults("| Discard a proposal | S |", "| A discard of a proposal | S |"), []); self.assertEqual(faults("| Discard a proposal | S |", "|Discard a proposal | S |"), ["group 2 (Discard a proposal), start of the row: missing |; added | "])
         for b in ("|72|", "| 72|", " | 72 |"):
-            with self.subTest(b=b): self.differs("| 72 |", b, "first cell of the row: missing | 72 |; added " + b)
+            with self.subTest(b=b): self.differs("| 72 |", b, "start of the row: missing | 72 |; added " + b)
         self.differs("- A record", "* A record", "mark of the list item"); self.differs("- A record", "  - A record", "mark of the list item")
 
     def test_a_cell_is_compared_with_the_cell_at_its_place(self):
@@ -116,15 +117,31 @@ class Section(unittest.TestCase):
             with self.subTest(start=start), self.assertRaises(sc.Usage): sc.section(self.TEXT, start)
 
 
+def said_by_status(changed, *others):
+    """The output of status.py --check with these lines of git diff --name-status, made by the code of status.py itself: its fail(), its
+    message about an edited approved file and its summary."""
+    tree = ast.parse((HERE / "status.py").read_text(encoding="utf-8")); found = {}
+    for n in ast.walk(tree):
+        if isinstance(n, ast.FunctionDef) and n.name == "fail": found["fail"] = n
+        elif isinstance(n, ast.Call) and getattr(n.func, "id", "") == "fail" and sc.UNTIL_GATE1 in ast.unparse(n): found["edited"] = ast.Expr(n)
+        elif isinstance(n, ast.For) and ast.unparse(n.iter) == "FAILS" and "FAIL:" in ast.unparse(n): found["summary"] = n
+    space = {"FAILS": [], "pkg": "4031acbdb75", "changed": changed, "sdd_config": sdd_config, "LIVING_PATHS": ["sdd/records"]}; out = io.StringIO()
+    def run(*nodes): exec(compile(ast.fix_missing_locations(ast.Module(body=list(nodes), type_ignores=[])), "status.py", "exec"), space)
+    with contextlib.redirect_stdout(out):
+        run(found["fail"])
+        if changed: run(found["edited"])
+        for o in others: space["fail"](o)
+        run(found["summary"])
+    return out.getvalue()
+
+
 class Status(unittest.TestCase):
     def test_only_the_failure_that_waits_for_gate_1_is_expected(self):
-        waits = "  FAIL: approved content EDITED since Gate 1 (4031acbd):\n"
-        waits += "   M\ta.md\n   R090\tb.md\tc.md\n  \u2192 a NEW REVISION\n"; units = {"a.md", "b.md", "c.md"}
-        self.assertEqual(sc.status_problems(1, "  1 failure(s)\n" + waits, units), ([], ["a.md", "b.md", "c.md"])); self.assertEqual(sc.status_problems(0, "  0 failure(s)", units), ([], []))
-        self.assertEqual(sc.status_problems(1, waits + "  FAIL: PRG ids have a gap\n", units)[0], ["FAIL: PRG ids have a gap"]); self.assertEqual(len(sc.status_problems(1, "Traceback", units)[0]), 1)
-        bad, edited = sc.status_problems(1, waits, {"a.md"}); self.assertEqual(edited, ["a.md"]); self.assertEqual([b.split(": ")[1].split(". ")[0] for b in bad], ["b.md", "c.md"])
-        self.assertEqual(len(sc.status_problems(1, "  FAIL: approved content EDITED since Gate 1 (4031acbd):\n", units)[0]), 1)
-        self.assertIn(sc.UNTIL_GATE1, (HERE / "status.py").read_text(encoding="utf-8")); self.assertIn('print("  FAIL:"', (HERE / "status.py").read_text(encoding="utf-8"))
+        waits = "M\ta.md\nR090\tb.md\tc.md\n"; units = {"a.md", "b.md", "c.md"}
+        self.assertEqual(sc.status_problems(1, said_by_status(waits), units), ([], ["a.md", "b.md", "c.md"])); self.assertEqual(sc.status_problems(0, said_by_status(""), units), ([], []))
+        self.assertEqual(sc.status_problems(1, said_by_status(waits, "PRG ids have a gap\nx\ty"), units), (["FAIL: PRG ids have a gap"], ["a.md", "b.md", "c.md"])); self.assertEqual(len(sc.status_problems(1, "Traceback", units)[0]), 1)
+        bad, edited = sc.status_problems(1, said_by_status(waits), {"a.md"}); self.assertEqual(edited, ["a.md"]); self.assertEqual([b.split(": ")[1].split(". ")[0] for b in bad], ["b.md", "c.md"])
+        self.assertEqual(len(sc.status_problems(1, f"  FAIL: {sc.UNTIL_GATE1} (4031acbd):\n", units)[0]), 1)
 
 
 class Call(unittest.TestCase):

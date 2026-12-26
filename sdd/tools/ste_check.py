@@ -8,8 +8,8 @@ one unit, a file or one section of a file, and fails when one of these differs:
   table row) and its order;
 - each backtick literal, code block and HTML comment;
 - each number, also as a word from two to twenty, and the round tens; "one" and the ordinals are not read, a reviewer reads them;
-- the count of the headings, the table rows and the list items, their order, and the mark of each: the "#" signs of a heading, the first
-  cell of a row with its spaces and the sign of an item, because status.py reads these forms;
+- the count of the headings, the table rows and the list items, their order, and the mark of each: the "#" signs of a heading, the start
+  of a row with its first cell when that cell is an id, and the sign of an item, because status.py reads these forms;
 - each cell of a table row, with the cell at the same place;
 - each token (key:value) and each status word that a tool reads.
 
@@ -23,9 +23,10 @@ reviewer reads the pairs, and the file names what the tool does not see.
   ... --with PATH                                                                     another approved file that the same revision changes
   ... --compare-only                                                                  the comparison and the pairs, without the runs
 
-The old text is PATH at COMMIT, and the new text is PATH in the working tree. In the frontmatter of a file the keys stay. A new
-version changes version, date and status, so the tool only shows these. It compares each other key as it compares a sentence. Exit 0: no difference and each run passed. Exit 1: a difference or a failed run.
-Exit 2: the call is not correct. Standard library only.
+The old text is PATH at COMMIT, and the new text is PATH in the working tree. In the frontmatter of a file the keys stay. A new version
+changes version, date and status, so the tool only shows these. It compares each other key as it compares a sentence.
+
+Exit 0: no difference and each run passed. Exit 1: a difference or a failed run. Exit 2: the call is not correct. Standard library only.
 """
 import argparse, hashlib, re, subprocess, sys
 from collections import Counter
@@ -155,7 +156,8 @@ def read(kind, text):
     if kind == "heading": out["mark of the heading"] = [HEADING.match(text).group(0)]
     if kind == "item": out["mark of the list item"] = [ITEM.match(text).group(0)]
     if kind == "row":
-        out["first cell of the row"] = [re.match(r"\s*\|(?:\\.|[^|\\])*\|?", text).group(0)]; out["count of cells"] = [str(len(cells(text)))]
+        # the first cell with its spaces when it is an id (one word with a digit); other words can change, and each cell is compared
+        out["start of the row"] = [(re.match(r"\s*\|\s*(?=\S*\d)[^\s|]+\s*(?:\||$)", text) or re.match(r"\s*\|\s*", text)).group(0)]; out["count of cells"] = [str(len(cells(text)))]
     return out
 
 
@@ -174,7 +176,7 @@ def differences(kind, x, y):
     """The words of each difference between the two texts of a group. A row with the same count of cells is compared cell by cell."""
     was, now = read(kind, x), read(kind, y); a, b = cells(x), cells(y)
     by_cell = kind == "row" and len(a) == len(b)
-    out = [d for name in was if (not by_cell or "cell" in name) and (d := differs(name, was[name], now[name]))]
+    out = [d for name in was if (not by_cell or name in ("start of the row", "count of cells")) and (d := differs(name, was[name], now[name]))]
     return out + ([f"cell {n}, {d}" for n, (p, q) in enumerate(zip(a, b), 1) for d in differences("prose", p, q)] if by_cell else [])
 
 
@@ -222,15 +224,16 @@ def pairing_file(title, old, new, bad, pairs):
 def status_problems(code, out, units):
     """(the problems, the edited units) of a run of status.py --check. A new text of an approved file fails one check until its Gate 1.
     That failure is expected for the units of this revision, and a problem for each other approved file that it names."""
-    lines = out.splitlines(); said = [(i, l.strip()) for i, l in enumerate(lines) if l.startswith("  FAIL:")]
+    lines = out.split("\n"); said = [l.strip() for l in lines if l.startswith("  FAIL:")]
     if code and not said: return [f"it ended with {code} and named no failure"], []
+    # the summary has the first line of each failure, and the text above it has the whole failure with its files
+    files = []
+    for x in lines[next((i for i, l in enumerate(lines) if l.startswith("FAIL") and UNTIL_GATE1 in l), len(lines)) + 1:]:
+        if "\t" not in x: break
+        files += x.strip().split("\t")[1:]   # "M<tab>path", and two paths for a file with a new name
     bad, edited = [], []
-    for i, l in said:
+    for l in said:
         if UNTIL_GATE1 not in l: bad.append(l); continue
-        files = []
-        for x in lines[i + 1:]:   # "   M<tab>path", and two paths for a file with a new name
-            if "\t" not in x: break
-            files += x.strip().split("\t")[1:]
         if not files: bad.append(f"{l} It names no file.")
         edited += [f for f in files if f in units]
         bad += [f"an approved file outside this unit changed since Gate 1: {f}. Name it with --with if the same revision changes it" for f in files if f not in units]
