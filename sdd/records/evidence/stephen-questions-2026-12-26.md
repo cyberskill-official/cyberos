@@ -1,6 +1,6 @@
-# Messages and answers of Stephen of 2026-12-26 (evidence for DEC-597 to DEC-647)
+# Messages and answers of Stephen of 2026-12-26 (evidence for DEC-597 to DEC-650)
 
-This file gives Stephen's words exactly as he typed them in the chat of the coordinator session, and the text that he answered, and the questions of twenty-three AskUserQuestion calls with their options and his answers. Text is verbatim; nothing is translated or shortened.
+This file gives Stephen's words exactly as he typed them in the chat of the coordinator session, and the text that he answered, and the questions of twenty-six AskUserQuestion calls with their options and his answers. Text is verbatim; nothing is translated or shortened.
 
 ## Chat message, typed 00:30:22 +07 (17:30:22 UTC on 2026-12-25): DEC-597
 
@@ -708,3 +708,64 @@ Options:
 
 
 Answer: Người được, AI thì không (Recommended)
+
+## AskUserQuestion toolu_01DdW8o7fcbFy7mQHx1DJBWQ: shown 00:59:08, answered 01:02:51 +07 on 2026-12-27 (17:59:08 and 18:02:51 UTC on 2026-12-26)
+
+### Question (Câu 14): DEC-648
+
+Câu 14. Ở sản phẩm, việc tự động giữ GOD có được xóa vĩnh viễn hoặc đổi quyền truy cập mà không chờ người không?
+Hiện nay: mỗi việc GOD (quyền cao nhất) cần một người đọc lời báo rủi ro và duyệt trước. Việc tự động giữ GOD, ví dụ việc chạy theo lịch, không chờ ai: lời duyệt là bản báo rủi ro đã duyệt một lần lúc cấp.
+Ví dụ: một việc chạy đêm bị văn bản xấu dẫn dắt xóa hẳn dữ liệu; con người chỉ biết qua email sau đó.
+Lời 2/12 (tự viết) "[...] không cần có hạn chế cho quyền GOD" và lựa chọn 3/12 (theo khuyến nghị) ủng hộ lựa chọn thứ ba (cách đọc của chúng tôi).
+Khuyến nghị: lựa chọn đầu, vì việc không lấy lại được nên có người thấy trước (đề xuất của chúng tôi); nó trái lựa chọn 3/12.
+
+Options:
+
+- Xóa hẳn thì chờ người (Recommended): Việc tự động giữ GOD không xóa vĩnh viễn và không đổi quyền truy cập của ai; các việc đó chờ một người duyệt. Việc khác vẫn chạy ngay. Lợi: thiệt hại không sửa được luôn có người thấy trước. Hại: ngày 2/12 bạn đã từ chối đúng đề xuất này; đảo cả lựa chọn 3/12; việc chạy đêm dừng ở các việc này tới khi có người; phải xây thêm.
+- Không dùng GOD khi tự chạy: Quyền GOD chỉ dùng khi có người chỉ đạo và duyệt từng việc; việc tự động không giữ GOD. Lợi: mỗi việc GOD có một người thấy trước. Hại: đảo lựa chọn 3/12, khi bạn không chọn cách này; không việc GOD nào chạy được ban đêm; bỏ phần đã xây cho việc chạy theo lịch.
+- Giữ như hiện nay: Việc tự động làm mọi việc GOD theo bản báo rủi ro đã duyệt lúc cấp; email tới sau. Lợi: không sửa gì; việc tự động không bao giờ dừng; đúng lời bạn 2/12 và lựa chọn 3/12. Hại: một việc bị văn bản xấu dẫn dắt xóa vĩnh viễn hoặc khóa người dùng trước khi ai kịp thấy.
+
+
+Answer: Xóa hẳn thì chờ người (Recommended)
+
+## AskUserQuestion toolu_01BkFsWRhyfU578a98HAiqu3: shown 01:03:27, answered 01:03:55 +07 on 2026-12-27 (18:03:27 and 18:03:55 UTC on 2026-12-26)
+
+### Question (PR 752): DEC-649
+
+Câu riêng về PR 752. PR gộp có 466 commit, mà kiểm tra danh tính người commit của tổ chức chỉ nhận dưới 250. Bạn muốn gỡ chỗ kẹt này theo cách nào?
+
+Hiện nay: kiểm tra đó chạy ở mọi kho mã của tổ chức. GitHub chỉ liệt kê cho nó 250 commit, nên nó từ chối PR lớn hơn. Lỗi do mình: mình gộp quá lớn mà không xem giới hạn này trước.
+
+Ví dụ: lần sau một nhánh gộp vượt 250 commit cũng sẽ kẹt y như vậy.
+
+Mình đã có bản sửa nháp, đọc đủ cả 466 commit của PR 752; review độc lập báo 0 lỗi. Bản nháp chưa chạy thật trên GitHub.
+
+Khuyến nghị: sửa kiểm tra, vì PR 752 giữ nguyên bản đã soát và đã thử, và lần sau không kẹt lại.
+
+Options:
+
+- Sửa kiểm tra (Recommended): Kiểm tra đọc đủ mọi commit, tối đa 1.000; quy tắc cho từng commit giữ nguyên. Lợi: PR 752 giữ nguyên, bạn chỉ duyệt nó một lần. Hại: đổi một kiểm tra bắt buộc của mọi kho mã, sai thì chặn hoặc cho qua nhầm ở khắp nơi; bạn phải đẩy nhánh lên, và một chủ mã khác bạn phải duyệt.
+- Tách PR làm hai: Phần đầu 243 commit, phần sau 223. Lợi: không đụng kiểm tra chung; không cần người khác duyệt. Hại: phần đầu hiện hỏng ít nhất 11 bài thử, phải sửa và soát lại từ đầu; bạn duyệt hai lần; giữa hai lần gộp, một số lỗi trung bình đã biết còn nằm trong nhánh chính.
+
+
+Answer: Sửa kiểm tra (Recommended)
+
+## AskUserQuestion toolu_01WU2gDSDwsmWgwShvRZUxQX: shown 01:05:37, answered 01:09:36 +07 on 2026-12-27 (18:05:37 and 18:09:36 UTC on 2026-12-26)
+
+### Question (Câu 18): DEC-650
+
+Câu 18. Viết lại văn bản theo tiếng Anh đơn giản (ASD-STE100) trước hay sau khi bạn trả lời các câu hỏi về nghĩa?
+Hiện nay: viết lại chỉ đổi chữ, không đổi nghĩa. Chưa văn bản nào viết lại. Kế hoạch của agent gần lựa chọn đầu; bạn chưa xác nhận.
+Ví dụ: viết lại trước thì mỗi mâu thuẫn được chép sang lời mới, rồi phải viết và duyệt lần hai.
+Ngày 6/12 và 26/12 (01:11) bạn chọn làm ngay (không phải khuyến nghị): ủng hộ lựa chọn thứ ba. Lời 26/12 (14:01, qua lời chuyển) "khi viết lại toàn bộ [...] tự mình duyệt lại một lần toàn bộ [...]" hợp với lựa chọn đầu hoặc thứ tư (cách đọc của chúng tôi).
+Khuyến nghị: lựa chọn đầu, vì mỗi văn bản chỉ viết lại một lần (đề xuất của chúng tôi); STE muộn hơn.
+
+Options:
+
+- Nghĩa trước, viết lại sau (Recommended): Bạn trả lời các câu hỏi về nghĩa trước; mỗi thay đổi về nghĩa đi vào một gói sửa riêng có Gate 1 riêng. Sau đó mới viết lại, không đổi nghĩa. Việc chuẩn bị vẫn chạy. Lợi: không văn bản nào viết lại hai lần; lời duyệt "không đổi nghĩa" đúng. Hại: việc bạn hai lần chọn "làm ngay" phải chờ các câu trả lời và các Gate 1 sửa nghĩa.
+- Theo từng nhóm văn bản: Một nhóm văn bản được viết lại ngay khi mọi câu hỏi chạm tới nhóm đó đã có câu trả lời. Lợi: giữ một phần ý "làm ngay"; nhóm đã rõ không chờ nhóm chưa rõ. Hại: cần một bảng nối từng điểm với từng văn bản, do agent lập và có thể sót; một điểm phát hiện muộn buộc viết lại nhóm đã xong.
+- Viết lại ngay, sửa nghĩa sau: Viết lại ngay từng nhóm, song song với việc bạn trả lời. Lợi: đúng lựa chọn "làm ngay"; văn bản theo STE sớm nhất. Hại: mỗi mâu thuẫn được chép nguyên sang lời mới; phần đổi nghĩa sau đó phải viết và duyệt lần hai; bạn duyệt "không đổi nghĩa" cho văn bản mà bạn biết sắp đổi.
+- Gộp vào một lần: Sửa nghĩa, gộp quy tắc và viết lại trong cùng một gói cho mỗi nhóm. Lợi: mỗi văn bản chỉ qua một lần sửa và một Gate 1. Hại: phải bỏ quy tắc "chỉ đổi chữ" và công cụ kiểm tra vừa xây; một thay đổi về nghĩa có thể lọt qua dưới dạng đổi chữ; bạn phải đọc toàn văn mới của từng nhóm.
+
+
+Answer: tôi nghĩ lựa chọn 4 phù hợp nhất, vì sau khi tôi đã trả lời tất cả các câu hỏi từ bạn, tôi muốn xoá toàn bộ lịch sử trước đây, chỉ giữ lại bản chuẩn/duy nhất hiện tại, để tránh việc sau này sửa lại phải quét tất cả những lần thay đổi ý định, và vì hiện tại vẫn chưa phát hành phiên bản đầu tiên

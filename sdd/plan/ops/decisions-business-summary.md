@@ -1,10 +1,10 @@
-# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-647)
+# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-650)
 
 Tài liệu này viết lại các quyết định của dự án bằng ngôn ngữ kinh doanh, để bạn đọc và kiểm tra lại. Bản gốc có hiệu lực là sdd/records/decisions.md. Nếu hai bản khác nhau, bản gốc đúng. Bản này viết theo bản gốc ở commit ee23b8011, với DEC-512 đến DEC-525 thêm sau. Các DEC của các nhánh khác sẽ có số mới và có mục khi các nhánh đó được gộp. Mỗi DEC mới có một mục ở đây (DEC-515). Tài liệu này viết cho Stephen; "bạn" trong tài liệu là Stephen.
 
 Cách đọc: "Quy tắc" thay đổi cách người, agent hoặc sản phẩm hoạt động. "Bảo mật" là một quy tắc thay đổi rủi ro về bí mật, quyền hoặc tài khoản. "Ghi nhận" là kết quả review, phán quyết hoặc sự kiện, không có quy tắc mới. "Kỹ thuật nội bộ" không có ảnh hưởng mà người dùng thấy được. Bạn có thể bỏ qua hai loại sau.
 
-Số lượng: 417 quy tắc, 11 bảo mật, 175 ghi nhận, 44 kỹ thuật nội bộ. 294 mục còn hiệu lực, 226 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
+Số lượng: 418 quy tắc, 11 bảo mật, 176 ghi nhận, 45 kỹ thuật nội bộ. 297 mục còn hiệu lực, 226 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
 
 ## Nên xem lại trước (102 mục)
 
@@ -4725,7 +4725,34 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 - Loại: Quy tắc
 - Trạng thái: Còn hiệu lực
 - Chuyện gì: Ở sản phẩm, mọi bên giữ GOD, người hay AI, cấp và thu được GOD và đổi được chủ, kể cả đưa một AI lên làm chủ.
-- Đã quyết: Ngày 27/12 lúc 00:58, bạn chọn "Người được, AI thì không" (phương án được đề xuất). Một AI hay việc tự động giữ GOD không cấp, không thu GOD, không đổi chủ, không thành chủ; ứng dụng từ chối ở mọi bản cài. Người giữ GOD vẫn làm được. Điều này đổi một phần lựa chọn ngày 7/12 và 13/12; cần một bản sửa đổi có Gate 1 và sửa mã.
+- Đã quyết: Ngày 27/12 lúc 00:58, bạn chọn "Người được, AI thì không" (phương án được đề xuất). Một AI hay việc tự động giữ GOD không cấp, không thu GOD, không đổi chủ, không thành chủ; ứng dụng từ chối ở mọi bản cài. Người giữ GOD vẫn làm được. Theo cách đọc của chúng tôi, điều này đổi một phần lời bạn ngày 2/12 và lựa chọn ngày 7/12 và 13/12. Cần một bản sửa đổi có Gate 1 và sửa mã.
 - Rủi ro: một người giữ GOD vẫn khóa được chủ.
 - Nếu muốn đổi: Giữ như hiện nay. Lợi: không sửa gì. Hại: một AI giữ GOD gỡ được chủ ở mọi khách.
+- Nên xem lại: không
+
+### DEC-648 - Ở sản phẩm, việc tự động giữ GOD không xóa hẳn và không đổi quyền truy cập khi chưa có người duyệt
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Ở sản phẩm, việc tự động giữ GOD (ví dụ việc chạy theo lịch) làm mọi việc GOD theo bản báo rủi ro đã duyệt lúc cấp, không chờ ai.
+- Đã quyết: Ngày 27/12 lúc 01:02, bạn chọn "Xóa hẳn thì chờ người" (phương án được đề xuất). Việc tự động giữ GOD không xóa vĩnh viễn và không đổi quyền truy cập của ai; các việc đó chờ một người duyệt. Việc khác vẫn chạy ngay. Theo cách đọc của chúng tôi, điều này đổi lời bạn ngày 2/12 và lựa chọn ngày 3/12. Cần một bản sửa đổi có Gate 1 và sửa mã.
+- Rủi ro: việc chạy đêm dừng ở các việc này tới khi có người duyệt.
+- Nếu muốn đổi: Giữ như hiện nay. Lợi: việc tự động không bao giờ dừng. Hại: một việc bị văn bản xấu dẫn dắt xóa vĩnh viễn hoặc khóa người dùng trước khi ai kịp thấy.
+- Nên xem lại: không
+
+### DEC-649 - Kiểm tra danh tính commit của tổ chức đọc tới 1.000 commit
+- Loại: Kỹ thuật nội bộ
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: PR 752 có 466 commit, mà kiểm tra danh tính commit của tổ chức chỉ đọc 250 commit nên từ chối PR này.
+- Đã quyết: Ngày 27/12 lúc 01:03, bạn chọn "Sửa kiểm tra" (phương án được đề xuất). Kiểm tra đọc đủ mọi commit, tối đa 1.000; quy tắc cho từng commit giữ nguyên. Bạn đã đẩy bản sửa; đó là PR 37 của kho .github, đang mở và cần một chủ mã khác duyệt.
+- Rủi ro: đây là kiểm tra bắt buộc ở mọi kho mã; sai thì chặn hoặc cho qua nhầm ở khắp nơi.
+- Nếu muốn đổi: Tách PR làm hai. Lợi: không đụng kiểm tra chung. Hại: phần đầu hỏng ít nhất 11 bài thử, phải sửa và soát lại; bạn duyệt hai lần.
+- Nên xem lại: không
+
+### DEC-650 - Sau khi trả lời hết các câu hỏi, chỉ giữ bản chuẩn hiện tại (phạm vi chưa định)
+- Loại: Ghi nhận
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Câu 18 hỏi nên viết lại văn bản theo ASD-STE100 trước hay sau khi bạn trả lời các câu hỏi về nghĩa.
+- Đã quyết: Ngày 27/12 lúc 01:09, bạn viết ở ô "Other": lựa chọn 4 ("Gộp vào một lần") phù hợp nhất; sau khi trả lời tất cả các câu hỏi, bạn muốn xóa toàn bộ lịch sử trước đây và chỉ giữ bản chuẩn duy nhất hiện tại, vì chưa phát hành phiên bản đầu tiên. Đây là hướng đi, phạm vi còn mở: Câu 18b hỏi "lịch sử" gồm những gì. Hiện chưa xóa gì; chỉ xóa khi mọi câu hỏi đã có câu trả lời, bản chuẩn đã được duyệt và bạn xác nhận chính việc xóa.
+- Rủi ro: xóa lịch sử thì không còn dấu vết vì sao một quy tắc có mặt.
+- Nếu muốn đổi: Giữ lịch sử. Lợi: còn dấu vết mọi quyết định. Hại: sau này sửa lại phải quét mọi lần đổi ý.
 - Nên xem lại: không
