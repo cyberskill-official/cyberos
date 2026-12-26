@@ -27,6 +27,8 @@ from test_sdd_config import *  # noqa: E402,F401,F403
 from test_notes import Notes  # noqa: E402,F401
 # The same for test_install_contract.py (T-INST01-01).
 from test_install_contract import Contract  # noqa: E402,F401
+# The same for test_ste_check.py (T-QUAL01-07).
+from test_ste_check import Call, Compare, Runs, Section, Status  # noqa: E402,F401
 try:
     import tomllib
 except ImportError:   # Python 3.10: the tools read sdd.toml with sdd_config's subset parser
