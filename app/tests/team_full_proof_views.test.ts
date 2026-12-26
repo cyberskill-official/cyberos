@@ -270,6 +270,30 @@ describe("full separation: the run awaits the proof that counts (row 61's dead e
     expect(grants.map((g) => g.g).filter((g) => ["anon", "authenticated", "service_role", "PUBLIC"].includes(g))).toEqual([]);
   });
 
+  // review of the third join, L-1 and L-2 (0269): counted_proof has one comparison for each team case, so each case is run. PGlite has one
+  // connection, so the row is written as record_proof writes it when its transaction starts before the decision and waits for it.
+  // audit4_races.test.ts runs the race itself on PostgreSQL
+  it.each(["one", "two", "full"] as const)("team case %s: a proof that starts before the decision and is recorded after it does not count, and one recorded before it counts", async (people) => {
+    const A = await t.person(); const others = people === "one" ? [] : people === "two" ? [await t.person()] : [await t.person(), await t.person(), await t.person()];
+    const [B, C, D] = people === "full" ? others : [others[0] ?? A, others[0] ?? A, others[0] ?? A];   // B proves, C submits, D contributes
+    const { project, pkg } = await t.project(A, others);
+    if (people !== "one") await t.designate(project, B);
+    const rev = await t.revision(pkg, D);
+    if (people === "one") await t.independentReview(project, rev, A);
+    await t.approve(rev, A);
+    expect(await t.one(`select team_case($1)->>'case' as c`, [pkg])).toEqual({ c: people });
+    const k = await t.generated(project, rev, A); const late = await t.run(k, rev, D); const early = await t.run(k, rev, D);
+    const sub = await t.submit(pkg, rev, C, { declared: [D], runs: [late, early] });
+    const p = await t.prove(early, B);
+    await t.assess(sub, B);
+    if (people === "one") await t.independentReview(project, sub, A, "Reviewer Bot 2.1", "delivery");
+    expect(await t.accept(sub, A)).toMatchObject({ status: "accepted" });   // the decision cites no run
+    expect(await t.one(`insert into proofs (project_id, run_manifest_id, kind, verdict, assessed_by, created_at)
+      select $1, $2, 'clean-regeneration', 'pass', $3, d.decided_at - interval '1 millisecond' from decisions d where d.submission_id = $4 and d.gate = 2
+      returning created_at < recorded_at as waited`, [project, late, B, sub.id])).toEqual({ waited: true });
+    expect([await t.counted(late, sub), await t.counted(early, sub)]).toEqual([null, p.proof_id]);
+  });
+
   it("only the service role may ask proof_offered", async () => {
     const grants = await t.q<{ g: string }>(`select grantee as g from information_schema.routine_privileges where routine_name = 'proof_offered' order by grantee`);
     expect(grants.map((g) => g.g)).toContain("service_role");
