@@ -12,7 +12,7 @@ import { withSessionCode } from "./_session_code";
 import { openLocalAt, seed, U, withRollback, type Db } from "./db";
 vi.mock("@/db/server", () => serverMock());
 import { GodEntryList } from "@/app/god/GodEntries";
-import { ATTESTATION_NEVER_SET_ASIDE, declaredCodeSentence, godRuleCodes } from "@/domain/god";
+import { ATTESTATION_NEVER_SET_ASIDE, declaredCodeSentence, GOD_ATTESTATION_UNDO, GOD_OPERATIONS, godRuleCodes } from "@/domain/god";
 import { attestationEnds, attestationStatements } from "@/ui/attestation";
 
 const { renderToStaticMarkup } = createRequire(import.meta.url)("react-dom/server") as { renderToStaticMarkup: (el: ReactElement) => string };
@@ -110,6 +110,24 @@ describe("item A: the 30-day limit of a workstation confirmation (DEC-083, REQ-G
     await rpc("revoke_attestation", [second, holder, rid()]); await fields(first, { superseded_at: null }); expect(await current(d)).toEqual([first, ms(end)]);
     await fields(first, { device_id: e }); expect([await current(d), await current(e)]).toEqual([null, [first, ms(end)]]);
   }));
+  it("the statement of a GOD change says which value of a confirmation a later act cannot change back, and the later act agrees", inTx(async () => {
+    const codes = ["god:not_owner", "core:range_ended_once"], note = GOD_OPERATIONS.god_change.undo, days = (n: number, from: unknown) => new Date(ms(from) + n * DAY).toISOString();
+    const act = async (id: string, f: object) => { const p = await propose("god_change", codes, "device_attestations", id, { p_fields: f }, holder); const l = (p.statement as string).split("\n"); return { undo: l[l.indexOf("3. Can it be undone") + 1], apply: () => rpc("approve_god_act", [p.act_id, p.statement_sha256, holder, rid()]) }; };
+    const row = async () => { const id = (await attest(await device(holder), null, holder)).attestation_id as string; return { id, ...(await q<{ attested_at: string; expires_at: string }>(`select attested_at::text, expires_at::text from device_attestations where id = $1`, [id]))[0] }; };
+    // an earlier time: it and the old expiry stay refused
+    const a = await row(), early = await act(a.id, { attested_at: days(-1, a.attested_at) }); expect(early.undo).toBe(GOD_ATTESTATION_UNDO.time); expect(await early.apply()).toMatchObject({ status: "applied" });
+    for (const f of [{ attested_at: a.attested_at }, { attested_at: a.attested_at, expires_at: a.expires_at }]) expect(await refused(async () => (await act(a.id, f)).apply())).toContain(`[${CODE}]`);
+    // an earlier expiry within the limit: a later act writes the old one again
+    const b = await row(), short = await act(b.id, { expires_at: days(5, b.attested_at) }); expect(short.undo).toBe(note); expect(await short.apply()).toMatchObject({ status: "applied" });
+    const back = await act(b.id, { expires_at: b.expires_at }); expect(back.undo).toBe(note); expect(await back.apply()).toMatchObject({ status: "applied" });
+    // an old row with an expiry after the limit: no later act writes it again
+    const c = await row(), long = days(90, c.attested_at);
+    await q(`alter table device_attestations disable trigger user`); await q(`update device_attestations set expires_at = $2 where id = $1`, [c.id, long]); await q(`alter table device_attestations enable trigger user`);
+    expect((await act(c.id, { superseded_at: later(0) })).undo).toBe(note);
+    const cut = await act(c.id, { expires_at: days(5, c.attested_at) }); expect(cut.undo).toBe(GOD_ATTESTATION_UNDO.expiry); expect(await cut.apply()).toMatchObject({ status: "applied" });
+    expect(await refused(async () => (await act(c.id, { expires_at: long })).apply())).toContain(`[${CODE}]`);
+    expect(await q(`select god_attestation_undo('device_attestations', $1, '{"attested_at": "no time"}') as bad, god_attestation_undo('devices', $1, '{"attested_at": null}') as other`, [a.id])).toEqual([{ bad: null, other: null }]);
+  }));
   it("the refusal and an old entry of the override record keep the sentence", () => {
     const sentence = ATTESTATION_NEVER_SET_ASIDE[CODE]; expect(declaredCodeSentence(CODE)).toBe(sentence);
     const entry = { seq: 1, root_seq: 1, statement: null, entry_kind: "act", occurred_at: later(0), holder: "Holder Person", approver: "Holder Person", operation: "record_attestation", rule_codes: [CODE], subject_kind: "devices", subject_id: rid() };
@@ -175,8 +193,8 @@ describe("item D: the cause of the end of a pairing (REQ-CH-03, REQ-KEY-09)", ()
     }, async () => {
       expect([await approval(c.good), await approval(c.bad), await approval(c.open)].map((r) => [(r as { end_cause: string }).end_cause, (r as { ended: boolean }).ended])).toEqual([["redeemed", true], [null, true], [null, false]]);
       expect([await codeRow(c.paired), await codeRow(c.ended), await codeRow(c.other), await codeRow(c.free)]).toEqual([{ end_cause: "redeemed", ended: true }, { end_cause: null, ended: true }, { end_cause: null, ended: true }, { end_cause: null, ended: false }]);
-      for (const [t, words] of [["pairing_authorizations", "cannot be told apart"], ["pairing_codes", "the cause cannot be told"]])
-        expect((await q<{ d: string }>(`select col_description($1::regclass, attnum) as d from pg_attribute where attrelid = $1::regclass and attname = 'end_cause'`, [t]))[0].d, t).toContain(words);
+      for (const t of ["pairing_authorizations", "pairing_codes"])
+        expect((await q<{ d: string }>(`select col_description($1::regclass, attnum) as d from pg_attribute where attrelid = $1::regclass and attname = 'end_cause'`, [t]))[0].d, t).toMatch(/before migration 0274.* or a GOD change wrote the time\. No cause was recorded then/);
     });
   }, 120_000);
 });

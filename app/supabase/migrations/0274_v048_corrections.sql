@@ -10,7 +10,8 @@
 -- An act that names the code and still waits can never apply. It becomes stale here, as 0163 did for the acts of its kind.
 --
 -- The end cause. used_at with no credential_id had two causes: a refused redemption and the end of the admission. The same is true for
--- pairing_codes. end_cause is written where used_at is written.
+-- pairing_codes. end_cause is written where used_at is written. No cause is made up for an old row. A code that the repair 0250 ended is an old
+-- row too: 0250 wrote only used_at, and nothing tells that end from another one, so its cause stays null.
 -- Rollback: this part is forward-only. To undo it, a later part patches the bodies back and drops the two columns.
 
 create function v0274_patch(p_fn text, p_old text, p_new text) returns void
@@ -32,7 +33,7 @@ select v0274_patch('god_rule_texts()', $a$
     ('sdd:attestation_too_long', 'This is refused because a workstation confirmation is valid for at most 30 days. Give an earlier expiry.', 'What the act lets through stays recorded; this act does not undo it.'),$a$, '');
 select v0274_patch('record_attestation(uuid, text, text, jsonb, timestamptz, uuid, uuid)', $a$
     if not god_set_aside('sdd:attestation_too_long', 'devices', p_device) then raise exception 'ERR_UNPROCESSABLE: [sdd:attestation_too_long] This is refused because a workstation confirmation is valid for at most 30 days. Give an earlier expiry. Detail: an attestation is valid at most 30 days (DEC-083)' using errcode = 'P0001'; end if;$a$, $a$
-    raise exception 'ERR_UNPROCESSABLE: [sdd:attestation_too_long] This is refused because a workstation confirmation is valid for at most 30 days. Give an earlier expiry. Detail: an attestation is valid at most 30 days (DEC-083)' using errcode = 'P0001';   -- also in a GOD act (0274)$a$);
+    raise exception 'ERR_UNPROCESSABLE: [sdd:attestation_too_long] This is refused because a workstation confirmation is valid for at most 30 days, and its time is never made later. Give an expiry within the 30 days. Detail: an attestation is valid at most 30 days (DEC-083)' using errcode = 'P0001';   -- also in a GOD act (0274)$a$);
 select v0274_patch('record_attestation(uuid, text, text, jsonb, timestamptz, uuid, uuid)', 'v_expires, p_request_id) returning id into v_id;',
   'v_expires, p_request_id) returning id, attestation_ends_at(attested_at, expires_at) into v_id, v_expires;');
 select v0274_patch('current_attestation(uuid)', $a$'expires_at', a.expires_at)$a$, $a$'expires_at', attestation_ends_at(a.attested_at, a.expires_at))$a$);
@@ -45,12 +46,30 @@ language plpgsql set search_path = public as $$
 begin
   if new.attested_at > old.attested_at
      or (new.expires_at is distinct from old.expires_at and new.expires_at > attestation_ends_at(new.attested_at, new.expires_at)) then
-    raise exception 'ERR_UNPROCESSABLE: [sdd:attestation_too_long] This is refused because a workstation confirmation is valid for at most 30 days. Give an earlier expiry. Detail: the time of a confirmation is never made later, and its expiry is at most 30 days after that time (DEC-083)' using errcode = 'P0001';
+    raise exception 'ERR_UNPROCESSABLE: [sdd:attestation_too_long] This is refused because a workstation confirmation is valid for at most 30 days, and its time is never made later. Give an expiry within the 30 days. Detail: a change of a confirmation (DEC-083)' using errcode = 'P0001';
   end if;
   return new;
 end $$;
 revoke all on function device_attestations_limit() from public, anon, authenticated, service_role;
 create trigger device_attestations_limit before update on device_attestations for each row execute function device_attestations_limit();
+
+-- The note of god_change says that a later act can change the record back. The limit refuses some of those acts, so the statement tells which
+-- value stays: the time when the act makes it earlier, or an old expiry after the 30 days (a row that a GOD act wrote before this part).
+create function god_attestation_undo(p_kind text, p_id text, p_fields jsonb) returns text
+language plpgsql stable security definer set search_path = public as $$
+declare v text;
+begin
+  if p_kind is distinct from 'device_attestations' or p_fields is null or jsonb_typeof(p_fields) <> 'object' then return null; end if;
+  select case when x.attested_at < a.attested_at then 'The time of the confirmation cannot be changed back, because no act makes it later. An expiry more than 30 days after the new time is refused too. A later act can change back each other value that this act changes.'
+              when x.expires_at is distinct from a.expires_at and a.expires_at > attestation_ends_at(a.attested_at, a.expires_at) then 'The old expiry cannot be written again, because it is more than 30 days after the time of the confirmation. A later act can change back each other value that this act changes.' end
+    into v from device_attestations a, lateral jsonb_populate_record(a, p_fields) x where a.id = try_uuid(p_id);
+  return v;
+exception when data_exception then return null;   -- the fields are not correct: the act itself is refused
+end $$;
+revoke all on function god_attestation_undo(text, text, jsonb) from public, anon, authenticated, service_role;
+select v0274_patch('god_statement(uuid, text, text[], text, text, text, jsonb, uuid, boolean, jsonb)', '                 when v_ends is null or op.change = ''delete'' then op.undo',
+  $a$                 when p_operation = 'god_change' and god_attestation_undo(p_kind, p_id, p_args->'p_fields') is not null then god_attestation_undo(p_kind, p_id, p_args->'p_fields') || E'\n'   -- 0274
+                 when v_ends is null or op.change = 'delete' then op.undo$a$);
 
 -- the flag is the approval's: the guard of god_acts lets only approve_god_act write stale (0163)
 do $$
@@ -75,9 +94,9 @@ alter table pairing_codes
   add constraint pairing_codes_end_cause_check check (end_cause = any (array['redeemed', 'admission_ended'])),
   add constraint pairing_codes_ended check (end_cause is null or used_at is not null);
 comment on column pairing_authorizations.end_cause is
-  'What ended this pairing: redeemed (a credential was issued), refused (a redemption failed its checks) or admission_ended (the admission of the person ended). Null while the pairing is open, and when it expired with no use: expires_at tells it. Null with used_at: the pairing ended before migration 0274, which recorded no cause, and a refused redemption and an ended admission cannot be told apart.';
+  'What ended this pairing: redeemed (a credential was issued), refused (a redemption failed its checks) or admission_ended (the admission of the person ended). Null while the pairing is open, and when it expired with no use: expires_at tells it. Null with used_at: the pairing ended before migration 0274, or a GOD change wrote the time. No cause was recorded then, and a refused redemption and an ended admission cannot be told apart.';
 comment on column pairing_codes.end_cause is
-  'What ended this code: redeemed (a workstation was paired) or admission_ended (the admission of the person ended). Null while the code is open, and when it expired with no use: expires_at tells it. Null with used_at: the code ended before migration 0274, which recorded no cause, and no workstation of the person has the time of this code, so the cause cannot be told.';
+  'What ended this code: redeemed (a workstation was paired) or admission_ended (the admission of the person ended). Null while the code is open, and when it expired with no use: expires_at tells it. Null with used_at: the code ended before migration 0274 and no workstation of the person has the time of this code, or a GOD change wrote the time. No cause was recorded then.';
 
 -- the checks of redeem_pairing_code can refuse after this write; the credential changes the cause to redeemed
 select v0274_patch('redeem_pairing_code(text, text, text, text, text)', 'set used_at = now() where id = a.id;', $a$set used_at = now(), end_cause = 'refused' where id = a.id;   -- redeemed below, with the credential$a$);

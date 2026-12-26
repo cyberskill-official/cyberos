@@ -2867,7 +2867,7 @@ CREATE SEQUENCE public.proofs_seq_seq AS bigint START 1 INCREMENT 1 MINVALUE 1 M
 CREATE SEQUENCE public.update_check_switches_seq_seq AS bigint START 1 INCREMENT 1 MINVALUE 1 MAXVALUE 9223372036854775807 OWNED BY update_check_switches.seq;
 
 -- ==============================================================================================================
--- Functions (655 names, 669 signatures): final definitions after all migrations
+-- Functions (656 names, 670 signatures): final definitions after all migrations
 -- ==============================================================================================================
 
 -- acceptance_blockers
@@ -6112,7 +6112,7 @@ AS $function$
 begin
   if new.attested_at > old.attested_at
      or (new.expires_at is distinct from old.expires_at and new.expires_at > attestation_ends_at(new.attested_at, new.expires_at)) then
-    raise exception 'ERR_UNPROCESSABLE: [sdd:attestation_too_long] This is refused because a workstation confirmation is valid for at most 30 days. Give an earlier expiry. Detail: the time of a confirmation is never made later, and its expiry is at most 30 days after that time (DEC-083)' using errcode = 'P0001';
+    raise exception 'ERR_UNPROCESSABLE: [sdd:attestation_too_long] This is refused because a workstation confirmation is valid for at most 30 days, and its time is never made later. Give an expiry within the 30 days. Detail: a change of a confirmation (DEC-083)' using errcode = 'P0001';
   end if;
   return new;
 end $function$;
@@ -8386,6 +8386,24 @@ begin
   return null;
 end $function$;
 -- no EXECUTE beyond the owner: FUNCTION public.god_approver_of_record(p_grant bigint)
+
+-- god_attestation_undo
+CREATE OR REPLACE FUNCTION public.god_attestation_undo(p_kind text, p_id text, p_fields jsonb)
+ RETURNS text
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare v text;
+begin
+  if p_kind is distinct from 'device_attestations' or p_fields is null or jsonb_typeof(p_fields) <> 'object' then return null; end if;
+  select case when x.attested_at < a.attested_at then 'The time of the confirmation cannot be changed back, because no act makes it later. An expiry more than 30 days after the new time is refused too. A later act can change back each other value that this act changes.'
+              when x.expires_at is distinct from a.expires_at and a.expires_at > attestation_ends_at(a.attested_at, a.expires_at) then 'The old expiry cannot be written again, because it is more than 30 days after the time of the confirmation. A later act can change back each other value that this act changes.' end
+    into v from device_attestations a, lateral jsonb_populate_record(a, p_fields) x where a.id = try_uuid(p_id);
+  return v;
+exception when data_exception then return null;   -- the fields are not correct: the act itself is refused
+end $function$;
+-- no EXECUTE beyond the owner: FUNCTION public.god_attestation_undo(p_kind text, p_id text, p_fields jsonb)
 
 -- god_audit_trail_kinds
 CREATE OR REPLACE FUNCTION public.god_audit_trail_kinds()
@@ -10958,6 +10976,7 @@ begin
 
   v := v || E'\n' || '3. Can it be undone' || E'\n'
          || case when p_operation = 'god_change' and 'auditChange' = any(v_risks) then 'The override record keeps no copy of the old value. The warning in part 2 names the way back.' || E'\n'   -- 0249
+                 when p_operation = 'god_change' and god_attestation_undo(p_kind, p_id, p_args->'p_fields') is not null then god_attestation_undo(p_kind, p_id, p_args->'p_fields') || E'\n'   -- 0274
                  when v_ends is null or op.change = 'delete' then op.undo || E'\n' else '' end   -- the note of god_change says that a later act can change it back
          || coalesce((select t.undo from god_end_texts() t where t.ends = v_ends) || E'\n', '');
   foreach c in array p_rule_codes loop
@@ -15739,7 +15758,7 @@ begin
   end loop;
   if p_expires_at is not null and p_expires_at <= now() then raise exception 'ERR_UNPROCESSABLE: [sdd:input_shape] An input is not of the shape the operation takes: expiry must be in the future' using errcode = 'P0001'; end if;
   if p_expires_at is not null and p_expires_at > now() + interval '30 days' then
-    raise exception 'ERR_UNPROCESSABLE: [sdd:attestation_too_long] This is refused because a workstation confirmation is valid for at most 30 days. Give an earlier expiry. Detail: an attestation is valid at most 30 days (DEC-083)' using errcode = 'P0001';   -- also in a GOD act (0274)
+    raise exception 'ERR_UNPROCESSABLE: [sdd:attestation_too_long] This is refused because a workstation confirmation is valid for at most 30 days, and its time is never made later. Give an expiry within the 30 days. Detail: an attestation is valid at most 30 days (DEC-083)' using errcode = 'P0001';   -- also in a GOD act (0274)
   end if;
   v_expires := coalesce(p_expires_at, now() + interval '30 days');
   update device_attestations set superseded_at = now() where device_id = p_device and superseded_at is null and revoked_at is null;
