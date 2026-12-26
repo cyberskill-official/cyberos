@@ -227,6 +227,33 @@ describe("the archive of a real project (AC-23, AC-ENT-01)", () => {
     const again = (await whole(post(A, project))).body;
     expect(again.history.filter((h: Json) => h.kind === "object_access")).toEqual([expect.objectContaining({ sha256: BOUND, actor_id: A, allowed: true })]);
   });
+  it("a refused and a repeated request to mark a revision ready are in the history; a heartbeat of a runner is not, and the index leaves the heartbeats out", async () => {
+    await withRollback(state.db!, async () => {
+      const { package_id: fresh } = await t.rpc("create_package", [project, "Not ready", A, rid()]);
+      const draft = await t.one<{ id: string; d: string }>(`insert into package_revisions (package_id, project_id, rev, content, content_sha256, created_by) values ($1, $2, 1, '{}', canonical_sha256('{}'), $3) returning id, content_sha256 as d`, [fresh, project, A]);
+      const done = await t.one<{ id: string; d: string }>(`select id, content_sha256 as d from package_revisions where package_id = $1 and status = 'approved'`, [pkg]);
+      const asked: string[] = [], beat = rid();
+      for (const [r, status] of [[draft, "blocked"], [done, "unchanged"]] as const) {
+        const id = rid(); asked.push(id);
+        expect(await t.rpc("mark_ready", [r.id, r.d, A, id])).toMatchObject({ status, revision_id: r.id });
+      }
+      await q(`insert into request_log (request_id, operation, actor_id, response) values ($1, 'heartbeat_runner', $2, $3)`, [beat, B, JSON.stringify({ seen: [pkg] })]);
+      const ids = (await t.one<{ r: Json }>(`select project_archive_content($1, $2, '{}') as r`, [project, A])).r.history.map((h: Json) => h.request_id);
+      expect(ids).toEqual(expect.arrayContaining(asked)); expect(ids).not.toContain(beat);
+      expect((await t.one<{ d: string }>(`select indexdef as d from pg_indexes where indexname = 'request_log_no_project'`)).d).toContain("(project_id IS NULL) AND (operation <> 'heartbeat_runner'::text)");
+    });
+  });
+  it("an account that only the identity map of an import names is in persons.json", async () => {
+    await withRollback(state.db!, async () => {
+      const row = (await columns()).filter((c) => c.t === "recovery_imports");
+      await q(`set local session_replication_role = 'replica'`); await q(`alter table recovery_imports disable trigger user`);
+      for (const c of await q<{ n: string }>(`select conname as n from pg_constraint where conrelid = 'recovery_imports'::regclass and contype = 'c'`)) await q(`alter table recovery_imports drop constraint "${c.n}"`);
+      const value = (c: Column) => c.c === "project_id" ? project : c.c === "identity_map" ? JSON.stringify({ [randomUUID()]: S2 }) : valueOf(c, "map");
+      await q(`insert into recovery_imports (${row.map((c) => c.c).join()}) values (${row.map((_, i) => `$${i + 1}`).join()})`, row.map(value));
+      const persons = (await t.one<{ r: Json }>(`select project_archive_content($1, $2, '{}') as r`, [project, A])).r.persons as Json[];
+      expect(persons.map((p) => p.id)).toContain(S2);
+    });
+  });
   it("a request that the log gives to another project stays out, also when its answer names a record of this project", async () => {
     await withRollback(state.db!, async () => {
       const id = rid(); await q(`insert into request_log (request_id, operation, actor_id, response, project_id) values ($1, 'other_operation', $2, $3, $4)`, [id, B, JSON.stringify({ seen: [pkg] }), other]);

@@ -2243,6 +2243,8 @@ CREATE TABLE public.request_log (
 );
 ALTER TABLE public.request_log ENABLE ROW LEVEL SECURITY;
 CREATE INDEX request_log_actor_project_at ON public.request_log USING btree (actor_id, project_id, created_at DESC);
+CREATE INDEX request_log_no_project ON public.request_log USING btree (request_id) WHERE ((project_id IS NULL) AND (operation <> 'heartbeat_runner'::text));
+CREATE INDEX request_log_of_project ON public.request_log USING btree (project_id, request_id) WHERE (project_id IS NOT NULL);
 CREATE TRIGGER request_log_args BEFORE INSERT ON public.request_log FOR EACH ROW EXECUTE FUNCTION request_log_set_args();
 CREATE TRIGGER request_log_immutable BEFORE DELETE OR UPDATE ON public.request_log FOR EACH ROW EXECUTE FUNCTION forbid_change();
 CREATE TRIGGER request_log_no_truncate BEFORE TRUNCATE ON public.request_log FOR EACH STATEMENT EXECUTE FUNCTION forbid_truncate();
@@ -11769,10 +11771,10 @@ begin
   if revision_out_of_date(p_revision) then   -- the label's own function, read under the package lock, as gate1_approve does
     if not god_set_aside('sdd:revision_superseded', 'package_revisions', p_revision) then raise exception 'ERR_STALE: [sdd:revision_superseded] This is refused because a newer approved revision exists. Work from the current approved revision. Detail: a newer approved revision exists; this revision does not build on it' using errcode = 'P0001'; end if;
   end if;
-  if v_status <> 'draft' then return log_and_return(p_request_id, 'mark_ready', p_actor, jsonb_build_object('status', 'unchanged', 'revision_status', v_status)); end if;
+  if v_status <> 'draft' then return log_and_return(p_request_id, 'mark_ready', p_actor, jsonb_build_object('status', 'unchanged', 'revision_id', p_revision, 'revision_status', v_status)); end if;
   v_block := readiness_blockers(v_content, p_revision);
   if jsonb_array_length(v_block) > 0 then
-    return log_and_return(p_request_id, 'mark_ready', p_actor, jsonb_build_object('status', 'blocked', 'blockers', v_block));
+    return log_and_return(p_request_id, 'mark_ready', p_actor, jsonb_build_object('status', 'blocked', 'revision_id', p_revision, 'blockers', v_block));
   end if;
   update package_revisions set status = 'ready', ready_at = now(), ready_by = p_actor where id = p_revision;
   return log_and_return(p_request_id, 'mark_ready', p_actor, jsonb_build_object('status', 'ready', 'revision_id', p_revision, 'content_sha256', v_sha));
@@ -13179,6 +13181,7 @@ AS $function$
   ), ids as (
     select try_uuid(coalesce(r.row_fields, r.body) ->> w.col) as id from r join who w on w.t = split_part(r.path, '/', 2)
     union select try_uuid(h.line #>> k.at) from h, (values ('{actor_id}'::text[]), ('{approver_id}'), ('{holder_id}'), ('{granter_id}'), ('{carried,row,actor_id}')) k(at)
+    union select try_uuid(m.value) from r, jsonb_each_text(case when jsonb_typeof(r.body -> 'identity_map') = 'object' then r.body -> 'identity_map' end) m where r.record_type = 'recovery_imports'
     union select p_actor
   ), p as (
     -- the display name and the work email of each account that a record names (DEC-612), and of nobody else. An account with no display
@@ -13218,7 +13221,7 @@ AS $function$
     jsonb_build_object('what', 'object_uploads', 'part', 'uploads that no record uses', 'count', p_unused_uploads, 'reason', 'A file that no record uses is not evidence.'),
     jsonb_build_object('what', 'inference_jobs', 'part', 'key_id, key_owner', 'reason', 'They name the AI key of a member, which stays with the member.'),
     jsonb_build_object('what', 'request_log', 'part', 'response, args_sha256', 'reason', 'The stored answer of a request repeats the records and can name the AI key of a member.'),
-    jsonb_build_object('what', 'request_log', 'part', 'requests that name no record of the project', 'reason', 'They are requests of the organization.'),
+    jsonb_build_object('what', 'request_log', 'part', 'requests that name no record of the project', 'reason', 'They are requests of the organization, the heartbeats of the runners, or old requests whose answer names no record.'),
     jsonb_build_object('what', 'export_files', 'reason', 'The kept files of earlier exports repeat the records of this archive.'),
     jsonb_build_object('what', 'exports', 'part', 'the manifest of an earlier archive', 'reason', 'It repeats the list of the records. Its SHA-256 is in the record of the export.'),
     jsonb_build_object('what', 'trace.json', 'reason', 'The application makes the trace from these records. The export of a task bundle has it.'),
@@ -13266,11 +13269,12 @@ AS $function$
     select x.record_type, x.record_id, coalesce(x.row_fields, x.body) ->> 'request_id' as request_id from project_archive_rows(p_project) x
      where x.record_type not in ('recovery_claims', 'project_profiles')   -- a claim is text of another copy; a profile belongs to the organization
   ), named as materialized (select record_id as id from r), asked as materialized (select request_id as id from r where request_id is not null)
-  select l.request_id from request_log l
-   where l.project_id = p_project
-      or l.request_id::text in (select id from asked)
-      or (l.project_id is null and exists (select 1 from jsonb_path_query(l.response, 'strict $.**') v
-                                            where jsonb_typeof(v) = 'string' and v #>> '{}' in (select id from named)))
+  select l.request_id from request_log l where l.project_id = p_project
+  union select l.request_id from request_log l where l.request_id in (select try_uuid(id) from asked)
+  -- the condition of the index request_log_no_project: a runner logs one heartbeat each minute, so these rows are never opened
+  union select l.request_id from request_log l
+   where l.project_id is null and l.operation <> 'heartbeat_runner'
+     and exists (select 1 from jsonb_path_query(l.response, 'strict $.**') v where jsonb_typeof(v) = 'string' and v #>> '{}' in (select id from named))
 $function$;
 -- no EXECUTE beyond the owner: FUNCTION public.project_archive_requests(p_project uuid)
 

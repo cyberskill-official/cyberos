@@ -257,9 +257,9 @@ describe("AC-23 forged authority: imported assertions remain claims and never gr
     const readers = (await db.query<{ proname: string; src: string }>(`select p.proname, p.prosrc as src from pg_proc p join pg_namespace n on n.oid = p.pronamespace
       where n.nspname = 'public' and p.prosrc ~ 'recovery_(claims|imports)' order by 1`)).rows
       .filter((r) => !["recovery_imports", "recovery_claims"].every((t) => !new RegExp(`\\b${t}\\b`).test(r.src) || onlyAsKindMapKey(r.src, t))).map((r) => r.proname);
-    // the three functions of the complete archive (0267) write the claims into the archive as records or name their type; they decide
+    // the four functions of the complete archive (0267) write the claims into the archive as records, name their type, or read their persons; they decide
     // no permission, and no role of the application may call them (tests/export_archive_complete.test.ts)
-    expect(readers).toEqual(["import_project_archive", "project_archive_new_types", "project_archive_requests", "project_archive_rows", "recovery_imports_view"]);
+    expect(readers).toEqual(["import_project_archive", "project_archive_content", "project_archive_new_types", "project_archive_requests", "project_archive_rows", "recovery_imports_view"]);
     // a function that reads a table named at run time (`execute` with `%I`) never spells the claim tables, so the guard above cannot
     // see it: every such function is listed here, each an explicit exception with why it is no permission check that reads a claim
     // (review round 4, L4). A new one fails this until it is added with its reason.

@@ -91,13 +91,29 @@ language sql stable security definer set search_path = public as $$
     select x.record_type, x.record_id, coalesce(x.row_fields, x.body) ->> 'request_id' as request_id from project_archive_rows(p_project) x
      where x.record_type not in ('recovery_claims', 'project_profiles')   -- a claim is text of another copy; a profile belongs to the organization
   ), named as materialized (select record_id as id from r), asked as materialized (select request_id as id from r where request_id is not null)
-  select l.request_id from request_log l
-   where l.project_id = p_project
-      or l.request_id::text in (select id from asked)
-      or (l.project_id is null and exists (select 1 from jsonb_path_query(l.response, 'strict $.**') v
-                                            where jsonb_typeof(v) = 'string' and v #>> '{}' in (select id from named)))
+  select l.request_id from request_log l where l.project_id = p_project
+  union select l.request_id from request_log l where l.request_id in (select try_uuid(id) from asked)
+  -- the condition of the index request_log_no_project: a runner logs one heartbeat each minute, so these rows are never opened
+  union select l.request_id from request_log l
+   where l.project_id is null and l.operation <> 'heartbeat_runner'
+     and exists (select 1 from jsonb_path_query(l.response, 'strict $.**') v where jsonb_typeof(v) = 'string' and v #>> '{}' in (select id from named))
 $$;
 revoke all on function project_archive_requests(uuid) from public, anon, authenticated, service_role;
+create index request_log_no_project on request_log (request_id) where project_id is null and operation <> 'heartbeat_runner';
+create index request_log_of_project on request_log (project_id, request_id) where project_id is not null;
+
+-- a request to mark a revision ready that is refused or repeated is a request of the project too, so its answer names the revision
+do $$
+declare v_def text := pg_get_functiondef('public.mark_ready(uuid, text, uuid, uuid)'::regprocedure); a record;
+begin
+  for a in select * from (values ('''status'', ''unchanged'','), ('''status'', ''blocked'',')) t(old) loop
+    if (length(v_def) - length(replace(v_def, a.old, ''))) / length(a.old) <> 1 then
+      raise exception 'archive_complete: the anchor "%" of mark_ready is not there exactly one time', a.old;
+    end if;
+    v_def := replace(v_def, a.old, a.old || ' ''revision_id'', p_revision,');
+  end loop;
+  execute v_def;
+end $$;
 
 create function project_archive_path(p_type text, p_id text) returns text
 language sql immutable security definer set search_path = public as $$
@@ -134,6 +150,7 @@ language sql stable security definer set search_path = public set timezone = 'UT
   ), ids as (
     select try_uuid(coalesce(r.row_fields, r.body) ->> w.col) as id from r join who w on w.t = split_part(r.path, '/', 2)
     union select try_uuid(h.line #>> k.at) from h, (values ('{actor_id}'::text[]), ('{approver_id}'), ('{holder_id}'), ('{granter_id}'), ('{carried,row,actor_id}')) k(at)
+    union select try_uuid(m.value) from r, jsonb_each_text(case when jsonb_typeof(r.body -> 'identity_map') = 'object' then r.body -> 'identity_map' end) m where r.record_type = 'recovery_imports'
     union select p_actor
   ), p as (
     -- the display name and the work email of each account that a record names (DEC-612), and of nobody else. An account with no display
@@ -169,7 +186,7 @@ language sql immutable security definer set search_path = public as $$
     jsonb_build_object('what', 'object_uploads', 'part', 'uploads that no record uses', 'count', p_unused_uploads, 'reason', 'A file that no record uses is not evidence.'),
     jsonb_build_object('what', 'inference_jobs', 'part', 'key_id, key_owner', 'reason', 'They name the AI key of a member, which stays with the member.'),
     jsonb_build_object('what', 'request_log', 'part', 'response, args_sha256', 'reason', 'The stored answer of a request repeats the records and can name the AI key of a member.'),
-    jsonb_build_object('what', 'request_log', 'part', 'requests that name no record of the project', 'reason', 'They are requests of the organization.'),
+    jsonb_build_object('what', 'request_log', 'part', 'requests that name no record of the project', 'reason', 'They are requests of the organization, the heartbeats of the runners, or old requests whose answer names no record.'),
     jsonb_build_object('what', 'export_files', 'reason', 'The kept files of earlier exports repeat the records of this archive.'),
     jsonb_build_object('what', 'exports', 'part', 'the manifest of an earlier archive', 'reason', 'It repeats the list of the records. Its SHA-256 is in the record of the export.'),
     jsonb_build_object('what', 'trace.json', 'reason', 'The application makes the trace from these records. The export of a task bundle has it.'),
