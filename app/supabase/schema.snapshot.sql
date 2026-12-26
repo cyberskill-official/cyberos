@@ -2858,7 +2858,7 @@ CREATE SEQUENCE public.proofs_seq_seq AS bigint START 1 INCREMENT 1 MINVALUE 1 M
 CREATE SEQUENCE public.update_check_switches_seq_seq AS bigint START 1 INCREMENT 1 MINVALUE 1 MAXVALUE 9223372036854775807 OWNED BY update_check_switches.seq;
 
 -- ==============================================================================================================
--- Functions (652 names, 666 signatures): final definitions after all migrations
+-- Functions (653 names, 667 signatures): final definitions after all migrations
 -- ==============================================================================================================
 
 -- acceptance_blockers
@@ -3400,7 +3400,7 @@ begin
   else
     return null;
   end if;
-  update approval_requests q set state = request_state_after_act(q, 'granted'), closed_at = now()
+  update approval_requests q set state = request_state_after_act(q, 'granted'), closed_at = new.decided_at
    where q.kind = any(v_kinds) and q.state in ('pending', 'declined') and q.subject->>v_key = v_subject
      and q.subject_sha256 = new.subject_sha256;
   return null;
@@ -9600,7 +9600,7 @@ AS $function$
           (select o.term from o where o.user_id = u.id),
           coalesce((select min(g.seq) from god_record g where g.entry_kind = 'grant' and g.subject_kind = 'god_holders' and g.holder_kind = 'service'
                       and god_approver_of_record(g.seq) = u.id), (select max(g.seq) from god_record g), 0)) end,
-      'count', c.n, 'highest', c.top, 'reads_record', god_reads_record(u.id),
+      'count', c.n, 'highest', c.top, 'reads_record', god_record_reader(u.id),
       'sent_recently', exists (select 1 from sent_notices x where x.kind = 'god' and x.recipient = lower(btrim(u.email)) and x.outcome = 'sent'
                                  and x.sent_at > coalesce(p_now, now()) - interval '60 minutes')) order by u.id), '[]'::jsonb)
   from r join users u on u.id = r.user_id and u.kind = 'person' and u.admitted_at is not null and u.email is not null
@@ -10136,7 +10136,7 @@ CREATE OR REPLACE FUNCTION public.god_reads_record(p_actor uuid, p_channel text 
  STABLE SECURITY DEFINER
  SET search_path TO 'public'
 AS $function$
-  select coalesce(is_current_god(p_actor, p_channel) or (p_channel = 'session' and is_org_admin(p_actor)), false)
+  select case when p_channel = 'session' then god_record_reader(p_actor) else coalesce(is_current_god(p_actor, p_channel), false) end
 $function$;
 GRANT EXECUTE ON FUNCTION public.god_reads_record(p_actor uuid, p_channel text) TO service_role;
 
@@ -10291,6 +10291,17 @@ AS $function$
     from god_record g
 $function$;
 GRANT EXECUTE ON FUNCTION public.god_record_head() TO service_role;
+
+-- god_record_reader
+CREATE OR REPLACE FUNCTION public.god_record_reader(p_user uuid)
+ RETURNS boolean
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  select coalesce(is_current_god(p_user, 'session') or is_org_admin(p_user), false)
+$function$;
+-- no EXECUTE beyond the owner: FUNCTION public.god_record_reader(p_user uuid)
 
 -- god_record_view
 CREATE OR REPLACE FUNCTION public.god_record_view(p_actor uuid, p_channel text DEFAULT 'session'::text)

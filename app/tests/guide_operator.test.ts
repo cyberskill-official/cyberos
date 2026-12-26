@@ -513,7 +513,7 @@ describe("the lock-out recovery, the restore after an override act, and develope
   const body = (name: string) => { const m = new RegExp(`CREATE OR REPLACE FUNCTION public\\.${name}\\([\\s\\S]*?\\$function\\$;`).exec(snapshot); expect(m, name).not.toBeNull(); return m![0]; };
 
   it("each screen name and control that the two sections quote is in the screens", () => {
-    const screens = [read("src", "app", "admin", "AdminActions.tsx"), read("src", "app", "admin", "page.tsx"), read("src", "app", "god", "page.tsx"), read("src", "ui", "Shell.tsx")].join("\n").replaceAll("&apos;", "'");
+    const screens = [read("src", "app", "admin", "AdminActions.tsx"), read("src", "app", "admin", "page.tsx"), read("src", "app", "god", "page.tsx"), read("src", "ui", "Shell.tsx"), read("src", "ui", "DirectionTokens.tsx")].join("\n").replaceAll("&apos;", "'");
     const headings = [guide, read("..", "docs", "guide", "org-admin.md")].join("\n");
     const quoted = [...`${s16}\n${dev}`.matchAll(/"([^"\n]+)"/g)].map((m) => m[1]);
     expect(quoted).toEqual(expect.arrayContaining(["Recovery mode", "Start recovery (read-only)", "Export the override record", "End admission of ...", "Retire ...", "Revoke override right", "Revoke the override right of ...", "Admit this person again", "Grant override right"]));

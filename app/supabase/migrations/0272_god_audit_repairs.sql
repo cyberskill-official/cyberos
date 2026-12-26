@@ -7,7 +7,7 @@
 -- M-3   org_admin_view says which people with no admission hold GOD, and which of them is the organization owner. The owner holds GOD as
 --       owner also when the owner is not admitted.
 -- M-4   The approval state approver_not_admitted: the reader is the approver, but is not admitted now. Until now the state was not_approver.
--- L-3   god_notice_people asks god_reads_record who reads the GOD record.
+-- L-3   god_record_reader() says who reads the whole GOD record in a signed-in session. god_reads_record and god_notice_people ask it.
 -- L-4   A direction token is not_directable while its identity runs unattended, because no person directs such an identity.
 -- L-5   create_pairing_code takes the time of the expiry from pairing_code_expiry().
 -- patch The bodies change by patch, so that a change of another part to the same function stays. Each anchor must be found exactly
@@ -15,7 +15,7 @@
 --
 -- An act can wait for its approval when this migration runs. If its token's identity runs unattended, it can no longer be approved: its
 -- holder, its approver or the organization owner cancels it. No other row changes, apart from the new decisions.
--- Rollback: this part is forward-only. To undo it, a later part patches the bodies back. The decisions stay.
+-- Rollback: this part is forward-only. To undo it, a later part patches the bodies back and drops god_record_reader. The decisions stay.
 
 create function v0272_patch(p_fn text, p_old text, p_new text, p_times integer default 1) returns void
 language plpgsql set search_path = public as $$
@@ -70,7 +70,15 @@ $a$  if not is_admitted(p_actor) then   -- the state approver_not_admitted (0272
   -- during an open window an act not naming core:maintenance is refused, writing nothing and leaving it proposed (DEC-387)$a$);
 
 -- L-3 -------------------------------------------------------------------------------------------------------------------------------
-select v0272_patch('god_notice_people(timestamptz)', $a$is_current_god(u.id, 'session') or is_org_admin(u.id)$a$, 'god_reads_record(u.id)');
+-- A job has no channel, so it calls no function that takes one (ADR-017 point 4). So the rule of the session is a function of its own
+create function god_record_reader(p_user uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select coalesce(is_current_god(p_user, 'session') or is_org_admin(p_user), false)
+$$;
+revoke all on function god_record_reader(uuid) from public, anon, authenticated, service_role;
+select v0272_patch('god_reads_record(uuid, text)', $a$coalesce(is_current_god(p_actor, p_channel) or (p_channel = 'session' and is_org_admin(p_actor)), false)$a$,
+  $a$case when p_channel = 'session' then god_record_reader(p_actor) else coalesce(is_current_god(p_actor, p_channel), false) end$a$);
+select v0272_patch('god_notice_people(timestamptz)', $a$is_current_god(u.id, 'session') or is_org_admin(u.id)$a$, 'god_record_reader(u.id)');
 
 -- L-4 -------------------------------------------------------------------------------------------------------------------------------
 -- not in may_direct: create_direction_token asks may_direct too, and answers god:identity_unattended for such an identity

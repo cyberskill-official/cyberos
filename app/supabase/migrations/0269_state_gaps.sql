@@ -1,5 +1,5 @@
 -- CyberOS SDD - schema v0, part 269: the gaps of the state audit of 2026-12-26 (sdd/records/audit-2026-12-26-state-gaps.md, findings L-4 to L-7 and L-9;
--- DEC-248 clauses 1 to 4). It depends on 0241, 0245, 0250 and 0253. The number is provisional: it is taken as the next free one at merge.
+-- DEC-248 clauses 1 to 4). It depends on 0241, 0245, 0250, 0253 and 0257. The number is provisional: it is taken as the next free one at merge.
 --
 -- patch    The bodies change by patch, so that a change of another part to the same function stays. Each row states
 --          how many times its anchor is in the body. When the number differs, the migration stops and changes nothing.
@@ -59,6 +59,8 @@ select state_gaps_patch('inference_job_view(uuid, uuid)', $a$  select count(*), 
 alter table provider_key_events alter column at set default clock_timestamp();
 alter table decisions alter column decided_at set default clock_timestamp();
 alter table profile_enablements alter column decided_at set default clock_timestamp();
+-- a request that a verdict closes takes the time of the record of the verdict (0257), so it reads that time
+select state_gaps_patch('approval_requests_close_by_decision()', 'closed_at = now()', 'closed_at = new.decided_at');
 -- the time that the answer gives is the time of the event
 select state_gaps_patch('save_provider_key(uuid, uuid, text, text, text, integer, uuid, uuid, text)', $a$ -- a replacement: the old row goes in the same transaction (ADR-010 point 1)
 $a$, $a$ -- a replacement: the old row goes in the same transaction (ADR-010 point 1)

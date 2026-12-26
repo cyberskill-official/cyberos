@@ -127,10 +127,17 @@ describe("L-1: the screen of an unattended act says that the standing statement 
 });
 
 describe("L-3: one function says who reads the GOD record", () => {
-  it("god_notice_people asks god_reads_record", async () => {
-    const [{ d }] = await q<{ d: string }>(`select pg_get_functiondef('god_notice_people(timestamptz)'::regprocedure) as d`);
-    expect(d).toContain("'reads_record', god_reads_record(u.id)"); expect(d).not.toMatch(/is_current_god|is_org_admin/);
-  });
+  it("god_notice_people and god_reads_record ask god_record_reader; the other channels have no owner's read", inTx(async () => {
+    const def = async (f: string) => (await q<{ d: string }>(`select pg_get_functiondef($1::regprocedure) as d`, [f]))[0].d;
+    const d = await def("god_notice_people(timestamptz)"); expect(d).toContain("'reads_record', god_record_reader(u.id)"); expect(d).not.toMatch(/is_current_god|is_org_admin/);
+    expect(await def("god_reads_record(uuid,text)")).toContain("then god_record_reader(p_actor)");
+    const reads = async (who: string | null) => { const out: boolean[] = []; for (const c of ["session", "agent", "cli", null]) out.push(await rpc("god_reads_record", [who, c])); return out; };
+    const x = await person("Person X"); expect(await reads(x)).toEqual([false, false, false, false]); expect(await reads(null)).toEqual([false, false, false, false]);
+    expect(await reads(holder)).toEqual([true, true, false, false]);
+    // the owner without the override right reads in the session only
+    await q(`update org_admins set god_revoked_at = now() where user_id = $1`, [U.stephen]); await q(`update god_holders set effective_to = now() where user_id = $1`, [U.stephen]);
+    expect(await reads(U.stephen)).toEqual([true, false, false, false]);
+  }));
 });
 
 describe("L-4: a direction token does not direct an agent that runs unattended", () => {
@@ -163,7 +170,7 @@ describe("L-5: one function gives the expiry of a pairing code (0269 has the fun
 describe("L-6: the tool text of the cancellation says who cancels what", () => {
   it("names a proposed act, its holder, its approver, and the two cases of the organization owner", () => {
     const t = MODULES.flatMap((m) => m.tools ?? []).find((x) => x.name === "god_act_cancel")!.summary;
-    expect(t).toBe("Cancels a proposed GOD act, for its holder or its approver. The organization owner cancels one only when its direction token is not valid or the holding of its holder changed.");
+    expect(t).toBe("Cancels a proposed GOD act, for its holder or its approver, and for the organization owner only when its direction token is not valid or the holding of its holder changed.");
   });
 });
 
