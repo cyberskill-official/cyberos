@@ -1,12 +1,12 @@
 ---
 id: PLAN-ARCH-001
 title: PLAN-01 detailed architecture proposals (T-PLAN01-01 … 08)
-version: 0.4
-approval: derived, never written here - the Gate 1 verdicts in sdd/records/decisions.md (DEC-039 onward) say whether this exact revision governs; run sdd/tools/status.py. This header is written before hashing and does not change afterwards (C-13; REC-AUDIT-001 F-2). Content unchanged from 0.1 except this header, the title line and, in 0.3, §8's generation contract, isolation and exit conditions for the cloud routes (DEC-227), and in 0.4, §7's pairing, jobs, claim and result lines for a service identity (revision v0.26.2; DEC-366, DEC-367, DEC-368)
+version: 0.5
+approval: derived, never written here - the Gate 1 verdicts in sdd/records/decisions.md (DEC-039 onward) say whether this exact revision governs; run sdd/tools/status.py. This header is written before hashing and does not change afterwards (C-13; REC-AUDIT-001 F-2). Content unchanged from 0.1 except this header, the title line and, in 0.3, §8's generation contract, isolation and exit conditions for the cloud routes (DEC-227), in 0.4, §7's pairing, jobs, claim and result lines for a service identity (revision v0.26.2; DEC-366, DEC-367, DEC-368), and in 0.5, §4's points 3 and 4 and §5's complete project archive (revision v0.49; DEC-618, T-ENT01-07)
 derives_from: SPEC-SDD-001 §§4–11; PLAN-SDD-001 §2, §5; ADR-001, ADR-002, ADR-003; DEC-014, DEC-016, DEC-019–DEC-024; DEC-213, DEC-227; DEC-366, DEC-367, DEC-368 and ADR-016 point 1a (0.4)
 ---
 
-# PLAN-01 detailed architecture proposals v0.4
+# PLAN-01 detailed architecture proposals v0.5
 
 Labels: **B** accepted outcome · **P** proposed · **U** unresolved · **UF** unverified feasibility. Every proposal names at least one alternative. A proposal that would change a B outcome needs a product decision instead.
 
@@ -60,8 +60,8 @@ Error taxonomy is fixed before implementation so direct-request tests (AC-02/03/
 
 1. Client computes SHA-256 and requests an upload intent (`size ≤ 100 MB` proposed limit; MIME allow-list); server returns a **signed upload URL** to a private bucket at `evidence/<projectId>/<sha256>`; Vercel's 4.5 MB function body limit is never on the path.
 2. **Bind:** server verifies the object exists, its size, and recomputes the hash by streaming (bounded by the 800 s function limit — **UF** for the largest allowed size; fallback: verify in the mirror job), then inserts `objects` and `evidence_items`; **copy-on-bind** to Blob `cyberos-blob` at `objects/<sha256>` via `put` with `access: 'private'` (addRandomSuffix off); hourly sweeper lists both sides and repairs.
-3. **Retrieve:** every download goes through `POST /objects/:sha/access`, which re-checks membership and returns a signed URL valid for **60 s**; a removed member cannot obtain new URLs (spec §7 rule).
-4. **Delete:** tombstone only during the pilot.
+3. **Retrieve:** every download goes through `POST /objects/:sha/access`, which re-checks membership and returns a signed URL valid for **60 s**; a removed member cannot obtain new URLs (spec §7 rule). (0.5, revision v0.49) While the module is not entitled, S gets only the files that a complete archive of S names, also of a project that S is not a member of, and for such a project only in the browser session (REQ-ENT-05, REQ-CH-06).
+4. **Delete:** tombstone only during the pilot. (0.5, revision v0.49) A tombstone of the binding ends the access of point 3. One exception: a person whose own complete archive names the report of an independent review as present reads that report also after the tombstone, because the archive has it (T-ENT01-07).
 
 ## 5. Bundle, archive and handoff manifest v1 (T-PLAN01-04, P)
 
@@ -81,6 +81,8 @@ Error taxonomy is fixed before implementation so direct-request tests (AC-02/03/
 }
 ```
 Rules: unknown optional fields preserved on round trip; unknown required extension → read-only with an incompleteness flag; `present:false` attachments listed explicitly; a handoff adds `approvedSource`, `baseRevision`, `boundedScope`, `requiredChecks`, `authorization`, `attempts`, `openFindings`, `patchRef`.
+
+(0.5, revision v0.49) A complete project archive has schemaVersion 1.1.0 (T-ENT01-07). It adds `persons` (the path, the digest and the count of persons.json), `excluded` (each part that is left out, with its reason) and, in the record of a package revision or a draft version, `row` (the other columns of that record, because its file has the content only).
 
 ## 6. Adapter interfaces and pins (T-PLAN01-05, P)
 
