@@ -1,10 +1,10 @@
-# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-636)
+# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-637)
 
 Tài liệu này viết lại các quyết định của dự án bằng ngôn ngữ kinh doanh, để bạn đọc và kiểm tra lại. Bản gốc có hiệu lực là sdd/records/decisions.md. Nếu hai bản khác nhau, bản gốc đúng. Bản này viết theo bản gốc ở commit ee23b8011, với DEC-512 đến DEC-525 thêm sau. Các DEC của các nhánh khác sẽ có số mới và có mục khi các nhánh đó được gộp. Mỗi DEC mới có một mục ở đây (DEC-515). Tài liệu này viết cho Stephen; "bạn" trong tài liệu là Stephen.
 
 Cách đọc: "Quy tắc" thay đổi cách người, agent hoặc sản phẩm hoạt động. "Bảo mật" là một quy tắc thay đổi rủi ro về bí mật, quyền hoặc tài khoản. "Ghi nhận" là kết quả review, phán quyết hoặc sự kiện, không có quy tắc mới. "Kỹ thuật nội bộ" không có ảnh hưởng mà người dùng thấy được. Bạn có thể bỏ qua hai loại sau.
 
-Số lượng: 406 quy tắc, 11 bảo mật, 175 ghi nhận, 44 kỹ thuật nội bộ. 283 mục còn hiệu lực, 226 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
+Số lượng: 407 quy tắc, 11 bảo mật, 175 ghi nhận, 44 kỹ thuật nội bộ. 284 mục còn hiệu lực, 226 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
 
 ## Nên xem lại trước (102 mục)
 
@@ -4595,11 +4595,11 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 - Nếu muốn đổi: Chỉ tính báo cáo trên đúng bản đã duyệt. Lợi: quy tắc đơn giản nhất. Hại: 4 phán quyết có review thật vẫn mang dấu thiếu.
 - Nên xem lại: không
 
-### DEC-633 - Rút hai câu trả lời của đợt GOD đầu; từ nay hỏi từng câu có đánh số
+### DEC-633 - Hai câu trả lời của đợt GOD đầu chọn theo quán tính; từ nay hỏi từng câu có đánh số
 - Loại: Quy tắc
 - Trạng thái: Còn hiệu lực
 - Chuyện gì: Ngày 26/12 lúc 23:15 bạn trả lời hai câu của đợt GOD đầu, rồi lúc 23:36 bạn viết rằng mình chọn theo quán tính, chưa đọc kỹ.
-- Đã quyết: Hai câu trả lời đó bị rút, không thành quyết định. Từ nay câu hỏi về ý nghĩa được đánh số và hỏi từng câu cho đến hết; sau mỗi câu trả lời, các câu sau được tính lại; agent thêm câu khi cần để bạn không sót logic nào. Câu hỏi về giới hạn của ủy quyền vẫn mở; quy tắc của DEC-628 vẫn dùng, bạn chưa xác nhận.
+- Đã quyết: Bạn yêu cầu hỏi lại. Cách đọc của chúng tôi: hai câu trả lời đó không thành quyết định, và Câu 1 đến Câu 3 hỏi lại các ý đó. Từ nay câu hỏi về ý nghĩa được đánh số và hỏi từng câu cho đến hết; sau mỗi câu trả lời, các câu sau được tính lại; agent thêm câu khi cần để bạn không sót logic nào. Câu hỏi về giới hạn của ủy quyền vẫn mở; quy tắc của DEC-628 vẫn dùng, bạn chưa xác nhận.
 - Rủi ro: nhiều lần hỏi hơn, mỗi lần một câu.
 - Nếu muốn đổi: Hỏi theo đợt. Lợi: ít lần hỏi. Hại: dễ chọn theo quán tính.
 - Nên xem lại: không
@@ -4629,4 +4629,13 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 - Đã quyết: Ngày 27/12 lúc 00:07, bạn chọn "Hỏi, việc khác vẫn chạy" (phương án được đề xuất). Lựa chọn về ý nghĩa (đổi quy tắc, quyền của người dùng hay lời hứa với khách) mà bước BA chưa chốt thì người giữ GOD hỏi bạn; việc khác vẫn chạy. Điều bước BA đã chốt thì AI tự làm tới cùng. Văn bản GOD đã duyệt đổi trong một bản sửa đổi sau, có Gate 1.
 - Rủi ro: agent tự phân biệt việc nào là lựa chọn về ý nghĩa; khi phân vân thì hỏi.
 - Nếu muốn đổi: Tự quyết, báo lại. Lợi: không việc nào chờ. Hại: có lúc hệ thống chạy theo ý nghĩa bạn chưa duyệt.
+- Nên xem lại: không
+
+### DEC-637 - Buổi BA xong khi có bản ghi đủ câu
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Chưa văn bản nào nói một buổi BA xong lúc nào, để AI giữ GOD tự làm tiếp.
+- Đã quyết: Ngày 27/12 lúc 00:11, bạn chọn "Có bản ghi đủ câu" (phương án được đề xuất). BA của một việc xong khi hồ sơ có tệp ghi từng câu hỏi như bạn đã thấy, câu trả lời bằng lời bạn, và dòng "không còn câu mở". AI giữ GOD chỉ tự làm trong phần tệp đó nói tới. Điều này hẹp hơn "cấp đủ như đã duyệt" ở Câu 2; văn bản GOD đã duyệt đổi trong một bản sửa đổi sau, có Gate 1.
+- Rủi ro: thêm việc ghi; việc chưa có tệp thì chờ bạn.
+- Nếu muốn đổi: Bạn nói "đủ" là xong. Lợi: bạn tự đóng từng buổi. Hại: thêm một bước của bạn ở mỗi việc.
 - Nên xem lại: không

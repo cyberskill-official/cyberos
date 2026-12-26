@@ -1,6 +1,6 @@
-# Messages and answers of Stephen of 2026-12-26 (evidence for DEC-597 to DEC-636)
+# Messages and answers of Stephen of 2026-12-26 (evidence for DEC-597 to DEC-637)
 
-This file gives Stephen's words exactly as he typed them in the chat of the coordinator session, and the text that he answered, and the questions of twelve AskUserQuestion calls with their options and his answers. Text is verbatim; nothing is translated or shortened.
+This file gives Stephen's words exactly as he typed them in the chat of the coordinator session, and the text that he answered, and the questions of thirteen AskUserQuestion calls with their options and his answers. Text is verbatim; nothing is translated or shortened.
 
 ## Chat message, typed 00:30:22 +07 (17:30:22 UTC on 2026-12-25): DEC-597
 
@@ -496,3 +496,22 @@ Options:
 
 
 Answer: Hỏi, việc khác vẫn chạy (Recommended)
+
+## AskUserQuestion toolu_01WbzUxjjGaofYmjtSN2zUNQ: shown 00:07:40, answered 00:11:52 +07 on 2026-12-27 (17:07:40 and 17:11:52 UTC on 2026-12-26)
+
+### Question (Câu 4): DEC-637
+
+Câu 4. Khi nào một buổi BA được coi là xong, để AI giữ GOD tự làm tiếp?
+Hiện nay: chưa văn bản nào nói BA xong lúc nào. BA là buổi hỏi đáp trước khi làm: agent nêu ngữ cảnh, lựa chọn, khuyến nghị; bạn trả lời. GOD là quyền cao nhất, gạt được mọi quy tắc. Từ 17/12 câu hỏi và câu trả lời được lưu thành tệp; chưa thấy quy tắc nào đòi vậy.
+Ví dụ: hai câu tối 26/12 bạn trả lời "theo quán tính chưa đọc kỹ"; agent đã ghi chúng thành quyết định.
+Lời bạn ở Câu 2 (tự viết) "[...] đã phải qua quá trình BA [...] với tôi rồi nên sau đó hoàn toàn có thể tự làm việc" chưa nói BA xong lúc nào. Bạn chưa nói gì về điểm này.
+Khuyến nghị: lựa chọn đầu, vì ai cũng kiểm lại được (đề xuất của chúng tôi).
+
+Options:
+
+- Có bản ghi đủ câu (Recommended): BA của một việc là xong khi hồ sơ có tệp ghi từng câu hỏi như bạn đã thấy, câu trả lời bằng lời bạn, và dòng "không còn câu mở". AI giữ GOD chỉ tự làm trong phần tệp đó nói tới. Lợi: bạn và agent sau này kiểm lại được. Hại: thêm việc ghi; việc chưa có tệp thì chờ bạn; hẹp hơn "cấp đủ như đã duyệt" ở Câu 2; phải sửa văn bản đã duyệt.
+- Bạn nói "đủ" là xong: Cuối mỗi buổi BA, agent tóm tắt các điều đã quyết và bạn xác nhận "đủ"; chỉ sau đó AI giữ GOD tự làm. Lợi: bạn tự đóng từng buổi, khó sót điểm nào. Hại: thêm một bước của bạn ở mỗi việc; bạn vắng thì việc chờ.
+- Agent tự thấy đủ: BA xong khi agent thấy đã hỏi đủ; không cần hình thức nào. Lợi: nhanh nhất, không thêm việc cho ai. Hại: không ai kiểm được điểm nào đã hỏi; câu trả lời theo quán tính vẫn được tính; AI tự quyết lúc nào thôi hỏi bạn.
+
+
+Answer: Có bản ghi đủ câu (Recommended)
