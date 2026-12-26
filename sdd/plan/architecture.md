@@ -43,7 +43,7 @@ Route handlers under `/api/v1/...`, JSON, session from Supabase Auth cookie; eve
 
 | Operation (spec §6) | Route | Errors |
 |---|---|---|
-| Read content / attachment | `GET /projects/:id/...`, `POST /objects/:sha/access` (short-lived signed URL) | 403 not a member; 404 |
+| Read content / attachment | `GET /projects/:id/...`, `POST /objects/:sha/access` (short-lived signed URL) | 403 not a member; 404; (0.5, revision v0.49) 403 `channel:approval_needs_session` for a paired device of S after the end (REQ-ENT-05) |
 | Admit / appoint / settings | `POST /admin/users`, `POST /projects/:id/approver`, `PATCH /projects/:id/settings` | 403 (S/A checks) |
 | Save draft | `PUT /projects/:id/drafts/:draftId` with `expectedVersion` | 409 conflict returns both versions |
 | Mark ready / declare contributions / record review | `POST /packages/:id/revisions/:rev/ready`, `.../contributions`, `.../reviews` | 412 stale subject; 422 unresolved attribution |
@@ -51,7 +51,7 @@ Route handlers under `/api/v1/...`, JSON, session from Supabase Auth cookie; eve
 | Pause/resume; progress | `POST /packages/:id/authorization`, `POST /tasks/:id/progress` | 403 |
 | Submit delivery / assess / find | `POST /deliveries`, `POST /deliveries/:id/assessments`, `.../findings` | 422 version mismatch |
 | Gate 2 accept | `POST /deliveries/:id/accept` | 403; 412 superseded; 422 unmet criteria / blocking finding / review required / proof missing |
-| Export bundle / archive / projection | `POST /exports` (kind, scope) | 403 archive needs current approver |
+| Export bundle / archive / projection | `POST /exports` (kind, scope) | 403 archive needs current approver; (0.5, revision v0.49) 403 `channel:approval_needs_session` for a paired device of S after the end (REQ-ENT-05) |
 | Inference request / job endpoints | `POST /inference/requests`; connector: `POST /connector/claim`, `POST /connector/jobs/:id/result` | 402 cap (USD 0 → any paid profile refused); 423 profile unavailable; 409 stale draft |
 
 Error taxonomy is fixed before implementation so direct-request tests (AC-02/03/18) assert exact codes.
@@ -61,7 +61,7 @@ Error taxonomy is fixed before implementation so direct-request tests (AC-02/03/
 1. Client computes SHA-256 and requests an upload intent (`size ≤ 100 MB` proposed limit; MIME allow-list); server returns a **signed upload URL** to a private bucket at `evidence/<projectId>/<sha256>`; Vercel's 4.5 MB function body limit is never on the path.
 2. **Bind:** server verifies the object exists, its size, and recomputes the hash by streaming (bounded by the 800 s function limit — **UF** for the largest allowed size; fallback: verify in the mirror job), then inserts `objects` and `evidence_items`; **copy-on-bind** to Blob `cyberos-blob` at `objects/<sha256>` via `put` with `access: 'private'` (addRandomSuffix off); hourly sweeper lists both sides and repairs.
 3. **Retrieve:** every download goes through `POST /objects/:sha/access`, which re-checks membership and returns a signed URL valid for **60 s**; a removed member cannot obtain new URLs (spec §7 rule). (0.5, revision v0.49) While the module is not entitled, S gets only the files that a complete archive of S names, also of a project that S is not a member of, and for such a project only in the browser session (REQ-ENT-05, REQ-CH-06).
-4. **Delete:** tombstone only during the pilot. (0.5, revision v0.49) A tombstone of the binding ends the access of point 3. One exception: a person whose own complete archive names the report of an independent review as present reads that report also after the tombstone, because the archive has it (T-ENT01-07).
+4. **Delete:** tombstone only during the pilot. (0.5, revision v0.49) When no binding of the file in the project is live, the access of point 3 ends. One exception: a person whose own complete archive names the report of an independent review as present reads that report also after the tombstone, because the archive has it (T-ENT01-07).
 
 ## 5. Bundle, archive and handoff manifest v1 (T-PLAN01-04, P)
 
