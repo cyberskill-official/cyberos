@@ -1,6 +1,6 @@
-# Messages and answers of Stephen of 2026-12-26 (evidence for DEC-597 to DEC-657)
+# Messages and answers of Stephen of 2026-12-26 (evidence for DEC-597 to DEC-670)
 
-This file gives Stephen's words exactly as he typed them in the chat of the coordinator session, and the text that he answered, and the questions of thirty-three AskUserQuestion calls with their options and his answers. Text is verbatim; nothing is translated or shortened.
+This file gives Stephen's words exactly as he typed them in the chat of the coordinator session, and the text that he answered, and the questions of forty-six AskUserQuestion calls with their options and his answers. Text is verbatim; nothing is translated or shortened.
 
 ## Chat message, typed 00:30:22 +07 (17:30:22 UTC on 2026-12-25): DEC-597
 
@@ -908,3 +908,248 @@ Options:
 
 
 Answer: Không nạp hồ sơ cũ (Recommended)
+
+## AskUserQuestion toolu_01QojErsbcTk73iSqsJFfKb2: shown 01:50:30, answered 01:51:16 +07 on 2026-12-27 (18:50:30 and 18:51:16 UTC on 2026-12-26)
+
+### Question (Câu 18d): DEC-658
+
+Câu 18d. Lần cắt diễn ra ngay khi bạn duyệt bản chuẩn, hay sau các Gate 2 (nghiệm thu) còn mở của SDD?
+Hiện nay: 15 gói việc của SDD đã được duyệt và chưa nghiệm thu (đếm 27/12 từ công cụ trạng thái). Chúng được xây theo văn bản hiện nay; bằng chứng của chúng (báo cáo thử, review) là các tệp hồ sơ.
+Ví dụ: cắt ngay thì một gói đang chờ được nghiệm thu theo bản chuẩn, là văn bản nó không được xây theo; cần một lần so lại.
+Lời ở Câu 18 (tự viết) "[...] sau khi tôi đã trả lời tất cả các câu hỏi từ bạn [...]" ủng hộ lựa chọn đầu (cách đọc của chúng tôi).
+Khuyến nghị: lựa chọn đầu, vì đó là lời bạn (cách đọc của chúng tôi); mỗi gói đang chờ cần một lần so lại.
+
+Options:
+
+- Ngay khi duyệt bản chuẩn (Recommended): Cắt khi bạn duyệt bản chuẩn. Tệp bằng chứng của các gói đang chờ ở lại tới Gate 2 của chúng; một review so mỗi gói với bản chuẩn. Lợi: các Gate 2 còn lại và bản đầu dựa trên bản chuẩn. Hại: thêm một review cho mỗi gói đang chờ; việc đang làm dở phải gộp xong trước lần cắt; vài tệp cũ còn nằm lại một thời gian.
+- Sau Gate 2 cuối của SDD: Làm xong và nghiệm thu SDD theo hồ sơ hiện nay, rồi mới cắt. Lợi: không so lại gói nào. Hại: bản chuẩn muộn hơn; trong lúc chờ, văn bản cũ và các mâu thuẫn của nó vẫn điều khiển việc xây.
+
+
+Answer: Ngay khi duyệt bản chuẩn (Recommended)
+
+## AskUserQuestion toolu_01WDZvRHQWhXzQ1YWYwpMxAj: shown 01:51:31, answered 01:53:31 +07 on 2026-12-27 (18:51:31 and 18:53:31 UTC on 2026-12-26)
+
+### Question (Câu 18e): DEC-659
+
+Câu 18e. Sau lần cắt, một thay đổi ý định của bạn được ghi thế nào?
+Hiện nay: sổ quyết định chỉ thêm dòng, không xóa: hơn 630 dòng trong ba tháng. Văn bản thêm câu mới mà không bỏ câu cũ, nên có đoạn nêu một quy tắc, hủy nó, rồi hủy lời hủy. Giữ cách này thì sau một năm lại phải quét.
+Ví dụ: một agent đọc câu đầu của một điều khoản và làm theo một quy tắc đã bị thay ở câu thứ ba.
+Lời ở Câu 18 (tự viết) "[...] để tránh việc sau này sửa lại phải quét tất cả những lần thay đổi ý định [...]" ủng hộ lựa chọn đầu (cách đọc của chúng tôi).
+Khuyến nghị: lựa chọn đầu, vì nó giữ đúng lý do bạn nêu (cách đọc của chúng tôi); lý do của một thay đổi cũ khó tìm hơn.
+
+Options:
+
+- Chỉ nêu quy tắc hiện tại (Recommended): Mỗi thay đổi sửa thẳng câu trong bản chuẩn và xóa câu cũ. Một nhật ký ngắn ghi: ai đổi gì, khi nào, theo câu trả lời nào của bạn; git giữ bản cũ. Lợi: văn bản luôn là một bản chuẩn; không phải quét. Hại: muốn biết vì sao một quy tắc từng khác thì phải xem nhật ký; phải sửa hiến chương và công cụ kiểm "chỉ thêm dòng".
+- Cắt lại ở mỗi bản phát hành: Giữ sổ chỉ thêm dòng; ở mỗi bản phát hành gộp nó vào bản chuẩn rồi xóa. Lợi: giữa hai bản vẫn có đủ dấu vết. Hại: giữa hai lần cắt lịch sử lại dồn; mỗi lần cắt là một việc lớn và cần bạn duyệt lại.
+- Giữ sổ chỉ thêm dòng: Như hiện nay. Lợi: không sửa công cụ; mọi dấu vết còn trong kho mã. Hại: đúng vấn đề bạn nêu ở Câu 18 quay lại.
+
+
+Answer: Chỉ nêu quy tắc hiện tại (Recommended)
+
+## AskUserQuestion toolu_01UFsBVELF9EnoTGGsixDevz: shown 01:53:45, answered 01:54:15 +07 on 2026-12-27 (18:53:45 and 18:54:15 UTC on 2026-12-26)
+
+### Question (Câu 18f): DEC-660
+
+Câu 18f. 274 bước thay đổi cấu trúc dữ liệu có gộp thành một cấu trúc khởi đầu không?
+Hiện nay: cấu trúc dữ liệu của sản phẩm là kết quả của 274 bước nối nhau; mỗi bản cài mới chạy cả 274 bước. Chưa khách nào có bản cài. Hai cơ sở dữ liệu của CyberSkill chỉ chứa dữ liệu thử.
+Ví dụ: sau bản đầu, mỗi bước là một phần của bản cài ở khách và không gộp được nữa.
+Lời ở Câu 18 (tự viết) "[...] chỉ giữ lại bản chuẩn/duy nhất hiện tại [...] vì hiện tại vẫn chưa phát hành phiên bản đầu tiên" nói về hồ sơ (cách đọc của chúng tôi). Bạn chưa nói gì về điểm này.
+Khuyến nghị: lựa chọn đầu, vì đây là lần cuối việc gộp còn rẻ (đề xuất của chúng tôi); hai cơ sở dữ liệu phải dựng lại.
+
+Options:
+
+- Gộp trước bản đầu (Recommended): Một cấu trúc khởi đầu thay 274 bước; một phép so sánh chứng minh kết quả giống hệt. Lợi: bản cài của khách chạy một bước; không ai phải đọc 274 bước. Hại: hai cơ sở dữ liệu của CyberSkill phải dựng lại, và bạn tự đẩy cơ sở dữ liệu chính; các phép thử dẫn số bước phải sửa; nếu so sánh sót, một khác biệt nhỏ lọt vào bản đầu.
+- Giữ 274 bước: Không gộp. Lợi: không rủi ro khác biệt; không dựng lại gì. Hại: lịch sử của cấu trúc dữ liệu đi theo sản phẩm mãi; khách cài lâu hơn; các bước dẫn tới quyết định đã rời kho mã.
+
+
+Answer: Gộp trước bản đầu (Recommended)
+
+## AskUserQuestion toolu_014Vmsxu7QfUhEH7ZAj5YR5N: shown 01:54:33, answered 01:56:01 +07 on 2026-12-27 (18:54:33 and 18:56:01 UTC on 2026-12-26)
+
+### Question (Câu 19): DEC-661
+
+Câu 19. Trước khi viết bản chuẩn, có so quy tắc của sản phẩm với mã đã xây không?
+Hiện nay: bản chuẩn sẽ được viết từ các văn bản và các câu trả lời của bạn. Lần rà soát này chưa đọc mã của sản phẩm. Sau lần cắt, hồ sơ giải thích vì sao mã khác văn bản rời kho mã (Câu 18b).
+Ví dụ: văn bản nói một việc cần người duyệt, mã lại cho qua; bản chuẩn chép câu đó, và khách đọc một điều sản phẩm không làm.
+Lời bạn 26/12 (qua lời chuyển) "[...] (tôi có sót gì thì gợi ý nhé) [...]" ủng hộ hai lựa chọn đầu (cách đọc của chúng tôi).
+Khuyến nghị: lựa chọn đầu, vì nó soát chỗ sai gây hại nhất mà bản chuẩn không chờ lâu (đề xuất của chúng tôi).
+
+Options:
+
+- So phần quyền và bảo mật (Recommended): So với mã các quy tắc về ai được làm gì: quyền cao nhất, phán quyết, lời duyệt, truy cập dữ liệu, khóa. Phần còn lại dựa vào các phép thử đã có. Lợi: chỗ sai gây hại nhất được tìm trước khi bản chuẩn có hiệu lực. Hại: phần còn lại có thể còn chỗ văn bản khác mã; thêm vài phiên agent và có thể thêm câu hỏi cho bạn.
+- So toàn bộ: So từng quy tắc của sản phẩm với mã. Lợi: rộng nhất; tìm được mọi chỗ sản phẩm làm khác điều bạn đã duyệt. Hại: việc lớn nhất (khoảng 1,7 MB quy tắc so với toàn bộ mã), nhiều phiên agent và nhiều câu hỏi; trùng một phần với các lần soát mã đã có; bản chuẩn chờ lâu hơn.
+- Không so: Bản chuẩn viết từ văn bản và câu trả lời của bạn; mã được so dần ở từng lần nghiệm thu sau. Lợi: bản chuẩn có sớm nhất. Hại: bản chuẩn có thể nêu điều sản phẩm không làm; sau lần cắt, lý do của một chỗ khác nhau khó tìm hơn.
+
+
+Answer: So phần quyền và bảo mật (Recommended)
+
+## AskUserQuestion toolu_01Q4fGkmpdVQZSKBznhedq4a: shown 01:56:52, answered 01:58:53 +07 on 2026-12-27 (18:56:52 and 18:58:53 UTC on 2026-12-26)
+
+### Question (Câu 20): DEC-662
+
+Câu 20. Ở kho chứa các bước kiểm tra, ai được gộp mà không cần người duyệt?
+Hiện nay: kho .github quyết định mọi bước kiểm tra của cyberos. Theo hồ sơ 11/12, ở đó bạn, mọi chủ tổ chức và mọi quản trị kho có đường tắt: gộp hay đẩy thẳng, không cần ai duyệt. Trước lần cấp GOD (quyền cao nhất), tài khoản AI thành chủ tổ chức nên cũng có; bản đã duyệt cấm nó dùng, chỉ bằng quy tắc.
+Ví dụ: một AI giữ GOD bị dẫn sai gỡ bước kiểm tra; mọi thay đổi sau đó qua.
+Bốn lựa chọn 10 và 11/12 của bạn (qua lời chuyển), có "D: không giới hạn", ủng hộ lựa chọn thứ hai (cách đọc của chúng tôi).
+Khuyến nghị: lựa chọn đầu, vì người vẫn giữ đường tắt, còn AI phải sửa cài đặt mới dùng được (đề xuất của chúng tôi).
+
+Options:
+
+- Người giữ, AI thì không (Recommended): Đường tắt ghi theo tên: bạn và các chủ là người; bỏ hai vai trò, nên AI không có. Lợi: giữ ý bốn lựa chọn của bạn; máy chặn AI gộp qua đường tắt. Hại: đổi một phần lựa chọn 10/12; bạn thêm tên khi có chủ mới; một chủ là người bị chiếm vẫn gỡ được bước kiểm tra; chủ nào, kể cả AI, cũng sửa lại được danh sách, nên đây là rào chắn sơ suất.
+- Giữ như bạn đã chọn: Bạn, mọi chủ tổ chức và mọi quản trị kho giữ đường tắt, không thời hạn. Lợi: đúng bốn lựa chọn của bạn; khi bạn vắng, một chủ khác sửa gấp được. Hại: mỗi tài khoản chủ (nay thêm một, sau này cả AI giữ GOD) bị chiếm hay dẫn sai thì gỡ được bước kiểm tra của cyberos; từ 12/12 chưa ai đọc báo cáo tháng; cảnh báo tự động chưa chạy khi kho công khai.
+- Chỉ tài khoản của bạn: Chỉ tài khoản của riêng bạn giữ đường tắt, và chỉ qua yêu cầu gộp. Lợi: tài khoản bị chiếm của một chủ khác không tự gộp được; chỉ một tài khoản phải giữ thật kỹ. Hại: đảo bốn lựa chọn ngày 10 và 11/12; khi bạn vắng không ai sửa gấp được; một chủ tổ chức vẫn tự thêm lại mình được, nên đây là rào chắn sơ suất, không phải khóa cứng.
+- Không ai có đường tắt: Gỡ mọi đường tắt, kể cả của bạn. Lợi: mọi thay đổi vào bước kiểm tra đều qua kiểm tra và một người duyệt khác. Hại: đảo bốn lựa chọn đó; thay đổi của bạn cần một người giữ mã khác duyệt; nếu chính bước kiểm tra hỏng và chặn mọi thay đổi, không ai sửa nhanh được.
+
+
+Answer: Người giữ, AI thì không (Recommended)
+
+## AskUserQuestion toolu_01HQVD67nTWVw52dFU2b9tzB: shown 01:59:14, answered 02:00:09 +07 on 2026-12-27 (18:59:14 and 19:00:09 UTC on 2026-12-26)
+
+### Question (Câu 21): DEC-663
+
+Câu 21. Tài khoản quản trị có được bỏ qua bước bạn duyệt một bản phát hành không?
+Hiện nay: 23/12 bạn bật bước duyệt: mỗi bản chờ một người duyệt. Cài đặt vẫn cho quản trị bỏ qua bước đó (đọc 27/12 lúc 00:35); chưa quyết định nào nói về nó. Mọi chủ tổ chức là quản trị.
+Ví dụ: trước lần cấp GOD (quyền cao nhất), tài khoản agent thành chủ tổ chức. Quy tắc bắt AI giữ GOD hỏi bạn trước mỗi bản phát hành, nhưng cài đặt cho nó bỏ qua.
+Lựa chọn 23/12 "Bật thêm" (theo khuyến nghị) và Câu 11 (phát hành vẫn chờ bạn) ủng hộ lựa chọn đầu (cách đọc của chúng tôi).
+Khuyến nghị: lựa chọn đầu, vì bước duyệt chỉ có nghĩa khi không ai bỏ qua được (đề xuất của chúng tôi); khi bạn vắng, không bản nào phát hành.
+
+Options:
+
+- Tắt quyền bỏ qua (Recommended): Bạn tắt cài đặt cho quản trị bỏ qua, ở bản phát hành của sản phẩm và của bộ công cụ. Lợi: mỗi bản phát hành luôn chờ bạn duyệt, kể cả với một chủ khác hay AI giữ GOD. Hại: khi bạn vắng, không ai phát hành được, kể cả bản vá bảo mật hứa trong 7 ngày; một chủ tổ chức vẫn bật lại cài đặt được, nên đây là rào chắn sơ suất; hai thao tác cài đặt.
+- Giữ, ghi là rủi ro: Quản trị vẫn bỏ qua được; hồ sơ ghi đây là rủi ro bạn chấp nhận. Lợi: khi bạn vắng, một chủ khác phát hành được bản vá gấp; không thao tác nào. Hại: một tài khoản chủ bị chiếm, hay một AI giữ GOD bị dẫn sai, phát hành được bản mà khách sẽ cài, không qua bạn.
+- Thêm người duyệt thứ hai: Tắt quyền bỏ qua và thêm một người thứ hai vào danh sách duyệt phát hành. Lợi: không ai bỏ qua được, mà khi bạn vắng vẫn có người duyệt. Hại: bạn phải chọn và tin một người; người đó duyệt được bản phát hành mà bạn không thấy trước; ở Câu 11 bạn không chọn một người thứ hai.
+
+
+Answer: Tắt quyền bỏ qua (Recommended)
+
+## AskUserQuestion toolu_01MxBw98LgFqPuSUS2CHWAKM: shown 02:00:31, answered 02:03:42 +07 on 2026-12-27 (19:00:31 and 19:03:42 UTC on 2026-12-26)
+
+### Question (Câu 22): DEC-664
+
+Câu 22. Kho mã cyberos chuyển sang riêng tư lúc nào?
+Hiện nay: kho công khai (đọc 27/12), không có giấy phép (ghi 24/12): ai cũng chép được mã sản phẩm sẽ bán, sổ quyết định và khoảng 280 tệp có địa chỉ email. Bản đã duyệt đòi kho riêng tư trước lần cấp GOD (quyền cao nhất) cho AI; chưa có mốc khác. 11 điểm cần kiểm trước chưa ai kiểm.
+Ví dụ: một đối thủ chép toàn bộ mã khi kho còn mở; không lấy lại được.
+Lời 8/10 "CyberOS is not open source [...]" và lời 25/12 "[...] tôi sẽ chuyển nó về private sau" (đều tự viết) ủng hộ hai lựa chọn đầu (cách đọc của chúng tôi).
+Khuyến nghị: lựa chọn đầu, vì mỗi ngày công khai là thêm một ngày mã bị chép được (đề xuất của chúng tôi); có thể tốn phí.
+
+Options:
+
+- Ngay sau khi kiểm (Recommended): Một agent kiểm 11 điểm, báo bạn chi phí và những gì sẽ ngừng chạy; rồi bạn chuyển kho sang riêng tư. Lợi: người ngoài thôi đọc được mã, sổ quyết định và tên người; cảnh báo tự động bắt đầu chạy. Hại: có thể phải trả phí chạy kiểm tra hoặc nâng gói GitHub (chưa biết trước khi kiểm); những gì đã bị chép không lấy lại được.
+- Ngay trước lần cấp GOD: Giữ như bản đã duyệt: kho chỉ cần riêng tư trước lần cấp GOD cho AI; không mốc nào khác. Lợi: không thêm việc lúc này. Hại: tới lúc đó mã, sổ quyết định và các tệp có địa chỉ email vẫn mở; cảnh báo tự động vẫn không chạy; nếu lần cấp lùi lại thì kho mở không thời hạn.
+- Công khai có chủ đích: Giữ công khai: thêm giấy phép cấm người ngoài dùng lại mã, và quy tắc về điều hồ sơ được ghi. Lợi: không phí mới; khách đọc được cách CyberSkill làm việc. Hại: trái lời 8/10 và 25/12; đối thủ đọc được mọi mã và quyết định; giấy phép cần luật sư; phải sửa bản đã duyệt, vì cảnh báo đòi trước lần cấp GOD không chạy ở kho công khai.
+
+
+Answer: Vì hiện tôi chưa muốn chuyển thành riêng tư vì sẽ tốn rát nhiều chi phí chạy CI/CD, và các tính năng dự định bán cũng chưa xây
+
+## AskUserQuestion toolu_01BCirpSCodg3snEfvozXcQA: shown 02:04:07, answered 02:05:58 +07 on 2026-12-27 (19:04:07 and 19:05:58 UTC on 2026-12-26)
+
+### Question (Câu 23): DEC-665
+
+Câu 23. Có chặn bằng máy việc phiên agent dùng tài khoản GitHub của riêng bạn không?
+Hiện nay: khóa và đăng nhập của tài khoản đó nằm sẵn trên máy bạn, không mật khẩu (ghi 8/12); chỉ quy tắc agent tự giữ ngăn lại. Việc dành riêng cho bạn, kể cả khi AI giữ GOD (quyền cao nhất), được kiểm bằng lời duyệt của tài khoản này.
+Ví dụ: một phiên agent bị dẫn sai duyệt dưới tên bạn; hồ sơ ghi là bạn.
+Lời 8/12 (qua lời chuyển) "mỗi lần push hỏi passphase thì hơi phiền [...]" và lựa chọn nhận rủi ro (theo khuyến nghị, không chọn chạm vân tay) ủng hộ lựa chọn cuối (cách đọc của chúng tôi).
+Khuyến nghị: lựa chọn đầu, vì lời duyệt chỉ có giá trị khi agent không tự tạo ra được (đề xuất của chúng tôi).
+
+Options:
+
+- Chạm tay mỗi lần dùng (Recommended): Khóa của bạn chuyển vào chip bảo mật của máy, mỗi lần dùng cần một chạm vân tay; đăng nhập sẵn ở dòng lệnh được gỡ, bạn duyệt trên trình duyệt. Lợi: không phiên agent nào tự đẩy mã hay tự duyệt dưới tên bạn. Hại: ngày 8/12 bạn đã không chọn đúng cách này; thêm một chạm ở mỗi lần đẩy, ở mọi dự án trên máy; cài đặt một lần trên máy.
+- Tách nơi agent chạy: Các phiên agent chạy trong một tài khoản người dùng khác trên máy, nơi chỉ có khóa của agent. Lợi: agent không chạm được tài khoản GitHub của bạn; bạn không thêm thao tác khi đẩy mã. Hại: đảo lựa chọn 8/12; cài đặt nhiều hơn; bạn đổi cách mở và theo dõi các phiên agent; công cụ của agent phải cài lại.
+- Giữ như hiện nay: Giữ lựa chọn 8/12. Lợi: không đổi gì trong cách bạn làm việc. Hại: mọi lời duyệt, lần gộp và dòng hồ sơ mang tên bạn đều có thể do một phiên agent bị dẫn sai tạo ra, và hồ sơ không phân biệt được; sau lần cấp GOD, các việc dành riêng cho bạn chỉ còn lớp bảo vệ này.
+
+
+Answer: Chạm tay mỗi lần dùng (Recommended)
+
+## AskUserQuestion toolu_01Snv557H3h2jyC6fvRDQzJB: shown 02:06:20, answered 02:07:44 +07 on 2026-12-27 (19:06:20 and 19:07:44 UTC on 2026-12-26)
+
+### Question (Câu 24): DEC-666
+
+Câu 24. Bước kiểm tra có chặn một thay đổi mã của agent khi chưa có bài review độc lập không?
+Hiện nay: thay đổi thường của agent (chỉ mã ứng dụng) tự gộp khi các kiểm tra tự động qua; bạn không duyệt. Quy tắc đòi một bài review độc lập trước khi gộp, nhưng không công cụ nào kiểm bài đó có thật hay không.
+Ví dụ: một phiên agent vội gộp thay đổi vào mã đăng nhập, không có review; mọi kiểm tra vẫn xanh; khách nhận mã đó ở bản sau.
+Ngày 7/12 bạn (qua lời chuyển) chấp nhận rủi ro là GitHub không bắt buộc bài review: ủng hộ lựa chọn thứ hai (cách đọc của chúng tôi).
+Khuyến nghị: lựa chọn đầu, vì khi bạn làm một mình, bài review đứng thay người thứ hai (đề xuất của chúng tôi); cần đổi công cụ.
+
+Options:
+
+- Có, máy kiểm (Recommended): Bước kiểm tra chặn thay đổi mã của agent khi chưa có bài review độc lập cho đúng bản cuối. Lợi: không mã nào vào sản phẩm mà thiếu review. Hại: ngày 7/12 bạn đã không chọn đúng cách này; bài review do chính tài khoản agent đăng, nên chặn được sự quên, không chặn bài giả cố ý; thay đổi công cụ này là thay đổi nguy hiểm, cần lời duyệt.
+- Không, giữ là lời hứa: Giữ như bạn chấp nhận 7/12: bài review là kỷ luật của agent. Lợi: không đổi công cụ; gộp nhanh nhất. Hại: một phiên agent vội hay bị dẫn sai gộp được mã chưa ai review, mọi kiểm tra vẫn xanh; bạn chỉ thấy nếu tự mở thay đổi đó.
+
+
+Answer: Có, máy kiểm (Recommended)
+
+## AskUserQuestion toolu_011VDMkhChEjNcxZUKdcQDwS: shown 02:08:28, answered 02:10:04 +07 on 2026-12-27 (19:08:28 and 19:10:04 UTC on 2026-12-26)
+
+### Question (Câu 25): DEC-667
+
+Câu 25. Phần việc ai/ của một kỹ sư, chờ bạn review từ tháng 10, đi đâu?
+Hiện nay: ngày 12/10 bạn chọn (theo khuyến nghị): ai/ là thử nghiệm ngoài quy trình, chuyển sang kho riêng, không gộp vào cyberos. Ngày 13/10 bạn hoãn việc chuyển tới khi review xong. Từ đó năm yêu cầu gộp (khoảng 36.000 dòng) còn mở, và kỹ sư đó giữ quyền ghi vào cyberos để chờ.
+Ví dụ: tài khoản của kỹ sư đó, nếu bị chiếm, đẩy được nhánh vào kho của sản phẩm.
+Lời 13/10 (tự viết) "[...] skip it now i'll review his work later" ủng hộ lựa chọn thứ hai (cách đọc của chúng tôi).
+Khuyến nghị: lựa chọn đầu, vì nó làm xong điều bạn chọn 12/10 mà không bỏ việc review (đề xuất của chúng tôi); nó đổi thứ tự bạn nói 13/10.
+
+Options:
+
+- Chuyển ngay, review sau (Recommended): Phần ai/ chuyển ngay sang kho riêng của nó; năm yêu cầu gộp ở cyberos đóng lại kèm đường dẫn; quyền ghi của kỹ sư đó ở cyberos hết; bạn review ở kho mới khi có lúc. Lợi: không còn quyền ghi nào treo trên kho sản phẩm; phần việc còn nguyên. Hại: đổi thứ tự bạn nói 13/10 (review rồi mới chuyển); bạn tạo một kho mới.
+- Chờ bạn review: Giữ như lời 13/10: ai/ ở lại cyberos và kỹ sư đó giữ quyền ghi tới khi bạn review xong. Lợi: đúng lời bạn; không tạo kho mới lúc này. Hại: một quyền ghi tiếp tục mở trên kho sản phẩm; khoảng 36.000 dòng chờ thêm, không có mốc; việc review là việc của riêng bạn.
+- Đóng, không chuyển: Đóng năm yêu cầu gộp và bỏ quyền ghi của kỹ sư đó; các nhánh ở lại cyberos như bản lưu. Lợi: gọn nhất, không kho mới, không review. Hại: trái lựa chọn 12/10 (chuyển sang kho riêng) và lời 13/10 (bạn sẽ review); công sức của kỹ sư đó không có nơi tiếp tục.
+
+
+Answer: kỹ sư đó đã nghỉ việc, và các phần việc đó cũng không dùng lại được
+
+## AskUserQuestion toolu_01BrJYTmvytn217PmrQkwaNA: shown 02:11:34, answered 02:12:45 +07 on 2026-12-27 (19:11:34 and 19:12:45 UTC on 2026-12-26)
+
+### Question (Câu 26): DEC-668
+
+Câu 26. Ở kho cyberos, ngoài bạn và tài khoản agent, ai được giữ quyền ghi?
+Hiện nay: quy tắc cũ cấm tài khoản khác ghi "cho tới khi" một điều kiện đạt; nó đạt ngày 16/10, và từ đó chưa quyết định nào nói quy tắc tiếp theo. Lần đọc 27/12: năm tài khoản đẩy được mã (bốn quản trị, một quyền ghi), tính cả bạn và tài khoản agent.
+Ví dụ: một kỹ sư mới vào nhóm; hồ sơ không nói người đó có được quyền ghi không.
+Lời 7/10 (tự viết) "[...] everyone else [...] have to make change via PR and need other human approval [...]" ủng hộ hai lựa chọn đầu (cách đọc của chúng tôi).
+Khuyến nghị: lựa chọn đầu, vì mỗi quyền ghi thêm là một tài khoản phải bảo vệ (đề xuất của chúng tôi); kỹ sư mới chờ bạn nêu tên.
+
+Options:
+
+- Chỉ người bạn nêu tên (Recommended): Chỉ tài khoản agent và người bạn nêu tên trong một dòng quyết định được ghi; mỗi thay đổi của họ vẫn cần người khác duyệt; thành viên khác chỉ đọc và phân loại. Lợi: ít tài khoản phải bảo vệ. Hại: chủ tổ chức chưa nêu tên vẫn có quyền quản trị theo vai trò; kỹ sư muốn góp vào cyberos phải chờ bạn nêu tên; thêm một dòng quyết định cho mỗi người.
+- Mở cho kỹ sư, qua duyệt: Điều kiện cũ đã đạt, nên kỹ sư trong nhóm nhận quyền ghi; mỗi thay đổi của họ vẫn cần một người khác duyệt. Lợi: nhóm góp mã được ngay. Hại: nhiều tài khoản phải bảo vệ hơn trên kho sản phẩm; hiện bạn làm việc một mình với agent, nên người duyệt thứ hai thường là bạn.
+- Không ai khác: Chỉ bạn và tài khoản agent ghi; quy tắc tạm thành lâu dài. Lợi: ít tài khoản nhất. Hại: mọi đóng góp của người khác phải đi qua bạn hoặc agent, khác lời bạn 7/10; các chủ tổ chức vẫn có quyền quản trị theo vai trò, nên quy tắc không đúng hẳn với cài đặt.
+
+
+Answer: Chỉ người bạn nêu tên (Recommended)
+
+## AskUserQuestion toolu_01QGiJsJ2aCTCtGuvJfAv3Gv: shown 02:13:18, answered 02:13:50 +07 on 2026-12-27 (19:13:18 and 19:13:50 UTC on 2026-12-26)
+
+### Question (Câu 27): DEC-669
+
+Câu 27. Các ứng dụng bên ngoài gắn vào tổ chức GitHub: trạng thái 26/12 đã là kết quả cuối chưa?
+Hiện nay: lúc 01:11 ngày 26/12 bạn chọn: mỗi ứng dụng chỉ vào các kho nó dùng, ứng dụng không ai dùng thì gỡ. Bạn gỡ từ 23 còn 7 mục. Lần đọc 12:14: bốn ứng dụng vẫn vào được mọi kho, kể cả kho tạo sau; một mục không có tên. Agent ghi: bạn chấp nhận, việc đóng.
+Ví dụ: khóa của một trong bốn ứng dụng bị lộ; kẻ lấy được vào mọi kho.
+Lời 26/12 (tự viết) "tôi nghĩ vầy là ổn" ủng hộ lựa chọn thứ hai; lựa chọn lúc 01:11 (theo khuyến nghị) ủng hộ lựa chọn thứ ba (cách đọc của chúng tôi).
+Khuyến nghị: lựa chọn đầu, vì giữ lời "ổn" của bạn và chỉ thêm một lần xem mục không tên (đề xuất của chúng tôi).
+
+Options:
+
+- Ổn, và xem mục không tên (Recommended): Xác nhận cách đọc của agent cho sáu ứng dụng có tên. Riêng mục không tên: bạn mở trang cài đặt một lần, xem nó là gì; nếu không ai nhận thì gỡ. Lợi: không còn mục nào mà không ai biết nó làm được gì. Hại: bạn mất vài phút; bốn ứng dụng vẫn vào được mọi kho, kể cả kho mới; khác lựa chọn lúc 01:11.
+- Ổn, đúng như agent đọc: Xác nhận nguyên cách đọc: bảy mục giữ như lần đọc 12:14, việc đóng. Lợi: không thêm việc. Hại: một mục không tên tiếp tục gắn vào tổ chức mà không ai biết quyền của nó; bốn ứng dụng vẫn vào được mọi kho; khác lựa chọn lúc 01:11.
+- Chưa xong, thu hẹp tiếp: Cách đọc của agent không đúng ý bạn: làm tiếp lựa chọn lúc 01:11. Bốn ứng dụng được thu về các kho chúng dùng, và mục không tên được tìm ra hoặc gỡ. Lợi: một khóa ứng dụng bị lộ chỉ chạm được vài kho. Hại: thêm thao tác cài đặt của bạn; một ứng dụng bị thu hẹp có thể ngừng chạy ở kho chưa được chọn, tới khi bạn thêm kho đó.
+
+
+Answer: Ổn, và xem mục không tên (Recommended)
+
+## AskUserQuestion toolu_01W4oxQihe8FBz94gMSYzFLr: shown 02:14:17, answered 02:16:42 +07 on 2026-12-27 (19:14:17 and 19:16:42 UTC on 2026-12-26)
+
+### Question (Câu 28): DEC-670
+
+Câu 28. Thay đổi cài đặt nào trên GitHub, Supabase và Vercel cần một dòng ghi trước khi làm?
+Hiện nay: theo quy tắc 12/10, mọi thay đổi cài đặt cần một dòng quyết định trước và một dòng đọc lại sau. Hồ sơ ghi ít nhất bốn lần quy tắc không được theo, đều ở cài đặt bảo vệ kho, do chính bạn làm. Sau lần cắt, dòng này vào nhật ký (Câu 18e; cách đọc của chúng tôi).
+Ví dụ: kho cyberos trở lại công khai mà không dòng nào ghi ai đổi và lúc nào.
+Lựa chọn 12/10 (theo khuyến nghị) ủng hộ lựa chọn thứ ba (cách đọc của chúng tôi).
+Khuyến nghị: lựa chọn đầu, vì một quy tắc ngắn mà bạn theo được bảo vệ tốt hơn một quy tắc rộng hay bị lỡ (đề xuất của chúng tôi); các cài đặt khác chỉ còn được ghi sau.
+
+Options:
+
+- Ghi trước cho bốn loại (Recommended): Dòng ghi trước chỉ còn bắt buộc cho bốn loại: kho công khai hay riêng tư; ai có đường tắt; các kiểm tra bắt buộc; vai trò chủ hoặc quản trị. Cài đặt khác chỉ cần dòng đọc lại sau. Lợi: quy tắc đủ ngắn để theo được lúc đang làm. Hại: nới lựa chọn 12/10; duyệt phát hành, ứng dụng gắn vào tổ chức và quyền của token nằm ngoài bốn loại.
+- Chỉ ghi sau, có cảnh báo: Bỏ dòng ghi trước. Mỗi thay đổi có một dòng đọc lại sau, và cảnh báo tự động báo bạn mọi thay đổi cài đặt bảo vệ. Lợi: khớp cách bạn thật sự làm; không còn quy tắc bị lỡ. Hại: đảo lựa chọn 12/10; cảnh báo chưa chạy khi cyberos còn công khai; không gì buộc ai dừng lại nghĩ trước một thay đổi nguy hiểm.
+- Giữ quy tắc cũ: Mọi thay đổi cài đặt vẫn cần dòng ghi trước và dòng đọc lại sau. Lợi: đúng lựa chọn 12/10; quy tắc chặt nhất. Hại: quy tắc đã bị lỡ ít nhất bốn lần ở chính các cài đặt quan trọng nhất; mỗi lần lỡ thêm một dòng ghi nhận sai sót, và người đọc hồ sơ không biết quy tắc nào còn được theo.
+
+
+Answer: Ghi trước cho bốn loại (Recommended)
