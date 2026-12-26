@@ -2,7 +2,7 @@
 id: REV-SDD-049
 title: Revision v0.49 - change manifest (CyberOS's own records loaded once, the export of S session-only, the guard of the 30-day limit, the archive and the tombstone in architecture.md)
 date: 2026-12-26
-status: approved at Gate 1 (DEC-624, package 244e7c4e9, scope as section 0, in one-person mode with the overrides of DEC-283); the texts of candidate 6; constitution v0.22 adopted (DEC-625); baseline v0.15 accepted (DEC-626); the two readings confirmed (DEC-627). Spec v0.57, plan v0.59, tasks v0.63, architecture.md 0.5 and ADR-013 govern from DEC-624. Next: the builds of section 7. The DEC and PRG numbers of this branch are provisional until it merges (DEC-178).
+status: approved at Gate 1 (DEC-624, package 244e7c4e9, scope as section 0, in one-person mode with the overrides of DEC-283); the texts of candidate 6; constitution v0.22 adopted (DEC-625); baseline v0.15 accepted (DEC-626; the statement that names the SHA-256 is open (baseline-v015-sha-confirmation, DEC-626)); the two readings confirmed (DEC-627). Spec v0.57, plan v0.59, tasks v0.63, architecture.md 0.5 and ADR-013 govern from DEC-624. Next: the builds of section 7. The DEC and PRG numbers of this branch are provisional until it merges (DEC-178).
 derives_from: DEC-608 (seed-load-revision); the coordinator's rulings on H-1 of the review of candidate 1 (the label on a loaded one-person verdict, a change of ADR-013 point 6) and on M-1 of the review of candidate 2 (a person of the earlier records is a third `users.kind`, `earlier`); DEC-620 to DEC-623 (the answers on the load); DEC-618 (v049-export-channel-text) and the coordinator's reading of its routes; the build of T-V048-01 (the guard sdd:attestation_too_long on device_attestations, DEC-614); the review of T-ENT01-07 (L-2 and L-3: the tombstone of a binding, the archive manifest 1.1.0)
 owner: Stephen Cheng (Gate 1); Claude (analyst, draft)
 branch: analyst/v0.49-2026-12-26
@@ -137,7 +137,7 @@ status.py, plain and with GITHUB_BASE_REF=main: the expected failure "approved c
 - Candidate 3. Review a45ee3f606dca681e of b2485ebfc: 0 high, 1 medium, 1 low. Fixed in candidate 4: M-1 (the `users` row of kind `earlier` is our reading of DEC-621, stated in item A, in T-V049-01 and in section 5 for the Gate 1 question, because a ruling of the coordinator is not Stephen's answer), L-1 (T-V049-01 in the active voice).
 - Candidate 4. Review a45ee3f606dca681e of 2bf18bdd5: 0 high, 0 medium, 0 low.
 - Candidate 5: item E added (T-V048-01 item D, the codes that the repair of migration 0250 ended stay null; found by af9a7fdb09c32a090). Review a45ee3f606dca681e of 0a224401c: 0 high, 0 medium, 1 low. Fixed in candidate 6: L-1 (the sentence says "from the migration of this task" and carries the label of revision v0.49 as a whole).
-- Candidate 6. Review a45ee3f606dca681e of 244e7c4e9: 0 high, 0 medium, 0 low. Gate 1 approved it (DEC-624); Stephen adopted constitution v0.22 (DEC-625), accepted baseline v0.15 (DEC-626) and confirmed the two readings (DEC-627) in the same call.
+- Candidate 6. Review a45ee3f606dca681e of 244e7c4e9: 0 high, 0 medium, 0 low. Gate 1 approved it (DEC-624); Stephen adopted constitution v0.22 (DEC-625), accepted baseline v0.15 (DEC-626; the statement that names the SHA-256 is open (baseline-v015-sha-confirmation, DEC-626)) and confirmed the two readings (DEC-627) in the same call.
 
 ## 9. The Gate 1 question (Vietnamese, as Stephen saw it)
 
