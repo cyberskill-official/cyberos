@@ -1,0 +1,71 @@
+# The alert to Stephen (T-MERGE01-20; plan section 31 "A GOD holder acting as Stephen" item 3; Q24 A, DEC-503).
+# sdd/tools/org_alert.py reads the organization on a schedule: its owners, its members, its repositories with their
+# visibility, and its rulesets. The rulesets are those of the organization and those of each repository. The tool compares
+# the read with the last good read. It opens one issue in this repository for each change, and each issue names Stephen.
+# What it does not see:
+#   - It shows the state, not who changed it. It does not use the audit log API, which needs GitHub Enterprise Cloud.
+#   - It does not see a change that is undone between two reads.
+#   - The token can only read, so GitHub does not show who may bypass a ruleset. The tool then compares the time of the last
+#     change of the ruleset. A ruleset that is not active may not be in the read. A ruleset that applies to no repository
+#     that the token reads is not in it.
+#   - A person who can change this file, its artifacts or its secret can stop the alert (residual R-74).
+# While this repository is public, the run reads, writes and uploads nothing (revision v0.43, DEC-577). It ends with
+# success and one log line. The tool reads the visibility from the API first. This file has no check of its own, because a
+# schedule event may not carry the visibility. The upload step needs the output read=true. The tool writes that output only
+# after a good run on a private repository.
+# If this repository becomes public again, the alert issues, the logs and the artifacts of earlier runs become public too.
+# Before that change, Stephen disables this workflow and waits until no run is active. Then he deletes or moves them.
+# Two tokens:
+#   - ORG_ALERT_READ_TOKEN is a read-only fine-grained token that Stephen makes. Repository access: All repositories. With
+#     less access, GitHub can give a shorter list with no error. Organization permission: Members read. Repository
+#     permission: Metadata read. No other permission is necessary. It expires no later than the next monthly review
+#     (Q25 A, DEC-503). It is a secret of the environment org-alert. The deployment policy of that environment names one
+#     branch: main (DEC-453). A workflow on another branch cannot read it.
+#   - The job's own token opens the issues and reads the artifacts.
+# The last read is the artifact org-alert-last-read of the last good run of this file on the default branch. The tool
+# refuses a run on another branch. A failed run keeps no read and opens a read-failed issue, but not when the repository
+# is not private. The alert can come two times for one change, but never zero times.
+# While DEC-440 holds, Stephen commits this file.
+name: org alert
+on:
+  schedule:
+    - cron: "23 */3 * * *"   # every 3 hours, at minute 23
+  workflow_dispatch: {}
+permissions: {}
+concurrency:   # two runs at the same time would compare with the same last read
+  group: org-alert
+  cancel-in-progress: false
+jobs:
+  read:
+    name: read and compare the organization
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: org-alert
+    permissions:
+      actions: read     # the artifacts of earlier runs (the last read)
+      contents: read    # the checkout of sdd/tools/org_alert.py
+      issues: write     # one issue for each change
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Read the organization and compare it with the last read
+        id: read
+        env:
+          ORG_ALERT_READ_TOKEN: ${{ secrets.ORG_ALERT_READ_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          REF: ${{ github.ref_name }}
+          ORG: ${{ github.repository_owner }}
+        run: |
+          python3 sdd/tools/org_alert.py --org "$ORG" --repo "$REPO" --ref "$REF" \
+            --workflow .github/workflows/org-alert.yml --artifact org-alert-last-read \
+            --notify zintaen --out "$RUNNER_TEMP/org-alert"
+      - name: Keep this read as the last read
+        if: steps.read.outputs.read == 'true'   # a public repository gives no output and no file
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9   # v7.0.2
+        with:
+          name: org-alert-last-read
+          path: ${{ runner.temp }}/org-alert/last-read.json
+          if-no-files-found: error
+          retention-days: 90

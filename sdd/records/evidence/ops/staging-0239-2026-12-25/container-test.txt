@@ -1,0 +1,182 @@
+guard.py sha256 9c18218c41e90e9ccd24b2caeb8029ccf1a9d40d490523c3436fb7fad9b6bff5
+ok   S15  another rls_auto_enable than the pinned one
+       STOP S15: the read of staging does not show the state "before", or the read failed; see the lines above
+
+# The run as command.txt has it
+ok   pass  list
+ok   pass  dry-run
+ok   pass  push
+       push mode with its reads: 4 s
+ok   pass  postcheck before a test
+ok   pass  readonly
+ok   pass  suite (few files): the harness installs its entitlement
+ok   pass  postcheck after a test
+ok   S14  push again after the push
+       STOP S14: staging does not hold exactly 0001 to 0173. Versions on staging: 239, latest 0239; missing: none; not expected: 0174, 0175, 0176, 0177, 0178, 0179, 0180, 0181, 0182, 0183, 0184, 0185, 0186, 0187, 0188, 0189, 0190, 0191, 0192, 0193
+
+# Stops before the connection
+ok   S01  a mode that does not exist (as a program: exit 3)
+       STOP S01: the mode must be one of dry-run, list, postcheck, push, readonly, suite, validate
+ok   S02  a database variable in the shell (as a program: exit 3)
+       STOP S02: the shell has database or TLS variables: PGPASSWORD
+ok   S03  the commit is not on origin/main (as a program: exit 3)
+       STOP S03: commit baa909257 is not on origin/main: the pull request is not merged, or the fetch of command.txt did not run
+ok   S03  origin/main was never fetched
+       STOP S03: commit baa909257 is not on origin/main: the pull request is not merged, or the fetch of command.txt did not run
+ok   S04  origin/main has 0239 twice
+       STOP S04: origin/main has two migrations with the number 0239
+ok   S04  origin/main has a gap after 0239
+       STOP S04: origin/main has a gap in the migration numbers: 0240
+ok   pass  origin/main has one more migration, 0240: no stop
+ok   S05  origin/main changed a pinned file
+       STOP S05: origin/main and commit baa909257 do not have the same files: 0239_inbox_and_identity_state.sql
+ok   S05  origin/main has another file with the number 0239
+       STOP S05: origin/main and commit baa909257 do not have the same files: 0239_inbox_and_identity_state.sql, 0239_other.sql
+ok   S06  another branch
+       STOP S06: the branch is not impl/staging-0239-run
+ok   S06  another commit in the worktree
+       STOP S06: the worktree is not at commit baa909257
+ok   S06  another app tree
+       STOP S06: the tree of app/ is not the pinned one
+ok   S06  an uncommitted file in app/
+       STOP S06: app/ has uncommitted or untracked files
+ok   S06  the run worktree has app/.env.local
+       STOP S06: the run worktree has an env file: app/.env.local
+ok   S06  the run worktree has app/supabase/.env
+       STOP S06: the run worktree has an env file: app/supabase/.env
+ok   S07  a pinned file is missing from the pins
+       STOP S07: the local migrations are not exactly 0001 to 0239 with the pinned names
+ok   S07  a file with another name
+       STOP S07: the local migrations are not exactly 0001 to 0239 with the pinned names
+ok   S08  another hash of a pinned file
+       STOP S08: the SHA-256 of 0239_inbox_and_identity_state.sql is not the pinned one
+ok   S09  another CA file
+       STOP S09: the CA file is not the pinned one
+ok   S09  another config.toml
+       STOP S09: config.toml is not the pinned one
+ok   S09  another Supabase CLI
+       STOP S09: the Supabase CLI is missing or is not the pinned 3.5.0
+ok   S10  the packages are not installed
+       STOP S10: the packages are not installed (step "once" of command.txt)
+ok   S11  another snapshot after the push
+       STOP S11: schema.snapshot.sql is not the pinned file
+ok   S11  another snapshot before the push
+       STOP S11: the 0173 snapshot is not the pinned file
+ok   S11  another list of forbidden privileges
+       STOP S11: FORBIDDEN is not SERVICE_ROLE_FORBIDDEN_TABLE_PRIVILEGES of scripts/privilege-catalog.mjs
+ok   S11  another list of ALWAYS triggers
+       STOP S11: the migrations enable other triggers than TRIGGERS_ALWAYS ALWAYS
+ok   S11  another harness key
+       STOP S11: the test harness installs other entitlement rows than the pinned ones
+
+# The connection string: the real target(), with an env file of this test. No connection is made.
+ok   S12  no env file
+       STOP S12: env file missing or a link
+ok   S12  no STAGING_DATABASE_URL line
+       STOP S12: expected exactly one STAGING_DATABASE_URL line
+ok   S12  two STAGING_DATABASE_URL lines
+       STOP S12: expected exactly one STAGING_DATABASE_URL line
+ok   pass  the staging address passes and is not printed
+ok   S13  another project
+       STOP S13: STAGING_DATABASE_URL in the env file is not the session pooler of the staging project; no connection was made. The staging project is aizqfuyuyghzzwgyiffm
+ok   S13  another host
+       STOP S13: STAGING_DATABASE_URL in the env file is not the session pooler of the staging project; no connection was made. The staging project is aizqfuyuyghzzwgyiffm
+ok   S13  a direct host of the project
+       STOP S13: STAGING_DATABASE_URL in the env file is not the session pooler of the staging project; no connection was made. The staging project is aizqfuyuyghzzwgyiffm
+ok   S13  the transaction pooler port
+       STOP S13: STAGING_DATABASE_URL in the env file is not the session pooler of the staging project; no connection was made. The staging project is aizqfuyuyghzzwgyiffm
+ok   S13  another database
+       STOP S13: STAGING_DATABASE_URL in the env file is not the session pooler of the staging project; no connection was made. The staging project is aizqfuyuyghzzwgyiffm
+ok   S13  a query string
+       STOP S13: STAGING_DATABASE_URL in the env file is not the session pooler of the staging project; no connection was made. The staging project is aizqfuyuyghzzwgyiffm
+ok   S13  no password
+       STOP S13: STAGING_DATABASE_URL in the env file is not the session pooler of the staging project; no connection was made. The staging project is aizqfuyuyghzzwgyiffm
+
+# Stops at the history (S14) and the state (S15), before the push
+ok   S14  staging is at 0172
+       STOP S14: staging does not hold exactly 0001 to 0173. Versions on staging: 172, latest 0172; missing: 0173; not expected: none
+ok   S14  staging is at 0174
+       STOP S14: staging does not hold exactly 0001 to 0173. Versions on staging: 174, latest 0174; missing: none; not expected: 0174
+ok   S14  the history has a gap
+       STOP S14: staging does not hold exactly 0001 to 0173. Versions on staging: 172, latest 0173; missing: 0100; not expected: none
+ok   S15  one more table
+       STOP S15: the read of staging does not show the state "before", or the read failed; see the lines above
+ok   S15  one more column
+       STOP S15: the read of staging does not show the state "before", or the read failed; see the lines above
+ok   S15  another function body
+       STOP S15: the read of staging does not show the state "before", or the read failed; see the lines above
+ok   S15  one more grant
+       STOP S15: the read of staging does not show the state "before", or the read failed; see the lines above
+ok   S15  a trigger that is off
+       STOP S15: the read of staging does not show the state "before", or the read failed; see the lines above
+ok   S15  one more GOD record entry
+       STOP S15: the read of staging does not show the state "before", or the read failed; see the lines above
+ok   S15  a changed GOD record entry
+       STOP S15: the read of staging does not show the state "before", or the read failed; see the lines above
+ok   S15  another owner of a table
+       STOP S15: the read of staging does not show the state "before", or the read failed; see the lines above
+ok   S15  one event trigger less
+       STOP S15: the read of staging does not show the state "before", or the read failed; see the lines above
+ok   S15  a live GOD holding of a person who is not admitted
+       STOP S15: the read of staging does not show the state "before", or the read failed; see the lines above
+ok   S15  a live GOD holding of an identity that is retired
+       STOP S15: the read of staging does not show the state "before", or the read failed; see the lines above
+ok   pass  live GOD holdings of an admitted person and of a current identity, and an ended one of a person who is not admitted: no stop
+ok   S15  such a holding appears after the first read: the read just before the write stops
+       STOP S15: the read of staging does not show the state "before", or the read failed; see the lines above
+ok   S15  the read cannot connect
+       STOP S15: the read of staging does not show the state "before", or the read failed; see the lines above
+ok   S20  the list cannot connect
+       STOP S20: the command failed with exit 1
+
+# Stops at the dry run and in the push
+ok   S16  the dry run lists one file less
+       STOP S16: the dry run lists 65 files, not exactly the 66 pinned files in their order
+ok   S17  the last file fails
+       STOP S17: the push failed (the command failed with exit 1); the CLI applies each file in its own transaction, so the files before the failed one can stay
+ok   pass  after it: 0238 applied, nothing of the failed file
+ok   S14  a second push on that state
+       STOP S14: staging does not hold exactly 0001 to 0173. Versions on staging: 238, latest 0238; missing: none; not expected: 0174, 0175, 0176, 0177, 0178, 0179, 0180, 0181, 0182, 0183, 0184, 0185, 0186, 0187, 0188, 0189, 0190, 0191, 0192, 0193
+ok   S18  the push says it is done, but nothing is applied
+       STOP S18: staging does not hold exactly 0001 to 0239. Versions on staging: 173, latest 0173; missing: 0174, 0175, 0176, 0177, 0178, 0179, 0180, 0181, 0182, 0183, 0184, 0185, 0186, 0187, 0188, 0189, 0190, 0191, 0192, 0193; not expected: none
+ok   S19  a row that the push did not make
+       STOP S19: the read of staging does not show the state "fresh", or the read failed; see the lines above
+
+# Stops of the checks after the push
+ok   S19  a live GOD holding of a person who is not admitted, after the push
+       STOP S19: the read of staging does not show the state "after", or the read failed; see the lines above
+ok   pass  the same after a test: the number is shown, no stop
+ok   S18  postcheck on staging at 0173
+       STOP S18: staging does not hold exactly 0001 to 0239. Versions on staging: 173, latest 0173; missing: 0174, 0175, 0176, 0177, 0178, 0179, 0180, 0181, 0182, 0183, 0184, 0185, 0186, 0187, 0188, 0189, 0190, 0191, 0192, 0193; not expected: none
+ok   S19  another name of an applied version
+       STOP S19: the read of staging does not show the state "after", or the read failed; see the lines above
+ok   S19  a function that is gone
+       STOP S19: the read of staging does not show the state "after", or the read failed; see the lines above
+ok   S19  an entitlement that is not of the harness
+       STOP S19: the read of staging does not show the state "after", or the read failed; see the lines above
+ok   S20  readonly-checks.mjs finds a wrong privilege
+       STOP S20: readonly-checks.mjs failed: the command failed with exit 1
+ok   S19  anon can read a table: postcheck finds it, readonly-checks.mjs does not compare table grants
+       STOP S19: the read of staging does not show the state "after", or the read failed; see the lines above
+ok   S20  readonly: a forbidden privilege of service_role
+       STOP S20: service_role can get a forbidden privilege, or the read failed; see the lines above
+ok   S21  a test fails
+       STOP S21: failed test files: tests/zz_guard_fail.test.ts
+ok   S22  the suite did not run each test file
+       STOP S22: the report does not name each test file once
+ok   S22  the suite wrote no report
+       STOP S22: the suite wrote no report
+ok   S22  the report is cut off
+       STOP S22: the report is not complete JSON
+ok   pass  an interruption still says what the run did
+ok   pass  SIGTERM during the push ends the child and its child
+ok   pass  SIGHUP during the push ends the child and its child
+ok   pass  SIGINT during the push ends the child and its child
+ok   S20  the connection drops right after the push
+       STOP S20: the command failed with exit 1
+ok   pass  then postcheck shows the good state
+ok   S19  the suite changed the schema
+       STOP S19: the read of staging does not show the state "tested", or the read failed; see the lines above
+
+cases for each stop: S01 1, S02 1, S03 2, S04 2, S05 2, S06 6, S07 2, S08 1, S09 3, S10 1, S11 5, S12 3, S13 7, S14 5, S15 14, S16 1, S17 1, S18 2, S19 7, S20 4, S21 1, S22 3
+all container checks passed

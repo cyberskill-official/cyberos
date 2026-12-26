@@ -177,6 +177,7 @@ class Notes(unittest.TestCase):
         shut = ["shut.txt", "shut", "new\nline.txt"]
         self.put("shut.txt", line); self.put("shut/a.md", line); self.put("new\nline.txt", line); self.put("listed/b.md", line)
         (self.root / "bin.dat").write_bytes(bytes(range(256)) * 4)
+        modes = {n: (self.root / n).stat().st_mode for n in (*shut, "listed")}
         for n in shut: os.chmod(self.root / n, 0)
         os.chmod(self.root / "listed", 0o400)   # its names can be read, its files cannot
         try:
@@ -189,7 +190,7 @@ class Notes(unittest.TestCase):
                 with unittest.mock.patch.object(sdd_note, "NAMES_MAX", 2):
                     self.assertIn("\n    and 8 more\n", self.send(path)[1])
         finally:
-            for n in (*shut, "listed"): os.chmod(self.root / n, 0o700)
+            for n, mode in modes.items(): os.chmod(self.root / n, mode)
 
     def test_the_characters_that_can_hide_text(self):   # M-1: the tests of the application read the same file
         cases = json.loads((HERE.parents[1] / "app/tests/support/note_hiding_cases.json").read_text(encoding="utf-8"))
@@ -347,10 +348,10 @@ class Notes(unittest.TestCase):
     def test_the_modules_own_files_are_not_project_files(self):   # L-6
         line = "A line that the kit and a project file hold."
         self.put(".sdd/kit/x.md", line); self.put("docs/x.md", line); self.put(".sdd/kit/shut/a.md", line)
-        shut = self.root / ".sdd/kit/shut"; os.chmod(shut, 0)
+        shut = self.root / ".sdd/kit/shut"; mode = shut.stat().st_mode; os.chmod(shut, 0)
         try:
             with unittest.mock.patch.object(sdd_note, "secret_flags", lambda t: []): pv = sdd_note.preview(self.root, [self.note(problem=line)])
-        finally: os.chmod(shut, 0o700)
+        finally: os.chmod(shut, mode)
         self.assertEqual((pv["flags"], pv["unread"]), ([], []))
 
     def test_an_installed_kit_is_the_modules_own(self):   # NO-14: the fixture has only the form of the kit's own repository

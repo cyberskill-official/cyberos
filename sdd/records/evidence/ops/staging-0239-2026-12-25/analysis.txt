@@ -1,0 +1,291 @@
+The proofs of README.md, section "The suite", 2026-12-26 02:20 to 03:25 (+07). Made from the vitest reports of the runs.
+Database: a local container of supabase/postgres 17.12.0.006 at baa909257, with migrations 0001 to 0239. No run used staging.
+Each run went through the delay proxy (part 4), one file at a time. "Trip" is the time there and back. At 48 and 126 ms, a new
+connection costs three trips more (TLS). A run on its own copy of the database is marked "own copy".
+
+1. THE RUNS
+A run lists each failed test, and each passed test of more than 15 s. Each line has the state, the time in ms, the file, the test and the first line of the error.
+
+== first_owner, 0 ms, limit 60 s: 46 passed, 0 failed
+== first_owner, 50 ms (no TLS trips), limit 60 s: 46 passed, 0 failed
+== first_owner, 100 ms (no TLS trips), limit 60 s: 46 passed, 0 failed
+  passed 15105 first_owner.test.ts | another email, an unverified one, a password, a non-Google identity, an AI or service identity: the same answe
+  passed 15470 first_owner.test.ts | the configured person's two callbacks race on two connections: exactly one S, one decision (5 rounds)
+== first_owner, 200 ms (no TLS trips), limit 60 s: 43 passed, 3 failed
+  passed 15389 first_owner.test.ts | each refusal names its state and changes nothing: a non-S, oneself, not admitted, a password, another identity
+  failed 4432 first_owner.test.ts | on real Postgres the second handover waits for the first's open transaction, then is refused as no longer S | Error: hand_over_org_admin did not wait for the other handover: no lock orders them
+  passed 30093 first_owner.test.ts | another email, an unverified one, a password, a non-Google identity, an AI or service identity: the same answe
+  failed 4541 first_owner.test.ts | on real Postgres the recovered sign-in and a handover at once: the second waits for the first's open transacti | Error: hand_over_org_admin did not wait for the recovered sign-in: no lock orders them
+  failed 6553 first_owner.test.ts | B's first sign-in waits for A's open transaction, then sees A's S and is refused | Error: first_owner did not wait for the other first sign-in: no lock orders them
+  passed 30457 first_owner.test.ts | the configured person's two callbacks race on two connections: exactly one S, one decision (5 rounds)
+== first_owner, 126 ms, limit 60 s. NOT ALONE: the race probe of part 2 used the same database when this run started. The fourth failure ("two callbacks race") is from that: 42 passed, 4 failed
+  failed 3557 first_owner.test.ts | on real Postgres the second handover waits for the first's open transaction, then is refused as no longer S | Error: hand_over_org_admin did not wait for the other handover: no lock orders them
+  passed 19354 first_owner.test.ts | another email, an unverified one, a password, a non-Google identity, an AI or service identity: the same answe
+  failed 3860 first_owner.test.ts | on real Postgres the recovered sign-in and a handover at once: the second waits for the first's open transacti | Error: hand_over_org_admin did not wait for the recovered sign-in: no lock orders them
+  failed 5680 first_owner.test.ts | B's first sign-in waits for A's open transaction, then sees A's S and is refused | Error: first_owner did not wait for the other first sign-in: no lock orders them
+  failed 14151 first_owner.test.ts | the configured person's two callbacks race on two connections: exactly one S, one decision (5 rounds) | AssertionError: round 2: expected [] to have a length of 1 but got +0
+== first_owner, 126 ms, limit 60 s, own copy, alone: three failures: 43 passed, 3 failed
+  failed 3615 first_owner.test.ts | on real Postgres the second handover waits for the first's open transaction, then is refused as no longer S | Error: hand_over_org_admin did not wait for the other handover: no lock orders them
+  passed 19135 first_owner.test.ts | another email, an unverified one, a password, a non-Google identity, an AI or service identity: the same answe
+  failed 3713 first_owner.test.ts | on real Postgres the recovered sign-in and a handover at once: the second waits for the first's open transacti | Error: hand_over_org_admin did not wait for the recovered sign-in: no lock orders them
+  failed 5360 first_owner.test.ts | B's first sign-in waits for A's open transaction, then sees A's S and is refused | Error: first_owner did not wait for the other first sign-in: no lock orders them
+  passed 25197 first_owner.test.ts | the configured person's two callbacks race on two connections: exactly one S, one decision (5 rounds)
+== package_revision_screens, 126 ms, limit 60 s, own copy: 14 passed, 5 failed
+  passed 19795 ui/package_revision_screens.test.ts | the package: stage line above four tabs, Plan shown, the others in the markup hidden
+  passed 27646 ui/package_revision_screens.test.ts | a draft revision: the same stage statement, five sections at most, Mark ready primary once it can be marked
+  passed 17803 ui/package_revision_screens.test.ts | a ready revision: the approver's Approve, or another member's Record review, is the primary action
+  passed 26803 ui/package_revision_screens.test.ts | a ready revision with open blocking findings: the approver's primary action resolves the first one, then Appro
+  passed 22158 ui/package_revision_screens.test.ts | a paused package with no delivery: the approver's primary action resumes external work on both tabs (revision 
+  failed 60006 ui/package_revision_screens.test.ts | a paused package in another stage: the paused item opens the Work tab, and Resume is its one primary action | Test timed out
+  passed 23185 ui/package_revision_screens.test.ts | an approved revision: the stage moves on everywhere, and exporting the handoff is the member's primary action
+  passed 20908 ui/package_revision_screens.test.ts | a draft revision missing content: Write a new revision is the act, and it opens the form with Create revision 
+  passed 39077 ui/package_revision_screens.test.ts | each of the four statuses is the line under a heading of five words or fewer; superseded too (merge of N2b int
+  failed 60003 ui/package_revision_screens.test.ts | two open findings: a GOD holder who is not the approver sees no primary act, and one sentence says who resolve | Test timed out
+  failed 19544 ui/package_revision_screens.test.ts | a finding on an older text stops nothing | AssertionError: expected [] to deeply equal [ 'decide' ]
+  failed 60002 ui/package_revision_screens.test.ts | the person who raised a finding and is no longer a member cannot resolve it, and the screen says so | Test timed out
+  passed 18380 ui/package_revision_screens.test.ts | two findings of a person who left: the sentence names the approver only
+  passed 21111 ui/package_revision_screens.test.ts | a GOD holder who is a member and can record the verdict has one primary mark, Approve, also with no review rec
+  passed 52343 ui/package_revision_screens.test.ts | a draft complete that can be decided by a readiness override: who can resolve a finding has that one primary a
+  passed 52394 ui/package_revision_screens.test.ts | a draft with readiness blockers that can be decided by a readiness override: who can resolve a finding has tha
+  passed 28580 ui/package_revision_screens.test.ts | an out-of-date revision: the person who raised a finding has no primary mark on it
+  failed 60002 ui/package_revision_screens.test.ts | an out-of-date draft: Mark ready is refused with Gate 1's own code and stores nothing, and the screen marks no | Test timed out
+== package_revision_screens, 126 ms, limit 45 s, own copy: 12 passed, 7 failed
+  passed 18903 ui/package_revision_screens.test.ts | the package: stage line above four tabs, Plan shown, the others in the markup hidden
+  passed 27142 ui/package_revision_screens.test.ts | a draft revision: the same stage statement, five sections at most, Mark ready primary once it can be marked
+  passed 17680 ui/package_revision_screens.test.ts | a ready revision: the approver's Approve, or another member's Record review, is the primary action
+  passed 26626 ui/package_revision_screens.test.ts | a ready revision with open blocking findings: the approver's primary action resolves the first one, then Appro
+  passed 21949 ui/package_revision_screens.test.ts | a paused package with no delivery: the approver's primary action resumes external work on both tabs (revision 
+  failed 45005 ui/package_revision_screens.test.ts | a paused package in another stage: the paused item opens the Work tab, and Resume is its one primary action | Test timed out
+  passed 37746 ui/package_revision_screens.test.ts | an approved revision: the stage moves on everywhere, and exporting the handoff is the member's primary action
+  passed 20829 ui/package_revision_screens.test.ts | a draft revision missing content: Write a new revision is the act, and it opens the form with Create revision 
+  passed 38796 ui/package_revision_screens.test.ts | each of the four statuses is the line under a heading of five words or fewer; superseded too (merge of N2b int
+  failed 45003 ui/package_revision_screens.test.ts | two open findings: a GOD holder who is not the approver sees no primary act, and one sentence says who resolve | Test timed out
+  passed 34641 ui/package_revision_screens.test.ts | a finding on an older text stops nothing
+  failed 45003 ui/package_revision_screens.test.ts | the person who raised a finding and is no longer a member cannot resolve it, and the screen says so | Test timed out
+  passed 18808 ui/package_revision_screens.test.ts | two findings of a person who left: the sentence names the approver only
+  failed 1314 ui/package_revision_screens.test.ts | a GOD holder who is a member and can record the verdict has one primary mark, Approve, also with no review rec | error: permission denied for table god_holders
+  failed 1571 ui/package_revision_screens.test.ts | a draft complete that can be decided by a readiness override: who can resolve a finding has that one primary a | error: permission denied for function god_subject_sha256
+  failed 2787 ui/package_revision_screens.test.ts | a draft with readiness blockers that can be decided by a readiness override: who can resolve a finding has tha | Error: Connection terminated
+  passed 30777 ui/package_revision_screens.test.ts | an out-of-date revision: the person who raised a finding has no primary mark on it
+  failed 45002 ui/package_revision_screens.test.ts | an out-of-date draft: Mark ready is refused with Gate 1's own code and stores nothing, and the screen marks no | Test timed out
+== package_revision_screens, 126 ms, limit 600 s, own copy: 19 passed, 0 failed
+  passed 18899 ui/package_revision_screens.test.ts | the package: stage line above four tabs, Plan shown, the others in the markup hidden
+  passed 27122 ui/package_revision_screens.test.ts | a draft revision: the same stage statement, five sections at most, Mark ready primary once it can be marked
+  passed 17693 ui/package_revision_screens.test.ts | a ready revision: the approver's Approve, or another member's Record review, is the primary action
+  passed 26654 ui/package_revision_screens.test.ts | a ready revision with open blocking findings: the approver's primary action resolves the first one, then Appro
+  passed 21960 ui/package_revision_screens.test.ts | a paused package with no delivery: the approver's primary action resumes external work on both tabs (revision 
+  passed 62660 ui/package_revision_screens.test.ts | a paused package in another stage: the paused item opens the Work tab, and Resume is its one primary action
+  passed 20324 ui/package_revision_screens.test.ts | an approved revision: the stage moves on everywhere, and exporting the handoff is the member's primary action
+  passed 20826 ui/package_revision_screens.test.ts | a draft revision missing content: Write a new revision is the act, and it opens the form with Create revision 
+  passed 38784 ui/package_revision_screens.test.ts | each of the four statuses is the line under a heading of five words or fewer; superseded too (merge of N2b int
+  passed 82758 ui/package_revision_screens.test.ts | two open findings: a GOD holder who is not the approver sees no primary act, and one sentence says who resolve
+  passed 18958 ui/package_revision_screens.test.ts | a finding on an older text stops nothing
+  passed 63406 ui/package_revision_screens.test.ts | the person who raised a finding and is no longer a member cannot resolve it, and the screen says so
+  passed 20848 ui/package_revision_screens.test.ts | a GOD holder who is a member and can record the verdict has one primary mark, Approve, also with no review rec
+  passed 52518 ui/package_revision_screens.test.ts | a draft complete that can be decided by a readiness override: who can resolve a finding has that one primary a
+  passed 52243 ui/package_revision_screens.test.ts | a draft with readiness blockers that can be decided by a readiness override: who can resolve a finding has tha
+  passed 28414 ui/package_revision_screens.test.ts | an out-of-date revision: the person who raised a finding has no primary mark on it
+  passed 116779 ui/package_revision_screens.test.ts | an out-of-date draft: Mark ready is refused with Gate 1's own code and stores nothing, and the screen marks no
+== work_items, paired_credentials and plain_language, 126 ms, limit 60 s, own copy: 59 passed, 2 failed
+  failed 60005 ui/plain_language.test.ts | project, package, revision, delivery and administration pages show no rule id outside a detail | Test timed out
+  failed 60006 api/paired_credentials.test.ts | every approval function refuses each channel but session in the function too: approval_needs_session, or god:s | Test timed out
+  passed 19343 api/work_items.test.ts | report_work_item takes each state of WORK_ITEM_REPORT_STATES and refuses each other work item state
+== package_revision_screens, paired_credentials, plain_language and first_owner, 48 ms, limit 600 s, own copy: 111 passed, 0 failed
+  passed 60892 api/paired_credentials.test.ts | every approval function refuses each channel but session in the function too: approval_needs_session, or god:s
+  passed 25618 ui/package_revision_screens.test.ts | a paused package in another stage: the paused item opens the Work tab, and Resume is its one primary action
+  passed 15910 ui/package_revision_screens.test.ts | each of the four statuses is the line under a heading of five words or fewer; superseded too (merge of N2b int
+  passed 34253 ui/package_revision_screens.test.ts | two open findings: a GOD holder who is not the approver sees no primary act, and one sentence says who resolve
+  passed 25841 ui/package_revision_screens.test.ts | the person who raised a finding and is no longer a member cannot resolve it, and the screen says so
+  passed 21531 ui/package_revision_screens.test.ts | a draft complete that can be decided by a readiness override: who can resolve a finding has that one primary a
+  passed 21552 ui/package_revision_screens.test.ts | a draft with readiness blockers that can be decided by a readiness override: who can resolve a finding has tha
+  passed 47389 ui/package_revision_screens.test.ts | an out-of-date draft: Mark ready is refused with Gate 1's own code and stores nothing, and the screen marks no
+  passed 25428 ui/plain_language.test.ts | project, package, revision, delivery and administration pages show no rule id outside a detail
+== the whole file cyberos_runner, 126 ms, limit 60 s, own copy. An earlier test than on staging reached the limit here, and 401 followed in the tests after it: 72 passed, 94 failed
+  by error: 4 x Test timed out; 90 x AssertionError: expected 401 to be 200 // Object.is equality
+  failed 60012 cli/cyberos_runner.test.ts | turns on auto-merge only at zero review findings, lows included | Test timed out
+  failed 60002 cli/cyberos_runner.test.ts | a required name met by a commit status with the state failure or error stops the item in the same way | Test timed out
+  failed 60003 cli/cyberos_runner.test.ts | L-1 of 9070ea28d: auto-merge off after a read-back that still showed it on: the next tick stops the item and d | Test timed out
+  failed 60002 cli/cyberos_runner.test.ts | the read-back shows the pull request merged or closed (review L-4 of 27d9782ba): the log names the merge or th | Test timed out
+== cyberos_runner, only M-2, the git failure and the attribute tests, 126 ms, limit 60 s, own copy: 1 passed, 6 failed
+  failed 60009 cli/cyberos_runner.test.ts | M-2: a review session that runs longer than the lease: the heartbeat goes on during the session, and the lease | Test timed out
+  failed 407 cli/cyberos_runner.test.ts | a git failure before the review session is tried again, and after DELIVER_TRIES failures the item ends with re | AssertionError: expected 401 to be 200 // Object.is equality
+  failed 538 cli/cyberos_runner.test.ts | runner-checkout-attributes: a worktree that the agent did not touch gives the tree of its base | AssertionError: expected 401 to be 200 // Object.is equality
+  failed 524 cli/cyberos_runner.test.ts | runner-checkout-attributes: the runner's commit holds only the agent's change, and the agent's git shows a cle | AssertionError: expected 401 to be 200 // Object.is equality
+  failed 529 cli/cyberos_runner.test.ts | runner-checkout-attributes: the same when the worktree starts from the runner's branch, whose earlier commit a | AssertionError: expected 401 to be 200 // Object.is equality
+  failed 428 cli/cyberos_runner.test.ts | runner-review-folder-attributes: the merge of a moved base reads no merge attribute of the two commits | AssertionError: expected 401 to be 200 // Object.is equality
+== the same tests, 126 ms, limit 600 s, own copy. M-2 did not end, and 401 followed: 1 passed, 6 failed
+  failed 600008 cli/cyberos_runner.test.ts | M-2: a review session that runs longer than the lease: the heartbeat goes on during the session, and the lease | Test timed out
+  failed 443 cli/cyberos_runner.test.ts | a git failure before the review session is tried again, and after DELIVER_TRIES failures the item ends with re | AssertionError: expected 401 to be 200 // Object.is equality
+  failed 526 cli/cyberos_runner.test.ts | runner-checkout-attributes: a worktree that the agent did not touch gives the tree of its base | AssertionError: expected 401 to be 200 // Object.is equality
+  failed 529 cli/cyberos_runner.test.ts | runner-checkout-attributes: the runner's commit holds only the agent's change, and the agent's git shows a cle | AssertionError: expected 401 to be 200 // Object.is equality
+  failed 529 cli/cyberos_runner.test.ts | runner-checkout-attributes: the same when the worktree starts from the runner's branch, whose earlier commit a | AssertionError: expected 401 to be 200 // Object.is equality
+  failed 512 cli/cyberos_runner.test.ts | runner-review-folder-attributes: the merge of a moved base reads no merge attribute of the two commits | AssertionError: expected 401 to be 200 // Object.is equality
+== the same tests, 48 ms, limit 600 s, own copy: 7 passed, 0 failed
+  passed 220711 cli/cyberos_runner.test.ts | M-2: a review session that runs longer than the lease: the heartbeat goes on during the session, and the lease
+  passed 88887 cli/cyberos_runner.test.ts | a git failure before the review session is tried again, and after DELIVER_TRIES failures the item ends with re
+  passed 19473 cli/cyberos_runner.test.ts | runner-checkout-attributes: the same when the worktree starts from the runner's branch, whose earlier commit a
+  passed 16958 cli/cyberos_runner.test.ts | runner-review-folder-attributes: the merge of a moved base reads no merge attribute of the two commits
+== the same tests without M-2, 126 ms, limit 60 s, own copy: 1 passed, 5 failed
+  failed 60008 cli/cyberos_runner.test.ts | a git failure before the review session is tried again, and after DELIVER_TRIES failures the item ends with re | Test timed out
+  failed 498 cli/cyberos_runner.test.ts | runner-checkout-attributes: a worktree that the agent did not touch gives the tree of its base | AssertionError: expected 401 to be 200 // Object.is equality
+  failed 523 cli/cyberos_runner.test.ts | runner-checkout-attributes: the runner's commit holds only the agent's change, and the agent's git shows a cle | AssertionError: expected 401 to be 200 // Object.is equality
+  failed 525 cli/cyberos_runner.test.ts | runner-checkout-attributes: the same when the worktree starts from the runner's branch, whose earlier commit a | AssertionError: expected 401 to be 200 // Object.is equality
+  failed 513 cli/cyberos_runner.test.ts | runner-review-folder-attributes: the merge of a moved base reads no merge attribute of the two commits | AssertionError: expected 401 to be 200 // Object.is equality
+== the same tests without M-2, 126 ms, limit 600 s, own copy: 6 passed, 0 failed
+  passed 200725 cli/cyberos_runner.test.ts | a git failure before the review session is tried again, and after DELIVER_TRIES failures the item ends with re
+  passed 16788 cli/cyberos_runner.test.ts | runner-checkout-attributes: a worktree that the agent did not touch gives the tree of its base
+  passed 24088 cli/cyberos_runner.test.ts | runner-checkout-attributes: the runner's commit holds only the agent's change, and the agent's git shows a cle
+  passed 41523 cli/cyberos_runner.test.ts | runner-checkout-attributes: the same when the worktree starts from the runner's branch, whose earlier commit a
+  passed 38360 cli/cyberos_runner.test.ts | runner-review-folder-attributes: the merge of a moved base reads no merge attribute of the two commits
+== the same tests without M-2, 48 ms, limit 600 s, own copy: 6 passed, 0 failed
+  passed 89409 cli/cyberos_runner.test.ts | a git failure before the review session is tried again, and after DELIVER_TRIES failures the item ends with re
+  passed 19469 cli/cyberos_runner.test.ts | runner-checkout-attributes: the same when the worktree starts from the runner's branch, whose earlier commit a
+  passed 17905 cli/cyberos_runner.test.ts | runner-review-folder-attributes: the merge of a moved base reads no merge attribute of the two commits
+== eight files, 0 ms, with a counter of the calls to the database (part 3), limit 60 s, own copy: 429 passed, 0 failed
+
+2. THE RACE PROBE. Two handovers of the owner role. The first one holds its transaction open for the time in the line.
+It printed the first of five rounds, and would print each round that breaks the rule. It found none.
+
+first open 0 ms | second waits for the first: true | second: [god:not_owner] after 113 ms | owners after: 1, the first's person: true
+first open 200 ms | second waits for the first: true | second: [god:not_owner] after 233 ms | owners after: 1, the first's person: true
+first open 500 ms | second waits for the first: true | second: [god:not_owner] after 533 ms | owners after: 1, the first's person: true
+first open 700 ms | second waits for the first: true | second: [god:not_owner] after 735 ms | owners after: 1, the first's person: true
+first open 900 ms | second waits for the first: true | second: [core:owner_lock_busy] after 806 ms | owners after: 1, the first's person: true
+first open 1500 ms | second waits for the first: true | second: [core:owner_lock_busy] after 806 ms | owners after: 1, the first's person: true
+first open 3000 ms | second waits for the first: true | second: [core:owner_lock_busy] after 804 ms | owners after: 1, the first's person: true
+first rolled back after 300 ms | second: moved | the owner is the second's person: true
+40 rounds at one time: moved 40, refused not_owner 60, refused busy 0, other 0
+
+The probe:
+
+import { it, expect } from "vitest";
+import { randomUUID } from "node:crypto";
+import { appendFileSync } from "node:fs";
+import { open, seed, U, withSessions } from "./db";
+const out = (s: string) => appendFileSync("/private/tmp/claude-501/-Users-stephencheng-Projects-CyberSkill-cyberos/e197ff32-b5c0-482c-bbe0-decd559e6020/scratchpad/an-race.txt", s + "\n");
+it("two handovers of the owner role, with the first one open for some time", async () => {
+  const db = await open(); await seed(db);
+  const owner = async () => (await db.query<{ user_id: string }>(`select user_id from org_admins where effective_to is null`)).rows.map((r) => r.user_id);
+  const newPerson = async () => { const id = randomUUID(); await db.query(`insert into auth.users (id, email, email_confirmed_at, is_anonymous, role) values ($1::uuid, $1::text || '@example.test', now(), false, 'authenticated')`, [id]); await db.query(`insert into auth.identities (provider_id, user_id, identity_data, provider) values ('g-' || $1::text, $1::uuid, jsonb_build_object('email', $1::text || '@example.test', 'email_verified', true), 'google')`, [id]); await db.query(`insert into users (id, email, admitted_at, admitted_by) values ($1::uuid, $1::text || '@example.test', now(), $2)`, [id, U.stephen]); return id; };
+  for (const open_ms of [0, 200, 500, 700, 900, 1500, 3000]) for (let round = 0; round < 5; round++) {
+    const [s] = await owner(), a = await newPerson(), b = await newPerson();
+    await withSessions(db, 2, async ([sa, sb]) => {
+      await sa.query("begin"); const first = (await sa.query<{ r: { status: string } }>(`select hand_over_org_admin($1, $2, $3) as r`, [a, s, randomUUID()])).rows[0].r; expect(first).toMatchObject({ status: "moved" });
+      const t = performance.now();
+      const pb = sb.query<{ r: { status: string } }>(`select hand_over_org_admin($1, $2, $3) as r`, [b, s, randomUUID()]).then((r) => r.rows[0].r.status === "moved" ? "MOVED" : JSON.stringify(r.rows[0].r), (e: Error) => /\[[^\]]+\]/.exec(e.message)?.[0] ?? e.message).then((r) => [r, Math.round(performance.now() - t)] as const);
+      await new Promise((r) => setTimeout(r, 60));
+      const w = (await db.query<{ w: boolean }>(`select $1::int = any(pg_blocking_pids($2::int)) as w`, [sa.pid, sb.pid])).rows[0].w;
+      await new Promise((r) => setTimeout(r, Math.max(0, open_ms - 60)));
+      const during = await owner();
+      await sa.query("commit"); const [r, ms] = await pb, now = await owner();
+      if (round === 0 || r === "MOVED" || now.length !== 1 || now[0] !== a || during[0] !== s) out(`first open ${open_ms} ms | second waits for the first: ${w} | second: ${r} after ${ms} ms | owners after: ${now.length}, the first's person: ${now[0] === a}`);
+      expect(r).not.toBe("MOVED"); expect(now).toEqual([a]);
+    });
+  }
+  // the opposite order of commit: the first rolls back, then the second can move the role
+  const [s] = await owner(), a = await newPerson(), b = await newPerson();
+  await withSessions(db, 2, async ([sa, sb]) => { await sa.query("begin"); await sa.query(`select hand_over_org_admin($1, $2, $3)`, [a, s, randomUUID()]); const pb = sb.query<{ r: { status: string } }>(`select hand_over_org_admin($1, $2, $3) as r`, [b, s, randomUUID()]); await new Promise((r) => setTimeout(r, 300)); await sa.query("rollback"); out(`first rolled back after 300 ms | second: ${(await pb).rows[0].r.status} | the owner is the second's person: ${(await owner())[0] === b}`); });
+  // 40 rounds of two and of three handovers at one time, no order
+  let moved = 0, busy = 0, refused = 0, other = 0;
+  for (let i = 0; i < 40; i++) { const [o] = await owner(), ps = [await newPerson(), await newPerson(), await newPerson()].slice(0, 2 + (i % 2));
+    await withSessions(db, ps.length, async (ss) => { const rs = await Promise.all(ss.map((x, k) => x.query<{ r: { status: string } }>(`select hand_over_org_admin($1, $2, $3) as r`, [ps[k], o, randomUUID()]).then((r) => r.rows[0].r.status, (e: Error) => e.message)));
+      const m = rs.filter((r) => r === "moved").length; moved += m; busy += rs.filter((r) => r.includes("owner_lock_busy")).length; refused += rs.filter((r) => r.includes("god:not_owner")).length; other += rs.filter((r) => r !== "moved" && !/owner_lock_busy|god:not_owner/.test(r)).length;
+      expect(m).toBe(1); expect(await owner()).toHaveLength(1); }); }
+  out(`40 rounds at one time: moved ${moved}, refused not_owner ${refused}, refused busy ${busy}, other ${other}`);
+  await db.close?.();
+}, 300000);
+
+
+3. THE TIME OF ONE TRIP ON STAGING: AN ESTIMATE
+Nobody measured a trip on staging. The run "count" counted the calls to the database for each test of eight files. The estimate for one test is:
+(its time on staging, from the report of the suite, minus its time in the run "count") / its number of calls.
+Only passed tests with 10 calls or more are used. The table gives the median for each two minutes (+07) in which such a test started. The time of a start
+comes from the end of the file, minus the times of its tests. In the other minutes no counted file ran, so there is no estimate.
+
+  00:48    43 ms    5 tests  cli/cyberos_runner.test.ts
+  00:50    44 ms    6 tests  cli/cyberos_runner.test.ts
+  00:52    45 ms    9 tests  cli/cyberos_runner.test.ts
+  00:54    45 ms   11 tests  cli/cyberos_runner.test.ts
+  00:56    45 ms   14 tests  cli/cyberos_runner.test.ts
+  00:58    45 ms    9 tests  cli/cyberos_runner.test.ts
+  01:00    43 ms    5 tests  cli/cyberos_runner.test.ts
+  01:02    44 ms    9 tests  cli/cyberos_runner.test.ts
+  01:04    42 ms   10 tests  cli/cyberos_runner.test.ts
+  01:06    45 ms    6 tests  cli/cyberos_runner.test.ts
+  01:08    43 ms    7 tests  cli/cyberos_runner.test.ts
+  01:10    43 ms    3 tests  cli/cyberos_runner.test.ts
+  01:12    43 ms    5 tests  cli/cyberos_runner.test.ts
+  01:14    42 ms    8 tests  cli/cyberos_runner.test.ts
+  01:16    44 ms    7 tests  cli/cyberos_runner.test.ts
+  01:18    40 ms    7 tests  cli/cyberos_runner.test.ts
+  01:20    72 ms    4 tests  cli/cyberos_runner.test.ts
+  01:22    45 ms   37 tests  api/god_check.test.ts
+  01:24    46 ms   25 tests  api/god_check.test.ts
+  01:26   127 ms   13 tests  api/god_check.test.ts
+  01:28   126 ms    8 tests  api/god_check.test.ts
+  01:34   137 ms   15 tests  first_owner.test.ts
+  01:36   128 ms   16 tests  first_owner.test.ts
+  01:56    42 ms   11 tests  api/paired_credentials.test.ts
+  01:58   266 ms    2 tests  api/paired_credentials.test.ts
+  02:10   141 ms    1 tests  ui/package_revision_screens.test.ts
+  02:12   139 ms    4 tests  ui/package_revision_screens.test.ts
+  02:14   134 ms    3 tests  ui/package_revision_screens.test.ts
+  02:18   202 ms    1 tests  ui/package_revision_screens.test.ts
+  02:22   146 ms   16 tests  god_read.test.ts
+  02:40    45 ms   14 tests  api/work_items.test.ts
+
+Load averages of the Mac (one minute) that were written down: 103 to 126 at 02:35 and 02:36, and 25 at 02:41. No figure exists for 01:26 to 02:23.
+
+4. THE PROXY AND THE START OF A RUN
+The password in the address is the one of the local container, which no longer exists.
+
+an-proxy.py <listen port> <target port> <ms one way> [more trips for a new connection]
+
+# TCP proxy with a delay: python3 an-proxy.py <listen> <target> <one-way ms> [more trips for each new connection]. It counts nothing and stores nothing.
+import asyncio,sys,time
+L,T,D=int(sys.argv[1]),int(sys.argv[2]),float(sys.argv[3])/1000; H=int(sys.argv[4]) if len(sys.argv)>4 else 0
+async def pipe(r,w):
+    q=asyncio.Queue()
+    async def out():
+        while True:
+            t,b=await q.get()
+            d=t-time.monotonic()
+            if d>0: await asyncio.sleep(d)
+            if b is None: break
+            try: w.write(b); await w.drain()
+            except Exception: break
+        try: w.close()
+        except Exception: pass
+    o=asyncio.create_task(out())
+    try:
+        while True:
+            b=await r.read(65536)
+            if not b: break
+            q.put_nowait((time.monotonic()+D,b))
+    except Exception: pass
+    q.put_nowait((time.monotonic()+D,None)); await o
+async def on(r,w):
+    try: r2,w2=await asyncio.open_connection('127.0.0.1',T)
+    except Exception: w.close(); return
+    if D: await asyncio.sleep(2*D*(1+H))   # the handshake of TCP, and H more trips (TLS)
+    await asyncio.gather(pipe(r,w2),pipe(r2,w))
+async def main():
+    s=await asyncio.start_server(on,'127.0.0.1',L)
+    async with s: await s.serve_forever()
+asyncio.run(main())
+
+an-run.sh <name> <ms one way> <port> <vitest arguments>
+
+# an-run.sh <name> <one-way ms> <port> <vitest args...>: one run against MY container only, through the delay proxy
+S=/private/tmp/claude-501/-Users-stephencheng-Projects-CyberSkill-cyberos/e197ff32-b5c0-482c-bbe0-decd559e6020/scratchpad
+N=$1; D=$2; L=$3; shift 3
+python3 $S/an-proxy.py $L 61490 $D ${TLS_TRIPS:-0} & X=$!; trap "kill $X" EXIT; sleep 1
+cd $S/wt-stgan/app
+env -u DATABASE_URL -u PRODUCTION_DATABASE_URL STAGING_DATABASE_URL=postgresql://postgres:analysis@127.0.0.1:$L/${DB:-postgres} THROWAWAY_DATABASE=127.0.0.1:$L npx --no-install vitest run --no-file-parallelism --reporter=json --outputFile=$S/an-$N.json "$@" > $S/an-$N.log 2>&1
+python3 -I - $S/an-$N.json <<'P'
+import json,sys
+d=json.load(open(sys.argv[1])); print(sys.argv[1].split('/')[-1],'passed',d['numPassedTests'],'failed',d['numFailedTests'])
+for f in d['testResults']:
+    for t in f['assertionResults']:
+        if t['status']=='failed': print('  FAIL',t['title'][:110],'|',t['failureMessages'][0].split('\n')[0][:200],'|',round(t.get('duration') or 0))
+P

@@ -1,0 +1,358 @@
+GUARD PASSED: commit baa9092573df208c57647a46eaa5a47ffb023c8a is on origin/main; app clean; staging aizqfuyuyghzzwgyiffm
+TLS verify-full; pinned CA 700723581420dd1ac98fd7e9ac529f0ef210eadcaf87fc868a3ad7d114c2f3b7; config 5812a40a9e5bcc025a51eca101ad8a6ccd025d28aeb6cb6b55dc6357d14702ca
+Supabase CLI 3.5.0 124d96159873a5f64d060cee3bb0bce054af513e0ef568a37fe717b1a6ec7232
+328707323bab0ee7e44c3213ace3484a80d5ec35893034ce026bbc460a725a9a  0174_paired_credential_lists.sql
+8aaec70e41a68668ceb25ccc6c8cc0c56e5b859976e0fd190f299c3dde517f41  0175_entitlement.sql
+3d41fc3597ff590c023db1c0fa905e81fb43ab7792085ede90c70c3a8f86c7b6  0176_god_declared_codes.sql
+af88172f20e30b29c64578f495e0604338c4ef850da1f0be0552795165318b27  0177_god_owner_acts.sql
+86c9b87eaa5b7a555addd0b89c735c7f9c9ef52552842e436cce605c1ccfe959  0178_god_role_rows.sql
+b27180717c9717dd22895364a78079d64f098d138ef3e6daeb16d883d5012416  0179_god_role_rows_guards.sql
+81711829d02bdf1546cc1de5ade608356090fb653efeeffd8fa629fdcc2bdad1  0180_god_owner_act_review.sql
+db81dcfb76c4f8e3575d6abf211c3327ab503d937c3f77decdbd1d23b58da51d  0181_god_role_rows_guards2.sql
+14329e85a4001b22d668f8ebf751a411113d24e031f800fd1dc4822c6b3895af  0182_god_subject_keys.sql
+707074f02360091800e3d7f7ffb9b80c65cad3982d68c134afe9dcee5adae4cf  0183_god_rule_scope.sql
+3a9053863aa375db0d67e08a401027673562adc0de64f2b7b92f940e5e906978  0184_owner_chain_rule.sql
+c429eeb72ede2977d64a5770a9f742a9b39056a2b758987a6409e11128225f96  0185_holder_acts_of_owner.sql
+250ae331b24555ed8f89ab9ed8968d7fe08dd01c2277ead418a13509abd32994  0186_god_owner_acts_review.sql
+0af24ddfa1c2524afdaf5a86169ddd89e298a32051d97475644c74269acf214a  0187_god_subjects_review.sql
+3068ad202104c59bda52fa344b903f2832422edbdc0ca94cc27ecce8433a2f49  0188_god_subject_keys_review.sql
+0b0a64a47fba0961e14a910dc231a94c7d34f1df7566904da33e49074639d147  0189_god_statement_text_review.sql
+de1af10b7bd9adb5b2111cefb3d1e3ab23203b00eccaffbbb551f96a832d2e93  0190_god_holder_separation.sql
+9620c4668ed4d6d1990a7d94a6936b66974c2227ea801598ee372c13099271b1  0191_owner_recovery_users_row.sql
+8f5437d36039a33d4cdbf236a22e51e73634dd810cbb333ed057c35b459faf39  0192_god_holding_entries.sql
+31d8e3473cf83acb977d98625ae3e11126da8dd6a2676e2aa67206fd07738e22  0193_pairing_code_replay.sql
+725eaa884d90817b6ef91b7b9acee9de7b9737e036ba7f61e137ac5d9143f475  0194_god_holder_review_fixes.sql
+86625c55e92df5d9e4166bce043df18acd60fee2b047e2dfb594463399aabb50  0195_god_owner_row_holds.sql
+03748853faa8fd986258f2fdd1ab6fce76aa12bfc4e3a9f8a12766bc5f48a7fb  0196_holder_own_grant_detail.sql
+9aa3da2731a806431d9cd59a4999119892bcd6660361f1a3423f0718a4bd4d70  0197_god_holding_triggers_operation.sql
+9bbbb1933b020eb2b03217b778a82c3cb8c74a817d916e94fe0bdac53a932a28  0198_god_entitlement_merge.sql
+2f6c1bf7fd817079fc1b02309d5889d28d0c4d789e3e3536fde44bfcb4beb065  0199_god_acts_guard_no_into.sql
+4eba982b0f5e0d91e45bd66a8a2317b13fb8e77cccb84cf4db056ed3bd352630  0200_installation_settings_no_truncate.sql
+e3d11bde96449eaba5372582fc07af63aac50c90d71fbe686caf77b0bab65f9d  0201_god_used_act_named.sql
+dedd2ea9404b5152dedc08e35cf53f0c83405be13286a33b0be7120bd77afa6b  0202_owner_chain_two_states.sql
+356f7f7e8cec2e2e6ee10ba62df68445ebf64475763479211bfffd9d6a359f20  0203_owner_recovery_address_moved.sql
+393e3349bd2a22d6275f51c09bfa26f35dc87b15ec3e8ef31a24ca8307abb94e  0204_handover_decision_by_its_act.sql
+271dcf748fc1b038df1da160c4b1cec82ad59ad585f8bc3ef7ec57f1fd6802de  0205_god_entry_approver.sql
+5aa1a02cd61f4d969d1ce2fabf0f6333d4d06c2d02e43ddaa6283ac1194b14a2  0206_holder_review_team_case.sql
+2171e85526919986dff7622d8ac4537b49a0d6462fd0c17b0b12dd23fbc9d063  0207_runners.sql
+3ca92b74804207db8fe2dcc15cf39ea01611de0ad7593dbc86a9148c0246ce9a  0208_runner_stopped_runners.sql
+0059b6eb18e1b6a8c62f9c3d83f53cbf9355b2e70dcb2e09cf04f9bbffd88e62  0209_runner_state_audit.sql
+94b9f68eec6f8dabc20b54a221b783513b5464dba4689698c1498408d4ac61d4  0210_heartbeat_runners.sql
+42d17eae81d3978406122ce792a432f0d1d2355035ddb94bce0850eee183033a  0211_state_audit_class4.sql
+763b68ff36e9223b6dc463e7c4d3c17359ced24741e452a1807aad142ea58e97  0212_recovery_import_lows.sql
+ef3e8c4a9484c7cfc3617502ef85337c57b24df0a59d34d7ed1296e6dbb5d399  0213_admission_attribution.sql
+a5f8718a70ee6070156792a4e27dec01478195fd24afb21be0a81d2a1444e290  0214_retirement_mark_cleared.sql
+0d3640e5ce8b7e7c550de9fdbe0d11366d5d889665b322f62e60e6dbeea5aca1  0215_core_write_mark_ends.sql
+7b1bb69a9ac14b303ee7da5a3236cfc5a15b0e90492ea99efd442e3bddca0a39  0216_resume_review_condition.sql
+ee222f15abe9f55c33e3261d08574ea0dd5738cab28d9e82c215d6c782cd4e3e  0217_god_act_stale_reason.sql
+344969f8e1af6bbcac932ce816324377ffc280bd17f24768622983f8ebf0ffda  0218_revision_view_past_people.sql
+6972299944d4e83693d5003e47c0b16775e22e4ee146b1cd1d546c0ffc55bf70  0219_job_view_maintenance_reason.sql
+7b90d2fdb30c5590120d2e766d600de38619db4134336b1da8154c060d232da4  0220_counted_proof_decided.sql
+f602f471b9994815a514441ba3155ca5633d7cf47b8f0a5438b9482a7c8d229e  0221_journal_settle_anchor.sql
+d52d9692e2e18ebec0dc62b83694f76812c1be6f1c1c91010008ad1748233cb9  0222_allowance_sum.sql
+0f4625b547b3114e4d608ff0c654e87a9bd7aa74a526031bc740543a2af5219e  0223_ops_schema_migration.sql
+af1ddc58a35d9c6b805c31e108a0b73fd4188435462cab5e48dd38c1e0ef3ad4  0224_run_names.sql
+a16f10f746bc05fb1c1ecb7ccbfaa0705b260bd669707d1436c598cf53ea2291  0225_owner_term.sql
+2b227d113f830d0f1c2dccd02020ae4a35cf825dd144b93070bd5df5a3542e13  0226_provenances_batch.sql
+1d1b1a0b185b19d8522471ac1d350fee4efac5a254f5545054eba6cb6f030628  0227_provenance_ids.sql
+818cdb88500547f2786049e94a050b25ef4523d5aa6a09eacde3758b0a8fbfdf  0228_gate2_run_names.sql
+7f1eebcc31be039bfdfd8f52c7bcb1cccf53945a20df4014b80d79c12b2a8a1c  0229_evidence_not_applicable.sql
+24af80746c6d03aae3602d92b7b4eb394a72ee40c0e0e7975e18be163e092f16  0230_replay_args_hash.sql
+c04eef52a1d190dc20363745d3ed4151b4ab6e7212e115ef70231c6f69d9b7b1  0231_owner_lock.sql
+774ea40f337f5403317faf24a2d8b919a26f52f632cf0d03352543ee9d7fefd3  0232_holder_requests.sql
+b275edc584cab11b05703aa213c9666e4a3cbd2f9e89b78c30038d7bca4ad2fa  0233_journal_settle_owner.sql
+d824c9027fa31bf54d78418014310593332ae3bd735a4854acc74937b7695a88  0234_mark_ready_out_of_date.sql
+4d971a5f88911eeb2b11d74a628268478cd6edf97afe94710acab924dd8b3f9d  0235_identical_save_and_selection.sql
+a69ac00a7c860225998d3e62356484aa417f6f028154919653f296247dda9c04  0236_direction_before_owner_lock.sql
+642f8576841aa4d36578f1ee3c104c515604f11b2e1950e17f32ff40675f1388  0237_second_copy_first_answer.sql
+2fe1af8d618e54dc10d4951a695fcbab8857febb99a4b6a6fb169dfb16c4acb4  0238_own_settings_core.sql
+9e21114655287373f446df29ed84d7780cdf7cd21f6a4c373314238192e37bfa  0239_inbox_and_identity_state.sql
+Warning: --db-url is deprecated and will be removed in v4. Use --remote=<db-url> instead, or --remote=aizqfuyuyghzzwgyiffm with an access token set
+WARN: auth.email.enable_signup is deprecated and will be removed in v4, use auth.email.enabled instead.
+WARN: auth.sms.enable_signup is deprecated and will be removed in v4, use auth.sms.enabled instead.
+Target: custom Postgres (aws-0-ap-southeast-1.pooler.supabase.com:5432)
+
+  
+   Local  | Remote | Time (UTC) 
+  --------|--------|------------
+   `0001` | `0001` | `0001`     
+   `0002` | `0002` | `0002`     
+   `0003` | `0003` | `0003`     
+   `0004` | `0004` | `0004`     
+   `0005` | `0005` | `0005`     
+   `0006` | `0006` | `0006`     
+   `0007` | `0007` | `0007`     
+   `0008` | `0008` | `0008`     
+   `0009` | `0009` | `0009`     
+   `0010` | `0010` | `0010`     
+   `0011` | `0011` | `0011`     
+   `0012` | `0012` | `0012`     
+   `0013` | `0013` | `0013`     
+   `0014` | `0014` | `0014`     
+   `0015` | `0015` | `0015`     
+   `0016` | `0016` | `0016`     
+   `0017` | `0017` | `0017`     
+   `0018` | `0018` | `0018`     
+   `0019` | `0019` | `0019`     
+   `0020` | `0020` | `0020`     
+   `0021` | `0021` | `0021`     
+   `0022` | `0022` | `0022`     
+   `0023` | `0023` | `0023`     
+   `0024` | `0024` | `0024`     
+   `0025` | `0025` | `0025`     
+   `0026` | `0026` | `0026`     
+   `0027` | `0027` | `0027`     
+   `0028` | `0028` | `0028`     
+   `0029` | `0029` | `0029`     
+   `0030` | `0030` | `0030`     
+   `0031` | `0031` | `0031`     
+   `0032` | `0032` | `0032`     
+   `0033` | `0033` | `0033`     
+   `0034` | `0034` | `0034`     
+   `0035` | `0035` | `0035`     
+   `0036` | `0036` | `0036`     
+   `0037` | `0037` | `0037`     
+   `0038` | `0038` | `0038`     
+   `0039` | `0039` | `0039`     
+   `0040` | `0040` | `0040`     
+   `0041` | `0041` | `0041`     
+   `0042` | `0042` | `0042`     
+   `0043` | `0043` | `0043`     
+   `0044` | `0044` | `0044`     
+   `0045` | `0045` | `0045`     
+   `0046` | `0046` | `0046`     
+   `0047` | `0047` | `0047`     
+   `0048` | `0048` | `0048`     
+   `0049` | `0049` | `0049`     
+   `0050` | `0050` | `0050`     
+   `0051` | `0051` | `0051`     
+   `0052` | `0052` | `0052`     
+   `0053` | `0053` | `0053`     
+   `0054` | `0054` | `0054`     
+   `0055` | `0055` | `0055`     
+   `0056` | `0056` | `0056`     
+   `0057` | `0057` | `0057`     
+   `0058` | `0058` | `0058`     
+   `0059` | `0059` | `0059`     
+   `0060` | `0060` | `0060`     
+   `0061` | `0061` | `0061`     
+   `0062` | `0062` | `0062`     
+   `0063` | `0063` | `0063`     
+   `0064` | `0064` | `0064`     
+   `0065` | `0065` | `0065`     
+   `0066` | `0066` | `0066`     
+   `0067` | `0067` | `0067`     
+   `0068` | `0068` | `0068`     
+   `0069` | `0069` | `0069`     
+   `0070` | `0070` | `0070`     
+   `0071` | `0071` | `0071`     
+   `0072` | `0072` | `0072`     
+   `0073` | `0073` | `0073`     
+   `0074` | `0074` | `0074`     
+   `0075` | `0075` | `0075`     
+   `0076` | `0076` | `0076`     
+   `0077` | `0077` | `0077`     
+   `0078` | `0078` | `0078`     
+   `0079` | `0079` | `0079`     
+   `0080` | `0080` | `0080`     
+   `0081` | `0081` | `0081`     
+   `0082` | `0082` | `0082`     
+   `0083` | `0083` | `0083`     
+   `0084` | `0084` | `0084`     
+   `0085` | `0085` | `0085`     
+   `0086` | `0086` | `0086`     
+   `0087` | `0087` | `0087`     
+   `0088` | `0088` | `0088`     
+   `0089` | `0089` | `0089`     
+   `0090` | `0090` | `0090`     
+   `0091` | `0091` | `0091`     
+   `0092` | `0092` | `0092`     
+   `0093` | `0093` | `0093`     
+   `0094` | `0094` | `0094`     
+   `0095` | `0095` | `0095`     
+   `0096` | `0096` | `0096`     
+   `0097` | `0097` | `0097`     
+   `0098` | `0098` | `0098`     
+   `0099` | `0099` | `0099`     
+   `0100` | `0100` | `0100`     
+   `0101` | `0101` | `0101`     
+   `0102` | `0102` | `0102`     
+   `0103` | `0103` | `0103`     
+   `0104` | `0104` | `0104`     
+   `0105` | `0105` | `0105`     
+   `0106` | `0106` | `0106`     
+   `0107` | `0107` | `0107`     
+   `0108` | `0108` | `0108`     
+   `0109` | `0109` | `0109`     
+   `0110` | `0110` | `0110`     
+   `0111` | `0111` | `0111`     
+   `0112` | `0112` | `0112`     
+   `0113` | `0113` | `0113`     
+   `0114` | `0114` | `0114`     
+   `0115` | `0115` | `0115`     
+   `0116` | `0116` | `0116`     
+   `0117` | `0117` | `0117`     
+   `0118` | `0118` | `0118`     
+   `0119` | `0119` | `0119`     
+   `0120` | `0120` | `0120`     
+   `0121` | `0121` | `0121`     
+   `0122` | `0122` | `0122`     
+   `0123` | `0123` | `0123`     
+   `0124` | `0124` | `0124`     
+   `0125` | `0125` | `0125`     
+   `0126` | `0126` | `0126`     
+   `0127` | `0127` | `0127`     
+   `0128` | `0128` | `0128`     
+   `0129` | `0129` | `0129`     
+   `0130` | `0130` | `0130`     
+   `0131` | `0131` | `0131`     
+   `0132` | `0132` | `0132`     
+   `0133` | `0133` | `0133`     
+   `0134` | `0134` | `0134`     
+   `0135` | `0135` | `0135`     
+   `0136` | `0136` | `0136`     
+   `0137` | `0137` | `0137`     
+   `0138` | `0138` | `0138`     
+   `0139` | `0139` | `0139`     
+   `0140` | `0140` | `0140`     
+   `0141` | `0141` | `0141`     
+   `0142` | `0142` | `0142`     
+   `0143` | `0143` | `0143`     
+   `0144` | `0144` | `0144`     
+   `0145` | `0145` | `0145`     
+   `0146` | `0146` | `0146`     
+   `0147` | `0147` | `0147`     
+   `0148` | `0148` | `0148`     
+   `0149` | `0149` | `0149`     
+   `0150` | `0150` | `0150`     
+   `0151` | `0151` | `0151`     
+   `0152` | `0152` | `0152`     
+   `0153` | `0153` | `0153`     
+   `0154` | `0154` | `0154`     
+   `0155` | `0155` | `0155`     
+   `0156` | `0156` | `0156`     
+   `0157` | `0157` | `0157`     
+   `0158` | `0158` | `0158`     
+   `0159` | `0159` | `0159`     
+   `0160` | `0160` | `0160`     
+   `0161` | `0161` | `0161`     
+   `0162` | `0162` | `0162`     
+   `0163` | `0163` | `0163`     
+   `0164` | `0164` | `0164`     
+   `0165` | `0165` | `0165`     
+   `0166` | `0166` | `0166`     
+   `0167` | `0167` | `0167`     
+   `0168` | `0168` | `0168`     
+   `0169` | `0169` | `0169`     
+   `0170` | `0170` | `0170`     
+   `0171` | `0171` | `0171`     
+   `0172` | `0172` | `0172`     
+   `0173` | `0173` | `0173`     
+   `0174` | `0174` | `0174`     
+   `0175` | `0175` | `0175`     
+   `0176` | `0176` | `0176`     
+   `0177` | `0177` | `0177`     
+   `0178` | `0178` | `0178`     
+   `0179` | `0179` | `0179`     
+   `0180` | `0180` | `0180`     
+   `0181` | `0181` | `0181`     
+   `0182` | `0182` | `0182`     
+   `0183` | `0183` | `0183`     
+   `0184` | `0184` | `0184`     
+   `0185` | `0185` | `0185`     
+   `0186` | `0186` | `0186`     
+   `0187` | `0187` | `0187`     
+   `0188` | `0188` | `0188`     
+   `0189` | `0189` | `0189`     
+   `0190` | `0190` | `0190`     
+   `0191` | `0191` | `0191`     
+   `0192` | `0192` | `0192`     
+   `0193` | `0193` | `0193`     
+   `0194` | `0194` | `0194`     
+   `0195` | `0195` | `0195`     
+   `0196` | `0196` | `0196`     
+   `0197` | `0197` | `0197`     
+   `0198` | `0198` | `0198`     
+   `0199` | `0199` | `0199`     
+   `0200` | `0200` | `0200`     
+   `0201` | `0201` | `0201`     
+   `0202` | `0202` | `0202`     
+   `0203` | `0203` | `0203`     
+   `0204` | `0204` | `0204`     
+   `0205` | `0205` | `0205`     
+   `0206` | `0206` | `0206`     
+   `0207` | `0207` | `0207`     
+   `0208` | `0208` | `0208`     
+   `0209` | `0209` | `0209`     
+   `0210` | `0210` | `0210`     
+   `0211` | `0211` | `0211`     
+   `0212` | `0212` | `0212`     
+   `0213` | `0213` | `0213`     
+   `0214` | `0214` | `0214`     
+   `0215` | `0215` | `0215`     
+   `0216` | `0216` | `0216`     
+   `0217` | `0217` | `0217`     
+   `0218` | `0218` | `0218`     
+   `0219` | `0219` | `0219`     
+   `0220` | `0220` | `0220`     
+   `0221` | `0221` | `0221`     
+   `0222` | `0222` | `0222`     
+   `0223` | `0223` | `0223`     
+   `0224` | `0224` | `0224`     
+   `0225` | `0225` | `0225`     
+   `0226` | `0226` | `0226`     
+   `0227` | `0227` | `0227`     
+   `0228` | `0228` | `0228`     
+   `0229` | `0229` | `0229`     
+   `0230` | `0230` | `0230`     
+   `0231` | `0231` | `0231`     
+   `0232` | `0232` | `0232`     
+   `0233` | `0233` | `0233`     
+   `0234` | `0234` | `0234`     
+   `0235` | `0235` | `0235`     
+   `0236` | `0236` | `0236`     
+   `0237` | `0237` | `0237`     
+   `0238` | `0238` | `0238`     
+   `0239` | `0239` | `0239`     
+
+AT 0239: 0001 to 0239 local = remote, 0 files pending
+read only: on; session role postgres; at 2026-12-25 17:43:27.592834+00
+
+READ
+migrations applied: 239, latest 0239
+god_record: 428 entries, seq 1 to 428; by entry_kind [{"entry_kind":"act","n":198},{"entry_kind":"correction","n":2},{"entry_kind":"credential","n":2},{"entry_kind":"grant","n":187},{"entry_kind":"revocation","n":39}]
+god_record recomputed without schema public functions: 428 entries, last seq 428; problems 0
+verify_god_chain(null, null): null (the chain is whole)
+rows (non-empty tables of schema public): god_record 428, module_core_writers 9, module_record_kinds 64, org_policy 1
+live GOD holdings: 0; of a holder who is not admitted and is not a current identity: 0
+entitlement: installation 0, keys 0 (release none), files 0; is_entitled('sdd') false
+event triggers (all schemas): ensure_rls, issue_graphql_placeholder, issue_pg_cron_access, issue_pg_graphql_access, issue_pg_net_access, pgrst_ddl_watch, pgrst_drop_watch
+triggers in schema public: 258; enabled state not as the migrations set it: 0
+objects of schema public that postgres does not own: 0
+function public.rls_auto_enable() (the body is not printed): owner postgres; security definer true; ACL ["postgres=X/postgres","service_role=X/postgres"]; sha256 of pg_get_functiondef dd9ce3fd3905d621611cf0ea2e7591bada6d61f827445cfa2afe27e69b03f271
+service_role privilege facts (server_version_num 170011; forbidden privileges this server knows: MAINTAIN, REFERENCES, TRIGGER, TRUNCATE)
+  service_role: inherit true; bypass row-level security true
+  direct role memberships of service_role (pg_auth_members): 0
+  roles service_role is a member of, directly or not: 0
+  pg_maintain: exists; service_role is a member false; its privileges usable false
+  MAINTAIN: 105 public relations; has_table_privilege('service_role', ..., 'MAINTAIN') true on 0; by a direct grant 0; through PUBLIC 0; by another way (a role membership or ownership) 0
+  REFERENCES: 105 public relations; has_table_privilege('service_role', ..., 'REFERENCES') true on 0; by a direct grant 0; through PUBLIC 0; by another way (a role membership or ownership) 0
+  TRIGGER: 105 public relations; has_table_privilege('service_role', ..., 'TRIGGER') true on 0; by a direct grant 0; through PUBLIC 0; by another way (a role membership or ownership) 0
+  TRUNCATE: 105 public relations; has_table_privilege('service_role', ..., 'TRUNCATE') true on 0; by a direct grant 0; through PUBLIC 0; by another way (a role membership or ownership) 0
+  forbidden privileges that service_role holds or can get on a public relation (scripts/privilege-catalog.mjs): 0
+  roles of service_role (any membership) that own a public relation or hold a forbidden privilege on one: 0 row(s)
+  forbidden privileges in the default privileges for new tables: 4
+    platform owner, shown, not failed: owner supabase_admin schema public: MAINTAIN
+    platform owner, shown, not failed: owner supabase_admin schema public: REFERENCES
+    platform owner, shown, not failed: owner supabase_admin schema public: TRIGGER
+    platform owner, shown, not failed: owner supabase_admin schema public: TRUNCATE
+schema public against the snapshot (Types, Tables, Views, Sequences, Functions): 2 difference(s), 2 are allowed (rls_auto_enable, the Functions title)
+  {"section":"Functions","kind":"title","snapshot":"Functions (559 names, 573 signatures): final definitions after all migrations","staging":"Functions (560 names, 574 signatures): final definitions after all migrations"}
+  {"section":"Functions","key":"-- rls_auto_enable","kind":"only on staging","block_sha256":"a278279793c09ca21bb772cfdd8b64f5c7367ccea965ece436a9242a0bbe640c"}
+not compared (the Supabase environment: header, Extensions, Default privileges): 5 difference(s)
+  {"section":"(header)","key":"-- CyberOS schema snapshot, schema public. GENERATED by app/scripts/schema-snapshot.mjs from the migrations; never edit.","kind":"changed"}
+  {"section":"Extensions","kind":"title"}
+  {"section":"Extensions","key":"CREATE EXTENSION pg_net;","kind":"only on staging"}
+  {"section":"Default privileges","kind":"title"}
+  {"section":"Default privileges","key":"ALTER DEFAULT PRIVILEGES FOR ROLE postgres GRANT EXECUTE ON FUNCTIONS TO postgres;","kind":"changed"}
+RESULT: the state is "fresh"
