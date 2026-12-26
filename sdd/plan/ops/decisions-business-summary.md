@@ -4,7 +4,7 @@ Tài liệu này viết lại các quyết định của dự án bằng ngôn n
 
 Cách đọc: "Quy tắc" thay đổi cách người, agent hoặc sản phẩm hoạt động. "Bảo mật" là một quy tắc thay đổi rủi ro về bí mật, quyền hoặc tài khoản. "Ghi nhận" là kết quả review, phán quyết hoặc sự kiện, không có quy tắc mới. "Kỹ thuật nội bộ" không có ảnh hưởng mà người dùng thấy được. Bạn có thể bỏ qua hai loại sau.
 
-Số lượng: 394 quy tắc, 11 bảo mật, 170 ghi nhận, 44 kỹ thuật nội bộ. 272 mục còn hiệu lực, 220 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
+Số lượng: 394 quy tắc, 11 bảo mật, 170 ghi nhận, 44 kỹ thuật nội bộ. 271 mục còn hiệu lực, 221 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
 
 ## Nên xem lại trước (101 mục)
 
@@ -4308,7 +4308,7 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 
 ### DEC-601 - Thu hẹp quyền các ứng dụng bên ngoài trên GitHub
 - Loại: Bảo mật
-- Trạng thái: Còn hiệu lực
+- Trạng thái: Đã xong (việc một lần; kết quả: DEC-619)
 - Chuyện gì: Ba ứng dụng bên ngoài có quyền quản trị hoặc ghi bí mật, và khoảng mười hai ứng dụng có quyền sửa workflow, trên mọi repo của tổ chức.
 - Đã quyết: Ngày 26/12 lúc 01:11, bạn chọn "Thu hẹp mỗi app" (phương án được đề xuất). AI lập danh sách; bạn giới hạn mỗi ứng dụng vào các repo nó dùng và gỡ ứng dụng không dùng; AI đọc lại sau đó.
 - Rủi ro: vài bước của bạn trên GitHub; một ứng dụng bị thu hẹp quá có thể ngừng chạy ở repo nó cần.
