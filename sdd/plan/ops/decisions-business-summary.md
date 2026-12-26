@@ -4,7 +4,7 @@ Tài liệu này viết lại các quyết định của dự án bằng ngôn n
 
 Cách đọc: "Quy tắc" thay đổi cách người, agent hoặc sản phẩm hoạt động. "Bảo mật" là một quy tắc thay đổi rủi ro về bí mật, quyền hoặc tài khoản. "Ghi nhận" là kết quả review, phán quyết hoặc sự kiện, không có quy tắc mới. "Kỹ thuật nội bộ" không có ảnh hưởng mà người dùng thấy được. Bạn có thể bỏ qua hai loại sau.
 
-Số lượng: 418 quy tắc, 11 bảo mật, 176 ghi nhận, 45 kỹ thuật nội bộ. 297 mục còn hiệu lực, 226 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
+Số lượng: 419 quy tắc, 11 bảo mật, 175 ghi nhận, 45 kỹ thuật nội bộ. 297 mục còn hiệu lực, 226 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
 
 ## Nên xem lại trước (102 mục)
 
@@ -4748,11 +4748,11 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 - Nếu muốn đổi: Tách PR làm hai. Lợi: không đụng kiểm tra chung. Hại: phần đầu hỏng ít nhất 11 bài thử, phải sửa và soát lại; bạn duyệt hai lần.
 - Nên xem lại: không
 
-### DEC-650 - Sau khi trả lời hết các câu hỏi, chỉ giữ bản chuẩn hiện tại (phạm vi chưa định)
-- Loại: Ghi nhận
+### DEC-650 - Sửa nghĩa và viết lại trong một gói cho mỗi nhóm; sau cùng chỉ giữ bản chuẩn hiện tại (phạm vi chưa định)
+- Loại: Quy tắc
 - Trạng thái: Còn hiệu lực
 - Chuyện gì: Câu 18 hỏi nên viết lại văn bản theo ASD-STE100 trước hay sau khi bạn trả lời các câu hỏi về nghĩa.
-- Đã quyết: Ngày 27/12 lúc 01:09, bạn viết ở ô "Other": lựa chọn 4 ("Gộp vào một lần") phù hợp nhất; sau khi trả lời tất cả các câu hỏi, bạn muốn xóa toàn bộ lịch sử trước đây và chỉ giữ bản chuẩn duy nhất hiện tại, vì chưa phát hành phiên bản đầu tiên. Đây là hướng đi, phạm vi còn mở: Câu 18b hỏi "lịch sử" gồm những gì. Hiện chưa xóa gì; chỉ xóa khi mọi câu hỏi đã có câu trả lời, bản chuẩn đã được duyệt và bạn xác nhận chính việc xóa.
+- Đã quyết: Ngày 27/12 lúc 01:09, bạn viết ở ô "Other": lựa chọn 4 ("Gộp vào một lần") phù hợp nhất. Vậy sửa nghĩa, gộp quy tắc và viết lại trong một gói cho mỗi nhóm; bỏ quy tắc "chỉ đổi chữ" và công cụ kiểm tra của nó, như lựa chọn đó nói. Ngoài ra, sau khi trả lời tất cả các câu hỏi, bạn muốn xóa toàn bộ lịch sử trước đây và chỉ giữ bản chuẩn duy nhất hiện tại, vì chưa phát hành phiên bản đầu tiên. Đây là hướng đi, phạm vi còn mở: Câu 18b hỏi "lịch sử" gồm những gì. Hiện chưa xóa gì; chỉ xóa khi mọi câu hỏi đã có câu trả lời (cách đọc của chúng tôi: và khi bản chuẩn đã được duyệt và bạn xác nhận chính việc xóa).
 - Rủi ro: xóa lịch sử thì không còn dấu vết vì sao một quy tắc có mặt.
 - Nếu muốn đổi: Giữ lịch sử. Lợi: còn dấu vết mọi quyết định. Hại: sau này sửa lại phải quét mọi lần đổi ý.
 - Nên xem lại: không
