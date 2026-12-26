@@ -9,11 +9,13 @@
 // without row-level security; default
 // privileges that would grant EXECUTE on future functions; the forbidden service_role table privileges (0169,
 // SERVICE_ROLE_FORBIDDEN_TABLE_PRIVILEGES) on a table and in the default privileges for new tables, with the roles of
-// service_role that give one through a membership (PRG-3247); per-table row counts and project names (main must hold only
+// service_role that give one through a membership (PRG-3247); the condition of DEC-602, that the API gives no client a way to
+// empty the tables of the storage (storage-exposure.mjs, which also names what this check cannot see); per-table row counts and project names (main must hold only
 // labelled test rows — DEC-043, DEC-066). Exit 1 when a privilege or RLS expectation fails.
 import { connectClient } from "./pg-connect.mjs";
 import { loadPrivilegeCatalog, EXECUTABLE_FUNCTIONS_SQL, undeclaredExecutors, PLATFORM_DEFAULT_OWNER, SERVICE_ROLE_FORBIDDEN_TABLE_PRIVILEGES,
   serviceRoleForbiddenTableGrants, serviceRoleForbiddenMemberHolds, serviceRoleForbiddenDefaults } from "./privilege-catalog.mjs";
+import { configExposure, databaseExposure, NOT_SEEN } from "./storage-exposure.mjs";
 
 const varName = process.argv[2];
 if (!varName || !process.env[varName]) {
@@ -93,6 +95,15 @@ try {
     console.log(`  ${d.platform ? "plat" : "FAIL"} owner ${d.owner} schema ${d.scope}: ${d.privilege}`);
     if (!d.platform) problems.push(`default privileges of ${d.owner} (schema ${d.scope}) give service_role ${d.privilege} on new tables`);
   }
+
+  // DEC-602: the platform's TRUNCATE on the storage tables is accepted while no request of a client can reach it
+  const config = configExposure();
+  const exposure = await databaseExposure(client, config.schemas, config.searchPath);
+  console.log(`\nstorage and the API (DEC-602): served schemas ${exposure.schemas.join(", ") || "none"}; ${exposure.routines} routine(s) that a client request can start`);
+  console.log(`  client roles with TRUNCATE on the storage (the platform's grant, accepted): ${exposure.holders.join(", ") || "none"}`);
+  for (const s of exposure.settings) console.log(`  setting of PostgREST in the database: ${s}`);
+  for (const p of [...config.problems, ...exposure.problems]) { console.log(`  FAIL ${p}`); problems.push(`storage and the API: ${p}`); }
+  for (const n of NOT_SEEN) console.log(`  not checked: ${n}`);
 
   const tables = await q(`select c.relname from pg_class c join pg_namespace n on n.oid = c.relnamespace
                           where n.nspname = 'public' and c.relkind = 'r' order by 1`);
