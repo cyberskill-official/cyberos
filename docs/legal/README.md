@@ -6,6 +6,8 @@ From: Stephen Cheng, owner of CyberSkill and approver of the SDD project. Prepar
 
 Until now the rule was that a lawyer drafts the terms and the assistant writes only a facts brief (DEC-192, DEC-224). Stephen has now asked for full first drafts so that you can review them instead of starting from nothing. DEC-299 records that change. Every draft here is a starting point for you to correct, rewrite or throw away. None of it is advice, and none of it has been agreed with anyone.
 
+Note of 2026-12-27: the facts brief and the component list are newer than this cover note and the drafts. Read [`licence-facts-brief.md`](licence-facts-brief.md) and [`third-party-components.md`](third-party-components.md) first. Where they differ from this note, they are correct: release 2026.12.1 holds the module SDD only (DEC-671) and is for CyberSkill's own and test installations, the first customer build comes after it, and the application now checks a signed entitlement file.
+
 The facts behind the drafts are in [`licence-facts-brief.md`](licence-facts-brief.md) (same folder). This note does not repeat them. Where a draft states a fact, it cites the record it comes from (`DEC-nnn` is a row of the decision log, `D-nnn` and `U-nn` are decisions and inputs of the accepted product baseline v0.4, `REQ-…` and `AC-…` are requirements and criteria of the specification).
 
 ## 1. What is being licensed
