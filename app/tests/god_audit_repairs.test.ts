@@ -67,27 +67,44 @@ describe("M-1: an admission that a GOD change ended is ended, not waiting (REQ-K
     expect(html).toContain("<p>One person waits for admission. The admission of one person ended.</p>");
   }));
   it("an end after a new admission is a second decision; an end_admission act writes one, not two", inTx(async () => {
+    const w = rid(); await q(`insert into users (id, email) values ($1, 'waits@example.test')`, [w]); await change("users", w, GONE, holder); expect(await decisions(w)).toEqual([]);   // this person only waited
     const x = await person("Person X"); await rpc("end_admission", [x, "left", U.stephen, rid()]); await rpc("admit_user", [x, await email(x), U.stephen, rid()]);
     await change("users", x, GONE, holder); expect((await decisions(x)).map((d) => d.actor_id).sort()).toEqual([U.stephen, holder].sort());
     const y = await person("Person Y"); const p = await propose("end_admission", ["core:not_owner", "channel:approval_needs_session"], "users", y, { p_reason: "left" }, holder);
     expect(await rpc("approve_god_act", [p.act_id, p.statement_sha256, holder, rid()])).toMatchObject({ status: "applied" }); expect(await decisions(y)).toHaveLength(1);
   }));
-  it("the migration writes the decision of each earlier act that ended an admission, and no other", async () => {
+  it("the migration writes the decision of each earlier act that the records prove, at the time of the act, and no other", async () => {
     const dir = join(process.cwd(), "supabase/migrations"); const files = readdirSync(dir).sort(); const at = files.findIndex((f) => f.endsWith("_god_audit_repairs.sql"));
     const old = await openLocalAt(files[at - 1].slice(0, 4)); const now = state.db;
     try {
       state.db = old as unknown as Db; await seed(state.db); const by = await person("Holder Person"); await rpc("grant_god", [by, U.stephen, rid()]);
-      const ended = await person("Ended"); const again = await person("Admitted again"); const twice = await person("Ended before"); const never = rid(); const kept = await person("Kept");
-      await q(`insert into users (id, email) values ($1, 'never@example.test')`, [never]);
-      const a = await change("users", ended, GONE, by); const b = await change("users", again, GONE, by); await rpc("admit_user", [again, await email(again), U.stephen, rid()]);
-      const c = await change("users", again, GONE, by);
-      await rpc("end_admission", [twice, "left", U.stephen, rid()]); await change("users", twice, GONE, by);   // it changed nothing
-      await change("users", never, GONE, by); await change("users", kept, { display_name: "Kept too" }, by);
+      const waits = async () => { const id = rid(); await q(`insert into users (id, email, display_name) values ($1, $2, 'A person')`, [id, `${id.slice(0, 8)}@example.test`]); return id; };
+      const admit = async (id: string) => { await rpc("admit_user", [id, await email(id), U.stephen, rid()]); return id; };
+      const end = async (id: string) => rpc("end_admission", [id, "left", U.stephen, rid()]);
+      // first_owner and recover_owner log the person as the actor, and need a new installation or a recovery: the log row is made here
+      for (const fn of ["first_owner(uuid,uuid,text)", "recover_owner(uuid,uuid,text)"])
+        expect((await q<{ d: string }>(`select pg_get_functiondef($1::regprocedure) as d`, [fn]))[0].d).toContain(`log_and_return(p_request_id, '${fn.split("(")[0]}', p_actor`);
+      const logged = async (fn: string) => { const id = await person(fn); await q(`insert into request_log (request_id, operation, actor_id, response) values ($1, $2, $3, '{}')`, [rid(), fn, id]); return id; };
+      const member = await admit(await waits()); const first = await logged("first_owner"); const recovered = await logged("recover_owner"); const again = await admit(await waits());
+      const want = [[member, await change("users", member, GONE, by)], [first, await change("users", first, GONE, by)], [recovered, await change("users", recovered, GONE, by)], [again, await change("users", again, GONE, by)]];
+      await change("users", again, GONE, by);   // nothing was left to end
+      await admit(again); want.push([again, await change("users", again, GONE, by)]);
+      // a deleted person who signed in again has a row for the decision; the delete was the end
+      const gone = await admit(await waits()); const address = await email(gone); const d = await propose("god_delete", ["god:not_owner", "core:record_immutable"], "users", gone, {}, by);
+      expect(await rpc("approve_god_act", [d.act_id, d.statement_sha256, by, rid()])).toMatchObject({ status: "applied" });
+      await q(`insert into users (id, email) values ($1, $2)`, [gone, address]); want.push([gone, d.act_id]);
+      // no decision: a person who only waited, one with no admission in the log, one that a GOD change admitted again, one whose
+      // admission end_admission had ended, one that end_admission ended later too, and a change of another field
+      const waited = await waits(); await change("users", waited, GONE, by);
+      await change("users", await person("No proof"), GONE, by);
+      const byGod = await admit(await waits()); await end(byGod); await change("users", byGod, { admitted_at: "2026-01-01T00:00:00Z", admitted_by: by }, by); await change("users", byGod, GONE, by);
+      const twice = await admit(await waits()); await end(twice); await change("users", twice, GONE, by);
+      const later = await admit(await waits()); await change("users", later, GONE, by); await admit(later); await end(later);
+      await change("users", await admit(await waits()), { display_name: "Kept" }, by);
       await old.exec(readFileSync(join(dir, files[at]), "utf8"));
-      const made = await q<{ who: string; act: string; same: boolean }>(`select d.subject_user as who, a.id as act, d.decided_at = a.decided_at and d.actor_id = a.holder as same
+      const made = await q<{ who: string; act: string; same: boolean }>(`select d.subject_user as who, a.id as act, d.decided_at = a.decided_at and d.actor_id = a.holder and d.reason = 'Ended by the GOD act ' || a.id || ' (' || a.operation || ').' as same
         from installation_decisions d join god_acts a on a.run_request_id = d.request_id where d.method = 'admission-ended'`);
-      expect(made.map((m) => [m.who, m.act, m.same]).sort()).toEqual([[ended, a, true], [again, b, true], [again, c, true]].sort());
-      expect(await q(`select actor_id from installation_decisions where method = 'admission-ended' and subject_user = $1`, [twice])).toEqual([{ actor_id: U.stephen }]);
+      expect(made.map((m) => [m.who, m.act, m.same]).sort()).toEqual(want.map((w) => [...w, true]).sort());
       expect(await q(`select 1 from pg_proc where proname = 'v0272_patch'`)).toEqual([]);
     } finally { state.db = now; await old.close(); }
   }, 120_000);
