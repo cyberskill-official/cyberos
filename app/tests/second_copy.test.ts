@@ -10,6 +10,7 @@
 //   whose own effect changes a state that they read after the wait.
 // Access rules and GOD functions change here: this work is security-sensitive and gets a review at high effort.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { withSessionCode } from "./_session_code";
 import { writeSync } from "node:fs";
 import { createHash, randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -322,7 +323,7 @@ const fixtures = () => {
   /** A proposed GOD act of the holder. */
   async function act(by: string, operation: string, codes: string[], kind: string, subject: string, args: Json) {
     const d = await run("god_subject_digest", { p_kind: kind, p_id: subject, p_actor: by, p_operation: operation, p_args: args });
-    const call: Json = { p_operation: operation, p_rule_codes: codes, p_subject_kind: kind, p_subject_id: d.subject_id, p_subject_sha256: d.subject_sha256, p_args: args,
+    const call: Json = { p_operation: operation, p_rule_codes: await withSessionCode(q, operation, codes, kind, d.subject_id, args, by), p_subject_kind: kind, p_subject_id: d.subject_id, p_subject_sha256: d.subject_sha256, p_args: args,
       p_direction_token_sha256: null, p_session_id: null, p_actor: by, ...id() };
     return call;
   }

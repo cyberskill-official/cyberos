@@ -79,7 +79,9 @@ describe("the defaults by absence (REQ-MOD-03, AC-MOD-02; plan §22)", () => {
     // a function that names module_switches only as a key of its literal map of record kinds names the kind and does not read the
     // table (god_kind_names, 0148; tests/kind-map.ts)
     const readers = [...functionBodies].filter(([, body]) => /\bmodule_switches\b/.test(body) && !onlyAsKindMapKey(body, "module_switches")).map(([name]) => name).sort();
-    expect(readers).toEqual(["module_status", "set_module_state"]);
+    // god_rule_records (revision v0.47) has the name in its list of records, and it reads no table
+    expect(readers).toEqual(["god_rule_records", "module_status", "set_module_state"]);
+    expect(functionBodies.get("god_rule_records")).not.toMatch(/\b(from|join|update|into)\b/i);
     expect(onlyAsKindMapKey(functionBodies.get("god_kind_names")!, "module_switches")).toBe(true);
     expect(functionBodies.get("module_state")?.trim()).toBe("select state from module_status(p_module);");
     expect(functionBodies.get("set_module_state")).not.toMatch(/\bfrom\s+module_switches\b/i);

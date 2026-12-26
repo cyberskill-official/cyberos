@@ -5,6 +5,7 @@
 // exists; it leaves the waiting list and the waiting count. A GOD act that sets that rule aside makes such a request granted.
 // Security-sensitive (access rules): reviewed at high effort.
 import { describe, it, expect, beforeAll, vi } from "vitest";
+import { withSessionCode } from "../_session_code";
 import { createHash, randomUUID } from "node:crypto";
 import { boot, as, ctx, res, state, serverMock } from "./_harness";
 import { openLocalAt, seed, U, type Db } from "../db";
@@ -50,7 +51,7 @@ const failure = async (p: Promise<unknown>) => p.then(() => "ran", (e: Error) =>
 /** A GOD act of the approver, who holds GOD here, on `subject`: proposed and not yet approved. */
 const propose = async (operation: string, codes: string[], kind: string, subject: string, args: Record<string, unknown>) => {
   const d = (await q<{ s: string }>(`select god_subject_sha256($1, $2) as s`, [kind, subject]))[0].s;
-  return rpc("propose_god_act", [operation, JSON.stringify(codes), kind, subject, d, JSON.stringify(args), null, null, approver, rid()]);
+  return rpc("propose_god_act", [operation, JSON.stringify(await withSessionCode(q, operation, codes, kind, subject, args, approver)), kind, subject, d, JSON.stringify(args), null, null, approver, rid()]);
 };
 const applyAct = (a: { act_id: string; statement_sha256: string }) => rpc("approve_god_act", [a.act_id, a.statement_sha256, approver, rid()]);
 const ownAct = () => propose("set_notice_setting", ["C-26"], "users", approver, { p_on: false });

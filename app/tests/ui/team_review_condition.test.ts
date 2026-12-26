@@ -10,7 +10,7 @@ import type { ReactElement } from "react";
 import { boot, as, state, serverMock } from "../api/_harness";
 import { teamFixtures, rid } from "../team-fixtures";
 import { U } from "../db";
-import { UNCOUNTED_PROOF_TEXT } from "@/domain/team";
+import { REVIEWER_REFUSAL_TEXT, UNCOUNTED_PROOF_TEXT } from "@/domain/team";
 vi.mock("@/db/server", () => serverMock());
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => undefined, push: () => undefined }), notFound: () => { throw new Error("not found"); } }));
 import RevisionPage from "@/app/projects/[projectId]/packages/[packageId]/revisions/[revisionId]/page";
@@ -140,17 +140,26 @@ describe("full separation: the proof control follows the proof that counts (plan
     const k = await t.generated(project, rev, A);
     const run = await t.run(k, rev, D);
     const sub = await t.submit(pkg, rev, B, { declared: [D], runs: [run] });
+    // T-V047-01, item C: before B records a proof, the page says why B gets no control, to B and to another member
+    const other = `${REVIEWER_REFUSAL_TEXT.lead} ${REVIEWER_REFUSAL_TEXT.reasons.submitter}. ${REVIEWER_REFUSAL_TEXT.way}`;
+    for (const x of [B, D]) {
+      as(x);
+      const before = await deliveryPage(project, pkg, sub.delivery);
+      expect(before).toContain(other); expect(before).toContain("no proof by the evidence reviewer yet"); expect(before).not.toContain("Record proof for 1. ");
+    }
     await t.prove(run, B);                                               // the submitter's proof: it does not count
     const control = `<button aria-label="Record proof for 1. `;   // the run by its place and name, never its id (review M-4 of N2)
     as(B);
     let html = await deliveryPage(project, pkg, sub.delivery);
     expect(html).toContain(`${UNCOUNTED_PROOF_TEXT.lead}: ${UNCOUNTED_PROOF_TEXT.reasons.submitter}.`);
+    expect(html).toContain(other);
     expect(html).not.toContain(control);
     await t.designate(project, C);
     as(C);
     html = await deliveryPage(project, pkg, sub.delivery);
     expect(html).toContain(`${UNCOUNTED_PROOF_TEXT.lead}: ${UNCOUNTED_PROOF_TEXT.reasons.submitter}.`);
     expect(html).toContain(control);
+    expect(html).not.toContain(REVIEWER_REFUSAL_TEXT.lead);
     as(B);
     expect(await deliveryPage(project, pkg, sub.delivery)).not.toContain(control);
     await t.prove(run, C);

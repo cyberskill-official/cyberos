@@ -17,6 +17,7 @@
 // god:not_owner and god:session_only, refused `[god:not_owner]` by the operation without the first, nothing stored, and applied
 // with both, each with its entries; an act naming a code no act sets aside is refused with that code.
 import { describe, it, expect, beforeAll } from "vitest";
+import { withSessionCode } from "./_session_code";
 import { randomUUID } from "node:crypto";
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
@@ -43,7 +44,7 @@ const actRow = async (id: string) => (await q<{ state: GodActState; applying_txi
 type Propose = { op: keyof typeof GOD_OPERATIONS | string; codes: string[]; kind: string; id: string; sha?: string; args?: Record<string, unknown>; actor: string; token?: string | null; session?: string | null };
 /** The code an act of an approval function names, so its operation gets the channel session (ADR-017 point 4; revision v0.27.1). */
 const SESSION = "channel:approval_needs_session";
-const propose = async (p: Propose) => rpc("propose_god_act", [p.op, JSON.stringify(p.codes), p.kind, p.id, p.sha ?? await digest(p.kind, p.id),
+const propose = async (p: Propose) => rpc("propose_god_act", [p.op, JSON.stringify(await withSessionCode(q, p.op, p.codes, p.kind, p.id, p.args ?? {}, p.actor)), p.kind, p.id, p.sha ?? await digest(p.kind, p.id),
   JSON.stringify(p.args ?? {}), p.token ?? null, p.session ?? null, p.actor, rid()]);
 const approve = (act: string, statementSha: string, actor: string) => rpc("approve_god_act", [act, statementSha, actor, rid()]);
 const cancel = (act: string, actor: string) => rpc("cancel_god_act", [act, actor, rid()]);

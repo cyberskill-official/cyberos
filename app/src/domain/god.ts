@@ -330,6 +330,10 @@ export const GOD_UNDO_RECORDED = "What the act lets through stays recorded; this
 /** The note of a code of GOD_SEND_READS_AGAIN: the act lets the request be created, and the send still refuses it. */
 export const GOD_UNDO_SEND_REFUSES = `${GOD_UNDO_RECORDED} The act lets the request be created, and the check before the send refuses it. Send a new request when the rule no longer applies.`;
 
+/** The sentence after the note of C-06-membership in the statement of a GOD act for an AI request (create_inference_request; REQ-KEY-06,
+ *  revision v0.47, T-V047-01): the check before the send reads the membership again. god_statement() writes it (migration 0268). */
+export const GOD_MEMBERSHIP_SEND_REFUSES = "The act lets the request be created. The check before the send reads the membership again. If the holder is not a member of the project then, it refuses the request with sdd:requester_not_member, and no GOD act sets that code aside.";
+
 /** The warnings of a GOD act's statement (REQ-GOD-04; baseline v0.11 R-78; T-GOD03-01, T-GOD03-06), each one line of its second part, with
  *  the way back. The database's god_act_risks() decides from the act which of the three an act has, and god_statement() writes them:
  *  lockOut for an act that can lock the organization owner out, auditLoss for a delete of rows of the audit trail,

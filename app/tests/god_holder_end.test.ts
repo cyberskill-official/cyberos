@@ -2,6 +2,7 @@
 // REQ-GOD-01, REQ-GOD-06, REQ-GOD-08, REQ-GOD-09; migrations 0240 and 0245). A GOD act that ends an admission or an agent account, by a change
 // or a delete of the row, ends the holding with one revocation entry, so a new admission gives no GOD back. Security-sensitive.
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
+import { withSessionCode } from "./_session_code";
 import { createHash, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -19,7 +20,7 @@ const register = async (name: string, unattended = true) =>
   (await rpc("register_service_identity", [name, U.stephen, unattended, later(86_400_000), sha(randomUUID()), U.stephen, rid()])).identity_id as string;
 const propose = async (op: string, codes: string[], kind: string, id: string, actor: string, args: object = {}, request = rid()) => {
   const [{ s }] = await q<{ s: string }>(`select god_act_subject_sha256($1, $2, $3, god_operation_input($1, $4::jsonb, $3)) as s`, [op, kind, id, JSON.stringify(args)]);
-  return rpc("propose_god_act", [op, JSON.stringify(codes), kind, id, s, JSON.stringify(args), null, null, actor, request]);
+  return rpc("propose_god_act", [op, JSON.stringify(await withSessionCode(q, op, codes, kind, id, args, actor)), kind, id, s, JSON.stringify(args), null, null, actor, request]);
 };
 /** An act of a person who holds GOD, proposed and approved by that person. */
 const act = async (op: string, codes: string[], kind: string, id: string, args: object = {}, who = holder) => {

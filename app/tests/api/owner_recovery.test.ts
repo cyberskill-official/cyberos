@@ -156,9 +156,10 @@ describe.skipIf(!!process.env.STAGING_DATABASE_URL)("AC-65 the lock-out drill: n
     as(U.demo);
     expect(await post({ decisionId: started.decision_id, requestId: rid() })).toEqual({ status: 403, body: REFUSED });
     const settable = Object.keys(godRuleCodes()).filter((c) => !(GOD_NEVER_SET_ASIDE as readonly string[]).includes(c));
-    // the settings row is a row of who is S, so each act names god:not_owner too (0187, the review of fc59262e5, H-2)
-    for (const ruleCodes of [["core:record_immutable", "god:not_owner"], settable]) {
-      const label = ruleCodes.length > 2 ? "every settable code" : ruleCodes.join();
+    // the settings row is a row of who is S, so each act names god:not_owner too (0187, the review of fc59262e5, H-2). The change ends a
+    // pending recovery, so it names the session-only rule too (revision v0.47)
+    for (const ruleCodes of [["core:record_immutable", "god:not_owner", "channel:approval_needs_session"], settable]) {
+      const label = ruleCodes === settable ? "every settable code" : ruleCodes.join();
       // the cancel is no operation of an act: 422, and no act is written
       const p = await res(proposeRoute(acts("acts", { operation: "cancel_owner_recovery", ruleCodes, subjectKind: "installation",
         subjectId: "00000000-0000-0000-0000-000000000000", subjectSha256: "0".repeat(64), args: { p_decision_id: started.decision_id }, requestId: rid() })));

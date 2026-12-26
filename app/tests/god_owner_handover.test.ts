@@ -2,6 +2,7 @@
 // makes no GOD holding for an outgoing owner who may not hold GOD: a person who is not admitted, or an identity that is retired.
 // The handover goes through, and its answer and its decision row name the cause. Security-sensitive: who holds GOD.
 import { createHash, randomUUID } from "node:crypto";
+import { withSessionCode } from "./_session_code";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { NO_HOLDING_CAUSES } from "@/domain/membership";
 import { GOD_CODES } from "@/domain/god";
@@ -38,7 +39,7 @@ const OWNER_CODES = ["god:not_owner", "channel:approval_needs_session"];
 async function act(actor: string, op: string, codes: string[], kind: string, id: string, args: object = {}) {
   const a = JSON.stringify(args);
   const [{ d }] = await q<{ d: string }>(`select god_act_subject_sha256($1, $2, $3, god_operation_input($1, $4::jsonb, $3)) as d`, [op, kind, id, a]);
-  const p = await rpc("propose_god_act", [op, JSON.stringify(codes), kind, id, d, a, null, null, actor, rid()]);
+  const p = await rpc("propose_god_act", [op, JSON.stringify(await withSessionCode(q, op, codes, kind, id, args, actor)), kind, id, d, a, null, null, actor, rid()]);
   return rpc("approve_god_act", [p.act_id, p.statement_sha256, actor, rid()]);
 }
 /** The two ways of a handover: by S as an ordinary act, and by a holder who is not S as a GOD act. */

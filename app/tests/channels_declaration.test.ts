@@ -10,7 +10,7 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import {
   ACTOR_GOD_FUNCTIONS, APPROVAL_FUNCTIONS, CHANNEL_CODES, CHANNEL_FUNCTIONS, CHANNEL_RULE_CODES, CHANNELS, CREDENTIAL_SOURCES,
-  CREDENTIAL_STATES, FLOW_PARAMETERS, PAIRED_CREDENTIAL_MAX_DAYS, PAIRED_CREDENTIAL_PREFIX, PAIRING_CODE_MINUTES, SESSION_ONLY_GOD_FUNCTIONS, SESSION_SEND_FUNCTIONS, SHARED_OWNER_FUNCTIONS,
+  CREDENTIAL_STATES, FLOW_PARAMETERS, PAIRED_CREDENTIAL_MAX_DAYS, PAIRED_CREDENTIAL_PREFIX, PAIRING_CODE_MINUTES, RULE_COLUMNS_FREE, RULE_RECORDS, RULE_TABLES_OUTSIDE, SESSION_ONLY_GOD_FUNCTIONS, SESSION_SEND_FUNCTIONS, SHARED_OWNER_FUNCTIONS,
   channelRefusal, loggableUrl, takesChannel,
 } from "@/domain/channels";
 import { GOD_CODES } from "@/domain/god";
@@ -377,7 +377,42 @@ describe("the GOD act runner, the proposal and the channel (REQ-CH-06; ADR-017 p
     expect(body).toMatch(/array_position\(v_codes, 'god:session_only'\) is null then\s+raise exception 'ERR_UNPROCESSABLE: \[core:input_shape\]/);
     expect(body).toMatch(/array_position\(v_codes, 'channel:approval_needs_session'\) is null then\s+raise exception 'ERR_UNPROCESSABLE: \[core:input_shape\]/);
     // the act of S of a shared function too (T-CH01-07)
+    // the effect of the act too (revision v0.47, T-V047-01). The function that says if an act is stale asks again at the approval
+    expect(body).toMatch(/array_position\(v_codes, 'channel:approval_needs_session'\) is null and god_act_has_rule_effect\(p_operation, p_subject_kind, p_subject_id, v_args, p_actor\) then/);
+    expect(routines.find((r) => r.fn === "god_act_stale_reason")!.body).toMatch(/array_position\(a\.rule_codes, 'channel:approval_needs_session'\) is null and god_act_has_rule_effect\(a\.operation, a\.subject_kind, a\.subject_id, a\.args, a\.holder\)\)/);
     expect(body).toMatch(/\]\)\s+or owner_act_of_shared\(op\.fn, p_actor, v_args\)\)\s+and array_position\(v_codes, 'channel:approval_needs_session'\) is null then/);
+  });
+});
+
+describe("the records that hold the result of an act of the rule (REQ-CH-06, revision v0.47; T-V047-01)", () => {
+  /** The tables that a function writes, itself and through the functions that it calls. */
+  const written = (fn: string, seen = new Set<string>()): Set<string> => {
+    const out = new Set<string>();
+    if (seen.has(fn)) return out;
+    seen.add(fn);
+    for (const r of routines.filter((x) => x.fn === fn)) {
+      const body = r.body.replace(/--.*$/gm, "");
+      for (const m of body.matchAll(/\b(?:insert into|delete from|update)\s+(?:public\.)?([a-z_]+)\b(?!\s*of\b)/g)) if (m[1] !== "of" && tables.has(m[1])) out.add(m[1]);
+      for (const m of body.matchAll(/\b([a-z_0-9]+)\s*\(/g)) if (named.has(m[1])) for (const t of written(m[1], seen)) out.add(t);
+    }
+    return out;
+  };
+  const tables = new Set([...snapshot.matchAll(/^CREATE TABLE public\.([a-z_]+) \(/gm)].map((m) => m[1]));
+  it("each table that a session-only function or a shared function writes is in one of the two lists, and no list names another", () => {
+    const wrote = new Set([...APPROVAL_FUNCTIONS, ...Object.keys(SHARED_OWNER_FUNCTIONS)].flatMap((fn) => [...written(fn)]));
+    expect(wrote.size).toBeGreaterThan(20);
+    const listed = [...Object.keys(RULE_RECORDS), ...Object.keys(RULE_TABLES_OUTSIDE)];
+    expect(new Set(listed).size).toBe(listed.length);
+    expect([...wrote].filter((t) => !listed.includes(t)).sort()).toEqual([]);
+    expect(listed.filter((t) => !tables.has(t))).toEqual([]);
+  });
+  it("each column of those records is in one list: it has the effect, only its clear has it, or it is free (review of 850fd2fdb, H-1, M-1)", () => {
+    const columns = (t: string) => [...new RegExp(`^CREATE TABLE public\\.${t} \\(\\n([\\s\\S]*?)\\n\\);`, "m").exec(snapshot)![1].matchAll(/^ {2}([a-z_0-9]+) /gm)].map((m) => m[1]).filter((c) => c !== "id");
+    expect(Object.keys(RULE_COLUMNS_FREE)).toEqual(Object.keys(RULE_RECORDS));
+    // id is a column of a record and is in no list: the database gives a change of it the effect for each kind
+    expect(Object.values(RULE_RECORDS).flatMap((r) => [...r.fields, ...(r.cleared ?? [])]).concat(Object.values(RULE_COLUMNS_FREE).flat())).not.toContain("id");
+    expect(routines.find((r) => r.fn === "god_record_has_rule_effect")!.body).toMatch(/if not found then return false; end if;\s+(--.*\s+)?if p_fields \? 'id' then return true; end if;/);
+    for (const [t, r] of Object.entries(RULE_RECORDS)) expect([...r.fields, ...(r.cleared ?? []), ...RULE_COLUMNS_FREE[t]].sort(), t).toEqual(columns(t).sort());
   });
 });
 

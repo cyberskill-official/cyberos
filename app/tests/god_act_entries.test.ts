@@ -7,6 +7,7 @@
 // Each case has an installation of its own on PGlite (its first owner by the first-owner step), as the lock-out drill of
 // tests/first_owner.test.ts has. Security-sensitive (who is S, the GOD record): reviewed at high effort.
 import { describe, it, expect, afterEach } from "vitest";
+import { withSessionCode } from "./_session_code";
 import { createHash, randomUUID } from "node:crypto";
 import { AUTH_STAND_IN, openLocal } from "./db";
 
@@ -57,7 +58,7 @@ async function installation() {
       token = `cyos_dir_${randomUUID()}`; session = `s-${randomUUID().slice(0, 8)}`;
       await xr("create_direction_token", [directed, session, later(3_600_000), sha(token), person.id, rid()]);
     }
-    const p = await xr("propose_god_act", [op, JSON.stringify(codes), kind, id, d, a, token ? sha(token) : null, session, holder, rid()]);
+    const p = await xr("propose_god_act", [op, JSON.stringify(await withSessionCode(xq, op, codes, kind, id, args, holder)), kind, id, d, a, token ? sha(token) : null, session, holder, rid()]);
     if (p.state === "applied") return p;
     return xr("approve_god_act", [p.act_id, p.statement_sha256, holder === directed ? person.id : holder, rid()]);
   };

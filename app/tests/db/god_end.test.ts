@@ -2,6 +2,7 @@
 // admission or an identity ends all that end_admission and retire_service_identity end, also while SDD is off. The statement of the act
 // names what ends and says that nothing comes back. Security-sensitive: access rights.
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
+import { withSessionCode } from "../_session_code";
 import { createHash, randomUUID } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -20,7 +21,7 @@ const register = async (name: string, answerable = U.stephen) =>
   (await rpc("register_service_identity", [name, answerable, false, "agent", later(86_400_000), sha(randomUUID()), U.stephen, rid(), "session"])).identity_id as string;
 const propose = async (op: string, codes: string[], kind: string, id: string, args: object = {}, who = holder) => {
   const [{ s }] = await q<{ s: string }>(`select god_act_subject_sha256($1, $2, $3, god_operation_input($1, $4::jsonb, $3)) as s`, [op, kind, id, JSON.stringify(args)]);
-  return rpc("propose_god_act", [op, JSON.stringify(codes), kind, id, s, JSON.stringify(args), null, null, who, rid()]);
+  return rpc("propose_god_act", [op, JSON.stringify(await withSessionCode(q, op, codes, kind, id, args, who)), kind, id, s, JSON.stringify(args), null, null, who, rid()]);
 };
 /** A call as the application makes it. The guard of a switched-off module lets the owner of the tables write, so the test's own role proves nothing. */
 const call = (fn: string, args: unknown[]) => asRole(db, "service_role", () => rpc(fn, args));
