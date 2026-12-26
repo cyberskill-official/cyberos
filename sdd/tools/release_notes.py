@@ -14,14 +14,16 @@ r"""Release notes generated from the records (T-QUAL01-05; REC-AUDIT-002 13.5; C
 
 The note states facts from the logs and git only; it adds no text of its own, except a release's first line, the
 operator-action line, which the tag holder writes in the tag's message (DEC-112, DEC-242):
-  - tasks: every task bound to a commit in the range (`commit:<sha> for:<ID>` rows of progress.md), with its title
-    as written in tasks.md, the binding row and the completion row; a task that a commit subject in the range names,
-    or whose completion row was added in the range, but that no row binds to a commit in the range is listed as
-    UNBOUND — never omitted;
+  - tasks: every task bound to a commit in the range (`commit:<sha> for:<ID>` rows of progress.md), by its id, the
+    commit ids, the binding row and the completion row. The note never gives the title of a task or the subject of a
+    commit, because these texts can name a person (DEC-603). A task that a commit subject in the range names, or whose
+    completion row was added in the range, but that no row binds to a commit in the range is listed as UNBOUND — never
+    omitted;
   - decisions: DEC rows added to decisions.md in the range, by id and time only, never their title or other text
     (DEC-246: every release ships the note, and a decision row may name a person, an address or an internal choice);
   - migrations: files added under the migrations directory in the range, with SHA-256 at <to>;
-  - open items closed: `resolves:<id>` tokens in rows added to either log in the range;
+  - open items closed: `resolves:<id>` tokens in rows added to either log in the range. The note names the DEC or PRG row
+    that closes the item, never the name of the item, because a name can name a person (DEC-603);
   - schema digest: SHA-256 of the committed schema snapshot at <to>, when one exists (plan §3.1);
   - the tested set, when asked for (T-MOD01-07; spec AC-MOD-06, SDD release part; plan §6 row MOD-06): the kit version
     the release contains, from sdd/tools/kit-version at <to> (the file sdd_release.py's kit.json is made from), and the
@@ -30,7 +32,7 @@ operator-action line, which the tag holder writes in the tag's message (DEC-112,
     where they are already recorded; nothing new is stored.
 Read-only; standard library only (Python 3.10+). Paths come from sdd/sdd.toml through sdd_config.py (SDD_ROOT).
 """
-import argparse, hashlib, json, re, sys
+import argparse, collections, hashlib, json, re, sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import sdd_config, records_grammar
@@ -38,12 +40,11 @@ import release_names
 
 ROOT = sdd_config.ROOT
 CFG = sdd_config.CONFIG
-DECISIONS, PROGRESS, TASKS = CFG["paths"]["decisions"], CFG["paths"]["progress"], CFG["paths"]["tasks"]
+DECISIONS, PROGRESS = CFG["paths"]["decisions"], CFG["paths"]["progress"]
 MIGRATIONS = CFG["implementation"]["migrations"].strip("/")
 SNAPSHOT = CFG["implementation"]["schema_snapshot"].strip("/")   # "" = no schema dump to compare (sdd.toml)
 KIT_VERSION = "sdd/tools/kit-version"   # the kit version a release contains (sdd_release.py writes kit.json from it)
 TASK_ID = r"(?:T-[A-Z]+\d*-\d+[a-z]?|RW-[A-Z]+-\d+)"
-TITLE_WIDTH = 160
 DEC_ID = re.compile(r"DEC-\d+")
 ROW_ID = re.compile(r"(?:DEC|PRG)-\d+")
 
@@ -99,22 +100,6 @@ def table_rows(text, prefix):
     return out
 
 
-def clip(text, width=TITLE_WIDTH):
-    text = re.sub(r"\s+", " ", text.replace("\\|", "|")).strip()
-    return text if len(text) <= width else text[: width - 1].rstrip() + "…"
-
-
-def task_titles(text):
-    """{task id: task cell} from the tables of tasks.md (first cell is the id, second the task as written)."""
-    out = {}
-    for line in sdd_config.git_lines(text):
-        m = re.match(r"\|\s*(" + TASK_ID + r")\s*\|", line)
-        if m:
-            cells = sdd_config.cells(line)
-            out.setdefault(m.group(1), cells[1] if len(cells) > 1 else "")
-    return out
-
-
 def tested_set(rev):
     """The tested set at commit `rev` (T-MOD01-07): {"kit": the version in sdd/tools/kit-version, or None when the file is
     not there or empty, "shells": the newest apps-vYEAR.MONTH.BUILD release tag on a commit that `rev` contains, or None}.
@@ -144,7 +129,6 @@ def build(start, end, ledger_rev=None, label=None, operator=None, tested=False):
     added_prg = [i for i in prg_b if i not in prg_a]
     added_dec = [i for i in dec_b if i not in dec_a]
     ledger = table_rows(progress_at(ledger_rev), "PRG")
-    titles = task_titles(read_at(ledger_rev, TASKS))
 
     # bindings: commit:<sha> for:<ids> in the binding ledger, kept when <sha> is a commit in the range
     full = {}
@@ -182,11 +166,11 @@ def build(start, end, ledger_rev=None, label=None, operator=None, tested=False):
             completed_in_range[m.group(1)] = rid
     unbound = sorted((set(named) | set(completed_in_range)) - set(bound), key=sort_key)
 
-    closed = []
+    closed = []   # the row that closes each item, one entry for each item (DEC-603)
     for rid in added_dec:
-        closed += [(m.group(2), rid) for m in records_grammar.OPEN_ITEM_TOKEN.finditer(dec_b[rid][1]) if m.group(1) == "resolves"]
+        closed += [shown_id(rid) for m in records_grammar.OPEN_ITEM_TOKEN.finditer(dec_b[rid][1]) if m.group(1) == "resolves"]
     for rid in added_prg:
-        closed += [(m.group(2), rid) for m in records_grammar.OPEN_ITEM_TOKEN.finditer(prg_b[rid][1]) if m.group(1) == "resolves"]
+        closed += [shown_id(rid) for m in records_grammar.OPEN_ITEM_TOKEN.finditer(prg_b[rid][1]) if m.group(1) == "resolves"]
 
     migs = []
     if MIGRATIONS:
@@ -213,23 +197,23 @@ def build(start, end, ledger_rev=None, label=None, operator=None, tested=False):
     o.append(f"## Tasks bound to commits in the range ({len(bound)})")
     o.append("")
     if bound:
-        o.append("| Task | Title (tasks.md) | Commits | Binding row | Completion row |")
-        o.append("|---|---|---|---|---|")
+        o.append("| Task | Commits | Binding row | Completion row |")
+        o.append("|---|---|---|---|")
         for tid in sorted(bound, key=sort_key):
-            o.append(f"| {tid} | {cell(clip(titles.get(tid, '(not in tasks.md)')))} | "
-                     f"{', '.join(f'`{s[:8]}` {cell(clip(in_range[s], 70))}' for s, _ in bound[tid])} | "
-                     f"{', '.join(sorted({r for _, r in bound[tid]}, key=sort_key))} | {completion.get(tid, '—')} |")
+            o.append(f"| {tid} | {', '.join(f'`{s[:8]}`' for s, _ in bound[tid])} | "
+                     f"{', '.join(shown_id(r) for r in sorted({r for _, r in bound[tid]}, key=sort_key))} | "
+                     f"{shown_id(completion[tid]) if tid in completion else '—'} |")
     else:
         o.append("None.")
     o.append("")
     o.append(f"## UNBOUND — tasks named or reported complete in the range with no binding to a commit in it ({len(unbound)})")
     o.append("")
     if unbound:
-        o.append("| Task | Title (tasks.md) | Named by commits | Completion row added in range |")
-        o.append("|---|---|---|---|")
+        o.append("| Task | Named by commits | Completion row added in range |")
+        o.append("|---|---|---|")
         for tid in unbound:
-            o.append(f"| {tid} | {cell(clip(titles.get(tid, '(not in tasks.md)')))} | "
-                     f"{', '.join(f'`{s[:8]}`' for s in named.get(tid, [])) or '—'} | {completed_in_range.get(tid, '—')} |")
+            o.append(f"| {tid} | {', '.join(f'`{s[:8]}`' for s in named.get(tid, [])) or '—'} | "
+                     f"{shown_id(completed_in_range[tid]) if tid in completed_in_range else '—'} |")
     else:
         o.append("None.")
     o.append("")
@@ -247,13 +231,10 @@ def build(start, end, ledger_rev=None, label=None, operator=None, tested=False):
     o.append("")
     o.append(f"## Open items closed in the range ({len(closed)})")
     o.append("")
-    for k, rid in closed: o.append(f"- `{k}` — {shown_id(rid)}")
+    for rid, n in collections.Counter(closed).items(): o.append(f"- {rid}" + (f" ({n} items)" if n > 1 else ""))
     if not closed: o.append("None.")
     return "\n".join(o) + "\n", {"bound": bound, "unbound": unbound, "decisions": added_dec, "migrations": migs, "closed": closed,
                                 **({"tested": ts} if ts is not None else {})}
-
-
-def cell(t): return t.replace("|", "\\|")
 
 
 def sort_key(i):
@@ -294,7 +275,7 @@ def main(argv=None):
     if args.json:
         json.dump({"bound": {t: [s for s, _ in v] for t, v in facts["bound"].items()}, "unbound": facts["unbound"],
                    "decisions": [shown_id(r, DEC_ID) for r in facts["decisions"]], "migrations": [p for p, _ in facts["migrations"]],
-                   "closed": [k for k, _ in facts["closed"]], **({"tested": facts["tested"]} if "tested" in facts else {})}, sys.stdout, indent=1, sort_keys=True); return
+                   "closed": facts["closed"], **({"tested": facts["tested"]} if "tested" in facts else {})}, sys.stdout, indent=1, sort_keys=True); return
     if args.out: Path(args.out).write_text(text, encoding="utf-8"); print(f"wrote {args.out}")
     else: sys.stdout.write(text)
 
