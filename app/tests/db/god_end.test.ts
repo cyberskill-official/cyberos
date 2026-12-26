@@ -296,7 +296,7 @@ describe("the statement of such an act (REQ-GOD-04)", () => {
         devices: "paired workstations", paired_credentials: "paired CLI and MCP credentials", pairing_authorizations: "open pairing approvals", pairing_codes: "unused pairing codes", god_direction_tokens: "the direction tokens", inference_jobs: "waiting AI requests", allowance_reservations: "waiting AI requests" },
       end_identity_rights: { memberships: "its memberships", service_credentials: "its credentials", god_holders: "its override right", god_direction_tokens: "its direction tokens" } };
     for (const [fn, by] of Object.entries(words)) {
-      expect([...new Set([...body(fn).matchAll(/\bupdate (\w+)\s+(?:r\s+)?set\b/g)].map((m) => m[1]))].sort(), fn).toEqual(Object.keys(by).sort());
+      expect([...new Set([...body(fn).matchAll(/\bupdate (\w+)\s+(?:[a-z]\s+)?set\b/g)].map((m) => m[1]))].sort(), fn).toEqual(Object.keys(by).sort());
       const text = fn === "end_admission_rights" ? admission.effect : identity.effect;
       for (const w of Object.values(by)) expect(text).toContain(w);
     }
