@@ -776,6 +776,8 @@ class Workflow(unittest.TestCase):
         self.assertIn("umask 077", sign); self.assertLess(sign.index("trap '/usr/bin/rm -f \"$key\"' EXIT"), sign.index('> "$key"'))
         self.assertLess(sign.index("/usr/bin/grep -Eqx"), sign.index('a="$RUNNER_TEMP'))   # the version is checked before any path
 
+    CLI = '"$RUNNER_TEMP/vercel-cli/node_modules/.bin/vercel" build --yes'
+
     def test_the_build_is_from_a_full_clone_of_a_commit_of_impl_first_wave(self):
         b, n = self.build, self.names
         self.assertIn("fetch-depth: 0", n); self.assertNotIn("git fetch", n)
@@ -790,7 +792,9 @@ class Workflow(unittest.TestCase):
         a = self.archive
         self.assertIn("python3 -I -B sdd/tools/sdd_release.py build --version", a); self.assertIn("--app-build app/.vercel/output", a)
         self.assertIn("fetch-depth: 0", a); self.assertIn("persist-credentials: false", a)
-        self.assertIn("vercel@58.5.1 build", b)   # the version the installer's preflight pins (app/installer/preflight.mjs)
+        # the CLI comes from its lock file, and no command downloads another one (vercel-cli-lockfile)
+        self.assertIn('npm ci --prefix "$RUNNER_TEMP/vercel-cli" --ignore-scripts', b); self.assertIn(self.CLI, b)
+        for absent in ("npx", "vercel@"): self.assertNotIn(absent, b, absent)
         self.assertIn('"installCommand":""', b)   # vercel's own install rewrites package-lock.json; the build needs a clean checkout
         self.assertNotIn("sdd_release.py", b)   # the job that runs the application's source makes no part of the archive
         # the notes start at the previous sdd-v* tag, or at the Gate 1 subject that authorized SDD-DIST-01 (DEC-180)
@@ -827,7 +831,7 @@ class Workflow(unittest.TestCase):
         n, b, a = self.names, self.build, self.archive
         for absent in ("vercel@", "vercel build", "npx", "npm run", "next build"): self.assertNotIn(absent, a, absent)
         self.assertIn('tar -cf "$RUNNER_TEMP/app-build.tar" --exclude=.next/cache .vercel/output .next', b)
-        self.assertLess(b.index("vercel@58.5.1 build"), b.index("app-build.tar"))
+        self.assertLess(b.index(self.CLI), b.index("app-build.tar"))
         # the inputs are kept, with their SHA-256 as a step output, before setup-node and before any application code
         # names runs no application code, and it gives every value that archive uses (review of f49a6da75, M-1)
         for absent in ("setup-node", "npm", "npx", "node ", "vercel"): self.assertNotIn(absent, n, absent)
@@ -840,7 +844,7 @@ class Workflow(unittest.TestCase):
         self.assertEqual(self.rel.count("date -u"), 1); self.assertIn("      at: ${{ steps.tag.outputs.at }}", n)
         self.assertIn('--message "$RUNNER_TEMP/tag-message.txt" --at "$AT"', n); self.assertIn('--at "$AT"', a)
         # build checks that vercel build left the checkout clean (review of f49a6da75, M-2)
-        self.assertLess(b.index("vercel@58.5.1 build"), b.index("git status --porcelain --untracked-files=all"))
+        self.assertLess(b.index(self.CLI), b.index("git status --porcelain --untracked-files=all"))
         self.assertLess(b.index("git ls-files --others --ignored --exclude-standard"), b.index("app-build.tar"))
         # build runs application code: no token and contents: read only (review round 2 of f49a6da75, L-a)
         self.assertIn("    permissions:\n      contents: read\n    steps:", b)
