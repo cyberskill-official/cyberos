@@ -6713,7 +6713,7 @@ declare v_resp jsonb; v_digest text; v_pname text; v_id uuid := gen_random_uuid(
         v_brief boolean := coalesce(current_setting('cyberos.archive_brief', true), '') = 'yes'; v_absent jsonb := nullif(current_setting('cyberos.archive_absent', true), '')::jsonb;
 begin
   perform maintenance_guard();
-  v_resp := replay(p_request_id, 'export_project_archive', p_actor); 
+  v_resp := replay(p_request_id, 'export_project_archive', p_actor);
   if v_resp is not null then return case when v_brief then v_resp else export_archive_response((v_resp ->> 'export_id')::uuid, p_actor) end; end if;
   select name into v_pname from projects where id = p_project;
   if not found then raise exception 'ERR_NOT_FOUND: [sdd:record_missing] The record named does not exist.' using errcode = 'P0002'; end if;
@@ -13221,7 +13221,8 @@ AS $function$
     jsonb_build_object('what', 'object_uploads', 'part', 'uploads that no record uses', 'count', p_unused_uploads, 'reason', 'A file that no record uses is not evidence.'),
     jsonb_build_object('what', 'inference_jobs', 'part', 'key_id, key_owner', 'reason', 'They name the AI key of a member, which stays with the member.'),
     jsonb_build_object('what', 'request_log', 'part', 'response, args_sha256', 'reason', 'The stored answer of a request repeats the records and can name the AI key of a member.'),
-    jsonb_build_object('what', 'request_log', 'part', 'requests that name no record of the project', 'reason', 'They are requests of the organization, the heartbeats, the claims with no work and the spending reports of the runners, or old requests whose answer names no record.'),
+    jsonb_build_object('what', 'request_log', 'part', 'requests that name no record of the project', 'reason', 'They are requests of the organization, or old requests whose answer names no record.'),
+    jsonb_build_object('what', 'request_log', 'part', 'the heartbeats, the claims with no work and the spending reports of the runners', 'reason', 'They repeat the state of a runner. A heartbeat can also renew the lease of a work item, and the record of the work item has that lease.'),
     jsonb_build_object('what', 'export_files', 'reason', 'The kept files of earlier exports repeat the records of this archive.'),
     jsonb_build_object('what', 'exports', 'part', 'the manifest of an earlier archive', 'reason', 'It repeats the list of the records. Its SHA-256 is in the record of the export.'),
     jsonb_build_object('what', 'trace.json', 'reason', 'The application makes the trace from these records. The export of a task bundle has it.'),
@@ -13271,7 +13272,7 @@ AS $function$
   ), named as materialized (select record_id as id from r), asked as materialized (select request_id as id from r where request_id is not null)
   select l.request_id from request_log l where l.project_id = p_project
   union select l.request_id from request_log l where l.request_id in (select try_uuid(id) from asked)
-  -- the condition of the index request_log_no_project: a runner logs a heartbeat and a claim each minute, so the rows that name only the runner are never opened
+  -- the condition of the index request_log_no_project: a runner logs a heartbeat and a claim each minute, so the rows that only repeat the state of a runner are never opened
   union select l.request_id from request_log l
    where l.project_id is null and l.operation not in ('heartbeat_runner', 'report_runner_spend') and (l.operation <> 'claim_work_item' or l.response ->> 'status' is distinct from 'none')
      and exists (select 1 from jsonb_path_query(l.response, 'strict $.**') v where jsonb_typeof(v) = 'string' and v #>> '{}' in (select id from named))

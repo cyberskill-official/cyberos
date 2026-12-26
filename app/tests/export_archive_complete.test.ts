@@ -227,7 +227,7 @@ describe("the archive of a real project (AC-23, AC-ENT-01)", () => {
     const again = (await whole(post(A, project))).body;
     expect(again.history.filter((h: Json) => h.kind === "object_access")).toEqual([expect.objectContaining({ sha256: BOUND, actor_id: A, allowed: true })]);
   });
-  it("a refused and a repeated request to mark a revision ready are in the history; the rows that name only a runner are not, and the index leaves them out", async () => {
+  it("a refused and a repeated request to mark a revision ready are in the history; the rows that only repeat the state of a runner are not, the manifest names them, and the index leaves them out", async () => {
     await withRollback(state.db!, async () => {
       const { package_id: fresh } = await t.rpc("create_package", [project, "Not ready", A, rid()]);
       const draft = await t.one<{ id: string; d: string }>(`insert into package_revisions (package_id, project_id, rev, content, content_sha256, created_by) values ($1, $2, 1, '{}', canonical_sha256('{}'), $3) returning id, content_sha256 as d`, [fresh, project, A]);
@@ -242,6 +242,7 @@ describe("the archive of a real project (AC-23, AC-ENT-01)", () => {
       await log(claimed, "claim_work_item", "claimed");   // it names its work item
       const ids = (await t.one<{ r: Json }>(`select project_archive_content($1, $2, '{}') as r`, [project, A])).r.history.map((h: Json) => h.request_id);
       expect(ids).toEqual(expect.arrayContaining([...asked, claimed])); for (const id of beats) expect(ids).not.toContain(id);
+      expect(first.manifest.excluded.map((x: Json) => x.part)).toContain("the heartbeats, the claims with no work and the spending reports of the runners");
       // the index has exactly the rows that the search opens, so its condition is the condition of the search
       await q(`set local enable_seqscan = off`); await q(`set local enable_bitmapscan = off`);
       const plan = (await q<Record<string, string>>(`explain select l.request_id from request_log l where l.project_id is null and l.operation not in ('heartbeat_runner', 'report_runner_spend') and (l.operation <> 'claim_work_item' or l.response ->> 'status' is distinct from 'none')`)).map((r) => Object.values(r)[0]).join("\n");

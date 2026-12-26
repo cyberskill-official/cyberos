@@ -29,13 +29,14 @@ async function readBytes(url: string): Promise<{ ok: boolean; status: number; da
   } catch { return { ok: false, status: 0, data: null }; }
 }
 
+const nextPage = async (exportId: string, from: number) => readAnswer(await api(`/api/v1/exports?exportId=${exportId}&from=${from}`));
 /** The text of each file, from the pages of the archive that starts with `first`; or the refusal of a page. */
-export async function readPages(first: ArchivePage, read: (url: string) => Promise<ApiResult> = api): Promise<Map<string, string> | ApiResult> {
+export async function readPages(first: ArchivePage, read: (exportId: string, from: number) => Promise<ApiResult> = nextPage): Promise<Map<string, string> | ApiResult> {
   const texts = new Map<string, string>(); let page = first;
   for (;;) {
     for (const p of page.parts) texts.set(p.path, (texts.get(p.path) ?? "") + p.text);
     if (page.next === null) return texts;
-    const from = page.next, r = readAnswer(await tryRead(() => read(`/api/v1/exports?exportId=${first.export_id}&from=${from}`)));
+    const from = page.next, r = await tryRead(() => read(first.export_id, from));
     if (!r.ok) return r;
     page = r.data as ArchivePage;
   }

@@ -224,7 +224,7 @@ export class FakeAuth {
 export async function whole<T extends { status: number; body: any }>(answer: Promise<T> | T): Promise<T> {   // a route's JSON body
   const r = await answer; if (r.status !== 201) return r;
   const { GET } = await import("@/app/api/v1/exports/route"); const { readPages } = await import("@/ui/archive");
-  const texts = await readPages(r.body, async (url) => { const p = await res(GET(new Request(`http://test.local${url}`))); return { ok: p.status === 200, status: p.status, data: p.body }; });
+  const texts = await readPages(r.body, async (id, from) => { const p = await res(GET(new Request(`http://test.local/api/v1/exports?exportId=${id}&from=${from}`))); return { ok: p.status === 200, status: p.status, data: p.body }; });
   if (!(texts instanceof Map)) throw new Error(`a page was refused: ${JSON.stringify(texts)}`);
   const files = Object.fromEntries([...texts].filter(([p]) => p !== "manifest.json" && p !== "history.ndjson").map(([p, v]) => [p, JSON.parse(v) as unknown]));
   return { ...r, body: { ...r.body, texts, files, manifest: JSON.parse(texts.get("manifest.json")!), history: texts.get("history.ndjson")!.split("\n").filter(Boolean).map((l) => JSON.parse(l) as unknown) } };
