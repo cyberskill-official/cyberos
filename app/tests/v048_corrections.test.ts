@@ -95,6 +95,21 @@ describe("item A: the 30-day limit of a workstation confirmation (DEC-083, REQ-G
     const at = later(2 * DAY); expect(await change({ expires_at: at })).toMatchObject({ status: "applied" }); const e = await expiries(d); expect([e.current, e.listed, e.screen]).toEqual([ms(at), ms(at), ms(at)]);
     expect(await change({ attested_at: later(-DAY) })).toMatchObject({ status: "applied" });   // an earlier time makes the confirmation end sooner, or not later
   }));
+  it("a GOD change can move a confirmation to another device, or clear its end: the entry keeps the rule set aside, and the 30 days do not move", inTx(async () => {
+    const d = await device(holder); const e = await device(holder); const first = (await attest(d, null, holder)).attestation_id; const second = (await attest(d, null, holder)).attestation_id;
+    await rpc("revoke_attestation", [second, holder, rid()]);
+    const [{ end }] = await q<{ end: string }>(`select attested_at + interval '30 days' as end from device_attestations where id = $1`, [first]);
+    const current = async (id: string) => { const c = await rpc("current_attestation", [id]); return c && [c.id, ms(c.expires_at)]; };
+    const codes = ["god:not_owner", "core:range_ended_once"], fields = async (id: string, f: object) => {
+      expect(await refused(async () => { const p = await propose("god_change", ["god:not_owner"], "device_attestations", id, { p_fields: f }, holder); await rpc("approve_god_act", [p.act_id, p.statement_sha256, holder, rid()]); })).toContain("[core:range_ended_once]");
+      const p = await propose("god_change", codes, "device_attestations", id, { p_fields: f }, holder); expect(await rpc("approve_god_act", [p.act_id, p.statement_sha256, holder, rid()])).toMatchObject({ status: "applied" });
+      const [entry] = await q<{ rule_codes: string[]; subject_id: string }>(`select rule_codes, subject_id from god_record order by seq desc limit 1`); expect(entry.subject_id).toBe(id); expect(entry.rule_codes).toEqual(expect.arrayContaining(codes));
+    };
+    expect(await current(d)).toBeNull();
+    await fields(second, { revoked_at: null, revoked_by: null }); expect(await current(d)).toEqual([second, ms(end)]);
+    await rpc("revoke_attestation", [second, holder, rid()]); await fields(first, { superseded_at: null }); expect(await current(d)).toEqual([first, ms(end)]);
+    await fields(first, { device_id: e }); expect([await current(d), await current(e)]).toEqual([null, [first, ms(end)]]);
+  }));
   it("the refusal and an old entry of the override record keep the sentence", () => {
     const sentence = ATTESTATION_NEVER_SET_ASIDE[CODE]; expect(declaredCodeSentence(CODE)).toBe(sentence);
     const entry = { seq: 1, root_seq: 1, statement: null, entry_kind: "act", occurred_at: later(0), holder: "Holder Person", approver: "Holder Person", operation: "record_attestation", rule_codes: [CODE], subject_kind: "devices", subject_id: rid() };
