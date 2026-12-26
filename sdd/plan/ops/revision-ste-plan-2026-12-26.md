@@ -67,10 +67,10 @@ Before the first file changes its version line:
 
 ## 6. The order of the steps (no dates)
 
-DEC-628 changed this order: the scan and Stephen's answers come before the rewrite, and the rewrite changes no meaning.
+DEC-628 changed this order. Steps 2 and 3 and the scope of step 2 are our proposal until Stephen confirms them (ste-scan-scope-order); only the quoted words of DEC-628 are Stephen's direction.
 
 1. Revision v0.47 with C-37 (section 2), to its Gate 1 with constitution v0.20 (done, DEC-610).
-2. The scan (DEC-628). Agents on the model fable at high effort read the approved texts, the constitution, the working rules, the decision rows and the standing register. They list logic faults, conflicts and possible merges. Each finding becomes a question to Stephen with its context, the options with their good and bad points, and a recommendation with its reason.
+2. The scan (DEC-628). Agents on the model fable at high effort read AGENTS.md, the constitution, the decision rows, the standing register, the baseline, the specification, the plan, the tasks, the ADRs and the guides (the coordinator's proposal of the scope to Stephen). They list logic faults, conflicts and possible merges. Each finding becomes a question to Stephen with its context, the options with their good and bad points, and a recommendation with its reason.
 3. Stephen's answers, in batches. Each change of meaning goes into its own revision and gets its own Gate 1 before the rewrite of its group starts. This replaces section 6 of the draft for content changes that come after the scan.
 4. Group 0 (the word list) and the check tool, each with its review.
 5. The version inventory, the baseline delta for D-035 and D-044, and the tool task for both forms (section 5).
