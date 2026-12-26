@@ -527,7 +527,7 @@ jobs:
             shard_a: "2,8,10,22,23/24"
             tests_a: sdd/tools/test_status.py
             shard_b: "3/24"
-            tests_b: sdd/tools/test_kit.py sdd/tools/test_kit_install.py sdd/tools/test_status.py
+            tests_b: sdd/tools/test_kit.py sdd/tools/test_kit_install.py sdd/tools/test_org_alert.py sdd/tools/test_status.py
           - part: 4
             shard_a: "0,5/24"
             tests_a: sdd/tools/test_review_evidence.py sdd/tools/test_sdd_release.py sdd/tools/test_status.py
@@ -618,7 +618,7 @@ jobs:
             shard_a: "2,8,10,22,23/24"
             tests_a: sdd/tools/test_status.py
             shard_b: "3/24"
-            tests_b: sdd/tools/test_kit.py sdd/tools/test_kit_install.py sdd/tools/test_status.py
+            tests_b: sdd/tools/test_kit.py sdd/tools/test_kit_install.py sdd/tools/test_org_alert.py sdd/tools/test_status.py
           - part: 4
             shard_a: "0,5/24"
             tests_a: sdd/tools/test_review_evidence.py sdd/tools/test_sdd_release.py sdd/tools/test_status.py
