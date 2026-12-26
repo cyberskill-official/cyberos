@@ -9,7 +9,9 @@ import { withRequestHash } from "../../src/db/requestHash";
 
 export const state: { db: Db | null; actor: string | null; project: string; blobs: Map<string, Uint8Array<ArrayBuffer>>;
   signedUploads: Map<string, { upsert?: boolean } | undefined>; blobTypes: Map<string, string>;
-  /** The storage gives no answer to any call (an outage), as storage-js reports it. */ storageDown: boolean } = { db: null, actor: null, project: "", blobs: new Map(), signedUploads: new Map(), blobTypes: new Map(), storageDown: false };
+  /** The storage gives no answer to any call (an outage), as storage-js reports it. */ storageDown: boolean;
+  /** The time that the health check's count of the unattended GOD acts reads. A shared database keeps the GOD entries of other
+   *  tests, so a test of another alert sets a time before them (T-GOD02-11). */ godCountAt?: string } = { db: null, actor: null, project: "", blobs: new Map(), signedUploads: new Map(), blobTypes: new Map(), storageDown: false };
 const NO_ANSWER = { data: null, error: { name: "StorageUnknownError", message: "fetch failed" } };
 
 /** The browser's PUT to a signed upload URL (key bucket/path), modelled on storage-api: a path that was never signed is
@@ -91,7 +93,8 @@ function fakeClient(rls = false) {
   const asCaller = <T>(f: () => Promise<T>) => callAs(rls, f);
   return {
     from: fromTable(rls),
-    rpc: async (fn: string, args: Record<string, unknown>) => {
+    rpc: async (fn: string, given: Record<string, unknown>) => {
+      const args = fn === "ops_god_unattended" && state.godCountAt ? { ...given, p_now: state.godCountAt } : given;
       rpcCalls.push({ fn, args: { ...args } });
       const keys = Object.keys(args);
       const call = `${fn}(${keys.map((k, i) => `${k} => $${i + 1}`).join(", ")})`;
@@ -115,6 +118,8 @@ function fakeClient(rls = false) {
     },
     storage: { from: (bucket: string) => ({
       createSignedUrl: async (path: string, ttl: number, opts?: { download?: boolean | string }) => (state.storageDown ? NO_ANSWER : { data: { signedUrl: `https://storage.test/${bucket}/${path}?ttl=${ttl}${opts?.download ? `&download=${opts.download === true ? "" : encodeURIComponent(opts.download)}` : ""}` }, error: null }),
+      createSignedUrls: async (paths: string[], ttl: number) => state.storageDown ? NO_ANSWER : { data: paths.map((path) => state.blobs.has(`${bucket}/${path}`)
+        ? { path, error: null, signedUrl: `https://storage.test/${bucket}/${path}?ttl=${ttl}` } : { path, error: "Either the object does not exist or you do not have access to it", signedUrl: null }), error: null },
       // stage and bind (F-052): signed upload URLs and the stored bytes the bind route reads back (state.blobs, keyed bucket/path)
       createSignedUploadUrl: async (path: string, opts?: { upsert?: boolean }) => state.storageDown ? NO_ANSWER : (state.signedUploads.set(`${bucket}/${path}`, opts), { data: { signedUrl: `https://storage.test/upload/sign/${bucket}/${path}?token=t-${path.length}`, token: `t-${path.length}`, path }, error: null }),
       download: async (path: string) => {
@@ -215,4 +220,15 @@ export class FakeAuth {
     if (ep === "POST /rest/v1/rpc/first_owner") return json({ status: "refused", reason: "closed" });
     return json({ msg: `fake auth: unhandled ${ep}` }, 404);
   };
+}
+
+/** The answer of an archive export (T-ENT01-07) with the parts of all its pages joined: manifest, files and history, as the browser reads
+ *  them. The next pages come from the route, for the person who is signed in. Another answer stays as it is. */
+export async function whole<T extends { status: number; body: any }>(answer: Promise<T> | T): Promise<T> {   // a route's JSON body
+  const r = await answer; if (r.status !== 201) return r;
+  const { GET } = await import("@/app/api/v1/exports/route"); const { readPages } = await import("@/ui/archive");
+  const texts = await readPages(r.body, async (id, from) => { const p = await res(GET(new Request(`http://test.local/api/v1/exports?exportId=${id}&from=${from}`))); return { ok: p.status === 200, status: p.status, data: p.body }; });
+  if (!(texts instanceof Map)) throw new Error(`a page was refused: ${JSON.stringify(texts)}`);
+  const files = Object.fromEntries([...texts].filter(([p]) => p !== "manifest.json" && p !== "history.ndjson").map(([p, v]) => [p, JSON.parse(v) as unknown]));
+  return { ...r, body: { ...r.body, texts, files, manifest: JSON.parse(texts.get("manifest.json")!), history: texts.get("history.ndjson")!.split("\n").filter(Boolean).map((l) => JSON.parse(l) as unknown) } };
 }

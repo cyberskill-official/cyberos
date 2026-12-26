@@ -1,0 +1,40 @@
+{
+  "accepted": [
+    "notes@example.com",
+    "notes.receiver+kit@mail.example.com",
+    "N0tes_1@example.org",
+    "a@b-c.example.com",
+    "notes@xn--bcher-kva.example",
+    "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx@example.com"
+  ],
+  "refused": [
+    "notes",
+    "notes@",
+    "@example.com",
+    "notes@example",
+    "notes @example.com",
+    "a@example.com,b@example.com",
+    "a@example.com;b@example.com",
+    "Notes <notes@example.com>",
+    "mailto:notes@example.com",
+    "notes@example..com",
+    "notes@-example.com",
+    "notes@example.xn---",
+    "notes@example.xn--a-",
+    "notes@example-.com",
+    ".notes@example.com",
+    "notes.@example.com",
+    "no..tes@example.com",
+    "notes@example.com\nBcc: b@example.com",
+    "notes@192.0.2.1",
+    "notes@[192.0.2.1]",
+    "notes@example.c",
+    "n\u00f6tes@example.com",
+    "notes@ex\u00e4mple.com",
+    "notes\u202e@example.com",
+    "\"notes\"@example.com",
+    "a@b@example.com",
+    "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx@example.com",
+    "notes@xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx.example.com"
+  ]
+}

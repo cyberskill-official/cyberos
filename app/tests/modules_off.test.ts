@@ -262,6 +262,7 @@ describe("switching SDD on replays nothing (REQ-MOD-06, AC-MOD-03; ADR-014 point
         mailDigest({ host: ENV.NOTICE_SMTP_HOST, port: ENV.NOTICE_SMTP_PORT, user: ENV.NOTICE_SMTP_USER, password: ENV.NOTICE_SMTP_PASSWORD, from: ENV.NOTICE_FROM }, salt, PARAMS),
         salt, JSON.stringify(PARAMS)]);
       await run();   // the kept counts as they are now
+      await run();   // and the email of the unattended override acts that other test files left in the database, if there are any
     });
 
     it("with nothing grown, the first run after switching on sends nothing and keeps the counts", async () => {
@@ -336,48 +337,41 @@ describe("switching SDD on replays nothing (REQ-MOD-06, AC-MOD-03; ADR-014 point
       expect(await run(6)).toContain(a.email);
     });
 
-    // Each combination of the three times: before the switch, after it, or null. The job takes no person without an admission and does
-    // not start without a verification, so a null of these two cannot come from the database; it silences nobody by itself.
+    // Each combination of the admission and the last reach (before the switch, after it, or null) with the record of the switch on:
+    // whether the mail settings had been verified before it (revision v0.43; ADR-012 point 3). The rule reads only that record, never
+    // the time of a verification, so a verification that is made again after the switch changes nothing. The job takes no person without
+    // an admission, and it reached nobody before the switch when the record is "no": those rows cannot come from the database.
     const NEW = "REQ-DAY-06: a new admission, so the count since the last notice decides";
     const NOT_LISTED = "REQ-DAY-06: the job is for each admitted person, so it lists nobody else";
     const REACHED = "ADR-014 point 5: only the first run after the switch on sends nothing, and that run is over";
     const RESUMED = "REQ-MOD-06: a notice that would have been sent then is not sent later";
     const NO_MAIL = "ADR-012 point 3: the first run after verification sends one notice to each person with something waiting";
     it.each([
-      // admitted, observed, verified, no notice for the time before, the approved text
-      ["before", "before", "before", true, RESUMED],
-      ["before", "before", "after", true, RESUMED],   // the observation shows that the mail was verified before the switch, too
-      ["before", "before", null, true, RESUMED],      // the observation decides, not the null
-      ["before", "after", "before", false, REACHED],
-      ["before", "after", "after", false, REACHED],
-      ["before", "after", null, false, REACHED],
-      ["before", null, "before", true, RESUMED],
-      ["before", null, "after", false, NO_MAIL],
-      ["before", null, null, false, NO_MAIL],
-      ["after", "before", "before", false, NEW],
-      ["after", "before", "after", false, NEW],
-      ["after", "before", null, false, NEW],
-      ["after", "after", "before", false, NEW],
-      ["after", "after", "after", false, NEW],
-      ["after", "after", null, false, NEW],
-      ["after", null, "before", false, NEW],
-      ["after", null, "after", false, NEW],
-      ["after", null, null, false, NEW],
-      [null, "before", "before", false, NOT_LISTED],
-      [null, "before", "after", false, NOT_LISTED],
-      [null, "before", null, false, NOT_LISTED],
-      [null, "after", "before", false, NOT_LISTED],
-      [null, "after", "after", false, NOT_LISTED],
-      [null, "after", null, false, NOT_LISTED],
-      [null, null, "before", false, NOT_LISTED],
-      [null, null, "after", false, NOT_LISTED],
-      [null, null, null, false, NOT_LISTED],
-    ] as const)("resumedSince: admitted %s, observed %s, verified %s: %s (%s)", (admitted, observed, verified, expected, source) => {
+      // admitted, observed, recorded, no notice for the time before, the approved text
+      ["before", "before", true, true, RESUMED],
+      ["before", "before", false, false, NO_MAIL],
+      ["before", "after", true, false, REACHED],
+      ["before", "after", false, false, REACHED],
+      ["before", null, true, true, RESUMED],   // also when the mail was verified again after the switch
+      ["before", null, false, false, NO_MAIL],
+      ["after", "before", true, false, NEW],
+      ["after", "before", false, false, NEW],
+      ["after", "after", true, false, NEW],
+      ["after", "after", false, false, NEW],
+      ["after", null, true, false, NEW],
+      ["after", null, false, false, NEW],
+      [null, "before", true, false, NOT_LISTED],
+      [null, "before", false, false, NOT_LISTED],
+      [null, "after", true, false, NOT_LISTED],
+      [null, "after", false, false, NOT_LISTED],
+      [null, null, true, false, NOT_LISTED],
+      [null, null, false, false, NOT_LISTED],
+    ] as const)("resumedSince: admitted %s, observed %s, mail verified before the switch %s: %s (%s)", (admitted, observed, mailVerified, expected, source) => {
       const time = { before: "2026-12-01T09:00:00Z", after: "2026-12-01T11:00:00Z" };
       const at = (x: "before" | "after" | null) => x && time[x];
       const p = { admitted_at: at(admitted), observed_at: at(observed) };
-      expect(resumedSince(p, new Date("2026-12-01T10:00:00Z"), at(verified)), source).toBe(expected);
-      expect(resumedSince(p, null, at(verified)), "never switched: nothing to resume").toBe(false);
+      expect(resumedSince(p, { since: new Date("2026-12-01T10:00:00Z"), mailVerified }), source).toBe(expected);
+      expect(resumedSince(p, { since: null, mailVerified }), "never switched: nothing to resume").toBe(false);
     });
 
     it("a person admitted after the switch on, never reached, gets their first notice (M1)", async () => {

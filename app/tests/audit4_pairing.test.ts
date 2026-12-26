@@ -6,6 +6,7 @@
 // (tests/api/audit4_pairing.test.ts).
 import { describe, it, expect, beforeAll } from "vitest";
 import { randomUUID, createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { open, seed, U, type Db } from "./db";
 
 let db: Db;
@@ -36,6 +37,27 @@ describe("F-034 failed pairing attempts are counted", () => {
     const code = (await rpc("create_pairing_code", [U.demo, randomUUID()])).code;
     expect((await rpc("pair_device", [code, "mac", h("once")])).status).toBe("paired");
     expect((await rpc("pair_device", [code, "mac", h("twice")])).status).toBe("refused");
+  });
+});
+
+describe("one function says whether a pairing code is open (state audit L-4)", () => {
+  it("an open code is open for its person only; a used or an expired code is not open", async () => {
+    const open = async (u: string) => (await db.query<{ o: boolean }>(`select has_open_pairing_code($1) as o`, [u])).rows[0].o;
+    await db.query(`delete from pairing_codes`);
+    expect(await open(U.demo)).toBe(false);
+    const code = (await rpc("create_pairing_code", [U.demo, randomUUID()])).code;
+    expect(await open(U.demo)).toBe(true); expect(await open(U.stephen)).toBe(false);
+    expect((await rpc("pair_device", [code, "mac", h("open-one")])).status).toBe("paired");
+    expect(await open(U.demo)).toBe(false);                                              // used
+    await rpc("create_pairing_code", [U.demo, randomUUID()]);
+    await db.query(`update pairing_codes set expires_at = now() where used_at is null`);
+    expect(await open(U.demo)).toBe(false);                                              // expired: the end is not in the life
+  });
+  it("each reader asks that function; none compares the times itself", async () => {
+    const reads = await db.query<{ fn: string; body: string }>(`select proname as fn, prosrc as body from pg_proc
+      where pronamespace = 'public'::regnamespace and prosrc ~ 'pairing_codes[^;]*used_at is null' order by 1`);
+    expect(reads.rows.map((r) => r.fn)).toEqual([]);
+    expect(readFileSync(new URL("../src/app/devices/page.tsx", import.meta.url), "utf8")).not.toContain('from("pairing_codes")');
   });
 });
 

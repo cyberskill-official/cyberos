@@ -6,6 +6,7 @@ import { ADAPTER_VERSIONS, adapterAt, latestVersion, type VersionRegistry } from
 import type { Diagnostics, ExternalToolConfig, Projection, ProbeResult, RevisionInput } from "@/adapters/types";
 import { DomainError, fromPostgres } from "./errors";
 import { requireUuid } from "./membership";
+import { inSet, TOOLKIT_ADAPTERS } from "./valueSets";
 
 async function call<T>(db: SupabaseClient, fn: string, args: Record<string, unknown>): Promise<T> {
   const { data, error } = await db.rpc(fn, args);
@@ -47,7 +48,7 @@ export const pinnedVersion = (cfg: { adapter_version?: string | null; probe?: un
  *  disabled, unavailable or incompatible; native work is never affected (REQ-ADP-04). */
 export async function projectRevision(db: SupabaseClient, revisionId: string, b: Record<string, unknown>, actorId: string, registry: VersionRegistry = ADAPTER_VERSIONS) {
   const name = typeof b.adapter === "string" ? b.adapter : "";
-  if (!["speckit", "openspec"].includes(name)) throw new DomainError("UNPROCESSABLE", "adapter must be speckit or openspec (catalog)");
+  if (!inSet(TOOLKIT_ADAPTERS, name)) throw new DomainError("UNPROCESSABLE", `adapter must be ${TOOLKIT_ADAPTERS.join(" or ")} (catalog)`);
   const requestId = requireUuid(b.requestId, "requestId");
   type Published = { status: "published" | "unchanged"; projection_id: string; manifest_sha256: string; files: number };
   const stored = await replayed<Published>(db, requestId, "record_projection", actorId);   // its stored fields only: no losses, gaps or diagnostics
@@ -79,7 +80,7 @@ export async function setAdapterConfig(db: SupabaseClient, projectId: string, b:
   const adapter = typeof b.adapter === "string" ? b.adapter : null; const declared = (b.declared ?? {}) as ExternalToolConfig;
   const requestId = requireUuid(b.requestId, "requestId");
   let pin: string | null = null;
-  if (adapter && ["speckit", "openspec"].includes(adapter)) {
+  if (inSet(TOOLKIT_ADAPTERS, adapter)) {
     const cur = await call<{ adapter_version: string | null; probe: unknown }>(db, "adapter_config", { p_project: projectId, p_adapter: adapter });
     pin = pinnedVersion(cur) ?? latestVersion(registry, adapter);
   }

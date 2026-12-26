@@ -50,9 +50,18 @@ export const GRANT_RECORD_KINDS = REQUEST_KINDS.filter((k): k is Exclude<Request
   !(ACT_REQUEST_KINDS as readonly string[]).includes(k));
 
 /** The states of a request (ADR-019 point 2; REQ-INB-03). Only `pending` is open. A request whose subject digest no longer matches,
- *  or whose raiser no longer passes the checks of a new request, is `stale` and cannot be granted. */
+ *  or whose raiser no longer passes the checks of a new request, is `stale` and cannot be granted. A request for a gate is also `stale`
+ *  while the gate refuses its subject because the subject is no longer the newest (STALE_CODES; revisions v0.43 and v0.46). A `declined` request of an act kind
+ *  becomes `granted` when its act is recorded later, and its decline record stays (DEC-573). */
 export const REQUEST_STATES = ["pending", "granted", "declined", "withdrawn", "stale"] as const;
 export type RequestState = (typeof REQUEST_STATES)[number];
+/** Why a request is stale (request_json's stale_code; request_stale_code in the database, tested equal). The gate of the request refuses
+ *  the subject with the first two codes (god.ts GOD_SDD_CODES): a newer approved revision, or a later version of the delivery. The
+ *  third code is each other reason that stays: the subject changed, or its raiser can no longer raise it (AGENT_CODES). The last code:
+ *  nobody can approve its GOD act now (request_act_blocked). That reason is not stored. The request can still be declined and withdrawn,
+ *  and it is pending again when the act can be approved again. */
+export const STALE_CODES = ["sdd:revision_superseded", "sdd:version_superseded", "agent:request_stale", "agent:request_not_approvable_now"] as const;
+export type StaleCode = (typeof STALE_CODES)[number];
 export const REQUEST_OPEN_STATES = ["pending"] as const satisfies readonly RequestState[];
 
 /** request_grants.decision (ADR-019 point 3; REQ-INB-02): a grant and a decline are recorded the same way. */
@@ -72,13 +81,16 @@ export const WORK_ITEM_LEASE_MINUTES = 15;
 export const WORK_ITEM_HEARTBEAT_SECONDS = 60;
 
 /** The refusal codes of the request, the grant and the runner (ADR-019 point 6), each with its sentence. They are ordinary rule codes:
- *  a GOD act may set them aside for a customer's agent account that S granted GOD (REQ-AGT-03). request_stale and runner_owner_act
- *  are the exceptions: no GOD act sets them aside (REQ-INB-03, D-083; god.ts GOD_STATUS_NEVER_CODES). */
+ *  a GOD act may set them aside for a customer's agent account that S granted GOD (REQ-AGT-03). request_stale,
+ *  request_not_approvable_now and runner_owner_act are the exceptions: no GOD act sets them aside (REQ-INB-03, D-083; god.ts GOD_STATUS_NEVER_CODES). */
 export const AGENT_CODES = {
   /** T-GOD03-10 (D-083; Q22 A, DEC-503): a current GOD holder also grants a request that S grants, other than one of kind god_act,
    *  recorded for S with the holder named. A decline stays with the person that who_grants names. */
   not_request_granter: "This is refused because only the person that the rule names grants or declines this request. A GOD holder also grants a request of the organization owner, but not a GOD act request, and does not decline it. An agent account grants only as a GOD holder, by a GOD act.",
   request_stale: "This is refused because the subject of the request changed after it was raised, or its raiser can no longer raise it. The raiser raises a new request.",
+  /** A request of kind god_act while nobody can approve its act (REQ-INB-03; ADR-019 points 3 and 6). It is a reason (STALE_CODES), and
+   *  no function refuses with it. No GOD act sets it aside. */
+  request_not_approvable_now: "This is refused because nobody can approve the GOD act of this request now. The request waits again when the act can be approved again.",
   runner_stopped: "This is refused because the runner's stop switch is set. The organization owner clears it.",
   runner_cap_reached: "This is refused because the runner reached its daily or monthly spending cap. The organization owner grants more by a spending request.",
   /** T-AGT01-01 (revision v0.27.4, DEC-459 (4)): register_service_identity's refusal of an unattended agent account. */

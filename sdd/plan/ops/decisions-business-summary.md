@@ -1,12 +1,12 @@
-# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-619)
+# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-632)
 
 Tài liệu này viết lại các quyết định của dự án bằng ngôn ngữ kinh doanh, để bạn đọc và kiểm tra lại. Bản gốc có hiệu lực là sdd/records/decisions.md. Nếu hai bản khác nhau, bản gốc đúng. Bản này viết theo bản gốc ở commit ee23b8011, với DEC-512 đến DEC-525 thêm sau. Các DEC của các nhánh khác sẽ có số mới và có mục khi các nhánh đó được gộp. Mỗi DEC mới có một mục ở đây (DEC-515). Tài liệu này viết cho Stephen; "bạn" trong tài liệu là Stephen.
 
 Cách đọc: "Quy tắc" thay đổi cách người, agent hoặc sản phẩm hoạt động. "Bảo mật" là một quy tắc thay đổi rủi ro về bí mật, quyền hoặc tài khoản. "Ghi nhận" là kết quả review, phán quyết hoặc sự kiện, không có quy tắc mới. "Kỹ thuật nội bộ" không có ảnh hưởng mà người dùng thấy được. Bạn có thể bỏ qua hai loại sau.
 
-Số lượng: 394 quy tắc, 11 bảo mật, 170 ghi nhận, 44 kỹ thuật nội bộ. 271 mục còn hiệu lực, 221 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
+Số lượng: 403 quy tắc, 11 bảo mật, 174 ghi nhận, 44 kỹ thuật nội bộ. 280 mục còn hiệu lực, 225 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
 
-## Nên xem lại trước (101 mục)
+## Nên xem lại trước (102 mục)
 
 Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, nghĩa vụ pháp lý hoặc người nắm quyền.
 
@@ -111,6 +111,7 @@ Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, n
 - DEC-535 - Thay đổi bảo mật: runner được sửa CI của cyberos ngay bây giờ
 - DEC-537 - Gate 2 của runner không cần chạy thử trên staging và chỉ cần đóng lỗi nhỏ của runner
 - DEC-577 - Cảnh báo tổ chức đặt đầy đủ trong cyberos
+- DEC-628 - Soát toàn bộ văn bản khi viết lại theo ASD-STE100, và mọi lựa chọn về ý nghĩa do bạn quyết
 
 ## Tất cả quyết định, theo thứ tự
 
@@ -4475,4 +4476,121 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 - Đã quyết: Ngày 26/12 lúc 12:14, bạn dán lần đọc mới và nhắn "tôi nghĩ vầy là ổn". Còn lại: vercel, cloudflare-workers-and-pages, claude và cs-team-portal-app trên mọi kho; cyberskill-commit-identity và cyberskill-plugins-sync trên một số kho; một mục không có tên.
 - Rủi ro: bốn app trên mọi kho cũng tự có quyền trên mỗi kho mới. Mục không có tên chưa biết là app nào.
 - Nếu muốn đổi: Giới hạn vercel và claude vào các kho chọn sẵn, tạm ngưng cloudflare-workers-and-pages và cs-team-portal-app nếu không dùng. Lợi: một app bị lộ chạm được ít kho hơn. Hại: mỗi kho mới cần thêm app bằng tay.
+- Nên xem lại: không
+
+### DEC-620 - Sổ quyết định và nhật ký nạp thành tệp kèm chỉ mục
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Khi nạp hồ sơ cũ của CyberOS (DEC-608), khoảng 540 quyết định và khoảng 5.000 dòng nhật ký không có chỗ sẵn trong ứng dụng.
+- Đã quyết: Ngày 26/12 lúc 12:38, bạn chọn "Tệp kèm chỉ mục" (phương án được đề xuất). Hai sổ nạp nguyên văn (địa chỉ email bị che: DEC-630) thành tệp đính kèm, cộng một chỉ mục nhỏ: mỗi mục có mã số, người làm, thời điểm gốc và chỗ trong tệp. Chỉ các file bằng chứng mà một phán quyết được nạp trỏ tới mới vào, sau khi quét bí mật và địa chỉ riêng.
+- Rủi ro: các file ở lại kho mã ai cũng mở được khi kho còn công khai.
+- Nếu muốn đổi: Danh sách Hồ sơ đầy đủ. Lợi: đọc từng mục ngay trên màn hình. Hại: thêm một màn hình và một bảng lớn phải xây.
+- Nên xem lại: không
+
+### DEC-621 - Người review cũ ghi là người trong hồ sơ cũ
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Khoảng 26 phán quyết đầu có review của một người không còn là thành viên; bộ nạp chỉ ghi người đã được nhận vào bản cài.
+- Đã quyết: Ngày 26/12 lúc 12:38, bạn chọn "Người trong hồ sơ cũ" (phương án được đề xuất): chỉ có tên như trong hồ sơ, không đăng nhập, không quyền, không email; chỉ bộ nạp nhận người này làm người review cũ.
+- Rủi ro: một loại người mới; mỗi chỗ kiểm tra đăng nhập và thành viên phải được thử với loại này.
+- Nếu muốn đổi: Tài khoản đã kết thúc. Lợi: không cần loại người mới. Hại: bản cài lưu email của người không còn là thành viên.
+- Nên xem lại: không
+
+### DEC-622 - Phán quyết cũ thiếu phần nạp như đã duyệt, có đánh dấu
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: 47 phán quyết Gate 1 một người không lưu file báo cáo review độc lập; 19 gói chỉ có phán quyết loại này.
+- Đã quyết: Ngày 26/12 lúc 12:38, bạn chọn "Nạp, đánh dấu thiếu" (phương án được đề xuất). Phán quyết nạp như đã duyệt, với dấu ghi rõ phần thiếu. AC-19 đổi trong văn bản gốc v0.15, chỉ cho lần nạp của CyberOS; bạn chấp nhận cùng Gate 1 của v0.49.
+- Rủi ro: ứng dụng có phán quyết không đủ theo quy tắc hôm nay, chỉ phân biệt bằng dấu.
+- Nếu muốn đổi: Nạp như chưa duyệt. Lợi: đúng AC-19. Hại: 19 gói hiện như chưa từng được duyệt.
+- Nên xem lại: không
+
+### DEC-623 - Lần nạp sai lấy lại bằng khôi phục hoặc cài lại
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Bộ nạp chạy một lần và hồ sơ không xóa được; một lần nạp sai cần một cách lấy lại.
+- Đã quyết: Ngày 26/12 lúc 12:38, bạn chọn "Khôi phục hoặc cài lại" (phương án được đề xuất): trước việc đầu tiên sau lần nạp, khôi phục bản sao lưu làm ngay trước lần nạp hoặc cài lại bản trống, rồi nạp lại; sau đó chỉ sửa bằng quyết định mới.
+- Rủi ro: cần bản sao lưu đúng lúc; khôi phục làm mất mọi việc làm sau bản sao lưu.
+- Nếu muốn đổi: Lệnh gỡ nạp. Lợi: gỡ được bất cứ lúc nào. Hại: một lối xóa hồ sơ trong ứng dụng.
+- Nên xem lại: không
+
+### DEC-624 - Gate 1 duyệt bản sửa đổi v0.49
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Bản sửa đổi v0.49 đưa vào văn bản việc nạp hồ sơ cũ của CyberOS (DEC-608, DEC-620 đến DEC-623), việc xuất dữ liệu chỉ trong trình duyệt (DEC-618), chốt chặn hạn 30 ngày của máy chạy AI, hai câu về bản lưu dự án và một câu về lý do kết thúc của mã ghép máy cũ. Nó đổi ADR-013: mỗi phán quyết một người được nạp mang nhãn "Một người", và mang dấu "thiếu" khi không có review đã lưu.
+- Đã quyết: Ngày 26/12 lúc 13:56, bạn chọn "Duyệt, nhận v0.22 và v0.15" (phương án được đề xuất) cho gói tại commit 244e7c4e9. Review độc lập: 0 lỗi nặng, 0 trung bình, 0 nhẹ.
+- Rủi ro: một ADR đã duyệt và bài kiểm tra của nó đổi; một số phán quyết cũ hiện dấu "thiếu" cạnh nhãn.
+- Nếu muốn đổi: Không duyệt. Lợi: ADR-013 và hiến chương không đổi. Hại: bộ nạp không xây được theo các câu trả lời của bạn, và phán quyết nạp không cho thấy một người đã làm.
+- Nên xem lại: không
+
+### DEC-625 - Chấp nhận hiến chương v0.22
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Hiến chương v0.22 sửa một câu của C-32 và thêm một câu: hồ sơ của CyberOS vào ứng dụng trước Gate đầu tiên được review ở đó, và mỗi phán quyết một người được nạp mang nhãn; việc nạp không ghi ngoại lệ GOD (override) nào.
+- Đã quyết: Ngày 26/12 lúc 13:56, bạn chấp nhận hiến chương v0.22 cùng Gate 1 của v0.49. Có hiệu lực khi PR mang quyết định này được ghép.
+- Rủi ro: không có rủi ro mới ngoài DEC-624.
+- Nếu muốn đổi: Một hiến chương mới. Lợi: đổi đúng câu bạn muốn. Hại: thêm một lần chấp nhận.
+- Nên xem lại: không
+
+### DEC-626 - Chấp nhận baseline v0.15
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Baseline v0.15 thêm năm câu vào v0.14, không bỏ câu nào: riêng bản cài CyberOS nạp hồ sơ cũ của chính nó một lần, khách hàng vẫn bắt đầu trống, và AC-19 cho phép một phán quyết cũ thiếu một phần được nạp như đã duyệt, có dấu ghi phần thiếu.
+- Đã quyết: Ngày 26/12 lúc 13:56, bạn chấp nhận baseline v0.15 trong gói 244e7c4e9 (SHA-256 4d17a6ba..., câu hỏi không ghi số này; sau đó bạn xác nhận đủ số này, DEC-629). Đây không phải Gate 1. Tag baseline-v0.15-accepted do bạn tạo sau khi PR được ghép.
+- Rủi ro: các file ở lại kho mã đọc được khi kho còn công khai; một phán quyết có dấu không đủ theo quy tắc hôm nay.
+- Nếu muốn đổi: Một baseline mới. Lợi: đổi đúng câu bạn muốn. Hại: thêm một lần chấp nhận, và việc nạp chờ.
+- Nên xem lại: không
+
+### DEC-627 - Người review cũ chỉ là một tên, và file đính kèm cũng chỉ mở trong trình duyệt
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Hai cách đọc của bản v0.49. (A) Người review cũ là một dòng chỉ có tên: không đăng nhập được, không có khóa, không có địa chỉ thật, nên không phải tài khoản. (B) Khi giấy phép mô-đun hết hạn, file đính kèm của dự án bạn không phải thành viên cũng chỉ mở trong trình duyệt.
+- Đã quyết: Ngày 26/12 lúc 13:56, bạn chọn "Đồng ý A và B" (phương án được đề xuất). Bạn không thêm giới hạn cho hai việc GOD vẫn làm được với bản xác nhận máy chạy AI.
+- Rủi ro: có thêm một loại dòng người cần kiểm tra ở mọi chỗ lọc người; bạn phải mở trình duyệt để lấy file; hai việc GOD đó vẫn làm được, có ghi lại, trong hạn 30 ngày.
+- Nếu muốn đổi: Người review cũ vào một bảng riêng. Lợi: không có dòng người mới trong bảng người. Hại: việc xây lớn hơn.
+- Nên xem lại: không
+
+### DEC-628 - Soát toàn bộ văn bản khi viết lại theo ASD-STE100, và mọi lựa chọn về ý nghĩa do bạn quyết
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Khi viết lại theo ASD-STE100, agent (model fable, mức cao) soát toàn bộ tài liệu, quy luật, hiến chương, quy tắc và quyết định, để tìm chỗ phi logic và chỗ có thể gộp. Mỗi phát hiện thành một câu hỏi cho bạn, có ngữ cảnh, các lựa chọn với lợi và hại, và khuyến nghị kèm lý do.
+- Đã quyết: Ngày 26/12 khoảng 14:01, bạn viết: "khi viết lại toàn bộ theo ASD-STE100, quét toàn bộ (dùng model fable, effor high) tài liệu, quy luật, hiến chương, quy tắc và quyết định (tôi có sót gì thì gợi ý nhé) hiện có để xem có gì phi logic không, có thể gộp nếu cần thiết không, và tôi muốn tự mình duyệt lại một lần toàn bộ nên hãy đặt câu hỏi (kèm ngữ cảnh), đưa ra các lựa chọn (kèm lợi và hại), rồi khuyến nghị của bạn (kèm lý do). Vì tôi là người khai sinh ra CyberOS nên tôi muốn mọi thứ sẽ phải tuân theo ý định của mình chứ không giao phó hoàn toàn việc quyết định cho bạn (AI, hay các agents khác)". Chỉ lời trên là ý của bạn. Đề xuất của chúng tôi, chờ bạn xác nhận: việc soát và câu trả lời của bạn đi trước việc viết lại; một thay đổi ý nghĩa có bản sửa đổi và Gate 1 riêng; việc viết lại sau đó không đổi ý nghĩa. Phạm vi soát (AGENTS.md, hiến chương, quyết định, sổ hiệu lực, văn bản gốc, đặc tả, kế hoạch, danh sách việc, ADR và các hướng dẫn) là đề xuất của agent điều phối gửi bạn. Quy tắc mới cho agent (mục 7 của "How agents work"): lựa chọn về ý nghĩa do bạn quyết, và cách đọc của agent ghi là "cách đọc của chúng tôi" cho đến khi bạn xác nhận.
+- Rủi ro: thêm nhiều đợt câu hỏi cho bạn; việc viết lại bắt đầu muộn hơn. Quy tắc mới chạm quyền GOD bạn giao ngày 13/12 (DEC-505); quyết định này chưa nói chạm tới đâu, câu hỏi đó ở đợt đầu.
+- Nếu muốn đổi: Viết lại trước, soát sau. Lợi: việc viết lại bắt đầu ngay. Hại: văn bản được viết lại hai lần khi bạn đổi ý nghĩa; người review khó phân biệt thay đổi câu chữ với thay đổi ý nghĩa.
+- Nên xem lại: có
+
+### DEC-629 - Xác nhận SHA-256 của baseline v0.15
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Câu hỏi chấp nhận baseline v0.15 trước đây chỉ ghi commit của gói, không ghi dấu kiểm tra nội dung (SHA-256) mà chính văn bản đòi.
+- Đã quyết: Ngày 26/12 lúc 22:06, bạn chọn "Xác nhận SHA-256 này" (phương án được đề xuất) cho phần được chấp nhận có SHA-256 4d17a6ba... (485.212 byte). Điều kiện còn mở của DEC-626 đã xong.
+- Rủi ro: không có rủi ro mới.
+- Nếu muốn đổi: Chưa xác nhận. Lợi: bạn đọc lại văn bản trước. Hại: PR của bản sửa đổi v0.49 không ghép được.
+- Nên xem lại: không
+
+### DEC-630 - Nhật ký nạp với mọi địa chỉ email bị che
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Nhật ký quyết định và nhật ký tiến độ có 25 chỗ ghi 4 địa chỉ email (của bạn, của người review trước đây, của giám khảo thứ ba, và hộp thư chung). Ba điều đã duyệt không cùng đúng được: bộ quét dừng khi gặp địa chỉ, nhật ký vào nguyên từng byte, và không lưu email của người không phải thành viên.
+- Đã quyết: Ngày 26/12 lúc 22:06, bạn chọn "Che cả bốn địa chỉ" (phương án được đề xuất). Nhật ký vào ứng dụng là bản sao đã che mọi email, kèm SHA-256 và commit của bản gốc và danh sách chỗ đã che; điều này đổi việc nạp nguyên văn của DEC-620 cho các địa chỉ. Báo cáo và file bằng chứng vẫn giữ nguyên từng byte, như REQ-SRC-07 đã ghi. Văn bản đổi trong một bản sửa đổi nhỏ có Gate 1.
+- Rủi ro: nhật ký trong ứng dụng không giống từng byte với bản gốc; ai cần địa chỉ phải mở kho mã.
+- Nếu muốn đổi: Chỉ che hai địa chỉ của người không phải thành viên. Lợi: giữ nhiều văn bản gốc hơn. Hại: cần hai quy tắc, và mọi thành viên dự án đọc được địa chỉ của bạn.
+- Nên xem lại: không
+
+### DEC-631 - Năm phán quyết không ghi gói nạp theo cách đọc
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Năm phán quyết Gate 1 cũ (DEC-082, 088, 090, 172, 286) không ghi gói việc nào, mà mỗi phán quyết nạp phải gắn với gói.
+- Đã quyết: Ngày 26/12 lúc 22:06, bạn chọn "Theo cách đọc" (phương án được đề xuất): mỗi phán quyết áp cho mọi gói mà một phán quyết trước đã duyệt, tổng 81 mục duyệt. Cách đọc là của agent; bạn chọn phương án đó. Mỗi phán quyết nạp ghi rõ rằng dòng gốc không ghi gói và các gói là cách đọc của chúng tôi.
+- Rủi ro: 81 mục duyệt dựa trên cách đọc; ở DEC-090 cách đọc này yếu.
+- Nếu muốn đổi: Không gắn gói. Lợi: không ghi gì bạn chưa nói. Hại: 13 chấp nhận Gate 2 trỏ tới bản sửa đổi cũ hơn.
+- Nên xem lại: không
+
+### DEC-632 - Báo cáo review lưu trước khi duyệt thì được tính
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Với 53 phán quyết cũ ở chế độ một người, cần một nguyên tắc: báo cáo review nào được tính.
+- Đã quyết: Ngày 26/12 lúc 22:06, bạn chọn "Trước khi duyệt thì tính" (phương án được đề xuất). Báo cáo lưu trước khi duyệt được tính, cả khi vòng cuối đọc bản ngay trước các sửa lỗi nhẹ của chính vòng đó; trang của phán quyết ghi rõ bản đã đọc (lời của nhãn sẽ quyết trong bản sửa đổi nhỏ). Báo cáo viết sau khi duyệt không tính. Kết quả: 7 phán quyết có báo cáo, 43 mang dấu thiếu báo cáo, 3 mang dấu không có review. Câu trả lời của DEC-622 vẫn giữ.
+- Rủi ro: các sửa cuối không ai review lại; ở 3 trong 4 trường hợp chúng đổi nội dung văn bản được duyệt.
+- Nếu muốn đổi: Chỉ tính báo cáo trên đúng bản đã duyệt. Lợi: quy tắc đơn giản nhất. Hại: 4 phán quyết có review thật vẫn mang dấu thiếu.
 - Nên xem lại: không

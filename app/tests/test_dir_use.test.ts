@@ -10,7 +10,7 @@ const calls = (s: string, name: RegExp) => (s.match(name) ?? []).length;
 const leaves = (source: string) => calls(source, /\bmkdtemp\w*\(/g) > calls(source, /\brmSync\(/g);
 /** Files that still leave directories. Each one moves to testDir with the next change of it; do not add a file.
  *  The check fails on a name whose file leaves nothing any more, because a name here hides each later leak of its file. */
-const LATER = ["cli/cyberos_login.test.ts", "db/module_record_guard.test.ts", "installer/restore_keys.test.ts", "slice_proof_harness.test.ts"];
+const LATER = ["cli/cyberos_login.test.ts", "db/module_record_guard.test.ts", "slice_proof_harness.test.ts"];
 
 it("each test file removes the temporary directories that it makes", () => {
   const files = readdirSync(__dirname, { recursive: true, encoding: "utf8" }).filter((f) => /\.tsx?$/.test(f) && f !== "test_dir_use.test.ts");

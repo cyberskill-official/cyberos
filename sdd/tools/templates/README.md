@@ -1,6 +1,6 @@
 # @@TITLE@@
 
-Built with Spec-Driven Development: the specification, plan and tasks under `sdd/` govern the work, and two human gates approve the plan (Gate 1) and accept the delivery (Gate 2).
+Built with Spec-Driven Delivery: the specification, plan and tasks under `sdd/` govern the work, and two human gates approve the plan (Gate 1) and accept the delivery (Gate 2).
 
 ## Status (derived from `sdd/records/`; run `python3 sdd/tools/status.py` for the live view)
 

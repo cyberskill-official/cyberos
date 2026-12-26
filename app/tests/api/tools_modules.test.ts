@@ -64,7 +64,7 @@ describe("the route guard for a module that is not entitled (REQ-ENT-04, REQ-ENT
   const exportBody = (project: string) => new Request("http://test.local/api/v1/exports", { method: "POST", headers: { "content-type": "application/json" },
     body: JSON.stringify({ kind: "project-archive", scope: { projectId: project }, requestId: randomUUID() }) });
   it("each declared export is a route file of the module with that method (REQ-MOD-04's list)", () => {
-    expect(SDD.exports?.length).toBe(3);
+    expect(SDD.exports?.length).toBe(5);   // two more for the pages and the attached files of the archive (T-ENT01-07)
     for (const e of SDD.exports ?? []) {
       const [method, pattern] = e.split(" ");
       const src = readFileSync(join(__dirname, "../../src/app", pattern, "route.ts"), "utf8");

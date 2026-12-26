@@ -10,6 +10,8 @@ const crc32 = (b: Uint8Array) => { let c = 0xffffffff; for (const x of b) c = CR
 const unsafe = (p: string) => /[\\\0]/.test(p) || p.split("/").some((s) => s === "" || s === "." || s === ".." || /^[a-z]:/i.test(s));
 
 export function zip(entries: ZipEntry[]): Uint8Array<ArrayBuffer> {
+  // the format counts its entries in 16 bits and its bytes in 32 bits: a larger archive would be a damaged file
+  if (entries.length > 0xffff) throw new Error(`too many files for one zip: ${entries.length}`);
   const enc = new TextEncoder(); const seen = new Set<string>(); const local: Uint8Array[] = []; const central: Uint8Array[] = []; let offset = 0;
   for (const e of entries) {
     if (unsafe(e.path)) throw new Error(`unsafe zip path ${e.path}`);
@@ -26,7 +28,7 @@ export function zip(entries: ZipEntry[]): Uint8Array<ArrayBuffer> {
     w.setUint32(42, offset, true); c.set(name, 46);
     local.push(h, data); central.push(c); offset += h.length + data.length;
   }
-  const cdSize = central.reduce((n, c) => n + c.length, 0); const end = new Uint8Array(22); const v = new DataView(end.buffer);
+  const cdSize = central.reduce((n, c) => n + c.length, 0); if (offset + cdSize > 0xffffffff) throw new Error("too many bytes for one zip"); const end = new Uint8Array(22); const v = new DataView(end.buffer);
   v.setUint32(0, 0x06054b50, true); v.setUint16(8, entries.length, true); v.setUint16(10, entries.length, true); v.setUint32(12, cdSize, true); v.setUint32(16, offset, true);
   const out = new Uint8Array(offset + cdSize + 22); let p = 0;
   for (const part of [...local, ...central, end]) { out.set(part, p); p += part.length; }
@@ -83,8 +85,10 @@ export function zipEntries(form: { manifest: unknown; files?: unknown; history?:
 }
 
 /** Browser only: save the JSON form as `<name>.zip`. */
-export function downloadZip(name: string, form: Parameters<typeof zipEntries>[0]) {
-  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([zip(zipEntries(form))], { type: "application/zip" }));
+export const downloadZip = (name: string, form: Parameters<typeof zipEntries>[0]) => saveZip(name, zip(zipEntries(form)));
+/** Browser only: save the bytes of a zip as `<name>.zip`. */
+export function saveZip(name: string, bytes: Uint8Array<ArrayBuffer>) {
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([bytes], { type: "application/zip" }));
   a.download = `${name}.zip`; a.click();
   const url = a.href; setTimeout(() => URL.revokeObjectURL(url), 10_000);   // revoking at once can cancel the download (Firefox)
 }

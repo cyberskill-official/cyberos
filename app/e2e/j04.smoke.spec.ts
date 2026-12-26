@@ -67,7 +67,7 @@ test("J-04 hand off and track", async ({ page, harness }) => {
   expect((await archive).suggestedFilename()).toMatch(/^project-archive-.*\.zip$/);
   await harness.focusReturned(page, a, "export project archive", "Project archive exported");
   await page.goto(`${pkgUrl}?tab=history`);
-  await expect(page.getByText(/project-archive/).first()).toBeVisible();
+  await expect(page.getByText(/project archive/).first()).toBeVisible();
   await harness.shot(page, "resumed-and-archive-exported");
 
   await page.goto(`${pkgUrl}/revisions/${revisionId}`);

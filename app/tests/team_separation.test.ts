@@ -72,7 +72,7 @@ describe("Gate 2 with the setting on (AC-TEAM-06)", () => {
     await t.setting(true);
     await expect(t.accept(sub, A)).rejects.toThrow(/^ERR_UNPROCESSABLE: \[[^\]]+\] .*(?:Detail: |: )review required — the approver contributed to this delivery \(C-11, U-06 A\)$/);
     await expect(t.accept(sub, A, { override: await t.deliveryOverride(project, sub, A, "C-11") }))
-      .rejects.toThrow(/^ERR_UNPROCESSABLE: \[[^\]]+\] .*(?:Detail: |: )not acceptable: criterion AC-1 was assessed by the current approver; the evidence reviewer reassesses it \(REQ-ACC-07\)$/);
+      .rejects.toThrow(/^ERR_UNPROCESSABLE: \[[^\]]+\] .*(?:Detail: |: )not acceptable: \[sdd:assessed_by_approver\] criterion AC-1 was assessed by the current approver; the evidence reviewer reassesses it \(REQ-ACC-07\)$/);
     await expect(t.accept(sub, A, { override: await t.deliveryOverride(project, sub, A, "C-12") })).rejects.toThrow(/review required/);
     await expect(t.assess(sub, A)).rejects.toThrow(/^ERR_FORBIDDEN: \[[^\]]+\] .*(?:Detail: |: )no evidence reviewer is designated for this project; no assessment can be recorded \(REQ-ACC-07\)$/);
     expect(await t.count(`decisions where submission_id = $1`, [sub.id])).toBe(0);

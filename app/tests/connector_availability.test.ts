@@ -18,6 +18,8 @@ const result = (job: string, claimId: unknown, intent = "x") => rpc("connector_r
 const view = (job: string, actor = U.demo) => rpc("inference_job_view", [job, actor]);
 const lapse = (job: string) => db.query(`update inference_jobs set lease_until = now() - interval '1 second' where id = $1`, [job]);
 const seen = (tok: string, ago: string) => db.query(`update devices set last_seen_at = now() - $2::interval where token_hash = $1`, [tok, ago]);
+/** Ends each job in flight, as the cancellation does. */
+const clearAll = () => db.query(`update inference_jobs set status = 'cancelled', cancelled_at = now(), lease_until = null, claim_id = null where status in ('queued', 'claimed')`);
 const row = async (job: string) => (await db.query<{ status: string; attempts: number; availability: Json[]; claim_id: string | null }>(`select status, attempts, availability, claim_id from inference_jobs where id = $1`, [job])).rows[0];
 
 beforeAll(async () => {
@@ -83,6 +85,8 @@ describe("sleep, disconnect, unload (REQ-AI-10)", () => {
     const running = await queue(); await claim();
     await db.query(`update inference_jobs set expires_at = now() - interval '1 second' where id = $1`, [running]);
     expect((await view(running)).status).toBe("expired"); expect((await row(running)).availability.at(-1)).toMatchObject({ event: "expired_running" });
+    // the end has its time, as each other end (state audit L-7)
+    for (const j of [waiting, running]) expect((await db.query(`select 1 from inference_jobs where id = $1 and completed_at >= expires_at`, [j])).rows, j).toHaveLength(1);
   });
 });
 
@@ -163,11 +167,10 @@ describe("a pause reaches requests under way (REQ-AI-13, AC-57)", () => {
     return p;
   };
 
-  const clear = () => db.query(`update inference_jobs set status = 'cancelled', lease_until = null, claim_id = null where status in ('queued', 'claimed')`);
   // each case starts with AI resumed and nothing in flight, so one failing case does not decide the next
-  afterEach(async () => { await rpc("set_ai_pause", [project, false, null, U.stephen, randomUUID()]); await clear(); });
+  afterEach(async () => { await rpc("set_ai_pause", [project, false, null, U.stephen, randomUUID()]); await clearAll(); });
   beforeAll(async () => {
-    await clear();   // earlier tests' leftovers
+    await clearAll();   // earlier tests' leftovers
     TOK3 = h("device-availability-2");
     await rpc("pair_device", [(await rpc("create_pairing_code", [U.demo, randomUUID()])).code, "Demo's second Mac", TOK3]);
   });
@@ -246,5 +249,36 @@ describe("the reason during a maintenance window", () => {
     } finally { await rpc("set_maintenance", [false, null, U.stephen, randomUUID()]); }
     expect((await view(job)).reason).not.toBe("recovery in progress; the request waits and is never sent elsewhere");
     await rpc("cancel_inference_job", [job, U.demo, randomUUID()]);
+  });
+  it("during a window a job whose time ended shows as it does after the window, and nothing is written (state audit L-5)", async () => {
+    await clearAll();
+    const p = (await db.query<{ id: string }>(`insert into profiles (name, runtime, route_class, model_id, enabled, tier) values ($1, 'lmstudio', 'local', 'm', true, 'T1') returning id`, [`gone-${randomUUID()}`])).rows[0].id;
+    await db.query(`insert into project_profiles (project_id, profile_id, selected_by) values ($1, $2, $3)`, [project, p, U.stephen]);
+    const jobs: Record<string, string> = {};
+    for (const k of ["lapsed", "expired running", "expired waiting", "running"]) jobs[k] = await queue();
+    jobs.deselected = (await rpc("create_inference_request", [await newConv(), p, "discovery.propose", "gen-draft-v1", U.demo, randomUUID()])).job_id as string;
+    await db.query(`delete from project_profiles where profile_id = $1`, [p]);
+    const claimed = `status = 'claimed', claim_id = gen_random_uuid(), attempts = 1`;
+    await db.query(`update inference_jobs set ${claimed}, lease_until = now() - interval '5 minutes' where id = $1`, [jobs.lapsed]);
+    await db.query(`update inference_jobs set ${claimed}, lease_until = now() - interval '3 minutes', expires_at = now() - interval '2 minutes' where id = $1`, [jobs["expired running"]]);
+    await db.query(`update inference_jobs set expires_at = now() - interval '2 minutes' where id = $1`, [jobs["expired waiting"]]);
+    await db.query(`update inference_jobs set ${claimed}, lease_until = now() + interval '5 minutes' where id = $1`, [jobs.running]);
+    const shown = async () => Object.fromEntries(await Promise.all(Object.entries(jobs).map(async ([k, id]) => {
+      const { status, state, held_by, waiting_for } = await view(id); return [k, { status, state, held_by, waiting_for }]; })));
+    const stored = async () => (await db.query(`select id, status, lease_until, refusal_reason, availability from inference_jobs where id = any($1) order by id`, [Object.values(jobs)])).rows;
+    await db.query(`update devices set last_seen_at = now() - interval '1 hour' where user_id = $1`, [U.demo]);
+    const before = await stored();
+    await rpc("set_maintenance", [true, "restore drill", U.stephen, randomUUID()]);
+    let window; try { window = await shown(); expect(await stored()).toEqual(before); expect((await view(jobs.deselected)).reason).toBe("profile_unavailable"); }
+    finally { await rpc("set_maintenance", [false, null, U.stephen, randomUUID()]); }
+    expect(window).toEqual({
+      lapsed: { status: "queued", state: "unavailable", held_by: null, waiting_for: "workstation" },
+      "expired running": { status: "expired", state: "expired", held_by: null, waiting_for: null },
+      "expired waiting": { status: "expired", state: "expired", held_by: null, waiting_for: null },
+      running: { status: "claimed", state: "running", held_by: "server", waiting_for: null },
+      deselected: { status: "refused", state: "refused", held_by: null, waiting_for: null },
+    });
+    expect(await shown()).toEqual(window);
+    await clearAll();
   });
 });

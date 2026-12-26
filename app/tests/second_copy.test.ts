@@ -10,6 +10,7 @@
 //   whose own effect changes a state that they read after the wait.
 // Access rules and GOD functions change here: this work is security-sensitive and gets a review at high effort.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { withSessionCode } from "./_session_code";
 import { writeSync } from "node:fs";
 import { createHash, randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -58,11 +59,11 @@ const EXCEPTIONS: Record<string, [reason: string, ends: string[]]> = {
   create_work_item: [NO_EFFECT, ["C-06-membership", "agent:not_runner_manager", "core:input_shape"]],
   declare_contribution: [NO_EFFECT, ["C-06-membership", "sdd:person_not_admitted", "sdd:revision_decided"]],
   designate_evidence_reviewer: [NO_EFFECT, ["sdd:person_not_admitted", "sdd:person_not_member", "sdd:separation_of_duties"]],
-  gate1_approve: ["a revision that is decided answers already_decided before these checks, and that answer is stored; team_case refuses only a package that does not exist", ["C-10", "C-11", "gate_override_rule()",
-    "holder_review_condition_met()", "sdd:attribution_missing", "sdd:not_approver", "sdd:revision_superseded", "sdd:subject_changed",
+  gate1_approve: ["a revision that is decided answers already_decided before these checks, and that answer is stored; team_case, which independent_review_ok and review_condition_met call (0270), refuses only a package that does not exist", ["C-10", "C-11", "gate_override_rule()",
+    "holder_review_condition_met()", "independent_review_ok()", "review_condition_met()", "sdd:attribution_missing", "sdd:not_approver", "sdd:revision_superseded", "sdd:subject_changed",
     "team:independent_review_missing", "team:other_person_not_member", "team_case()"]],
-  gate2_accept: ["a version that is decided answers already_decided before these checks, and that answer is stored; team_case refuses only a package that does not exist", ["C-11", "C-12", "acceptance_blockers()",
-    "gate_override_rule()", "generated_scope_proof()", "holder_review_condition_met()", "runs_to_acknowledge()", "scope_blockers()", "sdd:acknowledgement_not_needed",
+  gate2_accept: ["a version that is decided answers already_decided before these checks, and that answer is stored; team_case, which independent_review_ok and review_condition_met call (0270), refuses only a package that does not exist", ["C-11", "C-12", "acceptance_blockers()",
+    "gate_override_rule()", "generated_scope_proof()", "holder_review_condition_met()", "independent_review_ok()", "review_condition_met()", "runs_to_acknowledge()", "scope_blockers()", "sdd:acknowledgement_not_needed",
     "sdd:attribution_missing", "sdd:coverage_changed", "sdd:generated_scope_mismatch", "sdd:generated_scope_missing", "sdd:input_shape", "sdd:not_approver",
     "sdd:revision_superseded", "sdd:run_not_named", "sdd:run_not_of_project", "sdd:runs_out_of_scope", "sdd:subject_changed", "sdd:version_superseded",
     "team:independent_review_missing", "team:other_person_not_member", "team_case()"]],
@@ -86,7 +87,7 @@ const EXCEPTIONS: Record<string, [reason: string, ends: string[]]> = {
   report_runner_spend: ["the runner, the work item and the input; a report changes none of them", ["core:input_shape", "core:record_missing", "runner_of_actor()"]],
   report_work_item: ["runner_of_actor refuses an account with no runner; the look comes directly after its lock", ["runner_of_actor()"]],
   request_decide: [SAME_STATE, ["agent:not_request_granter", "agent:not_request_party", "agent:request_own_grant", "core:input_shape", "core:record_missing"]],
-  retire_service_identity: [SAME_STATE, ["core:record_missing", "god_holding_entry()"]],
+  retire_service_identity: [SAME_STATE, ["core:record_missing", "end_identity_rights()"]],
   revoke_direction_token: ["the token and its person stay; a revoked token answers unchanged before the update, and that answer is stored", ["core:record_missing", "god:not_token_revoker", "update god_direction_tokens"]],
   revoke_god: ["after the lock of the GOD record each update names only the holdings that still hold, so the second copy ends none and writes no entry", ["god_holding_entry()", "update org_admins"]],
   revoke_paired_credential: [SAME_STATE, ["channel:not_credential_party", "core:not_admitted", "core:record_missing"]],
@@ -113,6 +114,8 @@ const REPAIRED = ["add_catalog_profile", "answer_question", "apply_adapter_migra
 /** The functions of migration 0237 whose fault the reader does not see: a check before the first wait, or an insert that waits on a
  *  unique key with no handler (the limits in tests/_second_copy.ts). propose_god_act has both faults and is in REPAIRED. */
 const NOT_SEEN = ["approve_god_act", "create_generation_contract", "first_owner", "recover_owner", "set_entitlement_fetch", "set_runner"];
+/** Functions made after migration 0237 that look again after their wait: their second copy gets the first answer. */
+const MADE_LATER = ["set_remote_mcp"];
 
 /** The late refusals of each function in a database, by name, without the names that have none. */
 async function lateIn(d: On): Promise<Record<string, string[]>> {
@@ -171,11 +174,12 @@ describe("the source: after its last look for the stored answer, no function wai
     expect(await lateIn(db)).toEqual(excepted);
     for (const [name, [reason]] of Object.entries(EXCEPTIONS)) expect(reason.length, name).toBeGreaterThan(20);
   });
+  // retire_service_identity ended the holding itself before migration 0245, for the same reason as its exception above
   it("the bodies before migration 0237 fail this test: each repaired function has a late refusal that is no exception", async () => {
     const old = await openLocalAt("0236");
     try {
       const late = await lateIn(old);
-      expect(Object.keys(late).filter((name) => late[name].some((end) => !excepted[name]?.includes(end))).sort()).toEqual(REPAIRED);
+      expect(Object.keys(late).filter((name) => late[name].some((end) => !excepted[name]?.includes(end) && !(name === "retire_service_identity" && end === "god_holding_entry()"))).sort()).toEqual(REPAIRED);
     } finally { await old.close(); }
   }, 180_000);
 });
@@ -319,7 +323,7 @@ const fixtures = () => {
   /** A proposed GOD act of the holder. */
   async function act(by: string, operation: string, codes: string[], kind: string, subject: string, args: Json) {
     const d = await run("god_subject_digest", { p_kind: kind, p_id: subject, p_actor: by, p_operation: operation, p_args: args });
-    const call: Json = { p_operation: operation, p_rule_codes: codes, p_subject_kind: kind, p_subject_id: d.subject_id, p_subject_sha256: d.subject_sha256, p_args: args,
+    const call: Json = { p_operation: operation, p_rule_codes: await withSessionCode(q, operation, codes, kind, d.subject_id, args, by), p_subject_kind: kind, p_subject_id: d.subject_id, p_subject_sha256: d.subject_sha256, p_args: args,
       p_direction_token_sha256: null, p_session_id: null, p_actor: by, ...id() };
     return call;
   }
@@ -343,6 +347,8 @@ const fixtures = () => {
     return { p_project: p, p_revision: null, p_name: "generator", p_recipe_sha256: sha("recipe"), p_allowed_inputs: [], p_dependency_pins: {}, p_profile_bounds: {}, p_declared_network: [],
       p_deciding_checks: ["check"], p_actor: user, ...id() };
   };
+  /** The other state of the update check. */
+  const updateSwitch = async (): Promise<Json> => ({ p_state: (await q<{ s: string }>(`select update_check_switch() as s`))[0].s === "on" ? "off" : "on", ...S, ...id() });
   /** The other state of the entitlement fetch. */
   const fetchSwitch = async (): Promise<Json> => ({ p_state: (await q<{ s: string }>(`select entitlement_fetch_state() as s`))[0].s === "on" ? "off" : "on", ...S, ...id() });
   /** The approval of a proposed act by a channel that is no browser session: it uses an act that names it. */
@@ -359,7 +365,7 @@ const fixtures = () => {
     const report = dry ? (await byOwner("record_migration_dry_run", { p_project: p, p_adapter: "speckit", p_from: "0.1.0", p_to: "0.2.0", p_report: {}, p_ok: true })).report_sha256 as string : "";
     return { p, call: (p_to: string, extra: Json): Json => ({ p_project: p, p_adapter: "speckit", ...extra, p_probe: { compatible: true, adapterVersion: p_to }, ...S, ...id() }), report };
   };
-  return { S, id, byOwner, person, place, revision, delivery, assessed, asked, conversation, proposal, inference, queued, device, later, unattended, holder, act, claimed, sent, held, result, runner, contract, fetchSwitch, approvalByAct, adapter };
+  return { S, id, byOwner, person, place, revision, delivery, assessed, asked, conversation, proposal, inference, queued, device, later, unattended, holder, act, claimed, sent, held, result, runner, contract, updateSwitch, fetchSwitch, approvalByAct, adapter };
 };
 const F = fixtures();
 
@@ -368,6 +374,7 @@ const CASES: Case[] = [
   ["end_admission", async () => ["end_admission", { p_user: await F.person(), p_reason: "left", ...F.S, ...F.id() }]],
   ["set_full_separation", async () => ["set_full_separation", { p_required: true, ...F.S, ...F.id() }]],
   ["set_module_state", async () => ["set_module_state", { p_module: "evolve", p_state: "off", ...F.S, ...F.id() }]],
+  ["set_remote_mcp", async () => ["set_remote_mcp", { p_state: "on", ...F.S, ...F.id() }]],
   ["reconcile_capability", async () => {
     const { p, user } = await F.place();
     const one = await F.revision(p, user, { approved: true }); await F.revision(p, user, { approved: true });
@@ -482,6 +489,16 @@ const CASES: Case[] = [
 /** Functions made after migration 0237 that look for the stored answer again directly after their first lock. */
 const LATER: Case[] = [
   ["turn_notices_off", async () => ["turn_notices_off", { p_actor: await F.person(), ...F.id() }]],   // migration 0238, T-STATE02-05
+  ["set_update_check", async () => ["set_update_check", await F.updateSwitch()]],   // migration 0255, T-ENT01-04
+];
+/** The writes of a module-improvement note that lock the note first (T-NOTE01-01), so a second copy waits and gets the first answer. */
+const aNote = async () => {
+  const { p, user } = await F.place(); const text = { p_module: "sdd", p_module_version: "1.0", p_place: "the screen", p_problem: "a", p_proposal: "b", p_evidence: "c" };
+  const { note } = await run("write_note", { p_project: p, ...text, p_actor: user, ...F.id() }); return { note, text, user };
+};
+const NOTES: Case[] = [
+  ["edit_note", async () => { const { note, text, user } = await aNote(); return ["edit_note", { p_note: note.id, p_expected_sha256: note.content_sha256, ...text, p_problem: "other", p_actor: user, ...F.id() }]; }],
+  ["send_notes", async () => { const { note, user } = await aNote(); return ["send_notes", { p_notes: `{${note.id}}`, p_sha256s: `{${note.content_sha256}}`, p_actor: user, ...F.id() }]; }],
 ];
 /** Exceptions of the source test whose own effect changes a state that they read again after the wait, and set_entitlement_fetch. Their
  *  second copy gets no refusal of that state: it comes to the insert of its stored answer, and the application says that the request runs. */
@@ -516,12 +533,15 @@ const EXCEPTED: Case[] = [
     return ["select_project_profile", { p_project: p, p_profile: c.request.p_profile, p_selected: true, p_default: true, ...F.S, ...F.id() }];
   }],
   ["set_entitlement_fetch", async () => ["set_entitlement_fetch", await F.fetchSwitch()]],   // no exception: it takes no lock, so its second copy waits at the insert
+  ["write_note", async () => { const { p, user } = await F.place();   // no exception: it takes no lock, so its second copy waits at the insert
+    return ["write_note", { p_project: p, p_module: "sdd", p_module_version: "1.0", p_place: "the screen", p_problem: "a", p_proposal: "b", p_evidence: "c", p_actor: user, ...F.id() }]; }],
   ["withdraw_request", async () => { const c = await F.asked(); return ["withdraw_request", { p_request: c.request, p_actor: c.user, ...F.id() }]; }],
   ["decline_request", async () => { const c = await F.asked(); return ["decline_request", { p_request: c.request, ...F.S, ...F.id() }]; }],
 ];
 /** What a case leaves that the next one must not see: a setting of the whole installation goes back. */
 async function restore(fn: string) {
   if (fn === "set_full_separation") await F.byOwner("set_full_separation", { p_required: false });
+  if (fn === "set_remote_mcp") await F.byOwner("set_remote_mcp", { p_state: "off" });
   if (fn === "set_module_state") await F.byOwner("set_module_state", { p_module: "evolve", p_state: "on" });
 }
 /** The number of rows and a sum of the row hashes of each table of the application, as one session reads them. */
@@ -535,9 +555,9 @@ async function contents(on: On): Promise<Json> {
 describe("the calls of the two-session tests are correct calls: a copy that arrives later gets the first answer", () => {
   it("each repaired function has a case", () => {
     const noRace = ["first_owner", "recover_owner", "set_entitlement_fetch"];   // the first two have a test on a new installation; the third is in EXCEPTED
-    expect([...new Set(CASES.map(([title]) => title.split(/[ ,]/)[0]))].sort()).toEqual([...REPAIRED, ...NOT_SEEN].filter((name) => !noRace.includes(name)).sort());
+    expect([...new Set(CASES.map(([title]) => title.split(/[ ,]/)[0]))].sort()).toEqual([...REPAIRED, ...NOT_SEEN, ...MADE_LATER].filter((name) => !noRace.includes(name)).sort());
   });
-  it.each([...CASES, ...LATER, ...EXCEPTED])("%s", async (_title, fixture, answer = (r) => r) => {
+  it.each([...CASES, ...LATER, ...NOTES, ...EXCEPTED])("%s", async (_title, fixture, answer = (r) => r) => {
     const [fn, args] = await fixture();
     try {
       const first = await run(fn, args); const before = await contents(db);
@@ -569,7 +589,7 @@ async function lateCopy(looks: number, call: () => Promise<Json>, on: Db = db): 
 }
 
 describe("a second copy whose first look came before the end of the first copy: no state of the first copy refuses it", () => {
-  it.each([...CASES, ...LATER, ...EXCEPTED])("%s", async (_title, fixture, answer = (r) => r) => {
+  it.each([...CASES, ...LATER, ...NOTES, ...EXCEPTED])("%s", async (_title, fixture, answer = (r) => r) => {
     const [fn, args] = await fixture();
     try {
       const first = await run(fn, args); const second = await lateCopy(1, () => run(fn, args));
@@ -655,7 +675,7 @@ describe.skipIf(!REMOTE)("two sessions: the second copy waits for the first copy
       return { first, left, second: await pending };
     } catch (e) { await a.query("rollback").catch(() => {}); throw e; }
   }
-  it.each([...CASES, ...LATER])("%s", async (_title, fixture, answer = (r) => r) => {
+  it.each([...CASES, ...LATER, ...NOTES])("%s", async (_title, fixture, answer = (r) => r) => {
     const call = await fixture();
     try {
       await withSessions(db, 2, async ([a, b]) => {
@@ -679,6 +699,7 @@ describe.skipIf(!REMOTE)("two sessions: the second copy waits for the first copy
     }, 180_000);
   /** The table that a third session asks for: the second copy reads it first after its look, at the check or directly before it. */
   const between: [title: string, table: string, fixture: () => Promise<Call>, answer?: (r: Json) => Json][] = [
+    ["set_update_check", "org_admins", async () => ["set_update_check", await F.updateSwitch()]],
     ["set_entitlement_fetch", "org_admins", async () => ["set_entitlement_fetch", await F.fetchSwitch()]],
     ["propose_god_act of an unattended identity", "proposals", async () => { const by = await F.unattended(); const c = await F.proposal();
       return ["propose_god_act", await F.act(by, "discard_proposal", ["C-06-membership"], "proposals", c.proposal, {})]; }, ({ result: _, ...stored }) => stored],

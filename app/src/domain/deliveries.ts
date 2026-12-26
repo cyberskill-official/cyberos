@@ -5,13 +5,45 @@ import { DomainError, fromPostgres } from "./errors";
 import { requireUuid } from "./membership";
 import { optionalRationale, requireSha } from "./packages";
 import type { StoredResult } from "@/handoff/result";
+import { FINDING_RESOLUTIONS, FINDING_SEVERITIES, inSet, type DeclarationRole, type FindingResolution } from "./valueSets";
 
-export type Declaration = { human_id: string; role: "contributor" | "operator"; agent_label: string | null };
+export type Declaration = { human_id: string; role: DeclarationRole; agent_label: string | null };
 export type Evidence = { criterion_id: string; result: StoredResult; summary: string; check_ref?: string | null; object_sha256?: string | null; performer?: string | null; observed_at?: string | null };
 export type SubmitInput = { packageId: string; deliveryId: string | null; title: string | null; revisionId: string; revisionSha256: string; outputRef: string;
   outputSha256: string | null; toolLabel: string | null; declarations: Declaration[]; evidence: Evidence[]; note: string | null; actorId: string; requestId: string;
   /** The run manifests that produced the delivered version (DEC-133); the transition checks project and output commit. */
   runs: string[] };
+
+/** Whose turn a blocker is on the stage of a package (StageFacts): the submitter's, with a new version; the person's who assesses;
+ *  or, for a blocking finding, the project approver's or the raiser's, who resolve it (REQ-J05-02). */
+export type BlockerTurn = "submitter" | "evidence reviewer" | "finding resolver";
+/** Every code that acceptance_blockers returns (migration 0267, tested equal; REQ-J05-02, AC-101), with whose turn it is. A blocker is
+ *  `[<code>] <sentence>`. A screen decides by the code, never by the sentence: the sentence holds text that people write, and its words
+ *  can change. `assess`: the blocker asks for an assessment of a criterion, so the delivery stays in review (REQ-DAY-10).
+ *  - The two run codes are the submitter's: a new version of an output with no such run, or of a revision whose tasks include the work,
+ *    clears them. The evidence reviewer has no act that does (ux01-05-review-lows).
+ *  - `team:no_evidence_reviewer` keeps the delivery in review. Its sentence names the organization owner, who clears it. */
+export const ACCEPTANCE_BLOCKERS: Partial<Record<string, { turn: BlockerTurn; assess?: true }>> = {
+  "sdd:revision_superseded": { turn: "submitter" },
+  "sdd:attribution_missing": { turn: "submitter" },
+  "sdd:evidence_missing": { turn: "submitter" },
+  "sdd:evidence_not_passing": { turn: "submitter" },
+  "sdd:criterion_not_satisfied": { turn: "submitter" },
+  "sdd:attachment_not_bound": { turn: "submitter" },
+  "sdd:run_outside_revision": { turn: "submitter" },
+  "sdd:run_scope_unreadable": { turn: "submitter" },
+  "sdd:criterion_not_assessed": { turn: "evidence reviewer", assess: true },
+  "sdd:assessed_by_approver": { turn: "evidence reviewer", assess: true },
+  "team:assessor_not_allowed": { turn: "evidence reviewer", assess: true },
+  "team:no_evidence_reviewer": { turn: "evidence reviewer" },
+  "sdd:finding_open": { turn: "finding resolver" },
+};
+/** The declaration of a blocker, read from the code at its start. A text with no declared code is the evidence reviewer's: a screen
+ *  never says "decide" while Gate 2 still refuses. */
+export const blockerOf = (blocker: string): { turn: BlockerTurn; assess?: true } => {
+  const code = /^\[([a-z]+:[a-z_]+)\] /.exec(blocker)?.[1] ?? "";
+  return ACCEPTANCE_BLOCKERS[code] ?? { turn: "evidence reviewer" };
+};
 
 const opt = (v: unknown, name: string, max = 500): string | null => {
   if (v == null || v === "") return null;
@@ -90,15 +122,15 @@ export const recordAssessment = (db: SupabaseClient, submissionId: string, b: Re
     p_verdict: b.verdict, p_rationale: text(b.rationale, "rationale"), p_actor: actorId, p_request_id: requireUuid(b.requestId, "requestId") });
 };
 export const raiseFinding = (db: SupabaseClient, submissionId: string, b: Record<string, unknown>, actorId: string) => {
-  if (b.severity !== "blocking" && b.severity !== "non_blocking") throw new DomainError("UNPROCESSABLE", "severity must be blocking or non_blocking");
+  if (!inSet(FINDING_SEVERITIES, b.severity)) throw new DomainError("UNPROCESSABLE", `severity must be ${FINDING_SEVERITIES.join(" or ")}`);
   return call<{ status: "raised"; finding_id: string; code: string; severity: string }>(db, "raise_finding", {
     p_submission: submissionId, p_submission_sha256: requireSha(b.submissionSha256, "submissionSha256"), p_severity: b.severity,
     p_criterion: b.criterionId == null || b.criterionId === "" ? null : text(b.criterionId, "criterionId", 50), p_text: text(b.text, "text"),
     p_actor: actorId, p_request_id: requireUuid(b.requestId, "requestId") });
 };
 export const resolveFinding = (db: SupabaseClient, findingId: string, b: Record<string, unknown>, actorId: string) => {
-  if (b.status !== "resolved" && b.status !== "reopened") throw new DomainError("UNPROCESSABLE", "status must be resolved or reopened");
-  return call<{ status: "resolved" | "reopened"; resolution_id: string; code: string; version: number }>(db, "resolve_finding", {
+  if (!inSet(FINDING_RESOLUTIONS, b.status)) throw new DomainError("UNPROCESSABLE", `status must be ${FINDING_RESOLUTIONS.join(" or ")}`);
+  return call<{ status: FindingResolution; resolution_id: string; code: string; version: number }>(db, "resolve_finding", {
     p_finding: findingId, p_status: b.status, p_rationale: text(b.rationale, "rationale"), p_actor: actorId, p_request_id: requireUuid(b.requestId, "requestId") });
 };
 

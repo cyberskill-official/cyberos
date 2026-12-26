@@ -178,7 +178,7 @@ describe("Gate 2, one person (AC-TEAM-01, REQ-TEAM-03)", () => {
     let k = { contract_id: "", contract_sha256: "" }; let run = "";
     const { project, sub } = await delivered(async ({ project, rev }) => { k = await t.generated(project, rev, A); run = await t.run(k, rev, A); return [run]; });
     await t.independentReview(project, sub, A, "Reviewer Bot 2.1", "delivery");
-    await expect(t.accept(sub, A)).rejects.toThrow(/^ERR_UNPROCESSABLE: \[[^\]]+\] .*(?:Detail: |: )not acceptable: criterion AC-1 not yet assessed$/);
+    await expect(t.accept(sub, A)).rejects.toThrow(/^ERR_UNPROCESSABLE: \[[^\]]+\] .*(?:Detail: |: )not acceptable: \[sdd:criterion_not_assessed\] criterion AC-1 not yet assessed$/);
     await t.assess(sub, A, "not_satisfied");
     await expect(t.accept(sub, A)).rejects.toThrow(/criterion AC-1 assessed as not satisfied/);
     await t.assess(sub, A);

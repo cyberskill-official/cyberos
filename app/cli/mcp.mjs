@@ -4,7 +4,7 @@
 // exactly the checks of its route, and an approval has no tool (the installation lists none). Nothing is written to standard
 // output but the protocol's messages; a refusal of the installation comes back as the tool's error result, with its code.
 import { createInterface } from "node:readline";
-import { CliError, listTools, refusalText, toolRequest } from "./lib.mjs";
+import { CliError, findTool, listTools, refusalText, toolRequest } from "./lib.mjs";
 
 export const PROTOCOL_VERSIONS = ["2025-06-18", "2025-03-26", "2024-11-05"];
 export const SERVER_INFO = { name: "cyberos", version: "0.1.0" };
@@ -33,13 +33,15 @@ export async function handleMessage(api, msg) {
       }
       case "tools/call": {
         const name = msg.params?.name, input = msg.params?.arguments ?? {};
-        const tool = (await listTools(api)).find((t) => t.name === name);
+        const refusedCall = (r) => result(id, { content: text(`The installation refused the call (HTTP ${r.status}): ${refusalText(r, api.installation)}`), isError: true });
+        const { tool, refused } = await findTool(api, name);
+        if (refused) return refusedCall(refused);
         if (!tool) return result(id, { content: text(`No tool ${name} is open to you now.`), isError: true });
         let req;
         try { req = toolRequest(tool, input); } catch (e) { if (e instanceof CliError) return result(id, { content: text(e.message), isError: true }); throw e; }
         const r = await api.call(req.method, req.path, req.body);
-        return result(id, r.ok ? { content: text(r.data), structuredContent: r.data && typeof r.data === "object" && !Array.isArray(r.data) ? r.data : undefined }
-          : { content: text(`The installation refused the call (HTTP ${r.status}): ${refusalText(r)}`), isError: true });
+        if (!r.ok) return refusedCall(r);
+        return result(id, { content: text(r.data), structuredContent: r.data && typeof r.data === "object" && !Array.isArray(r.data) ? r.data : undefined });
       }
       default:
         return notification ? null : failure(id, -32601, `Method not found: ${msg.method}`);

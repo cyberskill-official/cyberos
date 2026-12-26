@@ -17,9 +17,10 @@
 // god:not_owner and god:session_only, refused `[god:not_owner]` by the operation without the first, nothing stored, and applied
 // with both, each with its entries; an act naming a code no act sets aside is refused with that code.
 import { describe, it, expect, beforeAll } from "vitest";
+import { withSessionCode } from "./_session_code";
 import { randomUUID } from "node:crypto";
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { authStandIn, asRole, open, openLocalAt, seed, U, withRollback, withSessions, type Db } from "./db";
 import { teamFixtures, rid } from "./team-fixtures";
@@ -43,7 +44,7 @@ const actRow = async (id: string) => (await q<{ state: GodActState; applying_txi
 type Propose = { op: keyof typeof GOD_OPERATIONS | string; codes: string[]; kind: string; id: string; sha?: string; args?: Record<string, unknown>; actor: string; token?: string | null; session?: string | null };
 /** The code an act of an approval function names, so its operation gets the channel session (ADR-017 point 4; revision v0.27.1). */
 const SESSION = "channel:approval_needs_session";
-const propose = async (p: Propose) => rpc("propose_god_act", [p.op, JSON.stringify(p.codes), p.kind, p.id, p.sha ?? await digest(p.kind, p.id),
+const propose = async (p: Propose) => rpc("propose_god_act", [p.op, JSON.stringify(await withSessionCode(q, p.op, p.codes, p.kind, p.id, p.args ?? {}, p.actor)), p.kind, p.id, p.sha ?? await digest(p.kind, p.id),
   JSON.stringify(p.args ?? {}), p.token ?? null, p.session ?? null, p.actor, rid()]);
 const approve = (act: string, statementSha: string, actor: string) => rpc("approve_god_act", [act, statementSha, actor, rid()]);
 const cancel = (act: string, actor: string) => rpc("cancel_god_act", [act, actor, rid()]);
@@ -611,7 +612,7 @@ describe("states: proposed, cancelled, stale, applied; nothing changes until app
     // The row by its key of any type (T-GOD03-04).
     const helper = (await q<{ d: string }>(`select pg_get_functiondef('god_act_subject_lock(text, text, text, text, boolean)'::regprocedure) as d`))[0].d;
     expect(helper).toContain("execute format('select 1 from public.%I t, jsonb_populate_record(null::public.%I, $1) k where %s for '");
-    expect(helper).toContain("|| case when p_change = 'delete' or p_fn = 'end_admission' then 'update' else 'no key update' end || ' of t',");
+    expect(helper).toContain("|| case when p_change = 'delete' or v_person or p_kind = 'service_identities' then 'update' else 'no key update' end || ' of t',");
     expect(helper).not.toMatch(/for update', p_kind/);
     const propose = (await q<{ d: string }>(`select pg_get_functiondef('propose_god_act(text, jsonb, text, text, text, jsonb, text, text, uuid, uuid, text)'::regprocedure) as d`))[0].d;
     expect(propose).toContain("perform god_act_subject_lock(op.fn, op.change, case when v_table then p_subject_kind end, case when v_table then p_subject_id end, false);");
@@ -1740,7 +1741,7 @@ describe("v0.26.2: the canonical form and the use of an applied act (row GOD-02)
 });
 
 describe("the end of an admission and a GOD change of an admission (revision v0.27.3, DEC-457; T-CH01-01)", () => {
-  const UNDO = "The record changes in place: the organization owner's admit act admits the person again, and the revoked paired credentials stay revoked; the GOD record keeps the fingerprint of what was there before.";
+  const UNDO = "The record changes in place: the organization owner's admit act admits the person again, but it gives back none of what ended with the admission; the GOD record keeps the fingerprint of what was there before.";
   const endArgs = JSON.stringify({ p_reason: "Left the organization" });
   /** S proposes an act of end_admission for this person, with the channel code an approval needs (revision v0.27.1). */
   const proposeEnd = async (d: Pick<Db, "query">, x: string) => {
@@ -1748,7 +1749,7 @@ describe("the end of an admission and a GOD change of an admission (revision v0.
     return (await d.query<{ r: { act_id: string; statement_sha256: string; statement: string } }>(`select propose_god_act('end_admission', $1::jsonb, 'users', $2, $3, $4::jsonb, null, null, $5, $6) as r`,
       [JSON.stringify(["core:not_owner", "channel:approval_needs_session"]), x, subject, endArgs, U.stephen, rid()])).rows[0].r;
   };
-  it("the undo note of end_admission says that the admit act admits the person again and that the revoked credentials stay revoked; the act still ends the admission", async () => {
+  it("the undo note of end_admission says that the admit act admits the person again and that nothing that ended comes back; the act still ends the admission", async () => {
     expect(GOD_OPERATIONS.end_admission.undo).toBe(UNDO);
     await withRollback(db, async () => {
       const x = await f.person("Leaving Person");
@@ -1789,6 +1790,159 @@ describe("the end of an admission and a GOD change of an admission (revision v0.
       // the same change, proposed again, is refused at proposal. The database is at 0168: its cause user-admission went with 0178
       // (T-GOD03-03), so the test writes 0168's sentence here, up to the words that 0176 removed
       await expect(proposeChange()).rejects.toThrow("ERR_FORBIDDEN: [god:not_owner] A change of a person's record never changes their admission");
+    } finally { await old.close(); }
+  }, 120_000);
+});
+
+// T-GOD02-14 (REQ-GOD-05, REQ-KEY-08; AC-108; plan section 6 row 108; constitution v0.18, C-32; migration god_secret_inputs). The
+// refused acts are the acts of the probe that found the fault. Security-sensitive.
+describe("no secret value in the inputs of a GOD act (AC-108)", () => {
+  const KEY_CODES = ["C-26"], NO_KEY = "[god:secret_in_input]";
+  const inputDigest = async (op: string, kind: string, id: string, args: object) =>
+    (await q<{ s: string }>(`select god_act_subject_sha256($1, $2, $3, god_operation_input($1, $4::jsonb, $3)) as s`, [op, kind, id, JSON.stringify(args)]))[0].s;
+  const act = async (op: string, kind: string, id: string, args: Record<string, unknown>, codes = KEY_CODES) =>
+    propose({ op, codes, kind, id, args, actor: U.stephen, sha: await inputDigest(op, kind, id, args) });
+  const run = async (op: string, kind: string, id: string, args: Record<string, unknown>, codes = KEY_CODES) => {
+    const r = await act(op, kind, id, args, codes); expect(r.status, op).toBe("proposed"); return approve(r.act_id, r.statement_sha256, U.stephen);
+  };
+  const installation = async () => (await q<{ i: string }>(`select god_installation_id()::text as i`))[0].i;
+  /** Every value that a refused act carried, so that the scan of all tables can look for it. */
+  const typed: string[] = [];
+  const secret = (name: string) => { const v = Buffer.from(`${name}-`.repeat(6)).toString("base64"); typed.push(v); return v; };
+  let profile: string; let key: string;
+  beforeAll(async () => {
+    profile = (await q<{ id: string }>(`insert into profiles (name, runtime, route_class, model_id, evaluation_sha256, enabled) values ($1, 'cloud:anthropic', 'cloud', 'm', repeat('a', 64), true) returning id`, [`secret-inputs-${randomUUID()}`]))[0].id;
+    key = randomUUID();
+    await q(`insert into provider_keys (id, profile_id, owner_kind, provider, state, ciphertext, nonce, kek_version, saved_by) values ($1, $2, 'organization', 'anthropic', 'saved', $3, $4, 1, $5)`,
+      [key, profile, "Q".repeat(40), "n".repeat(16), U.stephen]);
+  });
+  const credential = async () => (await q<{ id: string }>(`select id from service_credentials limit 1`))[0]?.id ?? (await (async () => {
+    await rpc("register_service_identity", ["Secret input agent", U.stephen, false, new Date(Date.now() + 864e5).toISOString(), sha(randomUUID()), U.stephen, rid()]);
+    return q<{ id: string }>(`select id from service_credentials limit 1`);
+  })())[0].id;
+
+  it("each act that carries a secret is refused by the field's name, and no table keeps the value", async () => {
+    const future = new Date(Date.now() + 864e5).toISOString(), inst = await installation(), cred = await credential();
+    const save = { p_key_id: randomUUID(), p_owner_kind: "organization", p_kek_version: 1 };
+    const plain = "PAIRCODE-1234-5678-ABCD", token = `cyos_dir_${"D".repeat(43)}`, svc = `cyos_svc_${"C".repeat(43)}`; typed.push(plain, token, svc);
+    const cases: [string, string, string, Record<string, unknown>, string, string[]?][] = [
+      ["save_provider_key", "profiles", profile, { ...save, p_ciphertext: secret("save"), p_nonce: "bm9uY2Vub25jZW5v" }, "p_ciphertext, p_nonce"],
+      ["save_provider_key", "profiles", profile, save, "p_ciphertext"],   // always refused, also without the two fields
+      ["god_change", "provider_keys", key, { p_fields: { ciphertext: secret("change"), state: "saved" } }, "ciphertext"],
+      ["god_change", "provider_keys", key, { p_fields: { nonce: "bm9uY2Vub25jZTEx" } }, "nonce"],
+      ["god_change", "provider_keys", key, { p_fields: { ciphertext: null } }, "ciphertext"],
+      ["register_service_identity", "installation", inst, { p_name: "x", p_answerable: U.stephen, p_unattended: false, p_expires_at: future, p_credential_sha256: svc }, "p_credential_sha256", [SESSION]],
+      ["approve_pairing", "users", U.stephen, { p_code_sha256: plain, p_client: "cyberos cli", p_device_label: "x", p_source: "cli", p_code_challenge: "E".repeat(43), p_redirect_uri: "http://127.0.0.1:9/cb" }, "p_code_sha256", [SESSION]],
+      ["god_change", "service_credentials", cred, { p_fields: { credential_sha256: token } }, "credential_sha256", ["god:not_owner", "C-26"]],
+      ["god_change", "service_credentials", cred, { p_fields: { credential_sha256: "A".repeat(64) } }, "credential_sha256", ["god:not_owner", "C-26"]],   // upper case is no digest here
+      ["god_change", "service_credentials", cred, { p_fields: { credential_sha256: 5 } }, "credential_sha256", ["god:not_owner", "C-26"]],
+      ["god_change", "devices", randomUUID(), { p_fields: { token_hash: token } }, "token_hash"],
+      ["god_change", "installation_settings", "1", { p_fields: { mail_digest: plain } }, "mail_digest", ["god:not_owner", "C-26"]],
+    ];
+    const count = async () => (await q(`select (select count(*)::int from god_acts) as acts, (select count(*)::int from request_log) as log, (select count(*)::int from god_record) as entries`))[0];
+    const before = await count();
+    for (const [op, kind, id, args, field, codes] of cases) {
+      const e = await propose({ op, codes: codes ?? KEY_CODES, kind, id, args, actor: U.stephen, sha: "0".repeat(64) }).catch((x: Error) => x);
+      expect(e, `${op} ${field}`).toBeInstanceOf(Error);
+      expect(e.message, op).toBe(`ERR_UNPROCESSABLE: ${NO_KEY} ${GOD_CODES.secret_in_input.sentence} Detail: ${field}`);
+    }
+    // a form in which the check of the fields sees no value: refused by the shape, and neither the value nor the name is repeated
+    const hidden = secret("hidden"), SHAPE = "ERR_UNPROCESSABLE: [core:input_shape] An input is not of the shape the operation takes: the fields to change are an object, and each name is a field of the record";
+    for (const p_fields of [[{ ciphertext: hidden }], `{"ciphertext": "${hidden}"}`, { p_fields: { ciphertext: hidden } }, { CIPHERTEXT: hidden }, { "ciphertext ": hidden }, { '"ciphertext"': hidden },
+      { cipher_text: hidden }, { state: "saved", [hidden]: 1 }, null, undefined]) {
+      const e = await propose({ op: "god_change", codes: KEY_CODES, kind: "provider_keys", id: key, args: { p_fields }, actor: U.stephen, sha: "0".repeat(64) }).catch((x: Error) => x);
+      expect((e as Error).message, JSON.stringify(p_fields)).toBe(SHAPE);
+    }
+    for (const args of [{ ciphertext: hidden }, { p_fields: { state: "saved" }, p_other: hidden }])   // an input that god_change does not take
+      expect((await propose({ op: "god_change", codes: KEY_CODES, kind: "provider_keys", id: key, args, actor: U.stephen, sha: "0".repeat(64) }).catch((x: Error) => x) as Error).message).toContain("[core:input_shape]");
+    expect(await count()).toEqual(before);
+    for (const { t } of await q<{ t: string }>(`select tablename::text as t from pg_tables where schemaname = 'public'`)) {
+      const rows = JSON.stringify((await q<{ r: unknown }>(`select jsonb_agg(to_jsonb(x)) as r from public."${t}" x`))[0].r) ?? "";
+      expect(typed.filter((v) => rows.includes(v)), t).toEqual([]);
+    }
+  });
+  it("an agent that runs unattended is refused the same, before anything is applied", async () => {
+    const id = (await rpc("register_service_identity", ["Secret input job", U.stephen, true, new Date(Date.now() + 864e5).toISOString(), sha(randomUUID()), U.stephen, rid()])).identity_id as string;
+    await rpc("grant_god", [id, "This job may act alone.", U.stephen, rid(), "session"]);
+    const at = await head();
+    await expect(propose({ op: "god_change", codes: KEY_CODES, kind: "provider_keys", id: key, args: { p_fields: { ciphertext: "R".repeat(40) } }, actor: id })).rejects.toThrow(NO_KEY);
+    expect(await head()).toBe(at);
+    await rpc("retire_service_identity", [id, U.stephen, rid()]);
+  });
+  it("a digest, a null and a digest of content apply as before; a key row still changes its state and is deleted", async () => {
+    const future = new Date(Date.now() + 864e5).toISOString();
+    expect(await run("register_service_identity", "installation", await installation(),
+      { p_name: `digest ${randomUUID()}`, p_answerable: U.stephen, p_unattended: false, p_expires_at: future, p_credential_sha256: sha(randomUUID()) }, [SESSION])).toMatchObject({ status: "applied" });
+    await q(`insert into installation_settings (id) values (1) on conflict (id) do nothing`);
+    expect(await act("god_change", "installation_settings", "1", { p_fields: { mail_digest: null } }, ["god:not_owner", "C-26"])).toMatchObject({ status: "proposed" });
+    expect(await run("set_profile_enabled", "profiles", profile, { p_enabled: false, p_conditions_sha256: null }, ["core:not_owner", SESSION])).toMatchObject({ status: "applied" });
+    expect(await run("god_change", "provider_keys", key, { p_fields: { state: "invalid" } })).toMatchObject({ status: "applied" });
+    expect((await q(`select state from provider_keys where id = $1`, [key]))).toEqual([{ state: "invalid" }]);
+    expect(await run("god_delete", "provider_keys", key, {})).toMatchObject({ status: "applied" });
+    expect(await q(`select 1 from provider_keys where id = $1`, [key])).toEqual([]);
+  });
+  it("an act proposed before the migration that holds such a value waits for nobody, and its approval makes it stale with the reason", async () => {
+    await withRollback(db, async () => {
+      const cred = await credential();
+      const r = await act("god_change", "service_credentials", cred, { p_fields: { credential_sha256: "0".repeat(64) } }, ["god:not_owner", "C-26"]);
+      expect(await rpc("god_act_view", [r.act_id, U.stephen])).toMatchObject({ approval_state: "waits", can_approve: true });
+      await q(`alter table god_acts disable trigger user`);   // rolled back at the end
+      await q(`update god_acts set args = '{"p_fields": {"credential_sha256": "a plain credential"}}'::jsonb where id = $1`, [r.act_id]);
+      expect(await rpc("god_act_view", [r.act_id, U.stephen])).toMatchObject({ approval_state: "secret_in_input", can_approve: false, can_cancel: true });
+      expect((await q<{ w: boolean }>(`select god_act_awaits(a, $2) as w from god_acts a where id = $1`, [r.act_id, U.stephen]))[0].w).toBe(false);
+      const at = await head();
+      expect(await approve(r.act_id, r.statement_sha256, U.stephen)).toMatchObject({ status: "stale", state: "stale", reason: "secret_in_input" });
+      expect(await head()).toBe(at);
+    });
+  });
+  // the decision for each digest of the schema: a digest of a secret, which god_secret_fields() declares, or a digest of content
+  const SECRET_DIGESTS = ["approve_pairing(p_code_sha256)", "devices.token_hash", "god_direction_tokens.token_sha256", "installation_settings.mail_digest", "paired_credentials.hash",
+    "pairing_authorizations.code_sha256", "pairing_codes.code_sha256", "register_service_identity(p_credential_sha256)", "rotate_service_credential(p_credential_sha256)",
+    "service_credentials.credential_sha256", "shell_handovers.code_hash"];
+  const CONTENT_DIGESTS = `
+    adapter_migrations.report_sha256 approval_requests.subject_sha256 bootstrap_loads.bundle_sha256 capability_reconciliations.state_sha256 context_selections.content_sha256
+    contributions.subject_sha256 decisions.subject_sha256 device_attestations.config_sha256 draft_versions.content_sha256 entitlement_files.key_fingerprint entitlement_signers.fingerprint
+    evidence_items.object_sha256 export_runs.manifest_sha256 exports.manifest_sha256 generation_contracts.contract_sha256 generation_contracts.recipe_sha256 god_acts.statement_sha256
+    god_acts.subject_sha256 god_holders.standing_statement_sha256 god_record.before_sha256 god_record.entry_sha256 god_record.prev_sha256 god_record.statement_sha256 god_record.subject_sha256
+    handoffs.manifest_sha256 handoffs.revision_sha256 independent_reviews.report_sha256 independent_reviews.subject_sha256 inference_jobs.material_sha256 inference_jobs.request_sha256
+    installation_decisions.statement_sha256 journal.chain_sha256 journal.prev_sha256 journal.row_sha256 mirror_parity_runs.hash_cursor module_events.record_sha256 object_access_log.sha256
+    object_bindings.sha256 object_line_digests.sha256 object_mirror_log.sha256 object_uploads.sha256 objects.sha256 overrides.subject_sha256 package_revisions.content_sha256 profile_enablements.conditions_sha256
+    profiles.evaluation_sha256 projections.manifest_sha256 projections.revision_sha256 projections.template_digest recovery_claims.sha256 recovery_imports.manifest_sha256
+    releases.config_sha256 releases.content_sha256 request_log.args_sha256 reviews.subject_sha256 run_manifests.contract_sha256 submission_reviews.subject_sha256 submissions.content_sha256
+    submissions.output_sha256 submissions.revision_sha256 add_catalog_profile(p_evaluation_sha256) apply_adapter_migration(p_report_sha256) bind_attachment(p_verified_sha256)
+    create_generation_contract(p_recipe_sha256) edit_note(p_expected_sha256) gate1_approve(p_subject_sha256) gate2_accept(p_submission_sha256) mark_ready(p_subject_sha256) raise_finding(p_submission_sha256)
+    reconcile_capability(p_state_sha256) record_assessment(p_submission_sha256) record_attestation(p_config_sha256) record_handoff(p_revision_sha256)
+    record_independent_review_delivery(p_subject_sha256) record_independent_review_revision(p_subject_sha256) record_override(p_subject_sha256) record_projection(p_revision_sha256)
+    record_release(p_config_sha256) record_review(p_subject_sha256) record_run_manifest(p_contract_sha256) record_submission_review(p_submission_sha256) set_member_keys(p_statement_sha256)
+    set_profile_enabled(p_conditions_sha256) stage_attachment(p_sha256) submit_delivery(p_output_sha256) submit_delivery(p_revision_sha256)`.trim().split(/\s+/);
+  it("each digest column and each digest input of an operation is in one of the two lists, and the database declares the first", async () => {
+    const cols = await q<{ c: string }>(`select c.relname || '.' || a.attname as c from pg_attribute a join pg_class c on c.oid = a.attrelid join pg_namespace n on n.oid = c.relnamespace
+      where n.nspname = 'public' and c.relkind in ('r', 'p') and a.attnum > 0 and not a.attisdropped
+        and (a.attname ~ '(sha256|hash)$' or exists (select 1 from pg_constraint k where k.conrelid = c.oid and k.contype = 'c'
+             and pg_get_constraintdef(k.oid) ~ ('\\m' || a.attname || ' ~ ''\\^\\[0-9a-f\\]\\{64\\}\\$''')))`);
+    const inputs = await q<{ c: string }>(`select distinct o.name || '(' || x || ')' as c from god_act_operations() o join pg_proc p on p.proname = o.fn and p.pronamespace = 'public'::regnamespace,
+      unnest(p.proargnames) x where x ~ '(sha256|hash)$'`);
+    expect([...cols, ...inputs].map((r) => r.c).sort()).toEqual([...SECRET_DIGESTS, ...CONTENT_DIGESTS].sort());
+    const declared = await q<{ f: string; kind: string }>(`select case place when 'column' then owner || '.' || field else owner || '(' || field || ')' end as f, kind from god_secret_fields()`);
+    expect(declared.filter((r) => r.kind === "digest").map((r) => r.f).sort()).toEqual(SECRET_DIGESTS);
+    expect(declared.filter((r) => r.kind !== "digest").map((r) => `${r.kind} ${r.f}`).sort()).toEqual(["never provider_keys.ciphertext", "never provider_keys.nonce",
+      "never save_provider_key(p_ciphertext)", "never save_provider_key(p_nonce)"]);
+  });
+  it("the migration revokes a device whose stored value is no digest and takes the value out of the table, and says how many", async () => {
+    const dir = join(__dirname, "..", "supabase", "migrations"), files = readdirSync(dir).filter((x) => x.endsWith(".sql")).sort();
+    const at = files.findIndex((x) => x.endsWith("_god_secret_inputs.sql")); const old = await openLocalAt(files[at - 1].slice(0, 4));
+    try {
+      await seed(old); const good = sha("a device token");
+      const add = async (name: string, hash: string, revoked: string | null) => (await old.query<{ id: string }>(`insert into devices (user_id, name, token_hash, revoked_at) values ($1, $2, $3, $4) returning id`, [U.stephen, name, hash, revoked])).rows[0].id;
+      const kept = await add("kept", good, null), bad = await add("plain", "a plain device token", null), gone = await add("revoked", "an old plain token", "2026-01-01T00:00:00Z");
+      const said: string[] = [];
+      await old.exec(readFileSync(join(dir, files[at]), "utf8"), { onNotice: (n) => said.push(String(n.message)) });
+      const row = async (id: string) => (await old.query<{ token_hash: string; revoked_at: Date | null }>(`select token_hash, revoked_at from devices where id = $1`, [id])).rows[0];
+      expect(await row(kept)).toEqual({ token_hash: good, revoked_at: null });
+      expect(await row(bad)).toEqual({ token_hash: sha(`${bad}a plain device token`), revoked_at: expect.any(Date) });
+      expect(await row(gone)).toEqual({ token_hash: sha(`${gone}an old plain token`), revoked_at: new Date("2026-01-01T00:00:00Z") });
+      expect(said).toContain("god_secret_inputs: 1 device(s) revoked; the stored value of 2 device(s) replaced");
+      await expect(add("again", "a plain token", null)).rejects.toThrow(/devices_token_hash_check/);
     } finally { await old.close(); }
   }, 120_000);
 });

@@ -1,5 +1,5 @@
 // T-DAY01-04 (plan §6 row DAY-03, the route's part; ADR-012 point 1): GET /api/v1/me/turn answers {count}, the length of the person's
-// *your turn* group from resume_view through turnCount, never cached; 401 signed out; 0 for a person not yet admitted; it takes no
+// *your turn* group from resume_view through turnCount, never cached; 401 signed out; 0 for a person not yet admitted; the count of an agent account that is current; it takes no
 // request input, so it cannot name another person (its request is read only for its address, by the module guard, T-MOD01-03).
 import { describe, it, expect, beforeAll, vi } from "vitest";
 import { randomUUID } from "node:crypto";
@@ -7,6 +7,7 @@ import { readFileSync } from "node:fs";
 import { boot, as, req, state, serverMock } from "./_harness";
 import { U } from "../db";
 import { turnCount, type QueueView } from "@/ui/steps";
+import { credentialDigest, newCredential } from "@/domain/identities";
 vi.mock("@/db/server", () => serverMock());
 import { GET } from "@/app/api/v1/me/turn/route";
 
@@ -35,6 +36,32 @@ describe("GET /api/v1/me/turn", () => {
   });
   it("0 for a person not yet admitted", async () => {
     as(U.pending); const r = await GET(turn()); expect(r.status).toBe(200); expect((await r.json()).count).toBe(0);
+  });
+  it("an agent account that is current gets the count of its own items, as a person does (REQ-CH-03; audit CH-4)", async () => {
+    const credential = newCredential();
+    const agent = (await q("register_service_identity", ["Turn agent", U.stephen, false, "agent", new Date(Date.now() + 864e5).toISOString(), credentialDigest(credential), U.stephen, randomUUID(), "session"])).identity_id as string;
+    const mine = async () => {
+      as(null);
+      const r = await GET(new Request("http://test.local/api/v1/me/turn", { headers: { authorization: `Bearer ${credential}` } }));
+      return [r.status, (await r.json()).count];
+    };
+    expect(await mine()).toEqual([200, 0]);   // a member of no project
+    await state.db!.query(`insert into memberships (project_id, user_id, created_by) values ($1, $2, $3)`, [state.project, agent, U.stephen]);
+    const draft = (await q("create_draft", [state.project, "Of the agent", agent, randomUUID()])).draft_id;
+    const conv = (await state.db!.query<{ id: string }>(`insert into conversations (project_id, draft_id, created_by) values ($1, $2, $3) returning id`, [state.project, draft, agent])).rows[0].id;
+    await state.db!.query(`insert into questions (conversation_id, project_id, seq, text, created_by) values ($1, $2, 1, 'Which users?', $3)`, [conv, state.project, agent]);
+    const count = turnCount(await q("resume_view", [agent]) as QueueView);
+    expect(count).toBeGreaterThan(0);
+    expect(await mine()).toEqual([200, count]);
+  });
+  it("a right of the caller that is not read is a 500, never 0", async () => {
+    as(U.pending);
+    const spy = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    for (const fn of ["is_admitted", "agent_account_current"]) {
+      await state.db!.exec(`alter function ${fn}(uuid) rename to ${fn}_away`);
+      try { expect((await GET(turn())).status, fn).toBe(500); } finally { await state.db!.exec(`alter function ${fn}_away(uuid) rename to ${fn}`); }
+    }
+    spy.mockRestore();
   });
   it("the route reads nothing of the request but hands it to handle() (the module guard reads its address), so no parameter can name another person", () => {
     const src = readFileSync("src/app/api/v1/me/turn/route.ts", "utf8").replace(/^\/\/.*$/gm, "");

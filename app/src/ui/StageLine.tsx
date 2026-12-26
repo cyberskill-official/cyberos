@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
+import type { ModuleStates } from "@/domain/modules";
 import { targetHref, takesNextStep, type StageStatement } from "@/ui/steps";
 import { TeamLabel, type TeamLabelView } from "@/ui/TeamLabel";
 import { Term } from "@/ui/Term";
@@ -10,8 +11,9 @@ import { PRIMARY } from "./primary";
 // -07): the same statement on the project, package, revision and delivery screens, from stageOf() alone; beside it, the label of the
 // verdict the stage stands on (REQ-TEAM-06), when it has one.
 /** Each glossary term in a statement (a gate's name, a role) links to its help entry at its first use there (REQ-DAY-08); every
- *  term, not only the first one (e2ebase-review-lows item 5). A longer term is found before a shorter one inside it. */
-export function linkTerms(text: string) {
+ *  term, not only the first one (e2ebase-review-lows item 5). A longer term is found before a shorter one inside it. A core screen
+ *  passes `states`, as for Term. */
+export function linkTerms(text: string, states?: ModuleStates) {
   let masked = text; const spans: Array<{ at: number; term: string }> = [];
   for (const term of termUses(text)) {
     const m = new RegExp(`(?<![\\p{L}\\p{N}])${term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}\\p{N}])`, "u").exec(masked);
@@ -21,7 +23,7 @@ export function linkTerms(text: string) {
   if (spans.length === 0) return text;
   spans.sort((x, y) => x.at - y.at);
   const parts: ReactNode[] = []; let from = 0;
-  spans.forEach(({ at, term }, i) => { parts.push(text.slice(from, at), <Term key={i} offered={OWN_MODULE_SCREEN}>{term}</Term>); from = at + term.length; });
+  spans.forEach(({ at, term }, i) => { parts.push(text.slice(from, at), states ? <Term key={i} states={states}>{term}</Term> : <Term key={i} offered={OWN_MODULE_SCREEN}>{term}</Term>); from = at + term.length; });
   parts.push(text.slice(from));
   return <>{parts}</>;
 }

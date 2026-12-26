@@ -14,8 +14,8 @@ vi.mock("@/db/server", () => serverMock());
 vi.mock("next/navigation", async (orig) => ({ ...(await orig<object>()), useRouter: () => ({ refresh: () => undefined, push: () => undefined }) }));
 import DeliveryPage from "@/app/projects/[projectId]/packages/[packageId]/deliveries/[deliveryId]/page";
 import ProjectPage from "@/app/projects/[projectId]/page";
-import { godRuleCodes } from "@/domain/god";
-import { GodBadges, groupCorrections } from "@/app/god/GodEntries";
+import { GOD_RISK_TEXT, GOD_STATEMENT_PARTS, godRuleCodes } from "@/domain/god";
+import { GodBadges, GodEntryItem, groupCorrections } from "@/app/god/GodEntries";
 import type { GodEntry } from "@/ops/godRecord";
 
 const { renderToStaticMarkup } = createRequire(import.meta.url)("react-dom/server") as { renderToStaticMarkup: (el: ReactElement) => string };
@@ -158,5 +158,11 @@ describe("the badge and the grouping read the server's chain (T-GOD02-08, audit 
     expect(shown("submissions")).toEqual([1]);
     expect(shown("decisions")).toEqual([1, 3]);
     expect(shown("evidence_items")).toEqual([]);
+  });
+  it("an entry shows each warning of its kept statement in strong text, as the approver read it (T-GOD03-06, REQ-GOD-04)", () => {
+    const text = GOD_STATEMENT_PARTS.flatMap((t, i) => [`${i + 1}. ${t}`, "A line.", ...(i === 1 ? [GOD_RISK_TEXT.lockOut, GOD_RISK_TEXT.auditLoss, GOD_RISK_TEXT.auditChange] : [])]).join("\n");
+    const html = unescape(renderToStaticMarkup(GodEntryItem({ e: entry(5, "act", { statement: text }) }) as ReactElement));
+    expect([...html.matchAll(/<strong data-statement-risk="true">(.*?)<\/strong>/g)].map((m) => m[1])).toEqual([GOD_RISK_TEXT.lockOut, GOD_RISK_TEXT.auditLoss, GOD_RISK_TEXT.auditChange]);
+    expect(html).toContain("<li>A line.</li>");
   });
 });

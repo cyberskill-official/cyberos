@@ -63,8 +63,8 @@ describe("AC-47 complete queues", () => {
   // decision and no proof by the evidence reviewer of that time exists; the item opens that delivery page. Before 0107 every run
   // without any proof was listed, linking to the coverage page, and a proof by any member removed it.
   it("the evidence reviewer sees each run the latest undecided version of a delivery names (not their own) until the evidence reviewer proves it; the item opens that delivery", async () => {
-    const contract = await rpc("create_generation_contract", [project, null, "gen-q", "e".repeat(64), JSON.stringify([{ ref: "spec.md", sha256: "a".repeat(64) }]),
-      JSON.stringify({}), JSON.stringify({}), JSON.stringify([]), JSON.stringify([{ check: "c", criterion: "AC-47" }]), U.demo, rid()]);
+    const contract = await rpc("create_generation_contract", [project, rev.revision_id, "gen-q", "e".repeat(64), JSON.stringify([{ ref: "spec.md", sha256: "a".repeat(64) }]),
+      JSON.stringify({}), JSON.stringify({}), JSON.stringify([]), JSON.stringify([{ check: "c", criterion: "AC-47" }]), U.stephen, rid()]);   // bound by the approver (AC-95)
     const runOf = (output: string) => rpc("record_run_manifest", [contract.contract_id, contract.contract_sha256, "clean-regeneration", JSON.stringify({}), JSON.stringify({}),
       JSON.stringify([{ ref: "spec.md", sha256: "a".repeat(64) }]), JSON.stringify({}), "agent", "env", JSON.stringify({}), output,
       JSON.stringify({ "x.ts": "d".repeat(64) }), JSON.stringify([{ check: "c", criterion: "AC-47", outcome: "pass", evidence: "r" }]), JSON.stringify([]), JSON.stringify([]), U.demo, rid()]);
@@ -136,8 +136,8 @@ describe("AC-47 complete queues", () => {
       return (await ofKind(actor, "proof")).filter((w) => w.label.includes(` for ${output} `));
     };
     beforeAll(async () => {
-      contract = await rpc("create_generation_contract", [project, null, "gen-q2", "f".repeat(64), JSON.stringify([{ ref: "spec.md", sha256: "a".repeat(64) }]),
-        "{}", "{}", "[]", JSON.stringify([{ check: "c", criterion: "AC-47" }]), U.demo, rid()]);
+      contract = await rpc("create_generation_contract", [project, rev.revision_id, "gen-q2", "f".repeat(64), JSON.stringify([{ ref: "spec.md", sha256: "a".repeat(64) }]),
+        "{}", "{}", "[]", JSON.stringify([{ check: "c", criterion: "AC-47" }]), U.stephen, rid()]);
     });
 
     it("a Gate 2 decision on the version that names the run removes the evidence reviewer's item", async () => {

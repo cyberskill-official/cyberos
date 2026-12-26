@@ -30,7 +30,7 @@ function modules(dir = SRC, rel = ""): string[] {
 /** The requests with no key, and why each has none: the count for each module. Each one is not a form of the task (R8). A new
  *  request with no key changes the count, so the check fails until it has a key or a reason here. */
 const NO_KEY: Record<string, { n: number; why: string }> = {
-  "app/connect/ConnectActions.tsx": { n: 2, why: "the device approval: approveOnce and approvalSettled own its id; revoke one credential: an empty body" },
+  "app/connect/ConnectActions.tsx": { n: 3, why: "the approvals of a device and of a remote MCP client: approveOnce and approvalSettled own their ids; revoke one credential: an empty body" },
   "app/devices/DeviceActions.tsx": { n: 1, why: "remove one device or attestation: an empty body" },
   "app/god/acts/[actId]/StatementActions.tsx": { n: 2, why: "approve or cancel one act: a fixed body" },
   "app/inbox/RequestList.tsx": { n: 3, why: "grant, decline or withdraw one request: an empty body" },
@@ -430,6 +430,8 @@ describe("a success whose body cannot be read, in one place for each screen (rev
       "app/projects/[projectId]/packages/[packageId]/deliveries/new/SubmitForm.tsx fetch",   // the PUT of the bytes to storage
       "ui/IndependentReviewForm.tsx fetch",   // the same
       "ui/TurnCount.tsx fetch",            // a read
+      "ui/archive.ts api",                 // a read: the short link of a file of the archive, in readAnswer
+      "ui/archive.ts fetch",               // a read: the bytes of that file, checked against their SHA-256
     ]);
     for (const rel of ["app/admin/AdminActions.tsx", "app/keys/KeyActions.tsx"]) expect(readFileSync(join(SRC, rel), "utf8")).toMatch(/void run\(api\(/);
   });

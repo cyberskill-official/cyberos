@@ -8,6 +8,7 @@
 // T-OWNER01-03 (ADR-015 point 2): the owner lock. A static part reads each database function; a part in one session runs the acts one
 // after the other; the part in two sessions needs a real Postgres.
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
+import { withSessionCode } from "../_session_code";
 import { randomUUID } from "node:crypto";
 import { writeSync } from "node:fs";
 import { boot, as, req, res, state, serverMock } from "./_harness";
@@ -163,17 +164,17 @@ async function functions(): Promise<Fn[]> {
 }
 /** The functions that write with no owner lock, because they read no owner (manifest of revision v0.37, R4, point 7), and
  *  export_snapshot, which writes nothing: its dynamic SQL is a read, so it takes only the maintenance half. */
-const NO_OWNER_LOCK = ["authorize_object_access", "connector_held_job", "export_snapshot", "own_upload", "resolve_paired_credential", "staged_attachment"];
+const NO_OWNER_LOCK = ["connector_held_job", "export_snapshot", "own_upload", "resolve_paired_credential", "staged_attachment"];
 
 /** The functions that make a check with no lock before their first lock, each with the codes that it refuses there (tasks T-OWNER01-03,
  *  revisions v0.38 and v0.39). This is the whole list. An answer with nothing to change has no code. approve_god_act also refuses a
- *  channel that names no used act, which reads no record; god_act_usable_codes refuses a used act that is not usable. */
+ *  channel that names no used act, which reads no record, and set_maintenance each channel but the session (T-CH01-07); god_act_usable_codes refuses a used act that is not usable. */
 const CHECKS_BEFORE_LOCK: Record<string, string[]> = {
   approve_god_act: ["channel:approval_needs_session", "god:not_act_party", "god_act_usable_codes"],
   first_owner: [],
   propose_god_act: ["god:direction_missing", "god:not_god_holder"],
   recover_owner: [],
-  set_maintenance: ["core:not_owner"],
+  set_maintenance: ["channel:approval_needs_session", "core:not_owner"],
 };
 const CHECK_BEFORE_LOCK = Object.keys(CHECKS_BEFORE_LOCK);
 
@@ -342,7 +343,7 @@ const memberAct = (): Call => ({ what: "create_draft", sql: sql("create_draft", 
 async function proposed(holder: string, op: string, codes: string[], kind: string, id: string, args: Record<string, unknown> = {}): Promise<Call> {
   const a = JSON.stringify(args);
   const sha = (await q(`select god_act_subject_sha256($1, $2, $3, god_operation_input($1, $4::jsonb, $3)) as d`, [op, kind, id, a])).rows[0].d;
-  const p = (await q(`select propose_god_act($1, $2::jsonb, $3, $4, $5, $6::jsonb, null, null, $7, $8) as r`, [op, JSON.stringify(codes), kind, id, sha, a, holder, rid()])).rows[0].r as { act_id: string; statement_sha256: string };
+  const p = (await q(`select propose_god_act($1, $2::jsonb, $3, $4, $5, $6::jsonb, null, null, $7, $8) as r`, [op, JSON.stringify(await withSessionCode((s, p) => q(s, p).then((r) => r.rows), op, codes, kind, id, args, holder)), kind, id, sha, a, holder, rid()])).rows[0].r as { act_id: string; statement_sha256: string };
   return { what: `the approval of ${op} on ${kind}`, sql: sql("approve_god_act", 4), args: [p.act_id, p.statement_sha256, holder, rid()] };
 }
 /** The changes of the owner `s`. `holder` holds GOD and is not the owner. */
@@ -411,7 +412,7 @@ async function retried(c: Call, on: Session): Promise<Settled> {
 const windowCall = (s: string, on: boolean): Call => ({ what: "set_maintenance", sql: sql("set_maintenance", 4), args: [on, "lock test", s, rid()] });
 const endWindow = async (s: string) => { if ((await q(`select 1 from maintenance_windows where ended_at is null`)).rows.length) await run(windowCall(s, false)); };
 /** A proposed act of set_maintenance: the call that approves it. */
-const windowAct = async (holder: string) => proposed(holder, "set_maintenance", ["core:not_owner"], "installation",
+const windowAct = async (holder: string) => proposed(holder, "set_maintenance", ["core:not_owner", "channel:approval_needs_session"], "installation",
   (await q(`select god_installation_id()::text as i`)).rows[0].i as string, { p_active: true, p_reason: "lock test" });
 /** The proposal of set_maintenance by an identity that runs unattended, which applies at once. */
 async function unattendedWindow(s: string): Promise<Call> {
@@ -421,7 +422,7 @@ async function unattendedWindow(s: string): Promise<Call> {
   const inst = (await q(`select god_installation_id()::text as i`)).rows[0].i as string;
   const a = JSON.stringify({ p_active: true, p_reason: "lock test" });
   const sha = (await q(`select god_act_subject_sha256('set_maintenance', 'installation', $1, god_operation_input('set_maintenance', $2::jsonb, $1)) as d`, [inst, a])).rows[0].d;
-  return { what: "propose_god_act", sql: sql("propose_god_act", 10), args: ["set_maintenance", JSON.stringify(["core:not_owner"]), "installation", inst, sha, a, null, null, id, rid()] };
+  return { what: "propose_god_act", sql: sql("propose_god_act", 10), args: ["set_maintenance", JSON.stringify(["core:not_owner", "channel:approval_needs_session"]), "installation", inst, sha, a, null, null, id, rid()] };
 }
 const WINDOW_ACTS: Record<string, (s: string, holder: string) => Promise<Call>> = {
   "an approved act of set_maintenance": (_s, holder) => windowAct(holder),
@@ -695,7 +696,7 @@ describe.skipIf(!REMOTE)("AC-64 the window's lock and the checks with no lock on
     const { holder } = await ownerAndHolder(); const inst = (await q(`select god_installation_id()::text as i`)).rows[0].i as string;
     const args = JSON.stringify({ p_active: true, p_reason: "lock test" });
     const sha = (await q(`select god_act_subject_sha256('set_maintenance', 'installation', $1, god_operation_input('set_maintenance', $2::jsonb, $1)) as d`, [inst, args])).rows[0].d;
-    const c: Call = { what: "propose_god_act", sql: sql("propose_god_act", 10), args: ["set_maintenance", JSON.stringify(["core:not_owner"]), "installation", inst, sha, args, null, null, holder, rid()] };
+    const c: Call = { what: "propose_god_act", sql: sql("propose_god_act", 10), args: ["set_maintenance", JSON.stringify(["core:not_owner", "channel:approval_needs_session"]), "installation", inst, sha, args, null, null, holder, rid()] };
     await withSessions(state.db!, 2, async ([first, second]) => {
       await first.query("begin"); const done = await run(c, first); expect(done).toMatchObject({ status: "proposed" });
       const p = settle(c, second); await blockedOn(second, first, "the second copy to wait for the first");

@@ -10,7 +10,7 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import {
   ACTOR_GOD_FUNCTIONS, APPROVAL_FUNCTIONS, CHANNEL_CODES, CHANNEL_FUNCTIONS, CHANNEL_RULE_CODES, CHANNELS, CREDENTIAL_SOURCES,
-  CREDENTIAL_STATES, FLOW_PARAMETERS, PAIRED_CREDENTIAL_MAX_DAYS, PAIRED_CREDENTIAL_PREFIX, PAIRING_CODE_MINUTES, SESSION_ONLY_GOD_FUNCTIONS,
+  CREDENTIAL_STATES, FLOW_PARAMETERS, PAIRED_CREDENTIAL_MAX_DAYS, PAIRED_CREDENTIAL_PREFIX, PAIRING_CODE_MINUTES, RULE_COLUMNS_FREE, RULE_RECORDS, RULE_TABLES_OUTSIDE, SESSION_ONLY_GOD_FUNCTIONS, SESSION_SEND_FUNCTIONS, SHARED_OWNER_FUNCTIONS,
   channelRefusal, loggableUrl, takesChannel,
 } from "@/domain/channels";
 import { GOD_CODES } from "@/domain/god";
@@ -100,7 +100,7 @@ describe("channels.ts declares the channels and the credential (ADR-017 points 1
     }
     const raised = [...snapshot.matchAll(/\[channel:([a-z_]+)\] ((?:[^'%]|'')*)'/g)];
     expect(raised.length).toBeGreaterThan(0);
-    for (const m of raised) expect(`[channel:${m[1]}] ${m[2].replaceAll("''", "'")}`, m[0]).toBe(channelRefusal(m[1] as keyof typeof CHANNEL_CODES));
+    for (const m of raised) expect(`[channel:${m[1]}] ${m[2].replaceAll("''", "'").replace(/ Detail: .*$/, "")}`, m[0]).toBe(channelRefusal(m[1] as keyof typeof CHANNEL_CODES));
     for (const code of CHANNEL_RULE_CODES) expect(routines.find((r) => r.fn === "god_rule_texts")!.body).toContain(`'channel:${code}'`);
   });
 });
@@ -158,6 +158,13 @@ describe("only the reader sets the channel (ADR-017 point 4; DEC-248 clause 1)",
     }
     expect(GOD_CODES.session_only.sentence).toMatch(/signed-in browser session/);
   });
+  it("each function of SESSION_SEND_FUNCTIONS refuses each channel but session before anything else (T-NOTE01-01)", () => {
+    for (const fn of SESSION_SEND_FUNCTIONS) {
+      const forms = routines.filter((r) => r.fn === fn); expect(forms.length, fn).toBe(1);
+      expect(/^\s*(?:declare[\s\S]*?)?begin\s+([\s\S]*?end if;)/i.exec(forms[0].body)?.[1] ?? "", fn)
+        .toMatch(/^if p_channel is distinct from 'session' then\s+raise exception 'ERR_FORBIDDEN: \[core:note_send_needs_session\]/);
+    }
+  });
   it("each call of a channel function from a SQL function names the channel; god_run_operation gives it (revision v0.27.1)", () => {
     // ADR-017 point 4: a call from a SQL function names p_channel, by name or as its last argument; only tests and app/scripts
     // may use the default. god_run_operation calls its operation by a built name and gives p_channel itself (checked below).
@@ -197,17 +204,19 @@ describe("a route never asks about the actor's GOD holding without the channel (
     expect([...new Set(oneArgument)]).toEqual([]);
     for (const fn of ACTOR_GOD_FUNCTIONS) {
       const body = routines.filter((r) => r.fn === fn).map((r) => r.body).join("\n");
-      expect(body, fn).toMatch(/is_current_god\(\s*p_actor\s*,\s*p_channel\s*\)/);
+      expect(body, fn).toMatch(/(is_current_god|god_reads_record)\(\s*p_actor\s*,\s*p_channel\s*\)/);
     }
   });
 });
 
 describe("each route that calls an approval function is an approval route (REQ-CH-06; ADR-017 point 4)", () => {
+  // the send of a note is session-only too, so its route is marked (revision v0.43, DEC-574; T-NOTE01-01)
+  const SESSION_FUNCTIONS: readonly string[] = [...APPROVAL_FUNCTIONS, ...SESSION_SEND_FUNCTIONS];
   // every route file of the application: the pairing routes are under /connect, outside /api (T-CH01-02)
   const routeFiles = srcFiles.filter((f) => f.startsWith(join(APP, "src/app")) && f.endsWith(`${sep}route.ts`));
   it("each approval function is called in src by one exported wrapper or by a route", () => {
-    const calls = srcCalls().filter((c) => (APPROVAL_FUNCTIONS as readonly string[]).includes(c.fn));
-    expect(new Set(calls.map((c) => c.fn))).toEqual(new Set(APPROVAL_FUNCTIONS));
+    const calls = srcCalls().filter((c) => SESSION_FUNCTIONS.includes(c.fn));
+    expect(new Set(calls.map((c) => c.fn))).toEqual(new Set(SESSION_FUNCTIONS));
     for (const c of calls) expect(c.holder ?? c.file, `${c.fn} in ${c.file}`).toBeTruthy();
   });
   /** Each exported method handler of a route file with its text, up to the next export. */
@@ -222,23 +231,40 @@ describe("each route that calls an approval function is an approval route (REQ-C
     return s.slice(0, s.search(/^export (?:const|async function) (GET|POST|PUT|PATCH|DELETE)\b/m));
   };
   it("each method handler that names such a wrapper is marked with its method, and each mark names one (revision v0.27.1)", () => {
-    const wrappers = new Set(srcCalls().filter((c) => (APPROVAL_FUNCTIONS as readonly string[]).includes(c.fn) && c.holder).map((c) => c.holder!));
+    const wrappers = new Set(srcCalls().filter((c) => SESSION_FUNCTIONS.includes(c.fn) && c.holder).map((c) => c.holder!));
     const callers = new Set<string>();
     for (const file of routeFiles) {
       // a call of an approval outside every handler would reach no mark: so none is allowed there (review of e10bed65c, L2)
       const pre = preamble(file).replace(/^import\b[^;]*;/gm, "").replace(/^\s*\/\/.*$/gm, "");
       expect([...wrappers].filter((w) => new RegExp(`\\b${w}\\s*\\(`).test(pre)), file).toEqual([]);
-      expect((APPROVAL_FUNCTIONS as readonly string[]).filter((fn) => pre.includes(`"${fn}"`)), file).toEqual([]);
+      expect(SESSION_FUNCTIONS.filter((fn) => pre.includes(`"${fn}"`)), file).toEqual([]);
       for (const h of handlers(file)) {
         const usesWrapper = [...wrappers].some((w) => new RegExp(`\\b${w}\\s*\\(`).test(h.text));
-        const callsDirect = (APPROVAL_FUNCTIONS as readonly string[]).some((fn) => h.text.includes(`"${fn}"`));
+        const callsDirect = SESSION_FUNCTIONS.some((fn) => h.text.includes(`"${fn}"`));
         if (usesWrapper || callsDirect) callers.add(`${h.method} ${routePath(file)}`);
       }
     }
     for (const c of callers) expect(isApprovalRoute(...(c.split(" ") as [string, string])), c).toBe(true);
     const marked = MODULES.flatMap((m) => m.approvals ?? []);
-    expect(new Set(marked)).toEqual(callers);
+    // the routes that serve only the act of S of a shared function (T-CH01-07) call no approval function; channels.ts names them
+    const shared = Object.values(SHARED_OWNER_FUNCTIONS).flatMap((f): readonly string[] => f.ownerRoutes);
+    expect(shared.filter((r) => callers.has(r))).toEqual([]);
+    expect(new Set(marked)).toEqual(new Set([...callers, ...shared]));
     expect(marked.length).toBe(new Set(marked).size);
+  });
+  it("a shared function: exactly its declared routes send the act of S, and the function refuses that act (T-CH01-07; REQ-CH-06)", () => {
+    // the act of S in a route's text: the organization's key, or the cause of S's removal of a member's key (owner_act_of_shared)
+    const ownerAct = /ownerKind: "organization"|cause: "removed_by_s"/;
+    const sends = routeFiles.flatMap((file) => handlers(file).filter((h) => ownerAct.test(h.text)).map((h) => `${h.method} ${routePath(file)}`));
+    expect(new Set(sends)).toEqual(new Set(Object.values(SHARED_OWNER_FUNCTIONS).flatMap((f): readonly string[] => f.ownerRoutes)));
+    for (const fn of Object.keys(SHARED_OWNER_FUNCTIONS)) {
+      const forms = routines.filter((r) => r.fn === fn);
+      expect(forms.length, fn).toBe(1);
+      // the window's check, then the refusal, then the replay: a credential never gets the first answer of a request made in the browser
+      expect(forms[0].body.replace(/--.*$/gm, ""), fn).toMatch(new RegExp("begin\\s+perform maintenance_guard\\(\\);\\s+if p_channel is distinct from 'session' and owner_act_of_shared\\('" + fn
+        + "', p_actor, jsonb_build_object\\([^\\n]*\\)\\) then\\s+raise exception 'ERR_FORBIDDEN: \\[channel:approval_needs_session\\][\\s\\S]*?end if;\\s+v_resp := replay\\("));
+      expect(routines.find((r) => r.fn === "owner_act_of_shared")!.body, fn).toContain(`when '${fn}' then`);
+    }
   });
   it("a mark names a method its route file exports; every other method of that file is a read, which a credential still uses", () => {
     const marked = MODULES.flatMap((m) => m.approvals ?? []).map(approvalMark);
@@ -324,11 +350,11 @@ describe("each route that calls an approval function is an approval route (REQ-C
     expect(bad).toEqual([]);
     // the transition client is the one service-role client and adds the channel; only src/db/server.ts makes a client
     const server = text.get(join(APP, "src/db/server.ts"))!;
-    expect(server).toMatch(/export function transitionClient\(\): SupabaseClient \{\s*return withChannel\(createClient\(supabaseUrl\(\), process\.env\.SUPABASE_SERVICE_ROLE_KEY!/);
+    expect(server).toMatch(/export function transitionClient\(\): SupabaseClient \{\s*return withChannel\(createClient\(supabaseUrl\(\), serviceRoleKey\(\)/);
     expect([...server.matchAll(/\bcreateClient\s*\(/g)].length).toBe(1);
     const others = [...server.matchAll(/\bcreateServerClient\s*\(([^,]*),([^,]*),/g)];
     expect(others.length).toBeGreaterThan(0);
-    for (const o of others) expect(o[2].trim()).toBe("anonKey()");   // a session client: the database's own grants apply
+    for (const o of others) expect(o[2].trim()).toBe("supabaseAnonKey()");   // a session client: the database's own grants apply
     expect([...text].filter(([, s]) => /\bcreate(?:Server|Browser)?Client\s*\(/.test(s)).map(([f]) => relative(APP, f))).toEqual([join("src", "db", "server.ts")]);
   });
 });
@@ -350,6 +376,43 @@ describe("the GOD act runner, the proposal and the channel (REQ-CH-06; ADR-017 p
     // a session-only function only when the act names god:session_only (revision v0.29; T-GOD03-02)
     expect(body).toMatch(/array_position\(v_codes, 'god:session_only'\) is null then\s+raise exception 'ERR_UNPROCESSABLE: \[core:input_shape\]/);
     expect(body).toMatch(/array_position\(v_codes, 'channel:approval_needs_session'\) is null then\s+raise exception 'ERR_UNPROCESSABLE: \[core:input_shape\]/);
+    // the act of S of a shared function too (T-CH01-07)
+    // the effect of the act too (revision v0.47, T-V047-01). The function that says if an act is stale asks again at the approval
+    expect(body).toMatch(/array_position\(v_codes, 'channel:approval_needs_session'\) is null and god_act_has_rule_effect\(p_operation, p_subject_kind, p_subject_id, v_args, p_actor\) then/);
+    expect(routines.find((r) => r.fn === "god_act_stale_reason")!.body).toMatch(/array_position\(a\.rule_codes, 'channel:approval_needs_session'\) is null and god_act_has_rule_effect\(a\.operation, a\.subject_kind, a\.subject_id, a\.args, a\.holder\)\)/);
+    expect(body).toMatch(/\]\)\s+or owner_act_of_shared\(op\.fn, p_actor, v_args\)\)\s+and array_position\(v_codes, 'channel:approval_needs_session'\) is null then/);
+  });
+});
+
+describe("the records that hold the result of an act of the rule (REQ-CH-06, revision v0.47; T-V047-01)", () => {
+  /** The tables that a function writes, itself and through the functions that it calls. */
+  const written = (fn: string, seen = new Set<string>()): Set<string> => {
+    const out = new Set<string>();
+    if (seen.has(fn)) return out;
+    seen.add(fn);
+    for (const r of routines.filter((x) => x.fn === fn)) {
+      const body = r.body.replace(/--.*$/gm, "");
+      for (const m of body.matchAll(/\b(?:insert into|delete from|update)\s+(?:public\.)?([a-z_]+)\b(?!\s*of\b)/g)) if (m[1] !== "of" && tables.has(m[1])) out.add(m[1]);
+      for (const m of body.matchAll(/\b([a-z_0-9]+)\s*\(/g)) if (named.has(m[1])) for (const t of written(m[1], seen)) out.add(t);
+    }
+    return out;
+  };
+  const tables = new Set([...snapshot.matchAll(/^CREATE TABLE public\.([a-z_]+) \(/gm)].map((m) => m[1]));
+  it("each table that a session-only function or a shared function writes is in one of the two lists, and no list names another", () => {
+    const wrote = new Set([...APPROVAL_FUNCTIONS, ...Object.keys(SHARED_OWNER_FUNCTIONS)].flatMap((fn) => [...written(fn)]));
+    expect(wrote.size).toBeGreaterThan(20);
+    const listed = [...Object.keys(RULE_RECORDS), ...Object.keys(RULE_TABLES_OUTSIDE)];
+    expect(new Set(listed).size).toBe(listed.length);
+    expect([...wrote].filter((t) => !listed.includes(t)).sort()).toEqual([]);
+    expect(listed.filter((t) => !tables.has(t))).toEqual([]);
+  });
+  it("each column of those records is in one list: it has the effect, only its clear has it, or it is free (review of 850fd2fdb, H-1, M-1)", () => {
+    const columns = (t: string) => [...new RegExp(`^CREATE TABLE public\\.${t} \\(\\n([\\s\\S]*?)\\n\\);`, "m").exec(snapshot)![1].matchAll(/^ {2}([a-z_0-9]+) /gm)].map((m) => m[1]).filter((c) => c !== "id");
+    expect(Object.keys(RULE_COLUMNS_FREE)).toEqual(Object.keys(RULE_RECORDS));
+    // id is a column of a record and is in no list: the database gives a change of it the effect for each kind
+    expect(Object.values(RULE_RECORDS).flatMap((r) => [...r.fields, ...(r.cleared ?? [])]).concat(Object.values(RULE_COLUMNS_FREE).flat())).not.toContain("id");
+    expect(routines.find((r) => r.fn === "god_record_has_rule_effect")!.body).toMatch(/if not found then return false; end if;\s+(--.*\s+)?if p_fields \? 'id' then return true; end if;/);
+    for (const [t, r] of Object.entries(RULE_RECORDS)) expect([...r.fields, ...(r.cleared ?? []), ...RULE_COLUMNS_FREE[t]].sort(), t).toEqual(columns(t).sort());
   });
 });
 

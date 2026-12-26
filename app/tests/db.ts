@@ -115,6 +115,9 @@ export const openLocal = (): Promise<PGlite> => migrated();
 /** In-process PGlite with the migrations up to `version` (e.g. "0092") applied: an installation of an earlier release, for the
  *  installer's upgrade tests (T-DIST01-06). */
 export const openLocalAt = (version: string): Promise<PGlite> => migrated(version);
+/** In-process PGlite with the migrations' own rows only: every migration applied and nothing of the harness, so no test key and no
+ *  test entitlement (entitlement_verify.test.ts reads the release's key in it). */
+export const openMigrationsOnly = (): Promise<PGlite> => migrated(undefined, false);
 /** PGlite only: the auth.users and auth.identities stand-in with the columns the owner functions read (start_owner_recovery
  *  compares the current owner's auth email since the SDD-OWNER-01 review); Supabase has the real tables and grants no CREATE there. */
 export const AUTH_STAND_IN = `
@@ -131,12 +134,12 @@ export async function authStandIn(db: Db): Promise<void> {
 
 /** The template of a migrated database: the migration files it holds, and the file in the temporary folder that keeps it. The file
  *  name comes from the content of this file, the migrations and the lockfile. */
-export function template(upTo?: string): { dir: string; files: string[]; cache: string } {
+export function template(upTo?: string, harness = true): { dir: string; files: string[]; cache: string; harness: boolean } {
   const dir = join(__dirname, "..", "supabase", "migrations");
   const files = readdirSync(dir).filter((f) => f.endsWith(".sql") && (!upTo || f.slice(0, 4) <= upTo)).sort();
-  const key = createHash("sha256").update(readFileSync(__filename)).update(readFileSync(join(__dirname, "..", "package-lock.json"))).update(`upTo:${upTo ?? "all"}\0`);
+  const key = createHash("sha256").update(readFileSync(__filename)).update(readFileSync(join(__dirname, "..", "package-lock.json"))).update(`upTo:${upTo ?? "all"}${harness ? "" : " no harness"}\0`);
   for (const f of files) key.update(`${f}\0`).update(readFileSync(join(dir, f))).update("\0");
-  return { dir, files, cache: join(tmpdir(), `cyberos-pglite-${key.digest("hex").slice(0, 32)}.tar`) };
+  return { dir, files, harness, cache: join(tmpdir(), `cyberos-pglite-${key.digest("hex").slice(0, 32)}.tar`) };
 }
 
 const load = async (tar: Buffer): Promise<PGlite> => { const db = new PGlite({ loadDataDir: new Blob([new Uint8Array(tar)]) }); await db.query("select 1"); return db; };
@@ -147,8 +150,8 @@ const templates = new Map<string, Promise<Buffer>>();
 
 /** A new database with every migration applied. The template is built once, then each open loads a copy of that data directory.
  *  A load takes about 150 ms. A build takes about 1 s. All databases of one process are copies of one build. */
-async function migrated(upTo?: string): Promise<PGlite> {
-  const t = template(upTo);
+async function migrated(upTo?: string, harness = true): Promise<PGlite> {
+  const t = template(upTo, harness);
   const known = templates.get(t.cache);
   if (known) return load(await known);
   const first = readOrBuild(t);
@@ -158,7 +161,7 @@ async function migrated(upTo?: string): Promise<PGlite> {
 }
 
 /** The template from the disk, or a new build of it when there is none, and a first database of it. */
-async function readOrBuild({ dir, files, cache }: ReturnType<typeof template>): Promise<{ tar: Buffer; db: PGlite }> {
+async function readOrBuild({ dir, files, cache, harness }: ReturnType<typeof template>): Promise<{ tar: Buffer; db: PGlite }> {
   try { const tar = readFileSync(cache); return { tar, db: await load(tar) }; } catch { /* none yet, or unreadable (cut short): built again below */ }
   const db = new PGlite();
   await db.exec(`
@@ -193,7 +196,7 @@ async function readOrBuild({ dir, files, cache }: ReturnType<typeof template>): 
     grant execute on function storage.foldername(text) to authenticated, anon, service_role;
   `);
   for (const f of files) await db.exec(readFileSync(join(dir, f), "utf8"));
-  await testEntitlement(db as unknown as Db);
+  if (harness) await testEntitlement(db as unknown as Db);
   const tar = Buffer.from(await (await db.dumpDataDir("none")).arrayBuffer()); await db.close();
   // builds a day old or more go first, about 35 MB each; a newer one may be another checkout's, in use
   const dayAgo = Date.now() - 86_400_000;

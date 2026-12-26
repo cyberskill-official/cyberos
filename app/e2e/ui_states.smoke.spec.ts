@@ -186,7 +186,7 @@ test("UI-STATES 7 export", async ({ page, harness }) => {
   const download = page.waitForEvent("download");
   await page.getByRole("button", { name: "Export complete project archive" }).click();
   await download;
-  await expect(page.getByText("Exported project-archive", { exact: false })).toBeVisible();
+  await expect(page.getByText("Exported project archive", { exact: false })).toBeVisible();
   await expect(page.getByText(/Complete: (yes|no)/).first()).toBeVisible();   // completeness is stated, whichever it is
   await expect(page.getByText("Missing objects: none.").first()).toBeVisible();
   await expect(page.getByText("An exported copy leaves this system: it cannot be recalled or revoked once downloaded or shared.").first()).toBeVisible();

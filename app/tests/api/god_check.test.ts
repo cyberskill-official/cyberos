@@ -20,7 +20,7 @@
 // as a bound (M2); manifests from before migration 0149 are skipped and counted (M3). Security-sensitive: reviewed at high effort.
 import { describe, it, expect, beforeAll, afterEach, vi } from "vitest";
 import { createHash, randomUUID } from "node:crypto";
-import { boot, as, res, state, serverMock } from "./_harness";
+import { boot, as, res, state, serverMock, whole } from "./_harness";
 import { U, withRollback } from "../db";
 vi.mock("@/db/server", () => serverMock());
 /** The Blob store the route reads: none (no Blob token) unless a test sets one. */
@@ -810,7 +810,7 @@ describe("the four checkers find each tamper and name the first bad entry (revie
     ["the GOD record export's manifest", async () => { as(U.stephen); resetNewestBackupCache(); return (await res(godExportRoute(get()))).body.manifest.god_record; }],
     ["the complete archive's manifest", async () => {
       as(U.stephen); resetNewestBackupCache();
-      const r = await res(exportsRoute(post("/api/v1/exports", { kind: "project-archive", scope: { projectId: state.project }, requestId: randomUUID() })));
+      const r = await whole(res(exportsRoute(post("/api/v1/exports", { kind: "project-archive", scope: { projectId: state.project }, requestId: randomUUID() }))));
       expect(r.status).toBe(201);
       return r.body.manifest.god_record;
     }],
@@ -1164,7 +1164,7 @@ describe("every backup held against the record, the retention and the exports' w
       as(U.stephen); resetNewestBackupCache();
       const god = (await res(godExportRoute(get()))).body.manifest.god_record;
       resetNewestBackupCache();
-      const archive = await res(exportsRoute(post("/api/v1/exports", { kind: "project-archive", scope: { projectId: state.project }, requestId: randomUUID() })));
+      const archive = await whole(res(exportsRoute(post("/api/v1/exports", { kind: "project-archive", scope: { projectId: state.project }, requestId: randomUUID() }))));
       expect(archive.status).toBe(201);
       return [god, archive.body.manifest.god_record];
     };
@@ -1703,6 +1703,31 @@ describe("review round 5: a restore excuses only what it explains; copies verifi
     expect(copyChainBreak(rows.map((x) => ({ ...x, prev_sha256: null })), head)).toBe(1);   // no prev_sha256 column
     expect(copyChainBreak([], { seq: 0, entry_sha256: ZERO_SHA256 })).toBeNull();   // the empty record
     expect(Object.keys(rows[0].text!).sort()).toEqual([...GOD_RECORD_COLUMNS].sort());
+  });
+  // AC-107 (T-GOD02-13): a backup from before migration 0246 has no column subject_project
+  it("a copy without the column subject_project is a verified chain; without the column, a copy that held a value is not, and no other column can be missing", async () => {
+    const without = (g: GodRows, c: string): GodRows => { const at = g.columns.indexOf(c); return { ...g, columns: g.columns.filter((x) => x !== c), rows: g.rows.map((r) => r.filter((_, i) => i !== at)) }; };
+    const breaks = (g: GodRows) => { const rows = copyRows(g.columns, g.rows)!; const last = rows[rows.length - 1]; return copyChainBreak(rows, { seq: last.seq, entry_sha256: last.entry_sha256 }); };
+    // a record of its own, rolled back: the database can hold entries of other test files, and some of those have a project
+    const fresh = async () => {
+      await state.db!.exec(`${OFF} delete from god_record where seq > 0; ${ON}`);
+      for (const x of ["first", "second"]) await q(`select append_god_entry('grant', jsonb_build_object('holder_id', $1::text, 'holder_kind', 'person', 'subject_kind', 'users', 'subject_id', $1::text, 'statement', $2::text))`, [U.stephen, x]);
+      return godRows();
+    };
+    const plain = await inTx(fresh);
+    expect(plain.rows.map((r) => r[plain.columns.indexOf("subject_project")])).toEqual([null, null]);
+    expect(breaks(plain)).toBeNull(); expect(breaks(without(plain, "subject_project"))).toBeNull();
+    expect(breaks(without(plain, "granter_id"))).toBe(1);
+    const out = await inTx(async () => {
+      await fresh();
+      await q(`select append_god_entry('grant', jsonb_build_object('holder_id', $1::text, 'holder_kind', 'person', 'subject_kind', 'projects', 'subject_id', $2::text))`,
+        [U.stephen, (await q<{ id: string }>(`insert into projects (name, created_by) values ('copy', $1) returning id`, [U.stephen])).rows[0].id]);
+      return { g: await godRows(), rows: await readRecordRows(installerDb), head: await headNow() };
+    });
+    expect(verifyChain(out.rows, null)).toBeNull(); expect(out.rows[out.rows.length - 1].text.subject_project).not.toBeNull();
+    expect(breaks(out.g)).toBeNull(); expect(breaks(without(out.g, "subject_project"))).toBe(out.head.seq);
+    const at = out.g.columns.indexOf("subject_project");
+    expect(breaks({ ...out.g, rows: out.g.rows.map((r) => (r[0] === "1" ? r.map((v, i) => (i === at ? randomUUID() : v)) : r)) })).toBe(1);   // a value that somebody added
   });
   it("the column carried is read as jsonb's own text form, as jsonb_build_object nests it (not as a JSON string, as jsonb_populate_record would)", async () => {
     const out = await inTx(async () => {

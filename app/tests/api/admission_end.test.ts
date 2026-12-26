@@ -56,7 +56,7 @@ describe("S ends a person's admission in one change (REQ-KEY-09, AC-KEY-03)", ()
     const u = await person(), p = await cloud();
     await allow(p);
     await q(`insert into god_holders (user_id, granted_by) values ($1, $3), ($2, $3)`, [u, U.demo, U.stephen]);   // not the only holder
-    await q(`insert into devices (user_id, name, token_hash) values ($1, 'laptop', $2)`, [u, `h-${randomUUID()}`]);
+    await q(`insert into devices (user_id, name, token_hash) values ($1, 'laptop', $2)`, [u, randomUUID().replace(/-/g, "").padEnd(64, "0")]);
     await q(`insert into paired_credentials (user_id, device_label, source, hash, expires_at) values ($1, 'laptop', 'cli', $2, now() + interval '1 day')`, [u, "c".repeat(64)]);   // migration 0164
     expect(await saveKey(transitionClient(), { profileId: p, ownerKind: "member", key: MKEY, actorId: u, requestId: randomUUID() })).toMatchObject({ status: "saved" });
     const draft = (await rpc("create_draft", [state.project, "Before the end", u, randomUUID()])).draft_id as string;
@@ -69,6 +69,7 @@ describe("S ends a person's admission in one change (REQ-KEY-09, AC-KEY-03)", ()
     expect(r).toMatchObject({ status: 200, body: { status: "ended", user_id: u, memberships_ended: 1, god_revoked: true, devices_revoked: 1, credentials_revoked: 1, requests_ended: 1, keys_removed: 1 } });
     expect(await one(`select method, actor_id, subject_user, email, reason, decided_at is not null as at from installation_decisions where id = $1`, [r.body.decision_id]))
       .toMatchObject({ method: "admission-ended", actor_id: U.stephen, subject_user: u, reason: "Left the organization on 2026-11-26", at: true });
+    expect(await q(`select revoked_by from devices where user_id = $1`, [u])).toEqual([{ revoked_by: U.stephen }]);   // who ended it (0269)
     expect(await footprint(u)).toMatchObject({ user: { admitted_at: null, admitted_by: U.stephen }, memberships: 0, god: 0, devices: 0, keys: 0, credentials: 0 });   // admitted_by is kept: REQ-KEY-09 rewrites no attribution (0213)
     expect(await one(`select revoked_by from god_holders where user_id = $1`, [u])).toEqual({ revoked_by: U.stephen });
     expect(await one(`select status, refusal_reason from inference_jobs where id = $1`, [job])).toEqual({ status: "refused", refusal_reason: "requester_not_member" });

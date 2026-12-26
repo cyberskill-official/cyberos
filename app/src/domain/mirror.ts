@@ -9,6 +9,7 @@ import { createHash } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Alert } from "@/ops/alerts";
 import { DomainError, fromPostgres } from "./errors";
+import type { MirrorStatus } from "./valueSets";
 
 export const MIRROR_STORE = "cyberos-blob";
 export const MIRROR_PREFIX = "objects/";
@@ -29,7 +30,7 @@ export interface SourceStore { list(prefix: string): AsyncIterable<Listed>; read
 export interface MirrorStore extends SourceStore { write(path: string, bytes: Uint8Array, contentType: string, overwrite: boolean): Promise<void> }
 export type MirrorStores = { source: SourceStore; mirror: MirrorStore };
 
-export type MirrorStatus = "pending" | "mirrored" | "failed";
+export type { MirrorStatus };
 export type ObjectRow = { sha256: string; size_bytes: number; mime: string; storage_path: string; mirror_status: MirrorStatus };
 /** "unreadable": a read of that side failed or did not answer in time; the object is neither judged nor repaired that run. */
 export type Mismatch = { sha256: string; side: "source" | "mirror"; kind: "missing" | "size" | "hash" | "unreadable"; detail: string; repaired: boolean };
@@ -78,7 +79,7 @@ export async function objectsToMirror(db: SupabaseClient): Promise<ObjectRow[]> 
   }
 }
 
-async function setStatus(db: SupabaseClient, row: ObjectRow, status: "mirrored" | "failed", detail: string) {
+async function setStatus(db: SupabaseClient, row: ObjectRow, status: Exclude<MirrorStatus, "pending">, detail: string) {
   if (row.mirror_status === status) return;
   await call(db, "record_object_mirror", { p_sha: row.sha256, p_status: status, p_detail: detail });
   row.mirror_status = status;

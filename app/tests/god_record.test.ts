@@ -10,9 +10,10 @@ import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { createHash, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { asRole, open, seed, U, withRollback, withSessions, type Db } from "./db";
+import { asRole, open, openLocalAt, seed, U, withRollback, withSessions, type Db } from "./db";
 import { DomainError, fromPostgres } from "@/domain/errors";
 import { GOD_CODES } from "@/domain/god";
+import { readRecordRows, verifyChain } from "../installer/god-anchor.mjs";
 
 const APP = join(__dirname, "..");
 const snapshot = readFileSync(join(APP, "supabase/schema.snapshot.sql"), "utf8");
@@ -91,7 +92,7 @@ describe("the chain: gap-free numbers, each entry with the digest of the one bef
     const { form, sha } = await one<{ form: string; sha: string }>(`select god_entry_canonical(g)::text as form, g.entry_sha256 as sha from god_record g where seq = $1`, [seq]);
     expect(createHash("sha256").update(form, "utf8").digest("hex")).toBe(sha);
     const cols = (await q<{ c: string }>(`select attname as c from pg_attribute where attrelid = 'public.god_record'::regclass and attnum > 0 and not attisdropped order by attnum`)).map((r) => r.c);
-    expect(Object.keys(JSON.parse(form)).sort()).toEqual(cols.filter((c) => c !== "entry_sha256").sort());
+    expect(Object.keys(JSON.parse(form)).sort()).toEqual(cols.filter((c) => c !== "entry_sha256" && c !== "subject_project").sort());   // subject_project only with a value (0246)
   });
   it("the canonical form does not depend on the session's time zone", async () => {
     const seq = await append(U.demo);
@@ -113,10 +114,11 @@ describe("the chain: gap-free numbers, each entry with the digest of the one bef
     const h = await head();
     const fake = randomUUID();
     const seq = (await one<{ s: number }>(`select append_god_entry('grant', jsonb_build_object('seq', 999999, 'id', $1::text,
-      'prev_sha256', $2::text, 'entry_sha256', $2::text, 'entry_kind', 'carried', 'holder_id', $3::text))::int as s`, [fake, "a".repeat(64), U.demo])).s;
+      'prev_sha256', $2::text, 'entry_sha256', $2::text, 'entry_kind', 'carried', 'subject_project', $1::text, 'holder_id', $3::text))::int as s`, [fake, "a".repeat(64), U.demo])).s;
     const [e] = await entries(h.seq);
     expect([seq, e.seq, e.entry_kind, e.id === fake, e.prev_sha256 === "a".repeat(64), e.entry_sha256 === "a".repeat(64)])
       .toEqual([h.seq + 1, h.seq + 1, "grant", false, false, false]);
+    expect(await one(`select subject_project as p from god_record where seq = $1`, [seq])).toEqual({ p: null });   // 0246: never from the caller
     expect(await one(`select verify_god_chain(null, null) as v`)).toEqual({ v: null });
   });
   it("the database's checks refuse an entry kind or a holder kind the declaration does not list", async () => {
@@ -124,6 +126,54 @@ describe("the chain: gap-free numbers, each entry with the digest of the one bef
     await expect(q(`select append_god_entry('grant', '{"holder_kind": "agent"}'::jsonb)`)).rejects.toThrow(/god_record_holder_kind_check/);
     await expect(q(`select append_god_entry('carried', '{}'::jsonb)`)).rejects.toThrow(/god_record_carried_from/);
   });
+});
+
+// AC-107 (T-GOD02-13, migration 0246; REQ-GOD-08, ADR-016 point 5): the project of the entry's subject is in the entry and in its digest
+describe("the project of an entry's subject", () => {
+  const project = async () => (await one<{ id: string }>(`insert into projects (name, created_by) values ('entry project', $1) returning id`, [U.stephen])).id;
+  const about = async (p: string) => (await one<{ s: number }>(`select append_god_entry('grant', jsonb_build_object('holder_id', $1::text, 'holder_kind', 'person',
+    'subject_kind', 'projects', 'subject_id', $2::text))::int as s`, [U.demo, p])).s;
+  const form = async (seq: number) => (await one<{ f: Record<string, unknown> }>(`select god_entry_canonical(g) as f from god_record g where seq = $1`, [seq])).f;
+  it("is in the canonical form only when there is one", () => withRollback(db, async () => {
+    const p = await project();
+    expect(await form(await about(p))).toHaveProperty("subject_project", p);
+    expect(await form(await append(U.demo))).not.toHaveProperty("subject_project");
+    expect(await one(`select verify_god_chain(null, null) as v`)).toEqual({ v: null });
+  }));
+  it("a value that somebody adds or removes breaks the chain at that entry", () => withRollback(db, async () => {
+    const p = await project(); const without = await append(U.demo); const held = await about(p); await append(U.demo);
+    for (const [seq, value] of [[without, p], [held, null], [held, randomUUID()]] as const) {
+      await db.exec("savepoint t; alter table god_record disable trigger god_record_no_change");
+      await q(`update god_record set subject_project = $2 where seq = $1`, [seq, value]);
+      expect(await one(`select verify_god_chain(null, null)::int as v`)).toEqual({ v: seq });
+      await db.exec("rollback to savepoint t");
+    }
+    expect(await one(`select verify_god_chain(null, null) as v`)).toEqual({ v: null });
+  }));
+  it("the export of the record gives each entry with the keys that its digest covers", () => withRollback(db, async () => {
+    const p = await project(); const without = await append(U.demo); const held = await about(p);
+    const file = (await one<{ r: { files: Record<string, Array<Record<string, unknown>>> } }>(`select export_god_record($1, '{"source": "none"}'::jsonb) as r`, [U.stephen])).r.files["records/god_record.json"];
+    const e = (seq: number) => file.find((x) => x.seq === seq)!;
+    expect(e(held)).toHaveProperty("subject_project", p); expect(e(without)).not.toHaveProperty("subject_project");
+    for (const seq of [held, without]) {
+      const { entry_sha256, ...rest } = e(seq);
+      expect(await one(`select canonical_sha256($1::jsonb) as d`, [JSON.stringify(rest)])).toEqual({ d: entry_sha256 });
+    }
+  }));
+  it("the migration changes no digest: each earlier entry has no value, and the chain verifies", async () => {
+    const old = await openLocalAt("0245");
+    try {
+      await old.query(`insert into users (id, email, admitted_at) values ($1, 'earlier.synthetic@example.test', now())`, [U.demo]);
+      for (let i = 0; i < 3; i++) await old.query(`select append_god_entry('grant', jsonb_build_object('holder_id', $1::text, 'holder_kind', 'person'))`, [U.demo]);
+      const digests = async () => (await old.query(`select seq, entry_sha256, god_entry_sha256(g) as again from god_record g order by seq`)).rows as Array<{ entry_sha256: string; again: string }>;
+      const before = await digests();
+      // the installer reads the record of a database that does not have the column yet
+      expect(verifyChain(await readRecordRows({ query: (sql: string) => old.query(sql) } as never), null)).toBeNull();
+      await old.exec(readFileSync(join(__dirname, "..", "supabase", "migrations", "0246_god_entry_project.sql"), "utf8"));
+      expect(await digests()).toEqual(before); for (const e of before) expect(e.again).toBe(e.entry_sha256);
+      expect((await old.query(`select verify_god_chain(null, null) as v, (select count(*)::int from god_record where subject_project is not null) as n`)).rows).toEqual([{ v: null, n: 0 }]);
+    } finally { await old.close(); }
+  }, 120_000);
 });
 
 describe("each entry yields one god_record_entry event, the core's (plan §6 rows GOD-03 and MOD-05; ADR-015 point 2)", () => {
@@ -164,9 +214,11 @@ describe("one writer, the GOD record's lock first (DEC-248 clause 3; ADR-015 poi
     // god_audit_lows (T-GOD02-08, audit L-2): god_entry_chain is the one chain of the groups, which god_entry_groups and the views read
     // owner_role_by_god_act (T-GOD03-02) reads the act entries that changed an organization owner's row, for the cancel's chain;
     // handover_keeps_owner_recovery (revision v0.30, R18) reads them for the handover's keep
-    expect(naming).toEqual(["append_god_entry", "correct_god_entry", "export_god_record", "exports_god_record", "god_act_view", "god_delete_files", "god_entries_for_project",
-      "god_entry_chain", "god_entry_groups", "god_entry_project", "god_kind_named", "god_record_head", "god_record_view", "handover_keeps_owner_recovery",
-      "owner_role_by_god_act", "propose_god_act", "verify_god_chain"]);
+    // project_archive_content (T-ENT01-07) reads the entries of one project for the history of its archive
+    // god_approver_chain (T-GOD02-10): the three functions of the approver of record read the entries of grants; propose_god_act calls them
+    expect(naming).toEqual(["append_god_entry", "correct_god_entry", "export_god_record", "exports_god_record", "god_act_view", "god_approver_of_record", "god_delete_files", "god_entries_for_project",
+      "god_entry_chain", "god_entry_groups", "god_entry_project", "god_holding_grant", "god_kind_named", "god_notice_people", "god_owner_term_start", "god_record_head", "god_record_view", "god_unattended_entries", "god_unattended_grant", "handover_keeps_owner_recovery", "ops_god_unattended",
+      "owner_role_by_god_act", "project_archive_content", "verify_god_chain"]);
   });
   it("append_god_entry takes the GOD record's lock as its first statement and publishes after its insert, so the stream's lock follows", () => {
     const body = functionBodies.get("append_god_entry")!.replace(/--.*$/gm, "");

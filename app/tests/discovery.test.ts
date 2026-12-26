@@ -3,7 +3,7 @@
 import { describe, it, expect, beforeAll } from "vitest";
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { open, seed, U, type Db } from "./db";
+import { open, seed, U, withRollback, type Db } from "./db";
 
 let db: Db; let project: string; let draft: string; let conv: string;
 const rpc = async (fn: string, args: unknown[]) => {
@@ -123,15 +123,17 @@ describe("0085 backfill of retracted_at (pr315 nit)", () => {
   it("takes the first retraction since the last confirmation, as set_assumption_status keeps it", async () => {
     const sql = readFileSync(new URL("../supabase/migrations/0085_discovery_history.sql", import.meta.url), "utf8");
     const backfill = sql.match(/^update assumptions a set retracted_at[\s\S]*?;$/m)![0];
-    const a = (await rpc("record_assumption", [conv, "Backfilled", "manual", U.stephen, randomUUID()])).assumption_id;
-    await db.query(`update assumptions set status = 'retracted', retracted_at = null where id = $1`, [a]);
-    const log = (status: string, at: string) => db.query(`insert into request_log (request_id, operation, actor_id, response, created_at) values ($1, 'set_assumption_status', $2, $3, $4)`,
-      [randomUUID(), U.stephen, JSON.stringify({ status, assumption_id: a }), at]);
-    await log("retracted", "2026-01-01T00:00:00Z"); await log("confirmed", "2026-02-01T00:00:00Z");
-    await log("retracted", "2026-03-01T00:00:00Z"); await log("retracted", "2026-04-01T00:00:00Z");
-    await db.query(backfill);
-    const r = await db.query<{ t: string }>(`select retracted_at::text as t from assumptions where id = $1`, [a]);
-    expect(Date.parse(r.rows[0].t)).toBe(Date.parse("2026-03-01T00:00:00Z"));
+    await withRollback(db, async () => {   // a row as it was before 0085 has no time
+      const a = (await rpc("record_assumption", [conv, "Backfilled", "manual", U.stephen, randomUUID()])).assumption_id;
+      await db.query(`update assumptions set status = 'retracted', retracted_at = null where id = $1`, [a]);
+      const log = (status: string, at: string) => db.query(`insert into request_log (request_id, operation, actor_id, response, created_at) values ($1, 'set_assumption_status', $2, $3, $4)`,
+        [randomUUID(), U.stephen, JSON.stringify({ status, assumption_id: a }), at]);
+      await log("retracted", "2026-01-01T00:00:00Z"); await log("confirmed", "2026-02-01T00:00:00Z");
+      await log("retracted", "2026-03-01T00:00:00Z"); await log("retracted", "2026-04-01T00:00:00Z");
+      await db.query(backfill);
+      const r = await db.query<{ t: string }>(`select retracted_at::text as t from assumptions where id = $1`, [a]);
+      expect(Date.parse(r.rows[0].t)).toBe(Date.parse("2026-03-01T00:00:00Z"));
+    });
   });
 });
 

@@ -63,6 +63,7 @@ export function release({ version = "1.0.0", migrations = MIGRATIONS, edit }: { 
     ["app/functions/api.func/.vc-config.json", Buffer.from(JSON.stringify({ handler: "index.js", filePathMap: { "node_modules/dep/index.js": "node_modules/dep/index.js" } }) + "\n")],
     ["app-files/node_modules/dep/index.js", Buffer.from("module.exports = 1;\n")],
     ["installer/cli.mjs", Buffer.from("// installer\n")],
+    ["cli/cyberos.mjs", Buffer.from("// the CLI\n")],
     ["schema.snapshot.sql", Buffer.from("-- schema\n")],
     // a catalog of platform entries only: tolerated when held, never required, so the fake world's empty sweep passes
     ["privilege-catalog.json", Buffer.from(JSON.stringify([{ grantee: "anon", kind: "default", object: "default:supabase_admin:public:tables", privilege: "*", platform: true, reason: "test" }]) + "\n")],

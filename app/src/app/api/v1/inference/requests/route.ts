@@ -1,5 +1,6 @@
 // POST /api/v1/inference/requests {conversationId, profileId?, operation?, promptVersion?, requestId}
 // Composes and captures the neutral request server-side; 202 queued · 423 profile unavailable · 402 cap (USD 0 → any paid profile refused).
+// 423 with the status `ended`: the request was created, and its job ended in the same call (REQ-AI-13).
 // The response always carries the captured request so the user can inspect exactly what would be sent (REQ-J02-03).
 // A queued request on a cloud profile (REQ-KEY-11; T-KEYS01-04) is sent by the server after this answer (Next.js `after`), claimed
 // just before sending and never handed to a workstation; one this send misses is left to the cron sweep (/api/v1/cron/inference).

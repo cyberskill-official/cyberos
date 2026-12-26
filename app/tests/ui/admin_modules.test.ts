@@ -61,6 +61,46 @@ describe("the Modules tab of the Organization screen (PGlite)", () => {
     expect(listed(await page("modules"))).toEqual([["SDD (Spec-Driven Delivery)", "on"], ["EVOLVE", "off"]]);
   });
 
+  it("the entitlement panel says that the fetch asks nothing while no usable address is set, and only then (DEC-572)", async () => {
+    const before = process.env.ENTITLEMENT_ENDPOINT;
+    const said = async (v?: string) => { if (v === undefined) delete process.env.ENTITLEMENT_ENDPOINT; else process.env.ENTITLEMENT_ENDPOINT = v; return modulesPanel(await page("modules")); };
+    const NOT_SET = "No address of the issuer&#x27;s endpoint is set on this installation. While that is so, the fetch asks nothing and sends nothing, also when it is on.";
+    const MALFORMED = "The address of the issuer&#x27;s endpoint on this installation is not one that the fetch can use.";
+    try {
+      const none = await said(); expect(none).toContain(NOT_SET); expect(none).not.toContain(MALFORMED);
+      const bad = await said("http://entitlement.example.test/"); expect(bad).toContain(MALFORMED); expect(bad).not.toContain(NOT_SET); expect(bad).not.toContain("entitlement.example.test");
+      const good = await said("https://entitlement.example.test/"); expect(good).not.toContain(NOT_SET); expect(good).not.toContain(MALFORMED);
+      for (const html of [none, bad, good]) expect(html).toContain(">Turn the entitlement fetch on</button>");
+    } finally { if (before === undefined) delete process.env.ENTITLEMENT_ENDPOINT; else process.env.ENTITLEMENT_ENDPOINT = before; }
+  });
+
+  it("the entitlement panel in its forms: a file in force, its last 30 days, a file of another installation, a replaced key, and no file (EN-3, EN-8)", async () => {
+    const ID = (await state.db!.query<{ id: string }>(`select id::text as id from installation`)).rows[0].id;
+    const ASK = "Ask the issuer of your entitlement for a";
+    const NOTICE = "<strong>The entitlement ends on";
+    /** The panel with the change, which is rolled back. The tables are append-only, so the rows go by their owner with the triggers off. */
+    const panel = async (change: () => Promise<unknown>) => {
+      await state.db!.query("begin");
+      try { await state.db!.query("set local session_replication_role = replica"); await change(); return modulesPanel(await page("modules")).split("<h2>Entitlement</h2>")[1]; }
+      finally { await state.db!.query("rollback"); }
+    };
+    const end = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString();
+    const run = (sql: string, p: unknown[] = []) => state.db!.query(sql, p);
+    const file = (o: { id?: string; days?: number }) => run(`insert into entitlement_files (serial, body, key_fingerprint, source) values (900, $1::jsonb, entitlement_signer_at(clock_timestamp()), 'installer')`,
+      [JSON.stringify({ format: "cyberos-entitlement/1", installation_id: o.id ?? ID, modules: ["sdd"], serial: 900, issued_at: "2026-01-01T00:00:00Z", not_after: end(o.days ?? 365), signature: "test" })]);
+    const good = await panel(() => file({}));
+    expect(good).toContain(`Installation id: <code>${ID}</code>`); expect(good).toContain("The current file, serial 900, names sdd until ");
+    for (const no of [ASK, NOTICE, "only the core is on"]) expect(good).not.toContain(no);
+    const soon = await panel(() => file({ days: 20 }));
+    expect(soon).toContain(NOTICE); expect(soon).toContain("Ask the issuer of your entitlement for a new file, and install it");
+    const other = await panel(async () => { await run(`delete from entitlement_files`); await file({ id: "00000000-0000-4000-8000-00000000beef", days: 20 }); });   // as after a restore into a new project
+    expect(other).toContain("The current file, serial 900, names another installation, so it entitles nothing here: only the core is on."); expect(other).toContain(`${ASK} file for the installation id above.`); expect(other).not.toContain(NOTICE);
+    const key = await panel(async () => { await file({ days: 20 }); await run(`insert into entitlement_signers (fingerprint, release) values (repeat('a', 64), 'a later release')`); });
+    expect(key).toContain("It is not signed with this release&#x27;s key, so it entitles nothing here: only the core is on."); expect(key).toContain(`${ASK} new file with a serial above 900.`); expect(key).not.toContain(NOTICE);
+    const none = await panel(() => run(`delete from entitlement_files`));
+    expect(none).toContain("No entitlement file is installed: only the core is on."); expect(none).toContain(`${ASK} file for the installation id above.`);
+  });
+
   it("the page computes no state: it reads module_state once through moduleStatesNow, and says so per module when one cannot be read", () => {
     const p = src("app/admin/page.tsx");
     expect(p.match(/moduleStatesNow\(\)/g)).toHaveLength(1);   // one read for the whole page (review round 2, L4)

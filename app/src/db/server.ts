@@ -10,9 +10,11 @@
 import { createServerClient, combineChunks, stringFromBase64URL } from "@supabase/ssr";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { cookies, headers } from "next/headers";
-import { configuredAppOrigin, runtimeEnv, supabaseOrigin } from "@/config/installation";
+import { isLocalhost, requestOriginFrom, serviceRoleKey, supabaseAnonKey, supabaseOrigin } from "@/config/installation";
 import { withChannel } from "./channel";
 import { requestHashFetch } from "./requestHash";
+
+export { isLocalhost, requestOriginFrom } from "@/config/installation";   // the one origin function; its callers of the session read it here
 
 /** Idle bound: a session unused this long needs a new sign-in (DEC-072, AC-37). */
 export const SESSION_IDLE_SECONDS = 7 * 24 * 60 * 60;
@@ -26,15 +28,6 @@ type CookieToSet = { name: string; value: string; options?: { maxAge?: number } 
 export type CookieSink = { set(name: string, value: string, options: CookieOptions): unknown };
 export type CookieSource = { getAll(): Array<{ name: string; value: string }> };
 
-const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]", "::1"]);
-/** True for localhost origins (development and in-process tests); `host` may be a URL, an origin or a host[:port]. */
-export function isLocalhost(host: string | URL): boolean {
-  let h: string;
-  try { h = (host instanceof URL ? host : new URL(/^[a-z]+:\/\//i.test(host) ? host : `http://${host}`)).hostname; }
-  catch { return false; }
-  return LOCAL_HOSTS.has(h) || h.endsWith(".localhost");
-}
-
 /** The ONE cookie-options function (AC-37): no route, client or middleware sets its own attributes. */
 export function sessionCookieOptions(origin: string | URL, opts: { remove?: boolean } = {}): CookieOptions {
   return { path: "/", httpOnly: true, sameSite: "lax", secure: !isLocalhost(origin), maxAge: opts.remove ? 0 : SESSION_COOKIE_MAX_AGE };
@@ -46,27 +39,14 @@ export function writeSessionCookies(sink: CookieSink, origin: string | URL, cs: 
 }
 
 const supabaseUrl = () => supabaseOrigin();   // read by name at request time and validated (installation.ts; pr361-review-lows L5)
-const anonKey = () => runtimeEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY")!;
 
 /** A server client over a cookie source and sink, every write through the shared options. */
 export function cookieClient(source: CookieSource, sink: CookieSink, origin: string | URL): SupabaseClient {
-  return createServerClient(supabaseUrl(), anonKey(), {
+  return createServerClient(supabaseUrl(), supabaseAnonKey(), {
     cookies: { getAll: () => source.getAll(), setAll: (cs: CookieToSet[]) => writeSessionCookies(sink, origin, cs) },
   });
 }
 
-/** The request's origin for the Secure decision (AC-37; REC-AUDIT-004 F-041). Client-supplied forwarded headers are never trusted
- *  on their own: a configured APP_ORIGIN wins (read through the installation configuration, so a malformed one is refused by name); X-Forwarded-Host/-Proto count only behind a proxy that sets them itself (Vercel, or
- *  TRUST_PROXY_HEADERS=1 for a self-hosted proxy that strips client copies); otherwise the Host header, https unless localhost. */
-export function requestOriginFrom(h: { get(name: string): string | null }, env: Record<string, string | undefined> = process.env): string {
-  const configured = configuredAppOrigin(env);
-  if (configured) return configured;
-  const trusted = env.VERCEL === "1" || env.TRUST_PROXY_HEADERS === "1";
-  const host = (trusted ? h.get("x-forwarded-host") : null) ?? h.get("host") ?? "localhost";
-  const fwdProto = trusted ? h.get("x-forwarded-proto") : null;
-  const proto = fwdProto === "http" || fwdProto === "https" ? fwdProto : isLocalhost(host) ? "http" : "https";
-  return `${proto}://${host}`;
-}
 async function requestOrigin(): Promise<string> {
   return requestOriginFrom(await headers());
 }
@@ -83,7 +63,7 @@ export async function sessionClient(): Promise<SupabaseClient> {
  *  reader's channel (withChannel; ADR-017 point 4). Each call also carries the hash of the write request that runs now, which
  *  replay compares (requestHashFetch; migration 0230). */
 export function transitionClient(): SupabaseClient {
-  return withChannel(createClient(supabaseUrl(), process.env.SUPABASE_SERVICE_ROLE_KEY!, {
+  return withChannel(createClient(supabaseUrl(), serviceRoleKey(), {
     auth: { persistSession: false, autoRefreshToken: false }, global: { fetch: requestHashFetch },
   }));
 }
@@ -138,8 +118,7 @@ export function authCookieName(): string {
 const enc = new TextEncoder();
 let keyPromise: Promise<CryptoKey> | null = null; let keySource = "";
 async function hmacKey(): Promise<CryptoKey> {
-  const secret = process.env.SUPABASE_SERVICE_ROLE_KEY ?? "";
-  if (!secret) throw new Error("SUPABASE_SERVICE_ROLE_KEY is not set (needed to sign the session last-use marker)");
+  const secret = serviceRoleKey();
   if (!keyPromise || keySource !== secret) {
     keySource = secret;
     keyPromise = (async () => {

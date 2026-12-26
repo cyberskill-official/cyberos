@@ -75,11 +75,16 @@ class Builder(unittest.TestCase):
         manifest = json.loads(files["release.json"][0])
         self.assertEqual({f["path"] for f in manifest["files"]}, names - {"release.json"})
         top = {n.split("/", 1)[0] if "/" in n else n for n in names}
-        self.assertEqual(top, {"app", "migrations", "installer", "schema.snapshot.sql", "privilege-catalog.json", "kit.json", "release-notes.md",
+        self.assertEqual(top, {"app", "migrations", "installer", "cli", "schema.snapshot.sql", "privilege-catalog.json", "kit.json", "release-notes.md",
                                "licence-notice.md", "release.json", "guide"})   # the operator guide since T-DIST01-08
         self.assertEqual(files["guide/operator.md"][0], (HERE.parents[1] / "docs/guide/operator.md").read_bytes())
         installer = sorted(n[len("installer/"):] for n in names if n.startswith("installer/"))
         self.assertEqual(installer, sorted(n[len("app/installer/"):] for n in sdd_release.git("ls-files", "app/installer").split()))
+        # the CLI is published with the release (ADR-017 point 5, plan row DIST-06; T-CH01-06): each file of app/cli, as committed
+        cli = sorted(sdd_release.git("ls-files", "app/cli").split())
+        self.assertIn("app/cli/cyberos.mjs", cli); self.assertIn("app/cli/package.json", cli)
+        self.assertEqual(sorted(n for n in names if n.startswith("cli/")), [n[len("app/"):] for n in cli])
+        for bad in ("cli", "cli/.npmrc", "cli/../x", "client/x", "cli/a/.env"): self.assertIsNotNone(sdd_release.path_refusal(bad), bad)
         migs = sorted(p.name for p in (HERE.parents[1] / "app/supabase/migrations").glob("*.sql"))
         self.assertEqual(sorted(n[len("migrations/"):] for n in names if n.startswith("migrations/")), migs)
         self.assertEqual(manifest["schema_version"], migs[-1][:4])
@@ -496,7 +501,7 @@ class Builder(unittest.TestCase):
         finally:
             sdd_release.git = real
 
-    def test_only_a_candidate_may_lack_the_installer_and_operator_guide(self):
+    def test_only_a_candidate_may_lack_the_installer_the_cli_and_the_operator_guide(self):
         ci = mock.patch.dict(os.environ, {"GITHUB_ACTIONS": "true"}); ci.start(); self.addCleanup(ci.stop)
         self.build(candidate=False)   # both committed (T-DIST01-08): a release builds
         real = sdd_release.GUIDE
@@ -507,6 +512,13 @@ class Builder(unittest.TestCase):
             self.assertNotIn("guide/operator.md", files)
         finally:
             sdd_release.GUIDE = real
+        real = sdd_release.CLI
+        try:
+            sdd_release.CLI = "app/no-such-cli"
+            with self.assertRaisesRegex(ReleaseError, "app/no-such-cli; only a release candidate"): self.build(candidate=False)
+            self.assertFalse([n for n in self.build()[0] if n.startswith("cli/")])
+        finally:
+            sdd_release.CLI = real
 
     def test_until_terms_are_recorded_the_licence_notice_is_a_placeholder_that_grants_nothing(self):
         files, _ = self.build()

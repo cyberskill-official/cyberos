@@ -89,7 +89,7 @@ export function gate2Refusal(r: Resp, cited: string, current: string | null): Ga
 export type Resp = { ok: boolean; status: number; data: unknown; reloadOnly?: boolean } | null;
 const field = (d: unknown, k: string): string | undefined => (d && typeof d === "object" && typeof (d as Record<string, unknown>)[k] === "string" ? (d as Record<string, string>)[k] : undefined);
 
-/** A captured inference request body (202 queued, 402 cap, 423 unavailable or paused) carries the request and the allowance. */
+/** A captured inference request body (202 queued, 402 cap, 423 unavailable, paused or ended) carries the request and the allowance. */
 function isCaptured(d: unknown): boolean {
   if (!d || typeof d !== "object") return false;
   const o = d as Record<string, unknown>;
@@ -134,7 +134,7 @@ export const readAnswer = <R extends { ok: boolean; status?: number; data?: unkn
 
 /** The refusals that the server stores under the request id and sends with an `error` (a STALE answer). Only codes that a screen
  *  can get are here. agent:runner_spend_refused is stored too, but only the runner CLI gets it, so no screen needs it. */
-export const STORED_REFUSAL_CODES: readonly string[] = ["god:statement_stale", "agent:request_stale"];
+export const STORED_REFUSAL_CODES: readonly string[] = ["god:statement_stale", "god:secret_in_input", "agent:request_stale"];
 
 /** Did the server store this refusal under the request id, so that the same id gives it again (REQ-UI-03 (7): "a success, or a
  *  refusal that the server stores under the id")? A stored refusal comes with a string `status` and no `error`, or with a `reason` of

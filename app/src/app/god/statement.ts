@@ -1,7 +1,7 @@
 // The statement of the risks as the screen shows it (T-GOD02-03; spec SPEC v0.18 REQ-GOD-04, §13 "Statement of the risks"): the
 // text the database built and keeps, with its digest, read back from the server and split at the five declared headings
 // (god.ts GOD_STATEMENT_PARTS), never rebuilt or reworded here, so what the approver reads is what the digest names.
-import { GOD_ACT_STATES, GOD_STATEMENT_LINE_PREFIXES, GOD_STATEMENT_PARTS, GOD_STATEMENT_SUBJECT_TEXT, GOD_STATEMENT_TEXT, type GodActApprovalState, type GodActState, type GodActUseState } from "@/domain/god";
+import { GOD_ACT_STATES, GOD_RISK_TEXT, GOD_STATEMENT_LINE_PREFIXES, GOD_STATEMENT_PARTS, GOD_STATEMENT_SUBJECT_TEXT, GOD_STATEMENT_TEXT, type GodActApprovalState, type GodActState, type GodActUseState } from "@/domain/god";
 
 export type StatementSection = { title: (typeof GOD_STATEMENT_PARTS)[number]; lines: string[] };
 /** The lines before the first part (who proposes, who approves) and each of the five parts in order; a part the text lacks is
@@ -34,13 +34,16 @@ export function statementSections(text: string): { head: string[]; parts: Statem
 
 /** The text the screen reports, in place of a part, for a line holding names whose quoting does not parse. */
 export const unboundedNames = (title: StatementSection["title"] | null, line: string) =>
-  `names the screen can bound on the ${title === null ? (line.startsWith(GOD_STATEMENT_LINE_PREFIXES.first) ? "first" : "approver") : "people"} line`;
+  title === GOD_STATEMENT_PARTS[1] ? "words the screen can bound on the standing statement's line"
+    : `names the screen can bound on the ${title === null ? (line.startsWith(GOD_STATEMENT_LINE_PREFIXES.first) ? "first" : "approver") : "people"} line`;
 
 /** The lines the database writes stored names on, each name quoted by god_quote (review round 11, B-L1): the first line (the
- *  holder), the approver line naming the directing person, and part 4's People line (the project and its members, or the person). */
+ *  holder), the approver line naming the directing person or the approver of record, and part 4's People line (the project and its members, or the person).
+ *  Part 2's line with the granter's words of a standing statement has the same quoting (T-GOD03-06), so the same bound shows
+ *  where the words start and end. */
 export function isNameLine(title: StatementSection["title"] | null, line: string): boolean {
   if (title === null) return line.startsWith(GOD_STATEMENT_LINE_PREFIXES.first) || (line.startsWith("Approver: ") && line.includes(" That person: "));
-  return title === GOD_STATEMENT_PARTS[3] && line.startsWith("People: ");
+  return (title === GOD_STATEMENT_PARTS[3] && line.startsWith("People: ")) || (title === GOD_STATEMENT_PARTS[1] && line.startsWith(GOD_STATEMENT_LINE_PREFIXES.words));
 }
 
 export type NameSegment = { text: string; name: boolean };
@@ -98,6 +101,9 @@ export function shownLines(title: StatementSection["title"] | null, lines: strin
   return { shown, detail };
 }
 
+/** A warning of the statement (REQ-GOD-04; T-GOD03-06): the screen shows this line in strong text. */
+export const isRiskLine = (line: string): boolean => line === GOD_RISK_TEXT.lockOut || line === GOD_RISK_TEXT.auditLoss || line === GOD_RISK_TEXT.auditChange;
+
 /** What the screen says of an act's state, the state as the server holds it (DEC-248 clause 4). */
 export const ACT_STATE_TEXT: Record<GodActState, string> = {
   proposed: "Proposed: nothing has changed. The act runs only when its approver approves the statement below.",
@@ -106,6 +112,10 @@ export const ACT_STATE_TEXT: Record<GodActState, string> = {
   cancelled: "Cancelled: nothing changed and no entry was added.",
   stale: "Stale: the holding, the subject or what the statement lists changed after the statement was made, so nothing changed and no entry was added. Propose the act again to approve a new statement.",
 };
+/** The same line for one act. No person approved the statement of an unattended act: the standing statement covers it (REQ-GOD-09;
+ *  state audit of GOD, L-1). */
+export const actStateText = (a: { state: GodActState; unattended: boolean }): string => a.state === "applied" && a.unattended
+  ? "Applied at once under the standing statement of the agent's override right, and its entry is in the override record." : ACT_STATE_TEXT[a.state];
 /** What the screen says of an applied act's use state, from the server (state audit of T-GOD02-08, M-1); none says nothing. */
 export const ACT_USE_STATE_TEXT: Record<GodActUseState, string | null> = {
   none: null,
@@ -119,8 +129,10 @@ export const ACT_USE_STATE_TEXT: Record<GodActUseState, string | null> = {
 export const ACT_APPROVAL_STATE_TEXT: Record<GodActApprovalState, string | null> = {
   not_proposed: null,
   not_approver: null,
+  approver_not_admitted: "You are its approver, but you are not admitted now, so you cannot approve it. Admit yourself again on the Organization screen.",
   token_not_valid: null,
   holding_changed: "Its holder's override right changed after the proposal, so nobody can approve it. Cancel it, or propose it again.",
+  secret_in_input: "An input of this act holds a secret value, so nobody can approve it. Cancel it, and propose it again without that value.",
   waits: "It waits for your approval: approve the statement below, or cancel the act.",
 };
 export const isActState = (s: unknown): s is GodActState => typeof s === "string" && (GOD_ACT_STATES as readonly string[]).includes(s);

@@ -64,7 +64,7 @@ export type OwnerRecoveryView = { pending: false }
   | { pending: true; decision_id: string; email: string; started_at: string; expires_at: string; operator: string; reason: string };
 /** The cancel's refusals, each naming its state; the sentence for each is here, the route reads it. */
 export const OWNER_RECOVERY_CANCEL_REFUSALS = {
-  // anyone but S is raised god:not_owner, never set aside (T-GOD02-04a review round 1, H3), so it is no reason here. Nothing pending
+  // anyone but S is raised god:recovery_cancel_not_owner, never set aside, so it is no reason here. Nothing pending
   // and a lapsed recovery are facts; a replaced one is a rule a GOD act may set aside (T-GOD02-04c, DEC-403)
   "core:record_missing": "No owner recovery is pending",
   "core:recovery_lapsed": "The owner recovery has already lapsed; nothing is pending",
@@ -93,7 +93,7 @@ export const recoverOwner = (db: SupabaseClient, a: { userId: string; requestId:
 // owner's identity checks; one act ends S's row, starts theirs and records the decision. A refusal names its state in `reason`
 // and changes nothing; the sentence for each is here, the screen and the route read it.
 export const HANDOVER_REFUSALS = {
-  // anyone but S is raised god:not_owner, never set aside (T-GOD02-04a review round 1, H3). Each refusal below is a cause of
+  // anyone but S is raised god:not_owner, unless a GOD act names it (revision v0.29). Each refusal below is a cause of
   // god:not_owner too (who becomes S; T-GOD02-04c, DEC-403): the answer's reason is god:not_owner and its cause is the key here
   self: "You already hold the organization owner role; choose another person",
   "not-admitted": "That person is not admitted; admit them first",
@@ -104,8 +104,12 @@ export const HANDOVER_REFUSALS = {
   "already-owner": "That person already holds the organization owner role",
 } as const;
 export type HandoverRefusal = keyof typeof HANDOVER_REFUSALS;
+/** Why a handover made no GOD holding for the outgoing owner: they may not hold GOD (REQ-GOD-01, AC-109). The handover went through.
+ *  The check of installation_decisions.no_holding_cause has the same list (tests/god_owner_handover.test.ts). */
+export const NO_HOLDING_CAUSES = ["god:holder_not_admitted", "god:identity_retired"] as const;
 export type HandoverResult =
-  | { status: "moved"; method: "handover"; from_user_id: string; to_user_id: string; decision_id: string; decided_at: string }
+  | { status: "moved"; method: "handover"; from_user_id: string; to_user_id: string; decision_id: string; decided_at: string;
+      no_holding_cause?: (typeof NO_HOLDING_CAUSES)[number] }
   | { status: "refused"; reason: "god:not_owner"; cause: HandoverRefusal };
 export const handOverOrgAdmin = (db: SupabaseClient, a: { userId: string; actorId: string; requestId: string }) =>
   call<HandoverResult>(db, "hand_over_org_admin", { p_to: a.userId, p_actor: a.actorId, p_request_id: a.requestId });
@@ -145,7 +149,7 @@ export const ADMISSION_END_REFUSALS = {
   "core:not_owner": GOD_CORE_CODES.not_owner,   // anyone but S (migration 0147, review round 1, M3)
   // each refusal below is a rule a GOD act may set aside (T-GOD02-04c, DEC-398)
   "core:admission_not_current": "That person is not admitted; nothing to end",
-  // the organization owner's own admission is raised god:not_owner, never set aside (T-GOD02-04a review round 1, H3): no reason here
+  // the organization owner's own admission is raised god:not_owner, unless a GOD act names it (revision v0.29): no reason here
   "core:person_is_approver": "That person is the current approver of a project; appoint a replacement first, so no project is left without one",
   "core:person_is_evidence_reviewer": "That person is the current evidence reviewer of a project; designate a replacement first",
   // revision v0.26.8 (REQ-GOD-02): a core act clears it, so SDD's state does not change the remedy
@@ -180,8 +184,8 @@ export const endAdmission = (db: SupabaseClient, a: { userId: string; reason: un
 
 // ---------- an ended admission (REC-AUDIT-006 DB1-9, option A) ----------
 
-/** A person who is not admitted is in one of two states (DEC-248 clause 1): waiting (never admitted), or ended (S ended the
- *  admission and nobody admitted the person again). admitted_at is null in both states, so the admission-ended decision tells them
+/** A person who is not admitted is in one of two states (DEC-248 clause 1): waiting (never admitted), or ended (S or a
+ *  GOD act ended the admission and nobody admitted the person again). admitted_at is null in both states, so the admission-ended decision tells them
  *  apart. A new admission sets admitted_at, so the person is no longer listed as not admitted at all. */
 export type AdmissionEnd = { subject_user: string | null; email: string; decided_at: string };
 /** The time of the latest admission end of each person, by user id or by email. */

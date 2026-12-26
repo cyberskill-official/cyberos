@@ -40,6 +40,7 @@ The archive (ADR-009 Decision 1):
   privilege-catalog.json   generated from app/supabase/privilege-catalog.ts (ADR-008 point 5)
   kit.json                 the pinned kit release (name and version; the channel is the installer's pinned configuration)
   installer/...            app/installer (T-DIST01-04)
+  cli/...                  app/cli, the CLI that a person gets from the operator (ADR-017 point 5; T-CH01-06)
   guide/operator.md        docs/guide/operator.md (T-DIST01-08)
   release-notes.md         generated from the records (T-QUAL01-05), naming the kit version and the shells' release (T-MOD01-07)
   licence-notice.md        docs/releases/licence-notice.md, or until Stephen's terms are recorded (T-DIST01-11) a
@@ -56,7 +57,7 @@ The build refuses:
   - A known private mail or postal address in any file, and any other mail address in one of our own files
     (address_refusal).
   - A file of the checkout that only a local exclude rule hides (clean_checkout).
-  - A missing installer or operator guide, unless --candidate N is given. N is the number of the release candidate of the
+  - A missing installer, CLI or operator guide, unless --candidate N is given. N is the number of the release candidate of the
     version (DEC-247), and release.json then says candidate true and candidate_number N. A candidate is only for
     CyberSkill's own installations and test installations (DEC-245).
 Signing
@@ -85,6 +86,7 @@ NAMESPACE = "sdd-release"
 FORMAT = "cyberos/sdd-release/v1"
 MIGRATIONS = "app/supabase/migrations"
 INSTALLER = "app/installer"
+CLI = "app/cli"          # the CLI package, published with the release (ADR-017 point 5; plan row DIST-06)
 GUIDE = "docs/guide/operator.md"
 LICENCE = "docs/releases/licence-notice.md"
 PLACEHOLDER = (
@@ -105,7 +107,7 @@ OUTPUT = r"[^/\x00-\x1f\x7f]+"
 ALLOW = [re.compile(p) for p in (
     rf"app/(config|flags)\.json", rf"app/(static|functions)(/{OUTPUT})+", rf"{TRACED}(/{OUTPUT})+",
     r"migrations/\d{4}_[a-z0-9_]+\.sql",
-    rf"installer(/{NAME})+",
+    rf"installer(/{NAME})+", rf"cli(/{NAME})+",
     r"schema\.snapshot\.sql", r"privilege-catalog\.json", r"kit\.json", r"guide/operator\.md",
     r"release-notes\.md", r"licence-notice\.md", r"release\.json")]
 # Refused wherever they appear in a path, in any case (ADR-009 Decision 1, review L1): the records, the approved subject,
@@ -678,7 +680,7 @@ def members(version, rev, app_build, catalog, notes, candidate=False, not_before
     if not kit.VERSION_RE.fullmatch(version): raise ReleaseError(f"{version!r} is not X.Y.Z")
     if candidate is not False and not candidate_number_ok(candidate):
         raise ReleaseError(f"[sdd-release:bad_candidate] candidate {candidate!r} is not a candidate number (1 to 999999, DEC-247)")
-    src = tracked_at([MIGRATIONS, "app/supabase/schema.snapshot.sql", release_notes.KIT_VERSION, GUIDE, LICENCE, INSTALLER], rev)
+    src = tracked_at([MIGRATIONS, "app/supabase/schema.snapshot.sql", release_notes.KIT_VERSION, GUIDE, LICENCE, INSTALLER, CLI], rev)
     files = {}
     in_dir = sorted(n for n in src if n.startswith(MIGRATIONS + "/"))
     odd = [n for n in in_dir if not re.fullmatch(re.escape(MIGRATIONS) + r"/\d{4}_[a-z0-9_]+\.sql", n)]
@@ -690,10 +692,12 @@ def members(version, rev, app_build, catalog, notes, candidate=False, not_before
     if "app/supabase/schema.snapshot.sql" not in src: raise ReleaseError(f"app/supabase/schema.snapshot.sql is not committed at {rev}")
     files["schema.snapshot.sql"] = (src["app/supabase/schema.snapshot.sql"][0], False)
     installer = {n: v for n, v in src.items() if n.startswith(INSTALLER + "/")}
-    missing = ([INSTALLER] if not installer else []) + ([GUIDE] if GUIDE not in src else [])
+    cli = {n: v for n, v in src.items() if n.startswith(CLI + "/")}
+    missing = ([INSTALLER] if not installer else []) + ([CLI] if not cli else []) + ([GUIDE] if GUIDE not in src else [])
     if missing and not candidate:
         raise ReleaseError(f"not committed at {rev}: {', '.join(missing)}; only a release candidate (--candidate N) may lack them")
     for n, v in installer.items(): files["installer/" + n[len(INSTALLER) + 1:]] = v
+    for n, v in cli.items(): files["cli/" + n[len(CLI) + 1:]] = v
     if GUIDE in src: files["guide/operator.md"] = (src[GUIDE][0], False)
     files["licence-notice.md"] = (src[LICENCE][0], False) if LICENCE in src else (PLACEHOLDER.encode(), False)
     kit_version = src.get(release_notes.KIT_VERSION, (b"", False))[0].decode().strip()

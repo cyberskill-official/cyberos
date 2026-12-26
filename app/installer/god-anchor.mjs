@@ -106,9 +106,14 @@ export function exportIdTime(id) {
 /** Every column of the GOD record that its entry's digest covers, and the digest itself. */
 export const GOD_RECORD_COLUMNS = ["seq", "id", "entry_kind", "act_id", "operation", "rule_codes", "approver_id", "holder_id", "holder_kind",
   "granter_id", "occurred_at", "subject_kind", "subject_id", "subject_sha256", "statement_sha256", "statement", "before_sha256", "content_gone",
-  "cites_seq", "carried", "prev_sha256", "entry_sha256"];
-/** The plain read of the record for a database connection: every column's text form, ordered by seq (the installer's diagnostics). */
-export const GOD_RECORD_SQL = `select ${GOD_RECORD_COLUMNS.map((c) => `${c}::text as ${c}`).join(", ")} from public.god_record order by seq`;
+  "cites_seq", "carried", "subject_project", "prev_sha256", "entry_sha256"];
+/** The columns that a later migration added (subject_project: 0246, T-GOD02-13). A database or a backup copy from before that migration
+ *  does not have them, and then each value is null. The canonical form holds such a key only when its value is not null, so the digest of
+ *  each earlier entry stays the same, and a value that somebody adds or removes breaks the chain. */
+const LATER_COLUMNS = new Set(["subject_project"]);
+/** The plain read of the record for a database connection: every column's text form, ordered by seq (the installer's diagnostics). A later
+ *  column is read from the row's JSON form, so the read also runs on a database that does not have the column yet. */
+export const GOD_RECORD_SQL = `select ${GOD_RECORD_COLUMNS.map((c) => (LATER_COLUMNS.has(c) ? `(to_jsonb(god_record) ->> '${c}') as ${c}` : `${c}::text as ${c}`)).join(", ")} from public.god_record order by seq`;
 /** The same read through PostgREST (supabase-js `from("god_record").select(GOD_RECORD_SELECT).order("seq")`). */
 export const GOD_RECORD_SELECT = GOD_RECORD_COLUMNS.map((c) => `${c}::text`).join(",");
 
@@ -166,7 +171,7 @@ function canonicalValue(c, v) {
   return JSON.stringify(v);
 }
 /** An entry's canonical form (god_entry_canonical's text) from its columns' text forms; throws when a form cannot be read. */
-export const godEntryCanonical = (row) => `{${CANONICAL_KEYS.map((k) => `${JSON.stringify(k)}: ${canonicalValue(k, row[k])}`).join(", ")}}`;
+export const godEntryCanonical = (row) => `{${CANONICAL_KEYS.filter((k) => !LATER_COLUMNS.has(k) || (row[k] ?? null) !== null).map((k) => `${JSON.stringify(k)}: ${canonicalValue(k, row[k])}`).join(", ")}}`;
 /** An entry's digest (god_entry_sha256) from its columns' text forms; null when a form cannot be read. */
 export function godEntrySha256(row) {
   try { return sha256(godEntryCanonical(row)); } catch { return null; }
@@ -451,22 +456,23 @@ export function restoreExplains(c, identity, b) {
 
 /** The rows of a copy of the record (the god_record file's or the snapshot's rows: arrays of text forms in `columns`' order) as
  *  [{seq, entry_sha256, prev_sha256, text}] by seq: `text` every column of GOD_RECORD_COLUMNS as its text form, null when a column is
- *  missing (then the copy is never a verified chain); null when a row cannot be read. */
+ *  missing (then the copy is never a verified chain); null when a row cannot be read. A copy without a later column (LATER_COLUMNS) is from
+ *  before its migration: the value is null in each row. */
 export function copyRows(columns, rows) {
   const s = columns.indexOf("seq"); const d = columns.indexOf("entry_sha256");
   if (s < 0 || d < 0) return null;
   const p = columns.indexOf("prev_sha256");
   const at = GOD_RECORD_COLUMNS.map((c) => columns.indexOf(c));
-  const whole = at.every((i) => i >= 0);
+  const whole = at.every((i, n) => i >= 0 || LATER_COLUMNS.has(GOD_RECORD_COLUMNS[n]));
   if (!rows.every((r) => Array.isArray(r) && r.every((v) => v === null || typeof v === "string"))) return null;
   const out = rows.map((r) => ({ seq: Number(r[s]), entry_sha256: r[d], prev_sha256: p < 0 ? null : r[p],
-    text: whole ? Object.fromEntries(GOD_RECORD_COLUMNS.map((c, i) => [c, r[at[i]]])) : null }));
+    text: whole ? Object.fromEntries(GOD_RECORD_COLUMNS.map((c, i) => [c, at[i] < 0 ? null : r[at[i]]])) : null }));
   return out.every((x) => Number.isSafeInteger(x.seq) && x.seq >= 1 && typeof x.entry_sha256 === "string" && SHA.test(x.entry_sha256)
     && (x.prev_sha256 === null || (typeof x.prev_sha256 === "string" && SHA.test(x.prev_sha256)))) ? out.sort((a, b) => a.seq - b.seq) : null;
 }
 
 /** The first entry at which a copy of the record (copyRows' rows) is not a verified chain ending at `head`, or null when it is one:
- *  every column present, seqs 1..head contiguous, each prev_sha256 the digest before it, each entry_sha256 its row's digest computed
+ *  every column present (a later column can be missing), seqs 1..head contiguous, each prev_sha256 the digest before it, each entry_sha256 its row's digest computed
  *  here, the last row the head. A head of 0 with the zero digest is the empty record's. */
 export function copyChainBreak(copy, head) {
   if (!Array.isArray(copy) || !head) return 1;

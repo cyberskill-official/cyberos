@@ -17,7 +17,7 @@ import { when } from "@/ui/ItemList";
 import { ModuleOffStatement } from "@/ui/ModuleStatement";
 import { hiddenAt, type ModuleStates } from "@/domain/modules";
 import type { ApprovalRequest } from "@/app/api/v1/requests/_inbox";
-import { isActKind, kindWords, stateWords } from "./words";
+import { STALE_CODE_WORDS, isActKind, kindWords, stateWords } from "./words";
 import { PRIMARY } from "@/ui/primary";
 
 /** The screen where the person makes the act of an act kind, or null when the request does not name one. */
@@ -51,6 +51,13 @@ export function nobodyGrants(r: Pick<ApprovalRequest, "kind" | "state" | "grante
   return null;
 }
 
+/** For a request that was declined before its act was made, the line that says both; else null. The request follows its act, and the
+ *  decline record stays (DEC-573; ADR-019 point 3). Each other kind has one decision, so a granted request of it has no decline. */
+export function declinedBefore(r: Pick<ApprovalRequest, "kind" | "state" | "grants">): string | null {
+  const decline = r.state === "granted" && isActKind(r.kind) ? r.grants.find((g) => g.decision === "declined") : undefined;
+  return decline ? `This request was declined on ${when(decline.at)}. The act was made after that, so the request is granted.` : null;
+}
+
 /** The subject as name and value lines: what the request is about, as the agent raised it. */
 const subjectLines = (s: Record<string, unknown>) =>
   Object.entries(s).map(([k, v]) => <li key={k}><code>{k}</code>: <code>{typeof v === "string" ? v : JSON.stringify(v)}</code></li>);
@@ -74,6 +81,8 @@ export function RequestList({ requests, list, states }: { requests: ApprovalRequ
         const act = isActKind(r.kind) ? actScreen(r) : null;
         const hidden = actHidden(r);
         const waiting = r.state === "pending";
+        // the request takes a decline and a withdrawal: it waits, or it is stale only while nobody can approve its act
+        const waitsForAct = r.stale_code === "agent:request_not_approvable_now"; const open = waiting || waitsForAct;
         // each control names its request for a screen reader: the kind line is its description (WCAG 2.4.6)
         const about = { "aria-describedby": `request-${list}-${r.id}` };
         return (
@@ -92,14 +101,15 @@ export function RequestList({ requests, list, states }: { requests: ApprovalRequ
                 (x) => doneWords(x, `Granted. ${r.if_granted}`), { refreshAfter: requestStateMoved })}>Grant this request</button></>}
             {list === "inbox" && waiting && ownersOwn(r) && <p>The organization owner raised this request, so you cannot grant it for the owner. Only the owner withdraws it.</p>}
             {list === "inbox" && waiting && r.as_holder && !ownersOwn(r) && <p>You act for the organization owner here. You grant this request for the owner. For a gate request, you record the owner&apos;s verdict on its own screen. The record names the owner and you. Only the owner declines the request.</p>}
-            {list === "inbox" && waiting && !r.as_holder && <>{" "}
+            {list === "inbox" && open && !r.as_holder && <>{" "}
               <button disabled={busy} {...about} onClick={() => void run({ url: `/api/v1/requests/${r.id}/decline`, body: {} },
                 (x) => doneWords(x, `Declined. ${r.if_declined}`), { refreshAfter: requestStateMoved })}>Decline this request</button></>}
-            {list === "raised" && waiting && <>{" "}
+            {list === "raised" && open && <>{" "}
               <button disabled={busy} {...about} onClick={() => void run({ url: `/api/v1/requests/${r.id}/withdrawal`, body: {} },
                 (x) => doneWords(x, "The request is withdrawn."))}>Withdraw this request</button></>}
             {list === "raised" && nobodyGrants(r) && <p>{nobodyGrants(r)}</p>}
-            {r.state === "stale" && <p>Nobody can grant a stale request. The raiser raises a new request for the subject as it is now.</p>}
+            {declinedBefore(r) && <p>{declinedBefore(r)}</p>}
+            {r.state === "stale" && <p>{r.stale_code && <>{STALE_CODE_WORDS[r.stale_code]} (<code>{r.stale_code}</code>) </>}{!waitsForAct && "Nobody can grant a stale request. The raiser raises a new request for the subject as it is now."}</p>}
           </li>);
       })}</ul>
       {region}

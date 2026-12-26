@@ -29,7 +29,7 @@ const { DirectionTokenList } = await import("@/ui/DirectionTokens");
 const { RevokeCredential } = await import("@/app/connect/ConnectActions");
 const { INPUT_CODES, pageStateMoved } = await import("@/ui/outcomes");
 const { SERVICE_CODES } = await import("@/domain/errors");
-const { GOD_CODES, GOD_NOT_A_RULE_CODES, GOD_STATUS_NEVER_CODES, godRuleCodes } = await import("@/domain/god");
+const { ATTESTATION_NEVER_SET_ASIDE, GOD_CODES, GOD_NOT_A_RULE_CODES, GOD_STATUS_NEVER_CODES, godRuleCodes } = await import("@/domain/god");
 const { CHANNEL_CODES } = await import("@/domain/channels");
 const { AGENT_CODES } = await import("@/domain/agents");
 const { ENTITLEMENT_CODE, ENTITLEMENT_INSTALL_CODES } = await import("@/domain/entitlement");
@@ -86,6 +86,7 @@ const CONTROLS: Array<[string, () => ReactNode, Array<Fill>, number, string?]> =
   ["Create project", () => createElement(A.CreateProjectForm, { users: USERS }), [input("Alpha")], 422, "core:not_admitted"],
   ["Require full separation", () => createElement(A.SeparationControl, { required: false }), [], 403, "team:not_owner"],
   ["Switch EVOLVE off", () => createElement(A.ModuleSwitch, { id: "evolve", name: "EVOLVE", state: "on" }), [], 403, "module:not_owner"],
+  ["Turn the update check off", () => createElement(A.UpdateCheckSwitch, { state: "on" }), [], 403, "core:not_owner"],
   ["Turn the entitlement fetch off", () => createElement(A.EntitlementFetchSwitch, { state: "on" }), [], 403, "core:not_owner"],
   ["Create project", () => createElement(A.CreateProjectForm, { users: USERS }), [input("Alpha")], 422, "core:record_missing"],
   ["Remove ben@example.test", roles({ remove: "ben" }), [], 404],
@@ -163,22 +164,23 @@ describe("a refusal reads the page again, and a refused input does not", () => {
  *  INPUT_CODES. */
 const STATE_CODES = [
   "C-06-membership", "C-10", "C-11", "C-12", "C-26", "agent:account_not_current", "agent:agent_unattended", "agent:lease_lost", "agent:not_request_granter",
-  "agent:not_request_party", "agent:not_runner_manager", "agent:request_own_grant", "agent:request_stale", "agent:runner_budget_reached",
+  "agent:not_request_party", "agent:not_runner_manager", "agent:request_not_approvable_now", "agent:request_own_grant", "agent:request_stale", "agent:runner_budget_reached",
   "agent:runner_cap_reached", "agent:runner_caps_unset", "agent:runner_limit_not_confirmed", "agent:runner_owner_act", "agent:runner_profile_not_enabled",
-  "agent:runner_spend_refused", "agent:runner_stopped", "channel:approval_needs_session", "channel:credential_invalid", "channel:credential_not_self",
-  "channel:credential_wrong_route", "channel:not_credential_party", "channel:paired_not_god", "channel:remote_mcp_off", "connector:pair_person_only",
+  "agent:runner_spend_refused", "agent:runner_stopped", "channel:agent_credential_unknown", "channel:approval_needs_session", "channel:credential_invalid", "channel:credential_not_self",
+  "channel:credential_wrong_route", "channel:foreign_origin", "channel:not_credential_party", "channel:paired_not_god", "channel:remote_mcp_off", "channel:session_and_credential", "connector:pair_person_only",
   "core:admission_not_current", "core:answerable_not_admitted", "core:answerable_not_person", "core:conditions_not_confirmed", "core:handover_expired",
   "core:handover_unknown", "core:handover_used", "core:handover_verifier", "core:identity_retired", "core:invariant", "core:key_unavailable",
   "core:maintenance", "core:member_keys_not_allowed", "core:merge_request_not_agent", "core:never_owned", "core:not_admitted", "core:not_key_owner",
-  "core:not_owner", "core:not_project_reader", "core:owner_email_misconfigured", "core:owner_email_not_configured", "core:owner_lock_busy",
+  "core:not_owner", "core:not_project_reader", "core:note_changed", "core:note_flagged", "core:note_send_needs_session",
+  "core:note_sender_not_person", "core:note_sent", "core:owner_email_misconfigured", "core:owner_email_not_configured", "core:owner_lock_busy",
   "core:person_is_answerable", "core:person_is_approver", "core:person_is_evidence_reviewer", "core:range_ended_once", "core:record_immutable",
   "core:record_missing", "core:recovery_lapsed", "core:recovery_replaced", "core:removal_cause_member_only", "core:run_starter_not_identity",
   "core:statement_not_confirmed", "core:user_row_missing", "entitlement:append_only", "entitlement:entitlement_missing", "entitlement:file_malformed",
   "entitlement:key_not_current", "entitlement:no_installation", "entitlement:no_signer", "entitlement:serial_not_newer", "entitlement:signature_invalid",
-  "entitlement:wrong_installation", "god:act_not_proposed", "god:act_not_usable", "god:credential_expired", "god:direction_expiry_too_far",
+  "entitlement:wrong_installation", "god:act_not_proposed", "god:act_not_usable", "god:approver_missing", "god:credential_expired", "god:direction_expiry_too_far",
   "god:direction_missing", "god:direction_not_admitted", "god:god_record_append_only", "god:holder_not_admitted", "god:identity_retired",
   "god:identity_unattended", "god:not_act_party", "god:not_answerable_changer", "god:not_corrector", "god:not_direction_maker", "god:not_god_holder",
-  "god:not_owner", "god:not_token_revoker", "god:recovery_cancel_not_owner", "god:session_only", "god:statement_not_approved", "god:statement_stale",
+  "god:not_owner", "god:not_token_revoker", "god:owner_identity_unattended", "god:recovery_cancel_not_owner", "god:secret_in_input", "god:session_only", "god:statement_not_approved", "god:statement_stale",
   "god:subject_stale", "god:token_created_fixed", "inference:agent_needs_god", "inference:identity_unattested", "job:scheduler_only", "module:module_off",
   "module:not_owner", "module:stream_not_permitted", "sdd:acknowledgement_not_needed", "sdd:adapter_config_changed", "sdd:adapter_incompatible",
   "sdd:adapter_not_configured", "sdd:adapter_not_enabled", "sdd:adapter_pinned", "sdd:ai_paused", "sdd:allowance_cap", "sdd:approver_removal",
@@ -200,7 +202,7 @@ const STATE_CODES = [
 ];
 describe("the rule (pageStateMoved)", () => {
   it("each code that the declarations hold is on exactly one side, so a new code cannot be forgotten", () => {
-    const declared = [...Object.keys(godRuleCodes()), ...Object.keys(GOD_NOT_A_RULE_CODES), ...Object.keys(GOD_STATUS_NEVER_CODES), ...Object.keys(GOD_CODES).map((c) => `god:${c}`),
+    const declared = [...Object.keys(godRuleCodes()), ...Object.keys(GOD_NOT_A_RULE_CODES), ...Object.keys(GOD_STATUS_NEVER_CODES), ...Object.keys(ATTESTATION_NEVER_SET_ASIDE), ...Object.keys(GOD_CODES).map((c) => `god:${c}`),
       ...Object.keys(CHANNEL_CODES).map((c) => `channel:${c}`), ...Object.keys(AGENT_CODES).map((c) => `agent:${c}`), `entitlement:${ENTITLEMENT_CODE}`, ...Object.keys(ENTITLEMENT_INSTALL_CODES).map((c) => `entitlement:${c}`)];
     expect([...INPUT_CODES, ...STATE_CODES].sort()).toEqual([...new Set(declared)].sort());   // equal lists: no code is missing, and none is on both sides
     for (const reason of STATE_CODES) expect(pageStateMoved({ status: 422, data: { reason } }), reason).toBe(true);

@@ -4,6 +4,8 @@
 // contradicting event · 422 damaged zip, wrong destination, failed digest, undeclared missing object, no trusted provenance, an
 // archive of more than 32 MiB of JSON, a trace not named trace.json or a history not named history.ndjson, a history event that
 // this installation logged for another project or for no project (0212).
+// It is an approval route (modules.ts approvals; REQ-CH-06, DEC-592; T-CH01-07): the reader refuses any bearer 403
+// `[channel:approval_needs_session]`, and import_project_archive refuses each channel but the session again.
 import { NextResponse } from "next/server";
 import { transitionClient } from "@/db/server";
 import { DomainError } from "@/domain/errors";

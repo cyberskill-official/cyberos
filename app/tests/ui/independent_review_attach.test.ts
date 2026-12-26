@@ -31,7 +31,7 @@ vi.mock("@/ui/api", () => ({ api: (...a: unknown[]) => api(...a), rid: () => cry
 const { IndependentReviewForm } = await import("@/ui/IndependentReviewForm");
 
 const PROJECT = "11111111-1111-4111-8111-111111111111";
-const props = { projectId: PROJECT, kind: "revision" as const, subjectId: "22222222-2222-4222-8222-222222222222", subjectSha: "a".repeat(64), reviews: [], canRecord: true };
+const props = { projectId: PROJECT, kind: "revision" as const, subjectId: "22222222-2222-4222-8222-222222222222", subjectSha: "a".repeat(64), reviews: [], canRecord: true, teamCase: "one" as const, fullSeparation: false, decided: false, otherNeeded: false };
 
 /** One render of the form, then the effects it scheduled. */
 function render(): ReactElement { h.i = 0; h.e = 0; h.due = []; const out = IndependentReviewForm(props); for (const f of h.due) f(); return out; }

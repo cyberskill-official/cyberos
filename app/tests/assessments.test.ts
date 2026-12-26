@@ -37,7 +37,7 @@ beforeAll(async () => {
 
 describe("AC-16 assessments, findings and resolutions (versioned; block acceptance until satisfied)", () => {
   it("an unassessed criterion is an acceptance blocker; the submission's own blockers are separate", async () => {
-    expect(await blockers()).toEqual(["criterion AC-15 not yet assessed", "criterion AC-16 not yet assessed"]);
+    expect(await blockers()).toEqual(["[sdd:criterion_not_assessed] criterion AC-15 not yet assessed", "[sdd:criterion_not_assessed] criterion AC-16 not yet assessed"]);
     expect((await view()).blockers).toEqual([]);
   });
 
@@ -46,7 +46,7 @@ describe("AC-16 assessments, findings and resolutions (versioned; block acceptan
     expect(await blockers()).toEqual([]);
     const r = await assess("AC-15", "not_satisfied", R, sub.content_sha256, "rerun shows a failing case");
     expect(r.version).toBe(2);
-    expect(await blockers()).toEqual(["criterion AC-15 assessed as not satisfied"]);
+    expect(await blockers()).toEqual(["[sdd:criterion_not_satisfied] criterion AC-15 assessed as not satisfied"]);
     const a = (await view()).assessments.find((x: any) => x.criterion_id === "AC-15");
     expect([a.version, a.verdict, a.versions, a.assessor]).toEqual([2, "not_satisfied", 2, "reviewer@example.test"]);
     await assess("AC-15", "satisfied");
@@ -58,7 +58,7 @@ describe("AC-16 assessments, findings and resolutions (versioned; block acceptan
     expect(nb.code).toBe("F-1"); expect(await blockers()).toEqual([]);
     const b = await rpc("raise_finding", [sub.submission_id, sub.content_sha256, "blocking", "AC-16", "assessment rationale missing for the race case", U.demo, randomUUID()]);
     expect(b.code).toBe("F-2");
-    expect(await blockers()).toEqual(["blocking finding F-2 open: assessment rationale missing for the race case"]);
+    expect(await blockers()).toEqual(["[sdd:finding_open] blocking finding F-2 open: assessment rationale missing for the race case"]);
     await rpc("resolve_finding", [b.finding_id, "resolved", "race case added to the evidence", U.stephen, randomUUID()]);
     expect(await blockers()).toEqual([]);
     await rpc("resolve_finding", [b.finding_id, "reopened", "the added case does not cover retries", U.demo, randomUUID()]);

@@ -158,6 +158,8 @@ export const autoMergeOn = (p) => !!p && !p.merged && p.state === "open" && !!p.
 
 /** The request states that the runner compares (agents.ts REQUEST_STATES; tests/cli/cyberos_runner.test.ts ties them). */
 export const REQUEST_STATE = { pending: "pending", granted: "granted", declined: "declined", withdrawn: "withdrawn", stale: "stale" };
+/** The reason of a stale request that can wait again: nobody can approve its GOD act now (agents.ts STALE_CODES; the same test ties it). */
+export const REQUEST_NOT_APPROVABLE_NOW = "agent:request_not_approvable_now";
 
 /** The environment of each git command of the runner: no system or global config, no replace object, no prompt, no attributes
  *  file of the runner's OS user. git reads that file ($HOME/.config/git/attributes) also when GIT_CONFIG_GLOBAL is /dev/null. The

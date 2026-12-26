@@ -1,21 +1,25 @@
 // The approval inbox on the server (T-AGT01-02; spec SPEC v0.23 §31 REQ-INB-01 to REQ-INB-04, SPEC v0.28 REQ-INB-02 and
 // REQ-INB-04; ADR-019 points 2, 3 and 6; migration approval_inbox). Every check is the database function's: who_grants names the
 // one person who grants or declines, grant_request and decline_request refuse anyone else and every bearer, and a request whose
-// subject changed, or whose raiser no longer passes the checks of a new request, is stale. This file only shapes the
-// calls. It is in the dangerous set (governed_paths.py GRANT_ROUTES), as each route of this folder is: it holds the calls
+// subject changed, or whose raiser no longer passes the checks of a new request, is stale. A request whose GOD act nobody can approve now is
+// stale too, but it still takes a decline and a withdrawal. This file only shapes the calls. It is in the dangerous set (governed_paths.py GRANT_ROUTES), as each route of this folder is: it holds the calls
 // of grant_request and decline_request. Security-sensitive (access rules).
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { AGENT_CODES, type GrantDecision, type RequestKind, type RequestState } from "@/domain/agents";
+import { AGENT_CODES, type GrantDecision, type RequestKind, type RequestState, type StaleCode } from "@/domain/agents";
 import { DomainError, fromPostgres } from "@/domain/errors";
 
 /** One request as its raiser and the person who grants it read it (request_json). `state` is the derived state
- *  (request_state): a pending request whose subject changed, or whose raiser no longer passes the checks, reads
- *  `stale`. `granter` is who_grants's answer, null when no one grants it now (no current approver, for example). */
+ *  (request_state): a pending request whose subject changed, whose raiser no longer passes the checks, or whose gate
+ *  refuses its subject because the subject is no longer the newest, or whose GOD act nobody can approve now, reads `stale`, and
+ *  `stale_code` says why. In the last case the request can wait again. `granter` is who_grants's answer, null when no one grants it now (no current approver, for example). */
 export type ApprovalRequest = {
   id: string; kind: RequestKind; project_id: string | null; subject: Record<string, unknown>; subject_sha256: string;
   package_id: string | null; delivery_id: string | null;
   reason: string; if_granted: string; if_declined: string; raised_by: string; raised_by_name: string | null; raised_at: string;
-  state: RequestState; closed_at: string | null; granter: string | null;
+  state: RequestState;
+  /** Why the request is stale, else null (STALE_CODES). */
+  stale_code: StaleCode | null;
+  closed_at: string | null; granter: string | null;
   /** person is the person the grant is recorded for; holder_id the GOD holder who granted it for S, else null (D-083). */
   grants: { id: string; decision: GrantDecision; person: string; holder_id: string | null; at: string; corrects: string | null }[];
   /** Only in the inbox: true when the reader is a current GOD holder who sees the request because S grants it (D-083). The reader

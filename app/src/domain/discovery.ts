@@ -3,13 +3,14 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { DomainError, fromPostgres } from "./errors";
 import type { SaveResult } from "./drafts";
+import { ASSUMPTION_SET_STATUSES, inSet, type AssumptionSetStatus, type Source } from "./valueSets";
 
 async function call<T>(db: SupabaseClient, fn: string, args: Record<string, unknown>): Promise<T> {
   const { data, error } = await db.rpc(fn, args);
   if (error) throw fromPostgres(error);
   return data as T;
 }
-export type Source = "manual" | "ai";
+export type { Source };
 // Members file discovery records as manual: source "ai" belongs to the connector's proposals (DEC-094; questions and assumptions
 // by the choice of PRG-486). The route passes "ai" through and maps anything else to "manual"; the refusal of "ai" is the
 // transition function's alone (migration 0035), after its replay check, so a retried request already stored returns its
@@ -44,7 +45,7 @@ export const answerQuestion = (db: SupabaseClient, a: { questionId: string; text
   call<{ status: "answered" }>(db, "answer_question", { p_question: a.questionId, p_text: a.text, p_actor: a.actorId, p_request_id: a.requestId });
 export const recordAssumption = (db: SupabaseClient, a: { conversationId: string; text: string; source: Source; actorId: string; requestId: string }) =>
   call<{ status: "recorded"; assumption_id: string }>(db, "record_assumption", { p_conversation: a.conversationId, p_text: a.text, p_source: a.source, p_actor: a.actorId, p_request_id: a.requestId });
-export const setAssumptionStatus = (db: SupabaseClient, a: { assumptionId: string; status: "confirmed" | "retracted"; actorId: string; requestId: string }) =>
+export const setAssumptionStatus = (db: SupabaseClient, a: { assumptionId: string; status: AssumptionSetStatus; actorId: string; requestId: string }) =>
   call<{ status: string }>(db, "set_assumption_status", { p_assumption: a.assumptionId, p_status: a.status, p_actor: a.actorId, p_request_id: a.requestId });
 export const propose = (db: SupabaseClient, a: { conversationId: string; baseVersion: number; content: Record<string, unknown>; source: Source; actorId: string; requestId: string }) =>
   call<{ status: "proposed"; proposal_id: string }>(db, "propose", { p_conversation: a.conversationId, p_base_version: a.baseVersion, p_content: a.content, p_source: a.source, p_actor: a.actorId, p_request_id: a.requestId });
@@ -54,7 +55,7 @@ export const applyProposal = (db: SupabaseClient, a: { proposalId: string; conte
 export const discardProposal = (db: SupabaseClient, a: { proposalId: string; actorId: string; requestId: string }) =>
   call<{ status: "discarded"; proposal_id: string }>(db, "discard_proposal", { p_proposal: a.proposalId, p_actor: a.actorId, p_request_id: a.requestId });
 
-export function requireStatus(v: unknown): "confirmed" | "retracted" {
-  if (v !== "confirmed" && v !== "retracted") throw new DomainError("UNPROCESSABLE", "status must be confirmed or retracted");
+export function requireStatus(v: unknown): AssumptionSetStatus {
+  if (!inSet(ASSUMPTION_SET_STATUSES, v)) throw new DomainError("UNPROCESSABLE", `status must be ${ASSUMPTION_SET_STATUSES.join(" or ")}`);
   return v;
 }

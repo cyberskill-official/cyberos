@@ -21,10 +21,12 @@ import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { randomUUID } from "node:crypto";
 import { open, seed, U, withSessions, type Db, type Session } from "./db";
 import { fromPostgres } from "@/domain/errors";
+import { teamFixtures } from "./team-fixtures";
 
 const REMOTE = !!process.env.STAGING_DATABASE_URL;
 type Json = Record<string, unknown>;
 let db: Db;
+const t = teamFixtures(() => db);
 const call = (fn: string, args: unknown[]) => `select ${fn}(${args.map((_, i) => `$${i + 1}`).join(",")}) as r`;
 const rpc = async (fn: string, args: unknown[]) => (await db.query<{ r: Json }>(call(fn, args), args)).rows[0].r;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -136,6 +138,33 @@ describe.skipIf(!REMOTE)("REC-AUDIT-004 races on real Postgres (staging)", () =>
     expect(jobs.rows.length).toBe(1);
   });
 
+  // review of the third join, L-1 (0269): the time of the start of B's transaction is before the decision, and its record is after it.
+  // counted_proof has one comparison for each team case. Cases one and two are run here; full separation has the same comparison
+  for (const people of ["one", "two"] as const) it(`a proof that starts before Gate 2 and waits for it is recorded after the decision, so it does not count for the decided version (team case ${people})`, async () => {
+    const A = await t.person(), B = people === "two" ? await t.person() : A;
+    const { project: p, pkg } = await t.project(A, B === A ? [] : [B]);
+    if (B !== A) await t.designate(p, B);
+    const rev = await t.revision(pkg, B);   // B contributed, so the approver decides alone
+    if (B === A) await t.independentReview(p, rev, A);
+    await t.approve(rev, A);
+    const run = await t.run(await t.generated(p, rev, A), rev, B);
+    const sub = await t.submit(pkg, rev, B, { runs: [run] });
+    await t.assess(sub, B);
+    if (B === A) await t.independentReview(p, sub, A, "Reviewer Bot 2.1", "delivery");
+    const scope = JSON.stringify({ applies: false, changed_units: ["app/src/hand.ts"], coverage_version: await rpc("coverage_inventory_version", [p]) });
+    await withSessions(db, 2, async ([a, b]) => {
+      await b.query("begin");
+      await b.query("select now()");   // the start of B's transaction
+      const r = await race(a, b, ["gate2_accept", [sub.id, sub.sha, A, randomUUID(), null, scope]], ["record_proof", [run, "pass", "checked", "[]", B, randomUUID()]]);
+      expect(r.a.status).toBe("accepted");
+      expect(r.b.ok).toBe(true);
+      await b.query("commit");
+    });
+    expect(await t.one(`select pf.created_at < d.decided_at as starts_before, pf.recorded_at > d.decided_at as recorded_after
+      from proofs pf, decisions d where pf.run_manifest_id = $1 and d.submission_id = $2 and d.gate = 2`, [run, sub.id])).toEqual({ starts_before: true, recorded_after: true });
+    expect(await t.counted(run, sub)).toBeNull();
+  });
+
   it("F-099: two adds of one user at once leave one current membership", async () => {
     const p = await project();
     await withSessions(db, 2, async ([a, b]) => {
@@ -188,6 +217,21 @@ describe.skipIf(!REMOTE)("SDD-KEYS-01 races on real Postgres (staging): a member
   const memberKeys = async (k: { user: string; profile: string }) =>
     (await db.query(`select 1 from provider_keys where profile_id = $1 and owner_kind = 'member' and owner_user = $2`, [k.profile, k.user])).rows.length;
   const ok = (b: Settled) => { if (!b.ok) throw b.e; return b.r; };
+
+  it("a removal that started first and waited behind a replacement is the newest event of the key (state audit L-6)", async () => {
+    const k = await keys(); const first = save(k);
+    expect((await rpc(...first)).status).toBe("saved");
+    await withSessions(db, 2, async ([a, b]) => {
+      await b.query("begin"); await b.query("select now()");   // the start of the removal's transaction, before the replacement
+      const r = await race(a, b, save(k), ["remove_provider_key", [k.profile, "member", k.user, "removed_by_owner", k.user, randomUUID()]]);
+      await b.query("commit");
+      expect(r.a.status).toBe("replaced"); expect(ok(r.b).status).toBe("removed");
+    });
+    const slot = await rpc("provider_key_slot", [k.profile, "member", k.user]);
+    expect(slot).toMatchObject({ state: "removed", cause: "removed_by_owner" });
+    const events = await db.query<{ event: string }>(`select event from provider_key_events where profile_id = $1 order by at`, [k.profile]);
+    expect(events.rows.map((e) => e.event)).toEqual(["saved", "replaced", "removed"]);
+  });
 
   it("a save waiting on an admission end is refused core:not_admitted; nothing is stored", async () => {
     const k = await keys();
@@ -261,6 +305,26 @@ describe.skipIf(!REMOTE)("audit: no grant outlives an admission end (0135, REQ-K
     });
     expect(await currentMember(p, x)).toBe(0);
   });
+  // review of bd75992e4, L-1 (REQ-SRC-08): the approver of the time after the wait for the coverage lock decides, not of the start
+  it("a unit version that waits for the coverage lock while S appoints a new approver: the old approver takes nothing out, the new one does", async () => {
+    const p = await project(); const unit = "app/src/race";
+    const inScope = async () => (await db.query<{ u: string }>(`select generated_scope_units($1) as u`, [p])).rows.length;
+    for (const [cls, by] of [["generated", U.demo], ["transitional", U.demo]])
+      await db.query(`insert into coverage_units (project_id, unit, classification, rationale, created_by) values ($1, $2, $3, 'written directly', $4)`, [p, unit, cls, by]);
+    expect(await inScope()).toBe(1);
+    const version = (actor: string) => [p, unit, "excluded", "race", "{}", "eligible", actor, randomUUID()];
+    await withSessions(db, 2, async ([a, b]) => {
+      for (const [from, to, sender, left] of [[U.stephen, U.demo, U.stephen, 1], [U.demo, U.stephen, U.stephen, 0]] as const) {
+        expect(await currentApprover(p)).toEqual([from]);
+        await a.query("begin"); await a.query(`select pg_advisory_xact_lock(hashtextextended('coverage:' || $1::text, 0))`, [p]);
+        const args = version(sender); const wait = b.query(call("record_coverage_unit", args), args);
+        for (let i = 0; i < 300; i++) { if ((await db.query<{ w: boolean }>(`select $1::int = any(pg_blocking_pids($2::int)) as w`, [a.pid, b.pid])).rows[0].w) break; await sleep(50); if (i === 299) throw new Error("the version did not wait"); }
+        await rpc("appoint_approver", [p, to, U.stephen, randomUUID()]);
+        await sleep(20); await a.query("commit"); await wait;
+        expect(await inScope()).toBe(left);
+      }
+    });
+  });
   it("appoint_approver waiting on an end is refused; the project keeps its approver", async () => {
     const p = await project(); const x = await person();
     await withSessions(db, 2, async ([a, b]) => {
@@ -306,8 +370,8 @@ describe.skipIf(!REMOTE)("audit: no grant outlives an admission end (0135, REQ-K
   it("pair_device waiting on an end is refused; no device is left", async () => {
     const x = await person(); const code = await pairingCode(x);
     await withSessions(db, 2, async ([a, b]) => {
-      const r = await race(a, b, endAdmission(x), pair(code));
-      expect(r.a.status).toBe("ended"); refusedNotAdmitted(r.b);
+      const r = await race(a, b, endAdmission(x), pair(code));   // the end ends the code too (0250), so the code is not valid now
+      expect(r.a.status).toBe("ended"); expect(ok(r.b)).toEqual({ status: "refused", reason: "sdd:pairing_invalid" });
     });
     expect(await liveDevices(x)).toBe(0);
   });

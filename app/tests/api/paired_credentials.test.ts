@@ -21,6 +21,7 @@ import { DomainError, fromPostgres } from "@/domain/errors";
 vi.mock("@/db/server", () => serverMock());
 import { GET as turn } from "@/app/api/v1/me/turn/route";
 import { GET as godRecord } from "@/app/api/v1/god/record/route";
+import { GET as godRecordExport } from "@/app/api/v1/god/record/export/route";
 import { POST as proposeAct } from "@/app/api/v1/god/acts/route";
 import { POST as claim } from "@/app/api/v1/connector/claim/route";
 import { GET as readDraft } from "@/app/api/v1/projects/[projectId]/drafts/[draftId]/route";
@@ -36,10 +37,12 @@ const q = <T = Record<string, unknown>>(sql: string, p: unknown[] = []) => state
  *  session, then the redemption with the PKCE verifier. Returns the credential, shown once. */
 async function pair(person: string, device = "laptop", source: "cli" | "remote_mcp" = "cli") {
   const code = newPairingCode(), verifier = randomBytes(32).toString("base64url"), credential = newPairedCredential();
-  await q(`select approve_pairing($1, 'cyberos cli', $2, $3, $4, 'http://127.0.0.1:5000/callback', $5, $6)`,
-    [sha(code), device, source, challengeOf(verifier), person, randomUUID()]);
+  // a remote MCP client is registered, and the label of its credential is its short id (T-CH01-05); "device" is then its name
+  const client = source === "cli" ? { client_id: "cyberos cli", id: "cyberos cli" } : (await q<{ c: { client_id: string; id: string } }>(`select mcp_client(mcp_client_issue($1, array['http://127.0.0.1:5000/callback'])) as c`, [device]))[0].c;
+  await q(`select approve_pairing($1, $2, $3, $4, $5, 'http://127.0.0.1:5000/callback', $6, $7)`,
+    [sha(code), client.client_id, source === "cli" ? device : client.id, source, challengeOf(verifier), person, randomUUID()]);
   const [r] = await q<{ r: { status: string; credential_id: string } }>(
-    `select redeem_pairing_code($1, $2, 'cyberos cli', 'http://127.0.0.1:5000/callback', $3) as r`, [sha(code), verifier, sha(credential)]);
+    `select redeem_pairing_code($1, $2, $4, 'http://127.0.0.1:5000/callback', $3) as r`, [sha(code), verifier, sha(credential), client.id]);
   expect(r.r.status).toBe("paired");
   return { credential, id: r.r.credential_id, code, verifier };
 }
@@ -257,9 +260,10 @@ describe("approvals are never given with a credential (REQ-CH-06; ADR-017 point 
 
   it("the declaration marks each approval route of REQ-CH-06 and of revision v0.27.1 by its method, and each mark names a route file", () => {
     // 12, the ten session-only acts of revision v0.27.1 (DEC-448, DEC-449), the grant and decline of a request (T-AGT01-02), the
-    // approval of a pairing (T-CH01-02), S's switch of the entitlement fetch (T-ENT01-03), and a runner's caps and the clear of its
-    // stop switch (T-RUN01-01)
-    expect(routes.length).toBe(28);
+    // approval of a pairing (T-CH01-02), S's switches of the entitlement fetch (T-ENT01-03) and of the update check (T-ENT01-04), and a runner's caps and the clear of its
+    // stop switch (T-RUN01-01), the send of improvement notes (revision v0.43, DEC-574; T-NOTE01-01), and S's switch of remote MCP (T-CH01-05):
+    // 31. Then the ten of the rule of revision v0.46 (T-CH01-07)
+    expect(routes.length).toBe(41);
     for (const r of routes) expect(r.file, `${r.method} ${r.path}`).toBeDefined();
     for (const r of routes) expect(isApprovalRoute(r.method, r.path), `${r.method} ${r.path}`).toBe(true);
   });
@@ -330,6 +334,9 @@ describe("a paired credential reaches the channel functions with its channel (AD
     const view = rpcCalls.filter((c) => c.fn === "god_record_view");
     expect(view.length).toBeGreaterThan(0);
     for (const c of view) expect(c.args.p_channel, "god_record_view").toBe("paired");
+    // the export asks the same question with the same channel (T-GOD02-10); before, the answer was the record
+    const exported = await asBearer(credential, () => godRecordExport(withBearer(credential, "http://test.local/api/v1/god/record/export")));
+    expect([exported.status, exported.body.reason]).toEqual([403, "god:not_god_holder"]);
     rpcCalls.length = 0;
     const body = { operation: "probe", subjectKind: "users", subjectId: U.demo, subjectSha256: "0".repeat(64), ruleCodes: ["C-26"], args: {}, requestId: randomUUID() };
     as(null);

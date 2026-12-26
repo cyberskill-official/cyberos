@@ -471,6 +471,14 @@ def working_branches(impl):
     return names
 
 
+def names_constitution(path):
+    """True when the file name of `path` is constitution.md, in any case. This name marks the constitution of a project
+    (ADR-019 point 2, revision v0.45). The approval inbox checks the same name (raise_request), so a change to the
+    constitution goes to the organization owner. The comparison uses Unicode case folding: a disk that folds case opens
+    the constitution also for a name with the long s, U+017F (revision v0.47)."""
+    return path.rsplit("/", 1)[-1].casefold() == "constitution.md"
+
+
 def check_values(cfg, missing=()):
     """(problems, notes) about the project values themselves: empty names, malformed GitHub logins and ids, and the
     approval rules that could never be met. `missing` lists "section.key" already reported missing by load()."""
@@ -523,6 +531,9 @@ def check_values(cfg, missing=()):
         if not str(f.get("name", "")).strip(): problems.append("roles.former holds an empty name")
         if parse_time(f.get("until")) is None:
             problems.append(f"roles.former: until {f.get('until')!r} is not a valid 'YYYY-MM-DD HH:MM +hh'")
+    if not any(names_constitution(p) for p in cfg["approved"]["paths"]):
+        problems.append("approved.paths has no entry with the file name constitution.md (in any case): name the file of "
+                        "the constitution there, because the approval inbox knows the constitution by that name")
     snap = cfg["implementation"]["schema_snapshot"]
     if snap and cfg["implementation"]["dir"] and not PurePosixPath(snap).is_relative_to(PurePosixPath(cfg["implementation"]["dir"])):
         notes.append(f"implementation.schema_snapshot {snap} lies outside implementation.dir")
@@ -639,7 +650,8 @@ def scaffold_drift(cfg, root=None):
 
 def verify_paths(cfg, root=None):
     """Problems with the files the project values name: the specification, the implementation and migrations
-    directories, the evidence manifest and the generated-doc targets must exist where they are set."""
+    directories, the evidence manifest and the generated-doc targets must exist where they are set. One entry of
+    approved.paths with the name of the constitution must be a file of the repository (ADR-019 point 2, revision v0.47)."""
     root = Path(root) if root else ROOT
     problems = []
     named = [("paths.spec", cfg["paths"]["spec"], "file"), ("implementation.dir", cfg["implementation"]["dir"], "dir"),
@@ -653,6 +665,13 @@ def verify_paths(cfg, root=None):
         if not (p.is_dir() if kind == "dir" else p.is_file()): problems.append(f"{key}: {rel} does not exist")
         elif key == "kit" and p.is_symlink():   # CI reads the installer from git: a link there turns the adoption fallback on
             problems.append(f"kit: {rel} is a symbolic link; commit the installer itself (CI reads it from git)")
+    # A list with no entry of that name is the problem that check_values reports. A link does not count, in the file or in a
+    # folder above it: a change to the text behind the link is not a change to the path in the list.
+    texts = [p for p in cfg["approved"]["paths"] if names_constitution(p)]
+    if texts and not any(repo_path(p) and (root / p).is_file() and (root / p).resolve() == root.resolve() / p for p in texts):
+        problems.append(f"approved.paths: no entry with the name of the constitution is the path of a file in the repository ({', '.join(texts)}). "
+                        "Write the path from the root of the repository, without ./ or .. and without a symbolic link. Without it, a "
+                        "change to the constitution is not a change to an approved text")
     return problems
 
 
@@ -663,9 +682,14 @@ NEGATED = re.compile(r"\b(?:not|no)\s+(?:the\s+|a\s+|an\s+)?\w+", re.I)   # "not
 RECORD_CELLS = {"DEC": 5, "PRG": 6}
 
 
+def split_pipes(line):
+    """The parts of a text between its unescaped pipes, as written. The split pattern is here only."""
+    return re.split(r"(?<!\\)\|", line)
+
+
 def raw_cells(line):
     """Cells of a Markdown table row, split on unescaped pipes; '\\|' stays in the cell as written."""
-    return [c.strip() for c in re.split(r"(?<!\\)\|", line.strip().strip("|"))]
+    return [c.strip() for c in split_pipes(line.strip().strip("|"))]
 
 
 def cells(line, expected=None):

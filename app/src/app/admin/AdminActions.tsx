@@ -10,9 +10,11 @@ import { ENDED_KEY_AGAIN, ENDED_TEXT_KEPT } from "@/ui/refusal";
 import { ADAPTER_NAMES, ADAPTERS, type AdapterName } from "@/domain/providers/registry";
 import { SEPARATION_STATEMENT, reviewerNeed } from "@/domain/team";
 import type { ModuleState } from "@/domain/modules";
+import { OPEN_DURING_WINDOW } from "@/domain/maintenance";
 import type { DirectionTokenView } from "@/domain/godActs";
 import { IDENTITY_PURPOSES, accountChoiceText, agentMemberText, identityName, isAgentMember, memberName, type AgentAccountChoice, type IdentityPurpose, type ProjectMember } from "@/domain/agents";
 import { PRIMARY } from "@/ui/primary";
+import { GOD_STANDING_RISKS, GOD_STANDING_WORDS_MAX } from "@/domain/god";
 
 export type AdminUser = { user_id: string; email: string; admitted_at: string; is_god: boolean; is_org_admin: boolean };
 
@@ -139,7 +141,8 @@ export function AnswerableControl({ identity, people }: { identity: AdminIdentit
 }
 
 /** One identity's controls, S's (REQ-GOD-01 to REQ-GOD-03): rotate its credential (the old one ends at once; the new one is shown
- *  once), retire it (its credential and any holding end), and grant GOD with the standing statement or revoke it. */
+ *  once), retire it (its credential and any holding end), and grant GOD with the standing statement or revoke it. The two risks that
+ *  the application adds to the statement are on the screen before the approval, because S approves them too (T-GOD03-06). */
 export function IdentityControls({ identity }: { identity: AdminIdentity }) {
   const { run, region, busy } = useAdminForm();
   const [expires, setExpires] = useState(""); const [statement, setStatement] = useState(""); const [shown, setShown] = useState<string | false | null>(null);
@@ -155,10 +158,12 @@ export function IdentityControls({ identity }: { identity: AdminIdentity }) {
       <ShownOnce credential={shown} />
       {identity.is_god
         ? <button disabled={busy} onClick={() => void run({ url: "/api/v1/admin/god/revocations", key: `god-revoke:${identity.user_id}`, stateful: true, body: { userId: identity.user_id } }, `Override right of ${n} revoked.`)}>Revoke the override right of {n}</button>
-        : <p><label>Standing statement of the risks of {n} acting where no person directs the session
-            <textarea value={statement} maxLength={20000} onChange={(e) => setStatement(e.target.value)} /></label>{" "}
-            <button disabled={busy || !statement.trim()} onClick={() => void run({ url: "/api/v1/admin/god/grants", key: `god-grant:${identity.user_id}`, stateful: true, body: { userId: identity.user_id, standingStatement: statement } },
-              `Override right granted to ${n} with the standing statement.`)}>Approve the statement and grant the override right to {n}</button></p>}
+        : <div><p><label>Standing statement of the risks of {n} acting where no person directs the session
+            <textarea value={statement} maxLength={GOD_STANDING_WORDS_MAX} onChange={(e) => setStatement(e.target.value)} /></label></p>
+          <p>The application adds these risks to your statement, and your approval covers them:</p>
+          <ul data-standing-risks>{Object.values(GOD_STANDING_RISKS).map((r) => <li key={r}>{r}</li>)}</ul>
+          <p><button disabled={busy || !statement.trim()} onClick={() => void run({ url: "/api/v1/admin/god/grants", key: `god-grant:${identity.user_id}`, stateful: true, body: { userId: identity.user_id, standingStatement: statement } },
+              `Override right granted to ${n} with the standing statement.`)}>Approve the statement and grant the override right to {n}</button></p></div>}
       {region}
     </div>
   );
@@ -174,14 +179,14 @@ export function GodToggle({ userId, email, isGod }: { userId: string; email: str
  *  rule overrides are listed beside it: they keep that right after the handover, and the new owner holds it as owner, without a grant
  *  (SPEC v0.18 REQ-GOD-01, superseding DEC-262 for who holds GOD). The list names every current holder, the agents and service
  *  identities among them marked "(agent)" as the role list marks them (REQ-DIST-14: the handover screen names the current GOD
- *  holders; review round 1, M2).
+ *  holders; review round 1, M2). `absentHolders`: the holders who are not admitted now, as the role list names them.
  *  On success the refreshed page no longer shows the owner's controls (the result is announced by the page's region). */
 /** The typed confirmation names the chosen person: their address, ignoring case and surrounding spaces. */
 export const confirmsName = (email: string, typed: string): boolean => typed.trim().toLowerCase() === email.trim().toLowerCase();
-export function OwnerHandover({ users, identities = [] }: { users: AdminUser[]; identities?: AdminIdentity[] }) {
+export function OwnerHandover({ users, identities = [], absentHolders = [] }: { users: AdminUser[]; identities?: AdminIdentity[]; absentHolders?: string[] }) {
   const { run, region, busy } = useAdminAction();
   const candidates = users.filter((u) => !u.is_org_admin);
-  const holders = [...users.filter((u) => u.is_god).map((u) => u.email), ...identities.filter((i) => i.is_god).map((i) => `${i.name} (${identityName(i.purpose)})`)];
+  const holders = [...users.filter((u) => u.is_god).map((u) => u.email), ...absentHolders, ...identities.filter((i) => i.is_god).map((i) => `${i.name} (${identityName(i.purpose)})`)];
   // the person shown, named and sent is one value: the choice while it is listed, else the first listed (selectedDraft)
   const [chosen, setChosen] = useState(candidates[0]?.user_id ?? ""); const [typed, setTyped] = useState("");
   const toId = selectedDraft(chosen, candidates.map((c) => ({ id: c.user_id }))); const to = candidates.find((c) => c.user_id === toId);
@@ -191,7 +196,7 @@ export function OwnerHandover({ users, identities = [] }: { users: AdminUser[]; 
   return (
     <div>
       <p>People who may record rule overrides now: {holders.length ? holders.join(", ") : "nobody"}. A handover leaves this right as it is:
-        each keeps it, you too, until the new owner revokes it, and the new owner holds it as owner from the handover.</p>
+        each keeps it, you too, until it is revoked, and the new owner holds it as owner from the handover.</p>
       {candidates.length === 0 ? <p>No other admitted person can take the role; admit them first.</p> : <>
         <p><label>New organization owner <select value={toId} onChange={(e) => { setChosen(e.target.value); setTyped(""); }}>
           {candidates.map((c) => <option key={c.user_id} value={c.user_id}>{c.email}</option>)}</select></label></p>
@@ -270,6 +275,28 @@ export function ModuleSwitch({ id, name, state }: { id: string; name: string; st
   );
 }
 
+/** The answer of the owner's switch of the update check in words (REQ-UPD-01; T-ENT01-04): the state the route answers. Exported for
+ *  the test. */
+export function updateCheckSwitched(data: unknown): string {
+  const d = (data ?? {}) as { status?: unknown; state?: unknown };
+  if (d.state !== "on" && d.state !== "off") return "The update check: the server did not say its state; the page shows it as stored.";
+  return d.status === "unchanged" ? `The update check was already ${d.state}; nothing changed.` : `The update check is now ${d.state}.${d.state === "off" ? " The result of the last check is deleted." : ""}`;
+}
+
+/** The owner turns the update check on or off (REQ-UPD-01, REQ-UPD-03; T-ENT01-04) on the Maintenance tab, its state loaded from the
+ *  server (update_check_view); a session-only act (REQ-CH-06), through the shared action hook as ModuleSwitch. */
+export function UpdateCheckSwitch({ state }: { state: "on" | "off" }) {
+  const { run, region, busy } = useAdminAction();
+  const next = state === "on" ? "off" : "on";
+  return (
+    <div>
+      <button disabled={busy} onClick={() => void run({ url: "/api/v1/admin/update-check", key: `update-check:${next}`, stateful: true, body: { state: next }, method: "PUT" }, (r) => updateCheckSwitched(r.data))}>
+        {`Turn the update check ${next}`}</button>
+      {region}
+    </div>
+  );
+}
+
 /** The answer of S's switch of the entitlement fetch in words (REQ-UPD-02; T-ENT01-03): the state the route answers. Exported for
  *  the test. */
 export function fetchSwitched(data: unknown): string {
@@ -287,6 +314,27 @@ export function EntitlementFetchSwitch({ state }: { state: "on" | "off" }) {
     <div>
       <button disabled={busy} onClick={() => void run({ url: "/api/v1/admin/entitlement/fetch", key: `entitlement-fetch:${next}`, stateful: true, body: { state: next }, method: "PUT" }, (r) => fetchSwitched(r.data))}>
         {`Turn the entitlement fetch ${next}`}</button>
+      {region}
+    </div>
+  );
+}
+
+/** The answer of S's switch of remote MCP in words (REQ-CH-04; T-CH01-05): the state the route answers. Exported for the test. */
+export function remoteMcpSwitched(data: unknown): string {
+  const d = (data ?? {}) as { status?: unknown; state?: unknown };
+  if (d.state !== "on" && d.state !== "off") return "Remote MCP: the server did not say its state; the page shows it as stored.";
+  return d.status === "unchanged" ? `Remote MCP was already ${d.state}; nothing changed.` : `Remote MCP is now ${d.state}.`;
+}
+
+/** S turns remote MCP on or off (REQ-CH-04; T-CH01-05) on the Maintenance tab, its state loaded from the server
+ *  (remote_mcp_state); a session-only act (REQ-CH-06), through the shared action hook as ModuleSwitch. */
+export function RemoteMcpSwitch({ state }: { state: "on" | "off" }) {
+  const { run, region, busy } = useAdminAction();
+  const next = state === "on" ? "off" : "on";
+  return (
+    <div>
+      <button disabled={busy} onClick={() => void run({ url: "/api/v1/admin/remote-mcp", key: `remote-mcp:${next}`, stateful: true, body: { state: next }, method: "PUT" }, (r) => remoteMcpSwitched(r.data))}>
+        {`Turn remote MCP ${next}`}</button>
       {region}
     </div>
   );
@@ -465,14 +513,14 @@ export function RecoveryConfirm({ reason, busy, onConfirm, onCancel }: { reason:
   const text = useRef<HTMLParagraphElement>(null);
   useEffect(() => { text.current?.focus(); }, []);
   return <div role="group" aria-label="Confirm the start of recovery" id="recovery-confirm">
-    <p id="recovery-confirm-text" tabIndex={-1} ref={text}>Recovery makes the system read-only for every person. The system refuses each write until you end recovery. Every page shows your reason: {reason}</p>
+    <p id="recovery-confirm-text" tabIndex={-1} ref={text}>Recovery makes the system read-only for every person. The system refuses each write until you end recovery. {OPEN_DURING_WINDOW} Every page shows your reason: {reason}</p>
     <button aria-describedby="recovery-confirm-text" disabled={busy} onClick={onConfirm}>Confirm: start recovery</button>{" "}
     <button disabled={busy} onClick={onCancel}>Cancel</button>
   </div>;
 }
 
 /** S starts or ends recovery (spec section 13 "Recovery in progress", DEC-126): while it runs every write is refused and every
- *  page shows the read-only banner with the reason given here. Ending it is the one write that still works. Starting it has a
+ *  page shows the read-only banner with the reason given here. S can still end it and do what OPEN_DURING_WINDOW says. Starting it has a
  *  confirmation step (dist01-ev7-02). */
 export function MaintenanceControl({ active }: { active: boolean }) {
   const { run, region, busy } = useAdminForm(); const [reason, setReason] = useState(""); const [asking, setAsking] = useState(false);
@@ -528,6 +576,10 @@ async function base64Of(f: File): Promise<string> {
   return btoa(s);
 }
 
+/** The loss report of an import in words (REQ-EXP-04; T-ENT01-07): each type of record that it did not restore, with the count. An archive
+ *  of 1.0.0 has none. */
+export const notRestored = (list?: Array<{ type: string; count: number }>) =>
+  list?.length ? ` Not restored: ${list.map((x) => `${x.type.replaceAll("_", " ")} (${x.count})`).join(", ")}.` : "";
 /** S's trusted recovery import of one project archive into its own project (T-PORT01-03; REQ-EXP-04, AC-23): the zip exactly as
  *  the project archive downloads, the origin when this installation did not record the export, and an identity map, one
  *  "archive-actor-id email" pair per line. The server checks everything again and stores what the archive asserts as claims. */
@@ -555,7 +607,7 @@ export function RecoveryImportForm({ projects, users }: { projects: Array<{ proj
       // copy of the archive (review L-5).
       const body = { projectId, archive, identityMap, origin: origin.trim() || null };
       await run({ url: "/api/v1/admin/recovery-imports", key: "recovery-import", body },
-        `Archive imported into ${name} as claims only; they grant no permission, role, approval or verdict.`);
+        (r) => `Archive imported into ${name} as claims only; they grant no permission, role, approval or verdict.${notRestored(r.data?.not_restored)}`);
     });
   };
   return (
@@ -678,9 +730,9 @@ export function AdmissionEnd({ userId, email }: { userId: string; email: string 
   return (
     <details><summary>End admission of {email}</summary>
       <p>Ending the admission takes {email} out of the organization at once. The end stops their memberships. It revokes their override
-        right, if they have one. It revokes their paired workstations. It revokes their paired CLI and MCP credentials. It stops their
-        waiting AI requests. It removes their own AI keys. Their past actions stay as they are. They see the waiting statement at their
-        next sign-in. Only you can admit them again.</p>
+        right, if they have one. It revokes their paired workstations. It revokes their paired CLI and MCP credentials. It ends their unused
+        pairing codes and their direction tokens. It stops their waiting AI requests. It removes their own AI keys. Their past actions stay
+        as they are. They see the waiting statement at their next sign-in. Only you can admit them again.</p>
       <label>Reason <input value={reason} maxLength={1000} onChange={(e) => setReason(e.target.value)} /></label>{" "}
       <label><input type="checkbox" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} /> I understand what ends with it</label>{" "}
       <button disabled={busy || !confirmed || !reason.trim()} onClick={() => void run({ url: `/api/v1/admin/users/${userId}/admission`, key: `admission-end:${userId}`, stateful: true, body: { reason }, method: "DELETE" },

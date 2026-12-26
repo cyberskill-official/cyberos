@@ -15,6 +15,7 @@ import { TeamLabel } from "@/ui/TeamLabel";
 import { FirstRun, type FirstRunProject, type SetupView } from "@/ui/FirstRun";
 import { NoticeSetting } from "@/ui/NoticeSetting";
 import { HELP_PART_WORDS, helpShows, listWords } from "@/ui/help";
+import { ADMIT_YOURSELF } from "@/ui/notAdmitted";
 import { PRIMARY } from "@/ui/primary";
 
 type Resume = { projects: Array<Omit<FirstRunProject, "recent"> & { is_approver: boolean; waiting: Item[]; in_progress?: Item[]; recent: Array<{ operation: string; at: string; href?: string }> }>; admission: Item[] };
@@ -74,7 +75,9 @@ export default async function Home({ searchParams }: { searchParams?: Promise<{ 
   if (notAdmitted) return (<>{frame}
     <main>
       <h1>My work</h1>
-      <p data-purpose role="status">Your account waits for admission by the organization owner. Nothing else is needed from you; your work appears here once you are admitted.{helpSays}</p>
+      {/* the owner whose admission ended waits for nobody else: the Organization screen stays open to them (REQ-J01-07 (2)) */}
+      <p data-purpose role="status">Your account waits for admission by the organization owner{isS === true
+        ? <>, and you are the organization owner. {ADMIT_YOURSELF}</> : null}. Nothing else is needed from you; your work appears here once you are admitted.{helpSays}</p>
     </main></>
   );
   // My work (REQ-J01-06, T-UX01-04): every item of the home view in three groups, one sentence each (composed in @/ui/steps from the

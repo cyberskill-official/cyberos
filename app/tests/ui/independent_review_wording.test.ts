@@ -24,7 +24,7 @@ const problems = (html: string) => wordingProblems({ headings: [], buttons: [], 
 
 describe("independent review digests (AC-70)", () => {
   it("the list: the report's SHA-256 and a different subject only in detail, the full report digest kept (AC-81)", () => {
-    const html = renderToStaticMarkup(createElement(IndependentReviewList, { reviews: [review(SUBJECT), review(OTHER)] as never, subjectSha: SUBJECT }));
+    const html = renderToStaticMarkup(createElement(IndependentReviewList, { reviews: [review(SUBJECT), review(OTHER)] as never, subjectSha: SUBJECT, decided: false }));
     expect(html).toContain(`<code>${REPORT}</code>`);
     expect(problems(html)).toEqual([]);
     // e2ebase-review-lows items 3 and 4: the report's digest is a "report fingerprint", as in the form; no details sits in a small
@@ -34,7 +34,7 @@ describe("independent review digests (AC-70)", () => {
     expect(html).toContain(", on a different subject)</small> <details");
   });
   it("the form: the record button names the subject as a shown value", () => {
-    const html = renderToStaticMarkup(createElement(IndependentReviewForm, { projectId: "p", kind: "revision", subjectId: "s", subjectSha: SUBJECT, reviews: [], canRecord: true }));
+    const html = renderToStaticMarkup(createElement(IndependentReviewForm, { projectId: "p", kind: "revision", subjectId: "s", subjectSha: SUBJECT, reviews: [], canRecord: true, teamCase: "one", fullSeparation: false, decided: false, otherNeeded: false }));
     expect(html).toMatch(new RegExp(`<button[^>]*${SHOWN_VALUE_ATTR}="subject to review"[^>]*>Record the independent review of aaaaaaaaaaaa…`));
     expect(problems(html)).toEqual([]);
   });

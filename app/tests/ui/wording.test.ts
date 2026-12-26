@@ -59,6 +59,17 @@ function staticText(n: ts.Node): string {
   if (ts.isJsxElement(n)) n.children.forEach(visit); else ts.forEachChild(n, visit);   // an element's children, never its attributes
   return parts.join(" ").replace(/\s+/g, " ").trim();
 }
+/** Each name that a button can show: a choice between two texts gives one name for each side, and each side is read alone. */
+function buttonNames(n: ts.JsxElement): string[] {
+  const choices: ts.ConditionalExpression[] = [];
+  const find = (x: ts.Node) => { if (ts.isConditionalExpression(x)) choices.push(x); else ts.forEachChild(x, find); };
+  n.children.forEach(find);
+  if (choices.length === 0) return [staticText(n)];
+  const sides = (e: ts.Expression): string[] => ts.isParenthesizedExpression(e) ? sides(e.expression) : ts.isConditionalExpression(e) ? [...sides(e.whenTrue), ...sides(e.whenFalse)]
+    : [ts.isStringLiteral(e) || ts.isNoSubstitutionTemplateLiteral(e) ? e.text : ts.isTemplateExpression(e) ? templateText(e) : computed(e) ? "value" : staticText(e)];
+  const others = n.children.filter((c) => !choices.some((x) => x.pos >= c.pos && x.end <= c.end)).map((c) => (ts.isJsxText(c) ? c.text : ts.isJsxExpression(c) ? "value" : staticText(c))).join(" ");
+  return choices.flatMap(sides).map((s) => `${others} ${s}`.replace(/\s+/g, " ").trim());
+}
 const attr = (el: ts.JsxOpeningLikeElement, name: string) => {
   const a = el.attributes.properties.find((p) => ts.isJsxAttribute(p) && p.name.getText() === name) as ts.JsxAttribute | undefined;
   if (!a?.initializer) return null;
@@ -88,8 +99,8 @@ function sourceFindings(file: string, text: string): string[] {
     if (el && tag && /^h[1-6]$/.test(tag) && ts.isJsxElement(n)) { const h = staticText(n); if (h) add(n, wordingProblems({ headings: [h], buttons: [], text: "" })); }
     else if (el && tag && /Panel$|^OverrideList$/.test(tag)) { const t = attr(el, "title"); if (t) add(n, wordingProblems({ headings: [t], buttons: [], text: "" })); }
     else if (el && tag === "button") {
-      const b = (ts.isJsxElement(n) ? staticText(n) : "") || attr(el, "aria-label");   // the visible name first, as the page check reads it
-      if (b) add(n, wordingProblems({ headings: [], buttons: [b], text: "" }));
+      const shown = ts.isJsxElement(n) ? buttonNames(n).filter(Boolean) : []; const label = attr(el, "aria-label");   // the visible name first, as the page check reads it
+      for (const b of shown.length ? shown : label ? [label] : []) add(n, wordingProblems({ headings: [], buttons: [b], text: "" }));
     }
     // prose: JSX text, and literals with a space that are not an object key, a module specifier, a log line or a database
     // column list (console.*, .select(), .rpc(), new Error(): never on a screen)
@@ -197,6 +208,15 @@ describe("wording rules self-test (seeded)", () => {
     // not on the screen: a compared value, a property, an attribute; and a name with a computed fallback is one word
     expect(found(`<p>{kind === "digest" ? "closed" : label("digest")}</p><input name={"digest"} /><details open={x}>digest</details>`)).toEqual([]);
     expect(found(`<button>Enable {NAMES[x] ?? x}</button><button>Enable {x ?? "it"}</button>`)).toEqual([]);
+  });
+});
+
+describe("a button with a choice of names (AC-70)", () => {
+  it("each name of the choice is read alone", () => {
+    const names = (src: string) => sourceFindings(join(SRC, "x.tsx"), `const a = ${src};`).map((x) => x.replace(/^x\.tsx:\d+: /, ""));
+    expect(names(`<button>{a ? "Get the text again" : "Send"}</button>`)).toEqual(['button named by one word: "Send"']);
+    expect(names(`<button>{a ? "Save" : b === "x" ? "Declare" : "Revoke"}</button>`)).toEqual(['button named by one word: "Declare"', 'button named by one word: "Revoke"']);
+    expect(names(`<button>{a ? "Pause" : "Start"} the fetch</button>`)).toEqual([]);
   });
 });
 

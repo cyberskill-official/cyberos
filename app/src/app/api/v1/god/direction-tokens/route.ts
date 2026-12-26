@@ -6,8 +6,8 @@
 // but an admitted person, a service identity included; 404 with no reason for an unknown or retired identity, and for an admitted
 // person who neither answers for the identity nor is S, the same answer, so it does not disclose that the identity exists (ADR-016
 // point 3; v0.26.3, DEC-370); 422 `identity_unattended` for an identity marked unattended, and 422 for a session id that is not 1
-// to 200 plain characters or an expiry in the past. Its refusals are never set aside by a GOD act (revision v0.26.7, DEC-399): the
-// god: codes are god.ts's, and before v0.26.7 the first answered `core:not_admitted`.
+// to 200 plain characters or an expiry in the past. No GOD act sets its refusals aside, except
+// the two that the next paragraph names. The god: codes are god.ts's; before v0.26.7 the first answered `core:not_admitted`.
 // {godAct?}: a used GOD act of operation create_direction_token, on the caller as its subject, with this expiry (revision v0.30, R7;
 // spec REQ-GOD-11). It sets aside `channel:approval_needs_session` for a bearer and `direction_expiry_too_far` for an expiry past
 // 90 days, each when the act names it. Only a request that names it passes a bearer here (_lib.ts).

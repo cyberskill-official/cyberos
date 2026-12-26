@@ -3,6 +3,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { DomainError, fromPostgres } from "./errors";
 import { REQUEST_KEY_REFUSALS } from "./keys";
+import { CONTEXT_REF_TYPES, inSet, type RefType, type RouteClass } from "./valueSets";
 import { ADAPTER_NAMES, adapterOf, cloudEndpointIssue } from "./providers/registry";
 
 async function call<T>(db: SupabaseClient, fn: string, args: Record<string, unknown>): Promise<T> {
@@ -10,9 +11,9 @@ async function call<T>(db: SupabaseClient, fn: string, args: Record<string, unkn
   if (error) throw fromPostgres(error);
   return data as T;
 }
-export type RefType = "draft" | "object";
+export type { RefType };
 export function requireRefType(v: unknown): RefType {
-  if (v !== "draft" && v !== "object") throw new DomainError("UNPROCESSABLE", "refType must be draft or object");
+  if (!inSet(CONTEXT_REF_TYPES, v)) throw new DomainError("UNPROCESSABLE", `refType must be ${CONTEXT_REF_TYPES.join(" or ")}`);
   return v;
 }
 
@@ -45,8 +46,11 @@ export type InferenceRefusalCode = (typeof INFERENCE_REFUSAL_CODES)[RefusalReaso
 /** The shared AI budget of the period, as an inference answer gives it. `runner_usd` is all runners' spending of the period
  *  (migration runners, REQ-RUN-04). It is absent from a response stored before that migration. */
 export type InferenceAllowance = { cap_usd: string; reset_period: string; period: string; reserved_usd: string; settled_usd: string; runner_usd?: string };
+/** The status of the answer to a request. `queued`: the job waits. `refused`: a check refused the request. `ended`: the request was
+ *  created, and its job ended as refused in the same call, with the reason (REQ-AI-13; 0264). For example, a GOD act set the pause aside. */
+export const INFERENCE_ANSWERS = ["queued", "refused", "ended"] as const;
 export type InferenceRequestResult = {
-  status: "queued" | "refused"; reason: InferenceRefusalCode | null; job_id: string;
+  status: (typeof INFERENCE_ANSWERS)[number]; reason: InferenceRefusalCode | null; job_id: string;
   request: Record<string, unknown>; request_sha256: string;
   allowance: InferenceAllowance;
   /** The pause reason in force when a sdd:ai_paused refusal was made, else null (0109); absent from a response logged before 0109. */
@@ -88,7 +92,7 @@ export const cancelJob = (db: SupabaseClient, jobId: string, actorId: string, re
 /** The installation's profile catalog for S (0095; REQ-DIST-08, REQ-AI-01): the D-022 conditions text and each profile's state. */
 export type ProfileCatalog = {
   conditions: string; conditions_sha256: string;
-  profiles: Array<{ profile_id: string; name: string; runtime: string; route_class: "local" | "cloud"; model_id: string; paid: boolean; enabled: boolean;
+  profiles: Array<{ profile_id: string; name: string; runtime: string; route_class: RouteClass; model_id: string; paid: boolean; enabled: boolean;
     last_enabled: { at: string; by: string; conditions_sha256: string } | null }>;
 };
 /** S enables or disables one profile. An enable carries the SHA-256 of the D-022 conditions text S confirmed (profile_catalog_view);

@@ -8,9 +8,13 @@ import { parseArgs } from "../installer/cli.mjs";
 import { parseKeysArgs } from "../installer/keys.mjs";
 import { parseNoticesArgs } from "../installer/notices.mjs";
 import { parseEntitlementArgs } from "../installer/entitlement.mjs";
+import { parseScanArgs } from "../installer/god-secret-scan.mjs";
 import { FIELDS } from "../installer/config.mjs";
+import { RELEASE_VARIABLE } from "../installer/deploy.mjs";
 import { NODE_MAJOR_MIN, TOOLS } from "../installer/preflight.mjs";
 import { configuredKeks } from "@/domain/keys";
+import { ATTESTATION_NEVER_SET_ASIDE, GOD_NEVER_SET_ASIDE } from "@/domain/god";
+import { RETAIN_DAILY, RETAIN_HALF_HOURLY } from "@/domain/export";
 
 const APP = join(__dirname, "..");
 const guide = readFileSync(join(APP, "..", "docs", "guide", "operator.md"), "utf8");
@@ -22,7 +26,7 @@ const keysSrc = readFileSync(join(APP, "installer", "keys.mjs"), "utf8");
 // the mail verification (installer/notices.mjs, T-DAY01-06): `notices verify --to …`, read from its parser
 const noticesSrc = readFileSync(join(APP, "installer", "notices.mjs"), "utf8");
 // the entitlement commands (installer/entitlement.mjs, T-ENT01-02): `entitlement FILE` and `entitlement id`, read by its parser
-const MODES = [...Object.keys(MODE_OPTIONS), "keys", "notices", "entitlement"];
+const MODES = [...Object.keys(MODE_OPTIONS), "keys", "notices", "entitlement", "god-secret-scan"];
 const OPTION_KEYS = Object.fromEntries([...(/const OPTIONS = \{([\s\S]*?)\};/.exec(cli)![1]).matchAll(/"(--[a-z0-9-]+)": "(\w+)"/g)].map((m) => [m[1], m[2]]));
 const OPTIONS = [...new Set([...Object.keys(OPTION_KEYS), ...[...keysSrc.matchAll(/"(--[a-z]+)": "\w+"/g)].map((m) => m[1]),
   ...[...noticesSrc.matchAll(/"(--[a-z]+)": "\w+"/g)].map((m) => m[1])])];
@@ -55,14 +59,14 @@ describe("the operator guide names what exists (REQ-DIST-13)", () => {
       // the guide's placeholders, given sample values of their kind
       const filled = l.replaceAll("YEAR.MONTH.BUILD", "2027.1.1").replace(/\bHEX\b/, "0".repeat(64));
       const argv = [...filled.slice(filled.indexOf("installer/cli.mjs") + "installer/cli.mjs".length).matchAll(/"([^"]*)"|(\S+)/g)].map((m) => m[1] ?? m[2]);
-      expect(argv[0] === "keys" ? parseKeysArgs(argv) : argv[0] === "notices" ? parseNoticesArgs(argv) : argv[0] === "entitlement" ? parseEntitlementArgs(argv) : parseArgs(argv), l).not.toBeNull();
+      expect(argv[0] === "keys" ? parseKeysArgs(argv) : argv[0] === "notices" ? parseNoticesArgs(argv) : argv[0] === "entitlement" ? parseEntitlementArgs(argv) : argv[0] === "god-secret-scan" ? parseScanArgs(argv) : parseArgs(argv), l).not.toBeNull();
     }
   });
   it("the tool versions, the Node.js minimum, the default report names and the job schedule are the code's", () => {
     for (const t of TOOLS) expect(guide).toContain(`version ${t.version} (\`${t.name} --version\`)`);
     expect(guide).toContain(`Node.js ${NODE_MAJOR_MIN} or later`);
     expect(cli).toContain("`${opts.mode}-report.json`");   // the default report name, per mode
-    for (const m of MODES.filter((x) => x !== "diagnostics" && x !== "keys" && x !== "notices" && x !== "entitlement")) expect(guide).toContain(`\`${m}-report.json\``);
+    for (const m of MODES.filter((x) => x !== "diagnostics" && x !== "keys" && x !== "notices" && x !== "entitlement" && x !== "god-secret-scan")) expect(guide).toContain(`\`${m}-report.json\``);
     const crons = (JSON.parse(readFileSync(join(APP, "vercel.json"), "utf8")) as { crons: { path: string; schedule: string }[] }).crons;
     expect(crons.find((c) => c.path === "/api/v1/cron/export")?.schedule).toBe("*/30 * * * *");
     expect(crons.find((c) => c.path === "/api/v1/ops/health-check")?.schedule).toBe("*/15 * * * *");
@@ -73,7 +77,7 @@ describe("the operator guide names what exists (REQ-DIST-13)", () => {
     expect(guide).toMatch(/every 15 minutes/);
   });
   it("every setting it names is a configuration value or a hosting variable, and every configuration value is in it", () => {
-    const known = new Set([...FIELDS.map((f) => f.name), ...ENV, ...REFUSED, ...VERCEL_ADDED]);
+    const known = new Set([...FIELDS.map((f) => f.name), ...ENV, ...REFUSED, ...VERCEL_ADDED, RELEASE_VARIABLE]);
     // the key-encryption keys are a family, V<n> for each version (installer/config.mjs KEK_VERSION, T-KEYS01-01)
     expect([...new Set(backticked)].filter((n) => !known.has(n) && !/^PROVIDER_KEY_ENCRYPTION_KEY_V[1-9][0-9]*$/.test(n))).toEqual([]);
     expect(FIELDS.map((f) => f.name).filter((n) => !backticked.includes(n))).toEqual([]);
@@ -477,8 +481,7 @@ describe("the guides' GOD parts name what exists (T-GOD02-08)", () => {
     for (const s of ["The application does not refuse this write", "The credential is refused at its next request",
       "A restore from a backup that was made before the revocation undoes it",
       "Then the credential is valid again until someone revokes it again or it expires",
-      // T-CH01-02 changes this sentence when it adds the screens (review round 2 of 603b1f2f1, N1)
-      "As the organization owner, you can also revoke it yourself. The screens for this do not exist yet."])
+      "As the organization owner, you can also revoke it yourself. The person does this on Connected devices (`/connect`). The organization owner does it on the Organization screen, People tab, \"Paired credentials\"."])
       expect(r, s).toContain(s);
   });
 
@@ -497,6 +500,88 @@ describe("the guides' GOD parts name what exists (T-GOD02-08)", () => {
     for (const p of paragraphs) {
       expect(p.trim(), p.slice(0, 40)).toMatch(/[.)]$/);
       expect(p, p.slice(0, 40)).not.toMatch(/[\u2013\u2014\u2018\u2019\u201c\u201d\u2026\u00a0]/);
+    }
+  });
+});
+
+describe("the lock-out recovery, the restore after an override act, and developer mode (T-GOD03-09; REQ-GOD-01, REQ-GOD-04, REQ-DIST-14; baseline R-78)", () => {
+  const read = (...p: string[]) => readFileSync(join(APP, ...p), "utf8");
+  const part = (g: string, title: string) => { const i = g.indexOf(title); expect(i, title).toBeGreaterThan(-1); const n = g.indexOf("\n## ", i + 1); return g.slice(i, n < 0 ? undefined : n); };
+  const s16 = part(guide, "## 16. After an override act: the lock-out recovery and the restore");
+  const dev = part(read("..", "docs", "guide", "org-admin.md"), "## The override right is developer mode (T-GOD03-09)");
+  const snapshot = read("supabase", "schema.snapshot.sql");
+  const body = (name: string) => { const m = new RegExp(`CREATE OR REPLACE FUNCTION public\\.${name}\\([\\s\\S]*?\\$function\\$;`).exec(snapshot); expect(m, name).not.toBeNull(); return m![0]; };
+
+  it("each screen name and control that the two sections quote is in the screens", () => {
+    const screens = [read("src", "app", "admin", "AdminActions.tsx"), read("src", "app", "admin", "page.tsx"), read("src", "app", "god", "page.tsx"), read("src", "ui", "Shell.tsx"), read("src", "ui", "DirectionTokens.tsx")].join("\n").replaceAll("&apos;", "'");
+    const headings = [guide, read("..", "docs", "guide", "org-admin.md")].join("\n");
+    const quoted = [...`${s16}\n${dev}`.matchAll(/"([^"\n]+)"/g)].map((m) => m[1]);
+    expect(quoted).toEqual(expect.arrayContaining(["Recovery mode", "Start recovery (read-only)", "Export the override record", "End admission of ...", "Retire ...", "Revoke override right", "Revoke the override right of ...", "Admit this person again", "Grant override right"]));
+    for (const q of quoted) {
+      if (q === "developer mode") continue;   // the name of the idea, not of a control
+      const parts = q.split("...").map((x) => x.trim()).filter(Boolean);
+      const isHeading = new RegExp(`(^## |\\*\\*)${q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`, "m").test(headings);
+      expect(isHeading || parts.every((x) => screens.includes(x)), q).toBe(true);
+    }
+    expect(read("src", "app", "god", "page.tsx")).toContain("Export the override record");
+  });
+  it("the sections of the guide that the two sections point to are there", () => {
+    for (const [n, title] of [["5", "Install"], ["7", "Recover: export, restore, drill"], ["8", "Support diagnostics"], ["16", "After an override act"]]) expect(guide).toContain(`## ${n}. ${title}`);
+    for (const t of ["**When no owner can sign in (owner recovery).**", "**After a failed upgrade.**", "**Drill.**", "**Restore**"]) expect(guide, t).toContain(t);
+    expect(dev).toContain("operator guide, section 16"); expect(read("..", "sdd", "plan", "ops", "runbook.md")).toContain("`recover-owner`; `docs/guide/operator.md`, section 16");
+  });
+  it("the lock-out recovery is what the command and the database do", () => {
+    expect(s16).toContain("Run `recover-owner` with that address"); expect(MODES).toContain("recover-owner");
+    // the owner's own address is refused only while the owner is admitted and signs in with the recorded address
+    expect(s16).toContain("the command refuses it only while that owner is still admitted and their address in the records is the address that they sign in with");
+    expect(body("start_owner_recovery")).toMatch(/a\.effective_to is null and u\.admitted_at is not null\s+and lower\(btrim\(u\.email\)\) = coalesce\(lower\(btrim\(au\.email\)\)/);
+    // the maintenance window: ended by the command, and named by the report; no window starts while the recovery is pending
+    expect(s16).toContain("The command also ends an open maintenance window, and the report names the window.");
+    expect(cli).toContain("select public.end_maintenance_for_owner_recovery($1, $2) as r"); expect(cli).toContain("maintenance_window_ended:");
+    expect(s16).toContain("Nobody can start recovery mode while the recovery is pending, also not by an override act.");
+    expect(body("set_maintenance")).toMatch(/if not found and exists \(select 1 from owner_recovery_pending\(\)\) then\s+raise exception 'ERR_CONFLICT: \[god:recovery_cancel_not_owner\]/);
+    // no act cancels it, nor does an owner by a GOD act
+    expect(s16).toContain("No override act cancels, changes or deletes the pending recovery, and a person who got the owner's role by an override act cannot cancel it.");
+    expect(body("cancel_owner_recovery")).toContain("if not is_org_admin(p_actor) or owner_role_by_god_act() then"); expect(body("installation_settings_recovery_fixed")).toContain("god:recovery_cancel_not_owner");
+    // an owner whose own holding, admission or recorded address changed keeps the owner's acts: who is S asks for none of them, and the
+    // owner grants the right to themselves again (tests/ui/organization_screen.test.ts does it on the screen)
+    for (const t of ["**The owner's admission ended.**", "**The owner's override right ended.**", "**The owner's address in the records changed.**", "**Recovery mode is on.** It stops most writes (section 7)."]) expect(s16, t).toContain(t);
+    expect(body("is_org_admin")).not.toMatch(/god_revoked_at|god_owner_row_holds|admitted_at|email/);
+    // the two guides say the same: only the loss of the role is a lock-out, and the admission comes before the right
+    expect(s16).toContain("When the admission also ended, the owner does that step first.");
+    const locked = dev.split("\n").find((l) => l.includes("**You can be locked out.**"))!;
+    expect(locked).toContain("**You can be locked out.** An override act can give your role to another person or to an agent.");
+    expect(locked).toContain('When an act ends only your admission or your override right, you still have that screen, and you need no recovery. On your own row of the People tab, press "Admit this person again" first, and then "Grant override right".');
+    expect(s16).not.toContain("hands it back"); expect(s16).toContain("(`current-owner`)");
+    expect(body("move_org_admin")).toContain("insert into org_admins (user_id, created_by) values (p_to, p_actor);");
+    // it ends each other holding, and nothing else
+    expect(s16).toContain("the override right of each other holder has ended. Nothing else ends");
+    expect(body("move_org_admin")).toContain("update god_holders set effective_to = now(), revoked_by = p_to where effective_to is null and user_id <> p_to");
+  });
+  it("the restore: what the store keeps, and what the restored database holds again", () => {
+    // the deleted rows are read from the export's own files: each table has one (export.ts), these three included
+    for (const t of ["request_log", "god_acts", "god_direction_tokens"]) expect(s16, t).toContain(`\`tables/${t}.ndjson\``);
+    expect(read("src", "domain", "export.ts")).toContain("`tables/${t.name}.ndjson`");
+    expect(s16).toContain("Choose the newest complete export whose `snapshot_at` is before the act.");
+    expect(s16).toContain(`the newest ${RETAIN_HALF_HOURLY} exports, which is about one day, and one export of each day for ${RETAIN_DAILY} days`);
+    for (const s of ["it loses each change that people made after the export", "The restored database does not hold the entries that came after the export", "can hold the override right again", "a credential that somebody revoked after the export is valid again"]) expect(s16, s).toContain(s);
+  });
+  it("developer mode: what stays outside an override act, and each risk with its way back", () => {
+    for (const s of ["An override act cannot change or delete an entry of the override record.", "No act skips the statement of the risks and its approval.", "it does not cancel a pending owner recovery", "it does not send an improvement note", "it does not make a workstation confirmation valid for more than 30 days", "An act with a secret value in its inputs is refused."]) expect(dev, s).toContain(s);
+    expect(ATTESTATION_NEVER_SET_ASIDE).toHaveProperty(["sdd:attestation_too_long"]);
+    for (const c of ["god:god_record_append_only", "god:statement_not_approved", "god:recovery_cancel_not_owner", "god:secret_in_input"]) expect(GOD_NEVER_SET_ASIDE).toContain(c);
+    for (const s of ["**You can be locked out.**", "**A part of the audit trail can go.**", "**Records can break.**", "**A restore loses data.**", "**An agent can act when nobody is present.**", "**A holder can act for you.**"]) expect(dev, s).toContain(s);
+    // the kinds of row that are the audit trail outside the override record
+    expect(body("god_audit_trail_kinds")).toMatch(/god_acts[\s\S]*god_direction_tokens[\s\S]*request_log/);
+    for (const t of [dev, s16]) expect(t).toContain("An override act can delete other override acts, direction tokens and entries of the request log, or replace or empty a value in them.");
+    // a change has the same warning since 0249, and the old value is gone
+    expect(dev).toContain("A warning in strong text means that the act can lock you out, can delete a part of the audit trail, or can replace or empty a value in it.");
+    expect(s16).toContain("the deleted rows and the old values are gone");
+  });
+  it("one line for each paragraph, and plain keyboard characters", () => {
+    for (const t of [dev, s16]) {
+      expect(t).not.toMatch(/[\u2013\u2014\u2018\u2019\u201c\u201d\u2026\u00a0]/);
+      for (const l of t.split("\n").filter((x) => x.trim() && !x.startsWith("#"))) expect(l, l.slice(0, 60)).toMatch(/[.:]\**$/);
     }
   });
 });

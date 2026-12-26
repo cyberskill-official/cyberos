@@ -6,7 +6,8 @@
 // its next request is refused. The keychain modules give the credential on standard input only. Security-sensitive (key handling
 // and sign-in): reviewed at high effort.
 import { describe, it, expect, beforeAll, vi } from "vitest";
-import { mkdtempSync, readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readFileSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
@@ -107,7 +108,7 @@ describe("cyberos tools and cyberos call (REQ-CH-02, REQ-CH-05)", () => {
     await login({ installation: ORIGIN, keychain, fetchImpl: installationFetch, open: browserOf(U.demo).open, say: () => undefined, settingsFile: file });
     const api = await apiClient({ keychain, settings: readSettings(file), fetchImpl: installationFetch });
     const writes = MODULES.flatMap((m) => m.tools ?? []).filter((t) => t.kind === "write");
-    expect(writes.map((t) => t.name).sort()).toEqual(["finding_add", "finding_resolve", "god_act_cancel", "progress_report", "revision_ready"]);
+    expect(writes.map((t) => t.name).sort()).toEqual(["finding_add", "finding_resolve", "god_act_cancel", "note_edit", "note_write", "progress_report", "revision_ready"]);
     for (const tool of writes) {
       expect(ROUTE_PATTERNS, tool.name).toContain(`${tool.method} ${tool.route}`);
       // a value of each field's shape; the request id differs between the two calls, so neither is a replay of the other
@@ -242,6 +243,37 @@ describe("the CLI's own guards (review round 1)", () => {
     await login({ installation: ORIGIN, device: "second", keychain, fetchImpl: installationFetch, open: browserOf(U.demo).open, say: (l) => out.push(l), settingsFile: file });
     expect(out.join("\n")).toMatch(/The earlier credential of this device \(https:\/\/cyberos\.example\.test\) is revoked/);
     expect((await installationFetch(`${ORIGIN}/api/v1/me/turn`, { headers: { authorization: `Bearer ${first}` } })).status).toBe(401);
+  });
+  it("a login to another installation says, before the browser opens, that the credential of the first one ends (T-CH01-06, audit CH-8)", async () => {
+    const other = "https://second.example.test", keychain = memoryKeychain(), file = settingsFile();
+    keychain.items.set(other, "x"); writeSettings({ installation: other, credentialId: randomUUID(), device: "d" }, file);
+    const steps: string[] = [];
+    const browser = browserOf(U.demo);
+    // the second installation gives no answer here, so only the words before the approval are read
+    await login({ installation: ORIGIN, device: "two installations", keychain, fetchImpl: async (u, init) => { if (String(u).startsWith(other)) throw new Error("down"); return installationFetch(u, init); },
+      open: (u) => { steps.push("browser"); browser.open(u); }, say: (l) => steps.push(l), settingsFile: file }).catch(() => undefined);
+    const said = steps.findIndex((s) => s.includes(`after you approve this pairing, the credential for ${other} is revoked. To keep it, do not approve, and stop this command.`));
+    expect(said).toBeGreaterThanOrEqual(0); expect(said).toBeLessThan(steps.indexOf("browser"));
+    // the same installation again, and a first login, say nothing about it
+    for (const settings of [{}, { installation: ORIGIN, credentialId: randomUUID(), device: "d" }]) {
+      const f = settingsFile(), out: string[] = []; writeSettings(settings, f);
+      await login({ installation: ORIGIN, device: "one installation", keychain: memoryKeychain(), fetchImpl: installationFetch, open: browserOf(U.demo).open, say: (l) => out.push(l), settingsFile: f }).catch(() => undefined);
+      expect(out.join("\n")).not.toContain("one installation at a time");
+    }
+    const usage: string[] = []; await main([], { stderr: { write: (x) => usage.push(x) } });
+    expect(usage.join("")).toMatch(/holds one\s+installation at a time/);
+  });
+  it("the program runs when it is started through a link, as npm install --global starts it (T-CH01-06, audit CH-2)", () => {
+    const cli = join(__dirname, "../../cli/cyberos.mjs"), link = join(mkdtempSync(join(tmpdir(), "cyberos-link-")), "cyberos");
+    symlinkSync(cli, link);
+    for (const program of [cli, link]) {
+      let r: { status?: number; stderr?: string } = { status: 0 };
+      try { execFileSync(process.execPath, [program], { encoding: "utf8", stdio: "pipe" }); } catch (e) { r = e as typeof r; }
+      expect(r.status, program).toBe(2); expect(r.stderr, program).toMatch(/^Usage:/);
+    }
+    // the package that the release holds names the program and needs no other package
+    const pkg = JSON.parse(readFileSync(join(__dirname, "../../cli/package.json"), "utf8"));
+    expect([pkg.bin, pkg.dependencies ?? {}]).toEqual([{ cyberos: expect.stringMatching(/^(\.\/)?cyberos\.mjs$/) }, {}]);
   });
   it("a second login under another device label that fails keeps the first credential valid", async () => {
     const keychain = memoryKeychain(), file = settingsFile();

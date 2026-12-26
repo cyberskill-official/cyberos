@@ -34,7 +34,7 @@
 // not answer. A failure makes /api/v1/health answer 503, so the release check of the runbook (section 0 step 2) and the uptime
 // monitor see it, and the scheduled health check sends its alert.
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { supabaseOrigin } from "@/config/installation";
+import { supabaseAnonKey, supabaseOrigin } from "@/config/installation";
 import { schedulerSecretState, type Alert } from "./alerts";
 import { SCHEMA_MIGRATION } from "@/domain/export";
 import { runWithHash } from "@/db/requestHash";
@@ -120,18 +120,35 @@ export function probeChecks(client: () => SupabaseClient, env: Record<string, st
     },
     auth: async () => {
       const base = supabaseOrigin(env);   // the one read of it (pr361-review-lows L5): a missing or malformed value fails the check
-      const r = await fetch(new URL("/auth/v1/.well-known/jwks.json", base), { headers: { apikey: env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "" }, signal: AbortSignal.timeout(timeoutMs) });
+      const r = await fetch(new URL("/auth/v1/.well-known/jwks.json", base), { headers: { apikey: supabaseAnonKey(env) }, signal: AbortSignal.timeout(timeoutMs) });
       if (!r.ok) throw new Error(`JWKS answered ${r.status}`);
     },
   };
 }
 
-async function within(fn: () => Promise<void | "skip">, ms: number): Promise<CheckState | "skip"> {
+/** `fn`'s answer, or an error after `ms`. */
+async function inTime<T>(fn: () => PromiseLike<T>, ms: number): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
+  try { return await Promise.race([fn(), new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error(`timed out after ${ms} ms`)), ms); })]); }
+  finally { clearTimeout(timer); }
+}
+const within = async (fn: () => Promise<void | "skip">, ms: number): Promise<CheckState | "skip"> => (await inTime(fn, ms)) === "skip" ? "skip" : "ok";
+
+/** The alert of the unattended GOD acts (REQ-GOD-09; ADR-012 point 8; revision v0.44, T-GOD02-11): the count of the 30 minutes before
+ *  the quarter hour of the run, from the GOD record, which no act changes. Null when the count is zero. When the read fails or does
+ *  not answer in time, the alert says "count unknown". It names no act, no agent and no person. It needs no email, no SDD, no
+ *  person's address and no open write path, so no act stops it. */
+export async function godUnattendedAlert(client: () => SupabaseClient, now: () => Date = () => new Date(), timeoutMs = 5000): Promise<Alert | null> {
+  let count: number | null = null;
   try {
-    const r = await Promise.race([fn(), new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error(`timed out after ${ms} ms`)), ms); })]);
-    return r === "skip" ? "skip" : "ok";
-  } finally { clearTimeout(timer); }
+    const { data, error } = await inTime(() => client().rpc("ops_god_unattended", {}), timeoutMs);
+    if (error) throw new Error(error.message);
+    if (typeof data !== "number" || !Number.isInteger(data) || data < 0) throw new Error("the answer is not a count");
+    count = data;
+  } catch (e) { console.error(`god-unattended: the count was not read: ${(e as Error)?.message ?? e}`); }
+  if (count === 0) return null;
+  return { source: "god-unattended", severity: "warning", at: now().toISOString(), details: { count: count ?? "unknown" },
+    summary: `${count === null ? "count unknown: GOD acts of agents that run unattended" : `${count} GOD act${count === 1 ? "" : "s"} of agents that run unattended`}, applied in the 30 minutes before this quarter hour (operator guide, section 13)` };
 }
 
 export async function runProbe(checks: ProbeChecks, opts: { timeoutMs?: number; now?: () => Date } = {}): Promise<ProbeResult> {

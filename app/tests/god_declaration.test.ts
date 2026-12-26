@@ -12,10 +12,10 @@ import { join } from "node:path";
 import { open, seed, U, type Db } from "./db";
 import {
   GOD_ACT_STATES, GOD_ACT_TRANSITIONS, GOD_CODES, GOD_ENTRY_KINDS, GOD_HOLDER_KINDS, GOD_HOLDING_STATES,
-  GOD_CORE_CODES, GOD_NEVER_SET_ASIDE, GOD_SDD_CODES, GOD_STATUS_NEVER_CODES, GOD_TEAM_SENTENCES, GOD_UNDO_RECORDED, OVERRIDE_RULES, godCode, godRuleCodes, isGodCode, isGodCoreCode, isGodRuleCode, type GodCode,
+  ATTESTATION_NEVER_SET_ASIDE, GOD_CORE_CODES, GOD_NEVER_SET_ASIDE, GOD_SDD_CODES, GOD_STATUS_NEVER_CODES, GOD_TEAM_SENTENCES, GOD_UNDO_RECORDED, OVERRIDE_RULES, godCode, godRuleCodes, isGodCode, isGodCoreCode, isGodRuleCode, type GodCode,
   GOD_ACT_USE_WINDOW_MINUTES, GOD_DECLARED_EXCEPTIONS, GOD_JOB_ROUTES, GOD_NOT_A_RULE_CODES, GOD_OPERATIONS, GOD_OUTSIDE_OPERATIONS, GOD_RECORD_KIND_NAMES,
   GOD_ROUTE_CODES, GOD_JOB_ROUTE_KIND, GOD_ACT_PATH_FUNCTIONS, DIRECTION_TOKEN_MAX_DAYS, DIRECTION_TOKEN_STATES, GOD_CORRECTION_FIELDS,
-  GOD_KINDS_NEVER_NAMED, SERVICE_CREDENTIAL_STATES, GOD_SETTABLE_CODES, GOD_RISK_TEXT,
+  GOD_KINDS_NEVER_NAMED, SERVICE_CREDENTIAL_STATES, GOD_SETTABLE_CODES, GOD_RISK_TEXT, GOD_SEND_READS_AGAIN, GOD_UNDO_SEND_REFUSES,
 } from "@/domain/god";
 import { ENTITLEMENT_NEVER_SET_ASIDE } from "@/domain/entitlement";
 import { KEY_FUNCTIONS_WITHOUT_ACTOR } from "@/domain/keys";
@@ -125,10 +125,10 @@ describe("the declaration equals the database (AC-89 declaration part; DEC-248 c
     expect(await checkValues("god_record_holder_kind_check")).toEqual([...GOD_HOLDER_KINDS].sort());
   });
   it("the GOD refusal codes are the nine of REQ-GOD-11 (act_not_usable with revision v0.26.2), the act path's own (revision v0.26.7) and the five of revision v0.26.8 (T-GOD02-09), each with its plain sentence and who clears it", () => {
-    expect(Object.keys(GOD_CODES).sort()).toEqual(["act_not_proposed", "act_not_usable", "credential_expired", "direction_expiry_too_far", "direction_missing",
+    expect(Object.keys(GOD_CODES).sort()).toEqual(["act_not_proposed", "act_not_usable", "approver_missing", "credential_expired", "direction_expiry_too_far", "direction_missing",
       "direction_not_admitted", "god_record_append_only", "holder_not_admitted", "identity_retired", "identity_unattended",
       "not_act_party", "not_answerable_changer", "not_corrector", "not_direction_maker", "not_god_holder", "not_owner", "not_token_revoker",
-      "recovery_cancel_not_owner", "session_only", "standing_statement_missing", "statement_not_approved", "statement_not_for_person",
+      "owner_identity_unattended", "recovery_cancel_not_owner", "secret_in_input", "session_only", "standing_statement_missing", "statement_not_approved", "statement_not_for_person",
       "statement_stale", "subject_stale", "token_created_fixed"]);
     for (const [code, c] of Object.entries(GOD_CODES)) {
       expect(c.sentence, code).toMatch(/^[A-Z].*\.$/);
@@ -189,11 +189,12 @@ describe("the declaration equals the database (AC-89 declaration part; DEC-248 c
     expect(isGodCoreCode("not_god_holder")).toBe(false);
   });
   it("the codes never set aside are the act's own mechanism, the record's own, credential_expired, token_created_fixed and the cancel's code, qualified as god: codes (revision v0.29, DEC-427, DEC-429; T-GOD03-01)", () => {
-    expect([...GOD_NEVER_SET_ASIDE].sort()).toEqual(["god:act_not_proposed", "god:act_not_usable", "god:credential_expired", "god:direction_missing",
+    expect([...GOD_NEVER_SET_ASIDE].sort()).toEqual(["god:act_not_proposed", "god:act_not_usable", "god:approver_missing", "god:credential_expired", "god:direction_missing",
       "god:direction_not_admitted", "god:god_record_append_only", "god:holder_not_admitted", "god:identity_retired", "god:identity_unattended",
       "god:not_act_party", "god:not_direction_maker", "god:not_god_holder",
+      "god:owner_identity_unattended",   // the audit of SDD-GOD-02, GO-6
       // queue_holder_not_identity went with T-GOD03-05 (DEC-422 option 2, under DEC-427)
-      "god:recovery_cancel_not_owner", "god:standing_statement_missing", "god:statement_not_approved",
+      "god:recovery_cancel_not_owner", "god:secret_in_input", "god:standing_statement_missing", "god:statement_not_approved",
       "god:statement_not_for_person", "god:statement_stale", "god:subject_stale", "god:token_created_fixed"]);
     for (const c of GOD_NEVER_SET_ASIDE) expect(isGodCode(c.slice(4)) && c === godCode(c.slice(4) as GodCode), c).toBe(true);
     expect(new Set(GOD_NEVER_SET_ASIDE).size).toBe(GOD_NEVER_SET_ASIDE.length);
@@ -214,7 +215,7 @@ describe("the declaration equals the database (AC-89 declaration part; DEC-248 c
     // god_set_aside and propose_god_act read it
     const body = /^CREATE OR REPLACE FUNCTION public\.god_never_set_aside\(\)[\s\S]*?\$function\$;/m.exec(snapshot)?.[0] ?? "";
     expect([...body.matchAll(/'(god:[a-z_]+)'/g)].map((m) => m[1]).sort()).toEqual([...GOD_NEVER_SET_ASIDE].sort());
-    expect([...body.matchAll(/'((?:core|sdd|agent):[a-z_]+)'/g)].map((m) => m[1]).sort()).toEqual(Object.keys(GOD_STATUS_NEVER_CODES).sort());
+    expect([...body.matchAll(/'((?:core|sdd|agent):[a-z_]+)'/g)].map((m) => m[1]).sort()).toEqual([...Object.keys(GOD_STATUS_NEVER_CODES), ...Object.keys(ATTESTATION_NEVER_SET_ASIDE)].sort());
     for (const fn of ["god_set_aside(p_code text, p_kind text, p_id text)", "propose_god_act("]) {
       const b = new RegExp(`^CREATE OR REPLACE FUNCTION public\\.${fn.replace(/[()]/g, "\\$&")}[\\s\\S]*?\\$function\\$;`, "m").exec(snapshot)?.[0] ?? "";
       expect(b, fn).toMatch(/god_never_set_aside\(\)/);
@@ -263,13 +264,14 @@ describe("the declaration equals the database (AC-89 declaration part; DEC-248 c
     expect(Object.keys(codes).sort()).toEqual([...inDb, ...Object.keys(TEAM_CODES).map((c) => `team:${c}`), ...MODULE_CODES.map((c) => `module:${c}`),
       ...Object.keys(GOD_CORE_CODES).map((c) => `core:${c}`), ...Object.keys(GOD_ROUTE_CODES), ...Object.keys(GOD_SDD_CODES).map((c) => `sdd:${c}`),
       ...CHANNEL_RULE_CODES.map((c) => `channel:${c}`),
-      // agent:request_stale and agent:runner_owner_act are never set aside (GOD_STATUS_NEVER_CODES; REQ-INB-03; D-083, T-GOD03-10)
-      ...Object.keys(AGENT_CODES).filter((c) => c !== "request_stale" && c !== "runner_owner_act").map((c) => `agent:${c}`),
+      // agent:request_stale, agent:request_not_approvable_now and agent:runner_owner_act are never set aside (GOD_STATUS_NEVER_CODES; REQ-INB-03; D-083, T-GOD03-10)
+      ...Object.keys(AGENT_CODES).filter((c) => c !== "request_stale" && c !== "request_not_approvable_now" && c !== "runner_owner_act").map((c) => `agent:${c}`),
       // the settable god: codes (revision v0.29; T-GOD03-01)
       ...Object.keys(GOD_SETTABLE_CODES)].sort());
     for (const [code, c] of Object.entries(codes)) {
       expect(c.sentence, code).toMatch(/^[A-Z].*\.$/);
-      expect(c.undo, code).toBe(Object.hasOwn(GOD_SETTABLE_CODES, code) ? GOD_SETTABLE_CODES[code as keyof typeof GOD_SETTABLE_CODES] : GOD_UNDO_RECORDED);
+      expect(c.undo, code).toBe(Object.hasOwn(GOD_SETTABLE_CODES, code) ? GOD_SETTABLE_CODES[code as keyof typeof GOD_SETTABLE_CODES]
+        : (GOD_SEND_READS_AGAIN as readonly string[]).includes(code.replace(/^sdd:/, "")) ? GOD_UNDO_SEND_REFUSES : GOD_UNDO_RECORDED);
       expect(c.undo, code).toMatch(/^[A-Z].*\.$/);
       expect(isGodRuleCode(code)).toBe(true);
     }
@@ -280,7 +282,7 @@ describe("the declaration equals the database (AC-89 declaration part; DEC-248 c
       expect(codes[c].sentence, c).toBe(GOD_CODES[c.slice(4) as GodCode].sentence);
       expect([texts.get(c)?.sentence, texts.get(c)?.undo], c).toEqual([codes[c].sentence, undo]);
     }
-    // the two risk sentences of REQ-GOD-04 (T-GOD03-06 puts them in the statement)
+    // the two risk sentences of REQ-GOD-04 and the two lines that go before a warning (T-GOD03-06)
     for (const [k, t] of Object.entries(GOD_RISK_TEXT)) expect(t, k).toMatch(/^[A-Z][^]*\.$/);
     expect(GOD_UNDO_RECORDED).toMatch(/stays recorded; this act does not undo it\.$/);
     // team.ts's sentence, except where the statement rewords one to name no glossary term (GOD_TEAM_SENTENCES; review round 7, L3)
@@ -289,6 +291,29 @@ describe("the declaration equals the database (AC-89 declaration part; DEC-248 c
     for (const [code, c] of Object.entries(codes)) expect(termUses(c.sentence), code).toEqual([]);
     expect(isGodRuleCode("C-32")).toBe(false);
     expect(isGodRuleCode("not_owner")).toBe(false);
+  });
+  it("the codes that the send reads again are the reasons that cloud_job_refusal returns, less the codes that no GOD act sets aside (revision v0.45, item F; T-KEYS01-05)", async () => {
+    // each branch of the check answers a literal reason or the answer of another function, whose branches are read too
+    const bodies: string[] = [];
+    const reasonsOf = (name: string): string[] => {
+      const body = new RegExp(`^CREATE OR REPLACE FUNCTION public\\.${name}\\([\\s\\S]*?\\$function\\$([\\s\\S]*?)\\$function\\$;`, "m").exec(snapshot)![1];
+      bodies.push(body);
+      const branches = [...body.matchAll(/\b(?:then|else)\s+(?:'([a-z_]+)'|([a-z_]+)\()/g)];
+      expect(branches.length, name).toBe([...body.matchAll(/\b(?:then|else)\b/g)].length);   // no branch of another form
+      expect(branches.length, name).toBeGreaterThan(0);   // a body with no branch hides its reasons
+      return branches.flatMap((m) => (m[1] ? [m[1]] : reasonsOf(m[2])));
+    };
+    const reasons = [...new Set(reasonsOf("cloud_job_refusal"))];
+    // each reason that a job can have and that a body quotes is a reason of a branch, so a reason outside the branches is found
+    const check = /CONSTRAINT inference_jobs_refusal_reason_check CHECK (.*)$/m.exec(snapshot)![1];
+    const quoted = [...check.matchAll(/'([a-z_]+)'/g)].map((m) => m[1]).filter((r) => bodies.some((b) => b.includes(`'${r}'`)));
+    expect(quoted.sort()).toEqual([...reasons].sort());
+    const codes = await Promise.all(reasons.map(async (r) => (await db.query<{ c: string | null }>(`select inference_refusal_code($1) as c`, [r])).rows[0].c));
+    expect(codes).not.toContain(null);
+    // the two codes that the check answers and that no act sets aside
+    expect(codes.filter((c) => !isGodRuleCode(c)).sort()).toEqual(["sdd:key_unavailable", "sdd:requester_not_member"]);
+    expect(GOD_SEND_READS_AGAIN.map((c) => `sdd:${c}`).sort()).toEqual(codes.filter((c) => isGodRuleCode(c)).sort());
+    expect(new Set(GOD_SEND_READS_AGAIN).size).toBe(GOD_SEND_READS_AGAIN.length);
   });
   it("each module code's sentence is what the database writes after the code", () => {
     for (const c of MODULE_CODES) {
@@ -714,7 +739,7 @@ describe("the schema scan (DEC-385 S1 and S3; T-GOD02-04a)", () => {
       const c = code.replace(/^module:%:off$/, "module:module_off");
       if (rule.has(c) || (c.startsWith("god:") && isGodCode(c.slice(4)))) sorted.refusal++;
       else if (c in GOD_NOT_A_RULE_CODES) sorted.notARule++;
-      else if (c in GOD_STATUS_NEVER_CODES) sorted.refusal++;
+      else if (c in GOD_STATUS_NEVER_CODES || c in ATTESTATION_NEVER_SET_ASIDE) sorted.refusal++;
       else if ((ENTITLEMENT_NEVER_SET_ASIDE as readonly string[]).includes(c)) sorted.refusal++;   // the entitlement's (T-ENT01-01)
       else undeclared.push(code);
     }
@@ -884,8 +909,10 @@ describe("the schema scan (DEC-385 S1 and S3; T-GOD02-04a)", () => {
       "propose_god_act#15": "god_acts",
       "propose_god_act#16": "god_acts",   // the channel of the operation (revision v0.27.1)
       "propose_god_act#17": "god_acts",
-      "propose_god_act#18": "service_identities",   // core:owner_lock_busy: the identity runs unattended only since the locks were chosen (T-OWNER01-03, revision v0.38)
-      "propose_god_act#19": "god_acts",
+      "propose_god_act#18": "god_acts",
+      "propose_god_act#19": "service_identities",   // core:owner_lock_busy: the identity runs unattended only since the locks were chosen (T-OWNER01-03, revision v0.38)
+      "propose_god_act#20": "god_acts",
+      "propose_god_act#21": "god_acts",   // the act has an effect of the session-only rule and does not name its code (revision v0.47)
       "recover_owner#1": "org_admins",   // the owner recovery moved the address but not the role (revision v0.30, R22)
       "approve_god_act#1": "god_acts",
       "cancel_god_act#1": "god_acts",                     // revision v0.26.7: the act does not exist, split from who may cancel it
@@ -994,6 +1021,10 @@ describe("the schema scan (DEC-385 S1 and S3; T-GOD02-04a)", () => {
       "discard_proposal#1": "proposals",
       "export_archive_response#1": "exports",
       "export_archive_response#2": "exports",
+      "export_archive_reader#1": "exports",   // T-ENT01-07: no such archive
+      "export_archive_page#1": "exports",   // T-ENT01-07: the shape of the part number
+      "export_archive_page#2": "exports",   // T-ENT01-07: a file that no longer matches the manifest
+      "export_archive_page#3": "exports",   // T-ENT01-07: no such part
       "export_bundle_response#1": "exports",
       "export_bundle_response#2": "exports",
       "export_project_archive#1": "projects",
@@ -1054,6 +1085,8 @@ describe("the schema scan (DEC-385 S1 and S3; T-GOD02-04a)", () => {
       "import_project_archive#39": "recovery_imports",   // 0212 (pr363-review-lows)
       "import_project_archive#40": "recovery_imports",   // 0212 (pr363-review-lows)
       "import_project_archive#41": "recovery_imports",   // 0212 (review 1a L-1 of batch D2)
+      "import_project_archive#42": "recovery_imports",   // T-ENT01-07: the list of persons
+      "import_project_archive#43": "recovery_imports",   // T-ENT01-07: the kind of a history line
       "job_held#1": "inference_jobs",
       "job_held#2": "inference_jobs",
       "job_held#3": "inference_jobs",
@@ -1078,6 +1111,7 @@ describe("the schema scan (DEC-385 S1 and S3; T-GOD02-04a)", () => {
       "record_assessment#1": "assessments",
       "record_assessment#2": "assessments",
       "record_assumption#1": "conversations",
+      "record_god_notice#1": "sent_notices",
       "record_handoff#1": "handoffs",
       "record_handoff#2": "package_revisions",
       "record_handoff#3": "handoffs",
@@ -1204,8 +1238,12 @@ describe("the schema scan (DEC-385 S1 and S3; T-GOD02-04a)", () => {
       "runner_of_actor#1": "runners", "runner_refuse#1": "runners", "set_runner#1": "service_identities", "set_runner#2": "runners",
       "set_runner#3": "profiles", "set_runner#4": "runners", "set_runner_stop#1": "runners", "stop_work_item#1": "work_items",
       "install_entitlement#1": "entitlement_files", "set_entitlement_fetch#1": "entitlement_fetch_switches",   // T-ENT01-01, -03
+      "register_mcp_client#1": "mcp_clients", "mcp_client_issue#1": "mcp_clients", "approve_pairing#2": "mcp_clients", "set_remote_mcp#1": "installation_settings",   // T-CH01-05
+      "set_update_check#1": "update_check_switches", "record_update_check#1": "update_check_state",   // T-ENT01-04
       "owner_lock#1": "org_admins", "approve_god_act#2": "org_admins",   // T-OWNER01-03
-      "request_decide#1": "approval_requests", "request_decide#2": "approval_requests", "withdraw_request#1": "approval_requests",
+      ...Object.fromEntries(["edit_note#1", "edit_note#2", "edit_note#3", "improvement_notes_send_fixed#1", "note_content_lines#1", "note_preview_guard#1", "note_preview_guard#2", "note_shape_check#1", "note_shape_check#2", "notes_view#1", "send_notes#1", "send_notes#2", "send_notes#3",
+        "send_notes#4", "send_notes#5", "send_notes#6", "send_notes#7"].map((r) => [r, "improvement_notes"])), "record_object_lines#1": "object_line_digests",   // T-NOTE01-01
+      "record_archive_saved#1": "exports", "request_decide#1": "approval_requests", "request_decide#2": "approval_requests", "withdraw_request#1": "approval_requests",
     };
     expect(notARuleOwnerProblems(snapshot, ABOUT)).toEqual([]);
     expect(Object.keys(ABOUT)).toContain("create_project#1");

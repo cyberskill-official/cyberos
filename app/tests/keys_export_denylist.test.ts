@@ -271,10 +271,12 @@ describe("no builder reads provider_keys (source check)", () => {
    *    (pg_depend). Thus it reads the triggers and the column defaults of the base table of an updatable view (review of
    *    3c4fc55f8, M-1).
    *  - The walk follows a trigger on a view as a trigger of the table name.
-   *  - It skips some literals in three functions. These are the same kind of named exception as export_excluded_tables in the
+   *  - It skips some literals in four functions. These are the same kind of named exception as export_excluded_tables in the
    *    check below.
    *    - In god_set_aside (by name), it skips the text = 'god_delete'. There god_set_aside compares an act's operation with
    *      that value. The comparison calls nothing.
+   *    - In god_admission_ended and god_identity_ended (by name, 0245), it skips the texts g.operation = 'god_change' and g.operation = 'god_delete', for the
+   *      same reason: each function compares the applying act's operation with them, and calls nothing with them.
    *    - In installation_decisions_owner_fixed (by name), it skips the text a.operation = 'hand_over_org_admin'. There the
    *      trigger compares the applying act's operation with that value (revision v0.30, R23; migration 0204). The comparison
    *      calls nothing.
@@ -349,6 +351,7 @@ describe("no builder reads provider_keys (source check)", () => {
         expect(body.trim().length, `${name} has a body`).toBeGreaterThan(0);
         seen.set(name, body);
         if (name === "god_set_aside") follow(body.replace(/(?<![:<>!])=\s*'god_delete'/g, "= ''"));
+        else if (name === "god_admission_ended" || name === "god_identity_ended") follow(body.replace(/\bg\.operation\s*=\s*'god_(?:change|delete)'/g, "g.operation = ''"));
         else if (name === "installation_decisions_owner_fixed") follow(body.replace(/\ba\.operation\s*=\s*'hand_over_org_admin'/g, "a.operation = ''"));
         else if (name === "god_acts_guard" && guard) { follow(guardText(guard)); if (follows.has(name)) follow(lex(follows.get(name)!)); }
         else follow(body);
@@ -388,7 +391,7 @@ describe("no builder reads provider_keys (source check)", () => {
   const BUILDER_FUNCTIONS = ["export_task_bundle", "export_bundle_response", "export_project_archive", "export_archive_response", "trace_revision",
     "export_review_bundle", "review_bundle_file", "export_review_bundle_response", "export_god_record", "handoff_source", "record_handoff",
     "handoff_files", "projection_source", "record_projection", "projection_files", "export_snapshot", "record_export_run",
-    "keep_archive_files"];
+    "keep_archive_files", "export_archive_page", "export_archive_reader", "project_archive_content", "project_archive_requests", "project_archive_rows"];
   /** The tables that hold a builder's output. A function that writes to one of them is a builder. export_files holds the files
    *  of a project archive (keep_archive_files writes them). export_runs is not in the list: it holds the run id, the counts,
    *  the times, the manifest hash and the starting identity, not the content of an output. But its writer record_export_run
@@ -734,7 +737,14 @@ describe("no builder reads provider_keys (source check)", () => {
     return routes.sort();
   }
   it("no catalog text that PostgreSQL runs without a call by name reaches a reader; no route of the closed list appears in the schema (reviews of 78cc0e6bd, c683b85f1 and 3c4fc55f8)", async () => {
-    expect(await blindRoutes(clean.db), "an object that the walk does not read reaches provider_keys, or a route without text appears").toEqual([]);
+    // One route is right (T-GOD02-12, REQ-KEY-09): a GOD act that ends an admission removes the person's own keys. It gives no key to
+    // anybody: the trigger returns null, end_admission_rights reads the ids only, and drop_provider_keys deletes and returns a count.
+    expect(await blindRoutes(clean.db), "an object that the walk does not read reaches provider_keys, or a route without text appears")
+      .toEqual(["trigger users_god_end_all on users reaches drop_provider_keys, end_admission_rights"]);
+    const source = async (fn: string) => (await clean.db.query<{ s: string }>(`select prosrc as s from pg_proc where proname = $1`, [fn])).rows.map((r) => r.s).join("\n");
+    expect((await source("end_admission_rights")).match(/[^\n]*\bprovider_keys\b[^\n]*/g)).toEqual([expect.stringMatching(/drop_provider_keys\(array\(select id from provider_keys where owner_kind = 'member' and owner_user = p_user order by id for update\),$/)]);
+    expect((await source("drop_provider_keys")).match(/[^\n]*\bprovider_keys\b[^\n]*/g)).toEqual([expect.stringContaining("delete from provider_keys where id = any(p_ids) returning profile_id, owner_kind, owner_user)")]);
+    expect(await source("god_admission_ended")).not.toMatch(/return (?!null;)/);
     // The guard reads the texts of the real schema: each policy, each check constraint, the defaults and the triggers.
     const texts = await implicitTexts(clean.db);
     const count = (kind: string) => texts.filter(([label]) => label.startsWith(kind)).length;

@@ -54,7 +54,7 @@ describe("Gate 2 with a GOD override", () => {
     expect((await accept({ overrideId: "nope" })).status).toBe(422);
     expect((await accept({ overrideId: rid() })).status).toBe(404);
     const ok = await accept({ overrideId: o.body.result.override_id });
-    expect(ok.status).toBe(200); expect(ok.body).toMatchObject({ status: "accepted", override_rule: "C-12", overridden_blockers: ["criterion AC-16 not yet assessed"] });
+    expect(ok.status).toBe(200); expect(ok.body).toMatchObject({ status: "accepted", override_rule: "C-12", overridden_blockers: ["[sdd:criterion_not_assessed] criterion AC-16 not yet assessed"] });
     const again = await accept(); expect(again.status).toBe(409); expect(again.body.override_id).toBe(o.body.result.override_id);
     as(null); expect((await accept()).status).toBe(401); expect((await override()).status).toBe(401);
   });

@@ -92,14 +92,13 @@ class ReleaseNotes(unittest.TestCase):
         self.assertEqual(f["bound"], {"T-AAA-01": [self.c1], "T-AAA-05": [self.c_mig, self.c5]})
         self.assertEqual(f["decisions"], ["DEC-002", "DEC-003"])
         self.assertEqual(f["migrations"], ["app/supabase/migrations/0002_new.sql"])
-        self.assertEqual(f["closed"], ["item-2", "item-1"])
+        self.assertEqual(f["closed"], ["DEC-002", "PRG-004"])   # the row that closes each item, never its name (DEC-603)
 
     def test_unbound_task_is_listed_never_omitted(self):
         f = self.facts(f"{self.base}..{self.end}")
         self.assertEqual(f["unbound"], ["T-AAA-02", "T-AAA-03"])   # named by a commit / reported complete, not bound
         note = self.run_tool(f"{self.base}..{self.end}")
-        self.assertIn("| T-AAA-02 | Second seeded task, named by a commit but never bound |", note)
-        self.assertIn("| T-AAA-03 | Third seeded task, reported complete but never bound | — | PRG-003 |", note)
+        self.assertIn(f"| Task | Named by commits | Completion row added in range |\n|---|---|---|\n| T-AAA-02 | `{self.c2[:8]}` | — |\n| T-AAA-03 | — | PRG-003 |\n", note)
 
     def test_commit_outside_the_range_is_not_listed(self):
         f = self.facts(f"{self.base}..{self.end}")
@@ -107,11 +106,35 @@ class ReleaseNotes(unittest.TestCase):
         self.assertNotIn("T-AAA-04", f["unbound"])
         self.assertNotIn("DEC-001", f["decisions"])
 
-    def test_note_carries_titles_and_rows_and_no_text_of_its_own(self):
+    def test_note_carries_ids_and_rows_and_no_text_of_its_own(self):
         note = self.run_tool(f"{self.base}..{self.end}")
-        self.assertIn("| T-AAA-01 | First seeded task |", note)
-        self.assertIn("| PRG-004 | PRG-002 |", note)
+        self.assertIn(f"| Task | Commits | Binding row | Completion row |\n|---|---|---|---|\n| T-AAA-01 | `{self.c1[:8]}` | PRG-004 | PRG-002 |\n"
+                      f"| T-AAA-05 | `{self.c_mig[:8]}`, `{self.c5[:8]}` | PRG-004 | — |\n", note)
+        self.assertIn("## Open items closed in the range (2)\n\n- DEC-002\n- PRG-004\n", note)
         self.assertIn("\n- DEC-002 (2026-10-02 11:00 +07)\n- DEC-003 (2026-10-02 12:00 +07)\n", note)
+
+    def test_no_title_subject_or_item_name_is_printed(self):   # DEC-603: each of these texts can name a person
+        self.git("checkout", "-q", "-b", "names")
+        try:
+            (self.root / "n.txt").write_text("n\n"); self.commit("app: T-AAA-01 for Minh Demo"); c = self.head()
+            with open(self.root / "sdd/tasks/tasks.md", "a") as f: f.write("| T-AAA-09 | The request of Minh Demo | — | check | QA | Files: n |\n")
+            with open(self.root / "sdd/records/progress.md", "a") as f:
+                f.write(f"| PRG-005 | 2026-10-03 10:00 +07 | Binding for Minh Demo | reported complete | Minh Demo | commit:{c} for:T-AAA-01,T-AAA-09 "
+                        "resolves:minh-demo-ask resolves:minh-demo-call |\n")
+                f.write(f"| PRG-6 (Minh Demo) | 2026-10-03 10:05 +07 | task:T-AAA-09 task:T-AAA-01 | reported complete | x | commit:{c} for:T-AAA-09 |\n")
+                f.write(f"| PRG-7 (Minh Demo) | 2026-10-03 10:06 +07 | task:T-AAA-03 third | reported complete | x | resolves:minh-demo-end |\n")
+            self.commit("records: the items of Minh Demo; T-AAA-02")
+            at = f"{self.end}..{self.head()}"
+            note, facts = self.run_tool(at), self.run_tool(at, "--json")
+            for text in (note, facts):
+                for word in ("minh", "demo", "request", "seeded"): self.assertNotIn(word, text.lower())
+            bad = "(an id that is not DEC-nnn or PRG-nnn)"
+            self.assertIn(f"| T-AAA-09 | `{c[:8]}`, `{c[:8]}` | PRG-005, {bad} | {bad} |\n", note)   # a malformed row id in each column
+            self.assertIn(f"| T-AAA-03 | — | {bad} |\n", note)
+            self.assertIn(f"## Open items closed in the range (3)\n\n- PRG-005 (2 items)\n- {bad}\n", note)
+            self.assertEqual(json.loads(facts)["closed"], ["PRG-005", "PRG-005", bad])
+        finally:
+            self.git("reset", "-q", "--hard"); self.git("checkout", "-q", "main"); self.git("branch", "-q", "-D", "names")
 
     def test_decisions_by_id_and_time_only(self):   # DEC-246: no title, address, name or other text of a decision row,
         # nor the text after a time cell's timestamp (DEC-003 hides an address there)
@@ -129,7 +152,7 @@ class ReleaseNotes(unittest.TestCase):
             note = self.run_tool(f"{self.base}..{self.head()}")
             self.assertIn("- (an id that is not DEC-nnn) (2026-10-03 11:00 +07)\n", note)
             # the closed-items section and the JSON facts are guarded too (pr496-review-lows L-1)
-            self.assertIn("- `bad-id-item` — (an id that is not DEC-nnn or PRG-nnn)\n", note)
+            self.assertIn("\n- (an id that is not DEC-nnn or PRG-nnn)\n", note); self.assertNotIn("bad-id-item", note)
             self.assertNotIn("x@y.z", note)
             self.assertNotIn("x@y.z", self.run_tool(f"{self.base}..{self.head()}", "--json"))
             # the list and its JSON print one answer for each bad id (review round 2 F-3)
@@ -218,15 +241,15 @@ class ReleaseNotes(unittest.TestCase):
         self.assertIn("TOKEN = records_grammar.OPEN_ITEM_TOKEN", (tools / "status.py").read_text(encoding="utf-8"))   # status.py runs its check on import
         self.assertNotRegex((tools / "release_notes.py").read_text(encoding="utf-8"), r're\.\w+\(r"resolves:')   # no grammar of its own
         with open(self.root / "sdd/records/progress.md", "a") as f:
-            f.write("| PRG-005 | 2026-10-03 10:00 +07 | Grammar row | reported complete | x | xresolves:fx-a no-resolves:fx-b "
-                    "resolves:fx-c. resolves:fx-d_ resolves:v1.2.x |\n")
+            for n, token in enumerate(("xresolves:fx-a", "no-resolves:fx-b", "resolves:fx-c.", "resolves:fx-d_", "resolves:v1.2.x"), 5):
+                f.write(f"| PRG-00{n} | 2026-10-03 10:00 +07 | Grammar row | reported complete | x | {token} |\n")
         self.commit("records: grammar row")
         try:
             got = self.facts(f"{self.end}..{self.head()}")["closed"]
             # a token glued to a word or a hyphen closes nothing; a trailing dot ends the id; underscores and dotted ids stay
-            self.assertEqual(got, ["fx-c", "fx-d_", "v1.2.x"])
+            self.assertEqual(got, ["PRG-007", "PRG-008", "PRG-009"])
             line = "xresolves:fx-a no-resolves:fx-b resolves:fx-c. resolves:fx-d_ resolves:v1.2.x"
-            self.assertEqual([m.group(2) for m in records_grammar.OPEN_ITEM_TOKEN.finditer(line) if m.group(1) == "resolves"], got)
+            self.assertEqual([m.group(2) for m in records_grammar.OPEN_ITEM_TOKEN.finditer(line) if m.group(1) == "resolves"], ["fx-c", "fx-d_", "v1.2.x"])
         finally:
             self.git("reset", "-q", "--hard", self.end)
 

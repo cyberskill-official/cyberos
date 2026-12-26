@@ -34,8 +34,9 @@ import { pathToFileURL } from "node:url";
 import { ApplyError, applyRelease, readAppliedMigrations } from "./apply.mjs";
 import { ConfigError, FIELDS, configuredKeks, loadConfig, readConfigFile, secretValues, verifyConfig } from "./config.mjs";
 import { KEYS_USAGE, keysMain } from "./keys.mjs";
+import { GOD_SECRET_SCAN_USAGE, godSecretScanMain } from "./god-secret-scan.mjs";
 import { NOTICES_USAGE, noticesMain } from "./notices.mjs";
-import { ENTITLEMENT_USAGE, EntitlementFileError, entitlementMain, entitlementSigner, installationIdOf, readEntitlementPath, verifyEntitlementFile } from "./entitlement.mjs";
+import { ENTITLEMENT_USAGE, EntitlementFileError, entitlementMain, entitlementSigner, installationIdOf, readEntitlementPath, replacedKeySerial, replacedKeyText, verifyEntitlementFile } from "./entitlement.mjs";
 import { DeployError, deployBuild, deployedDetail, notServing } from "./deploy.mjs";
 import { DiagnosticsError, diagnose, diagnosticsText, parseUpgradeReport } from "./diagnostics.mjs";
 import { blobStore, installationIdentity } from "./god-anchor.mjs";
@@ -53,7 +54,7 @@ const USAGE = "usage: cli.mjs install --archive FILE --signature FILE --operator
               "       cli.mjs restore --archive FILE --signature FILE --operator NAME --backup DIR --manifest-sha256 HEX [--objects DIR] [--accept-missing N] [--config FILE] [--report FILE]\n" +
               "       cli.mjs diagnostics --archive FILE --signature FILE [--upgrade-report FILE] [--config FILE]\n" +
               "       cli.mjs recover-owner --email ADDRESS --operator NAME --reason TEXT [--config FILE] [--report FILE]\n" +
-              KEYS_USAGE.replace("usage: ", "       ") + "\n" + NOTICES_USAGE.replace("usage: ", "       ") + "\n" + ENTITLEMENT_USAGE.replace("usage: ", "       ");
+              KEYS_USAGE.replace("usage: ", "       ") + "\n" + NOTICES_USAGE.replace("usage: ", "       ") + "\n" + ENTITLEMENT_USAGE.replace("usage: ", "       ") + "\n" + GOD_SECRET_SCAN_USAGE.replace("usage: ", "       ");
 
 // The one way the installer opens a database connection: installer/pg-connect.mjs (verify-full against the given CA),
 // which imports `pg` as installer/package.json pins it. Loading it opens no connection.
@@ -239,6 +240,10 @@ export async function main(argv, io = {}) {
     return keysMain(argv, { io: { env, ask, fetch: io.fetch ?? globalThis.fetch, connect: io.connect ?? defaultConnect }, out, err, secrets,
       loadConfig, readConfigFile, secretValues, verifyConfig, configuredKeks });
   }
+  if (argv[0] === "god-secret-scan") {   // a secret value in the GOD acts and the GOD record (installer/god-secret-scan.mjs, T-GOD02-14)
+    const ask = io.ask === undefined ? (process.stdin.isTTY ? terminalAsk() : undefined) : io.ask ?? undefined;
+    return godSecretScanMain(argv, { io: { env, ask, connect: io.connect ?? defaultConnect }, out, err, secrets, loadConfig, readConfigFile, secretValues });
+  }
   if (argv[0] === "entitlement") {   // the operator's entitlement file and the installation id (installer/entitlement.mjs, T-ENT01-02)
     const ask = io.ask === undefined ? (process.stdin.isTTY ? terminalAsk() : undefined) : io.ask ?? undefined;
     return entitlementMain(argv, { io: { env, ask, connect: io.connect ?? defaultConnect }, out, err, secrets,
@@ -363,6 +368,16 @@ export async function main(argv, io = {}) {
     } else if (opts.mode === "upgrade" && (opts.entitlement || opts.installationId)) {
       throw new PreflightError("--installation-id and --entitlement are for the upgrade that brings entitlement, while the installation has no id; use cli.mjs entitlement FILE");
     }
+    // a release with another entitlement key than the installed file's: the operator reads before the backup that the modules turn off,
+    // and what turns them on again, and the report keeps it (T-ENT01-05; ADR-018 points 2 and 4)
+    let replacedKey = null;
+    if (opts.mode === "upgrade" && !entitlement && release.migrations.some((m) => m.name === "entitlement")) {
+      let signer;
+      try { signer = io.entitlementSigner !== undefined ? io.entitlementSigner : entitlementSigner(); }
+      catch (e) { if (e instanceof EntitlementFileError) throw new PreflightError(`${e.message} (nothing was changed)`); throw e; }
+      replacedKey = await withClient((c) => replacedKeySerial(c, signer));
+      if (replacedKey !== null) out(`entitlement key: ${replacedKeyText(replacedKey)}`);
+    }
 
     // (5) apply, (6) verify, (7) report
     const startedAt = new Date().toISOString();
@@ -371,6 +386,7 @@ export async function main(argv, io = {}) {
     if (opts.mode === "upgrade") {
       const r = await upgrade({ ...world, runVercel: io.runVercel ?? runVercelCli, fetch: fetchFn, operator: opts.operator.trim(), backupDir: opts.backup, resume: opts.resume ?? null, entitlement });
       ({ steps, checks, outcome } = r);
+      if (replacedKey !== null) steps.push({ step: "entitlement key", result: "ok", detail: replacedKeyText(replacedKey), at: new Date().toISOString() });
       // the flag's state as the database holds it at the end, whatever the run believed
       const open = await withClient(async (c) => (await c.query("select count(*)::int as n from maintenance_windows where ended_at is null")).rows[0]?.n).catch(() => null);
       extra = { target: opts.target, run: r.runId, recovery_flag_on: open === null ? r.flagOn : Number(open) > 0,
@@ -399,7 +415,7 @@ export async function main(argv, io = {}) {
       }
       if (outcome === "installed") {   // (5b) the application build, only onto a verified database
         try {
-          const d = await deployBuild({ files: release.files, links: release.links, values, runVercel: io.runVercel ?? runVercelCli, fetch: fetchFn, ambient: env, log: out, ...(io.wait ? { wait: io.wait } : {}) });
+          const d = await deployBuild({ files: release.files, links: release.links, release: releaseName(release.manifest), values, runVercel: io.runVercel ?? runVercelCli, fetch: fetchFn, ambient: env, log: out, ...(io.wait ? { wait: io.wait } : {}) });
           steps.push({ step: "deploy", result: "ok", detail: deployedDetail(d), at: new Date().toISOString() });
         } catch (e) {
           if (!(e instanceof DeployError)) throw e;

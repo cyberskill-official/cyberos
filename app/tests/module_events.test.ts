@@ -350,11 +350,11 @@ describe("memberships.ended_by: who ended a membership (T-MOD01-05)", () => {
       expect((await old.query<{ n: number }>(`select count(*)::int as n from memberships where ended_by is not null`)).rows[0].n).toBe(0);
     } finally { await old.close(); }
   });
-  it("only the four writers set effective_to, and each sets ended_by to the acting user with it", () => {
+  it("only the five writers set effective_to, and each sets ended_by to the acting user with it", () => {
     const writers = [...functionBodies].filter(([, b]) => /update\s+memberships\s+set\b[^;]*\beffective_to\b/i.test(b)).map(([n]) => n).sort();
     // T-AGT01-01 (migration agent_accounts): the retirement trigger of an agent account ends its memberships; its acting user
     // is the retirement's (retire_service_identity writes retired_by = p_actor)
-    expect(writers).toEqual(["end_admission", "remove_member", "remove_member_by_owner", "service_identity_retired_memberships"]);
+    expect(writers).toEqual(["end_admission_rights", "end_identity_rights", "remove_member", "remove_member_by_owner", "service_identity_retired_memberships"]);
     for (const w of writers.filter((x) => x !== "service_identity_retired_memberships"))
       expect(functionBodies.get(w), w).toMatch(/update memberships set effective_to = now\(\), ended_by = p_actor where/);
     expect(functionBodies.get("service_identity_retired_memberships"))
@@ -453,9 +453,10 @@ describe("one writer, one lock, no client and no route (DEC-248 clause 3; ADR-01
   });
   it("nothing the application serves names the stream's writer, reader or table (comments aside): no route reaches it", () => {
     const hits: string[] = [];
-    // god.ts GOD_RECORD_KIND_NAMES gives the table its plain name for a GOD act's statement (T-GOD03-04); that one line names no
-    // function and reaches no route
-    const code = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1").replace(/^ {2}module_events: "module record events",$/m, "");
+    // god.ts GOD_RECORD_KIND_NAMES gives the table its plain name for a GOD act's statement (T-GOD03-04), and GOD_KIND_RISK
+    // sorts the table in one line (T-GOD03-06); the two lines name no function and reach no route
+    const code = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1").replace(/^ {2}module_events: "module record events",$/m, "").replace(/^ {4}"module_events",$/m, "")
+      .replace(/^ {2}module_events: "The log of a module's records\. It decides nothing\.",$/m, "");   // channels.ts RULE_TABLES_OUTSIDE (T-V047-01)
     const walk = (d: string) => { for (const f of readdirSync(d)) { const p = join(d, f); if (statSync(p).isDirectory()) walk(p); else if (/publish_event|read_module_events|module_events|module_stream_readers/.test(code(readFileSync(p, "utf8")))) hits.push(p); } };
     walk(join(APP, "src"));
     expect(hits).toEqual([]);

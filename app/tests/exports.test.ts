@@ -84,16 +84,19 @@ describe("AC-23 archive and explicit missing objects; U-04 boundaries", () => {
   });
   it("complete archive: current approver only (member refused), retains revisions, decisions, reviews and draft versions with hashes, plus history", async () => {
     await expect(rpc("export_project_archive", [project, U.demo, randomUUID()])).rejects.toThrow(/current approver/);
-    const e = await rpc("export_project_archive", [project, U.stephen, randomUUID()]);
+    const e = await rpc("export_project_archive", [project, U.stephen, randomUUID(), JSON.stringify({ source: "none" }), []]);
     const types = e.manifest.records.map((r: any) => r.type);
     expect(types).toEqual(expect.arrayContaining(["package_revision", "decision"]));
     expect(e.manifest.records.find((r: any) => r.type === "decision").version).toBe(rev.content_sha256);
-    // REC-AUDIT-005 H10: the archive carries no attachment bytes, so every live binding is listed as not present and the archive
-    // is not complete (REQ-EXP-02 "or mark them missing explicitly"). The unbound MISSING sha is not a project object.
-    expect(e.manifest.attachments).toEqual([expect.objectContaining({ sha256: PRESENT, present: false })]);
-    expect(e.manifest.completeness).toMatchObject({ complete: false, missing: [PRESENT] });
+    // the archive has the bytes of each bound file (T-ENT01-07; REQ-EXP-02). The unbound MISSING sha is not a project object. A file that
+    // the store does not have any more is named to the export and is missing explicitly
+    expect(e.manifest.attachments).toEqual([expect.objectContaining({ sha256: PRESENT, present: true })]);
+    expect(e.manifest.completeness).toMatchObject({ complete: true, missing: [] });
+    const gone = await rpc("export_project_archive", [project, U.stephen, randomUUID(), null, [PRESENT]]);
+    expect(gone.manifest.attachments).toEqual([expect.objectContaining({ sha256: PRESENT, present: false })]);
+    expect(gone.manifest.completeness).toMatchObject({ complete: false, missing: [PRESENT] });
     expect(e.history.some((h: any) => h.operation === "gate1_approve")).toBe(true);
-    expect(e.manifest.schemaVersion).toBe("1.0.0");
+    expect(e.manifest.schemaVersion).toBe("1.1.0");
   });
   // REC-AUDIT-004 F-029. The archive states that imported assertions remain claims (REQ-EXP-04), and a forged archive whose hashes
   // verify gives its claimed approver nothing. The one function that takes an archive in is the trusted recovery import
@@ -219,7 +222,7 @@ describe("AC-29 trace reaches check, run and the exact accepted delivery (audit4
     // the name is the run's place on the delivery page, its kind and its recorder (placedRun), with no record id (0224)
     expect(await rn(runOut.run_manifest_id, outOfScope.submission_id)).toMatch(/^1\. [a-z-]+ run recorded by \S+@\S+$/);
     expect(blockers.join(" ")).not.toContain(runOut.run_manifest_id);
-    expect(blockers).toEqual([`${await rn(runOut.run_manifest_id, outOfScope.submission_id)} worked on task T-ELSEWHERE-01, outside the approved revision's tasks: out-of-scope work cannot satisfy acceptance (AC-29)`]);
+    expect(blockers).toEqual([`[sdd:run_outside_revision] ${await rn(runOut.run_manifest_id, outOfScope.submission_id)} worked on task T-ELSEWHERE-01, outside the approved revision's tasks: out-of-scope work cannot satisfy acceptance (AC-29)`]);
     await expect(rpc("gate2_accept", [outOfScope.submission_id, outOfScope.content_sha256, U.stephen, randomUUID(), null,
       JSON.stringify({ applies: false, changed_units: ["app/src/x.ts"], coverage_version: await rpc("coverage_inventory_version", [project]) })]))
       .rejects.toThrow(/not acceptable: .*outside the approved revision's tasks/);
@@ -351,7 +354,7 @@ describe("AC-29 trace reaches check, run and the exact accepted delivery (audit4
     const hidden = await runFor(contract, "commit H", ["T-ELSEWHERE-03"], R);   // R is neither contributor nor operator
     const s = await assessed("Delivery naming an undeclared member's run", "commit H", [hidden.run_manifest_id]);
     expect((await db.query<{ b: string[] }>(`select acceptance_blockers($1) as b`, [s.submission_id])).rows[0].b)
-      .toEqual([`${await rn(hidden.run_manifest_id, s.submission_id)} worked on task T-ELSEWHERE-03, outside the approved revision's tasks: out-of-scope work cannot satisfy acceptance (AC-29)`]);
+      .toEqual([`[sdd:run_outside_revision] ${await rn(hidden.run_manifest_id, s.submission_id)} worked on task T-ELSEWHERE-03, outside the approved revision's tasks: out-of-scope work cannot satisfy acceptance (AC-29)`]);
     await expect(rpc("gate2_accept", [s.submission_id, s.content_sha256, U.stephen, randomUUID(), null, await notApplicable(hidden.run_manifest_id)]))
       .rejects.toThrow(/T-ELSEWHERE-03, outside the approved revision's tasks.*the override control does not set scope aside/);
     const v = (await rpc("delivery_view", [s.delivery_id, U.demo])).submissions[0];
@@ -393,7 +396,7 @@ describe("AC-29 trace reaches check, run and the exact accepted delivery (audit4
     const s = await rpc("submit_delivery", [pkg, null, "Submitted for someone else", rev.revision_id, rev.content_sha256, "commit W", null, null,
       JSON.stringify([{ human_id: U.demo, role: "contributor" }]), JSON.stringify([{ criterion_id: "AC-08", result: "pass", summary: "ok" }]), null, W, randomUUID()]);
     expect((await db.query<{ b: string[] }>(`select scope_blockers($1) as b`, [s.submission_id])).rows[0].b)
-      .toEqual([`${await rn(own.run_manifest_id, s.submission_id)} worked on task T-ELSEWHERE-04, outside the approved revision's tasks: out-of-scope work cannot satisfy acceptance (AC-29)`]);
+      .toEqual([`[sdd:run_outside_revision] ${await rn(own.run_manifest_id, s.submission_id)} worked on task T-ELSEWHERE-04, outside the approved revision's tasks: out-of-scope work cannot satisfy acceptance (AC-29)`]);
     const later = await assessed("Delivery a contributor ran again later", "commit L");
     await runFor(contract, "commit L", ["T-ELSEWHERE-05"], U.demo);          // the declared contributor, after the submission
     expect((await db.query<{ b: string[] }>(`select scope_blockers($1) as b`, [later.submission_id])).rows[0].b).toEqual([]);
@@ -487,7 +490,7 @@ describe("AC-29 trace reaches check, run and the exact accepted delivery (audit4
       const s = await rpc("submit_delivery", [pkg, null, "Run with an unreadable scope", rev.revision_id, rev.content_sha256, "commit S", null, null,
         JSON.stringify([{ human_id: U.demo, role: "contributor" }]), JSON.stringify([{ criterion_id: "AC-08", result: "pass", summary: "ok" }]), null, W, randomUUID()]);
       expect((await db.query<{ b: string[] }>(`select scope_blockers($1) as b`, [s.submission_id])).rows[0].b)
-        .toEqual([`${await rn(id, s.submission_id)} records a task scope that is not a list of task ids, so its scope cannot be checked: unreadable scope cannot satisfy acceptance (AC-29)`]);
+        .toEqual([`[sdd:run_scope_unreadable] ${await rn(id, s.submission_id)} records a task scope that is not a list of task ids, so its scope cannot be checked: unreadable scope cannot satisfy acceptance (AC-29)`]);
       const t = await rpc("trace_revision", [rev.revision_id, U.demo]);
       const sub0 = t.deliveries.find((x: any) => x.title === "Run with an unreadable scope").submissions[0];
       expect(sub0.in_scope).toBe(false);

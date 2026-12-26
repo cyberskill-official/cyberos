@@ -70,11 +70,12 @@ describe("separate values on every item (AC-66)", () => {
         JSON.stringify([{ criterion_id: "AC-66", result: "pass", summary: "ok" }]), null, U.demo, rid(), JSON.stringify(runs)]);
 
     // the evidence reviewer: a delivery to assess, naming a run (by Demo) awaiting a proof
-    const contract = await rpc("create_generation_contract", [project, null, "gen-values", "e".repeat(64), JSON.stringify([{ ref: "spec.md", sha256: "a".repeat(64) }]),
-      "{}", "{}", "[]", JSON.stringify([{ check: "c", criterion: "AC-66" }]), U.demo, rid()]);
+    const values = await approved("Assess values");   // the approver binds the contract to its revision (AC-95)
+    const contract = await rpc("create_generation_contract", [project, values.r.revision_id, "gen-values", "e".repeat(64), JSON.stringify([{ ref: "spec.md", sha256: "a".repeat(64) }]),
+      "{}", "{}", "[]", JSON.stringify([{ check: "c", criterion: "AC-66" }]), U.stephen, rid()]);
     const run = (await rpc("record_run_manifest", [contract.contract_id, contract.contract_sha256, "clean-regeneration", "{}", "{}", JSON.stringify([{ ref: "spec.md", sha256: "a".repeat(64) }]),
       "{}", "agent", "env", "{}", "deadbeef", JSON.stringify({ "x.ts": "d".repeat(64) }), JSON.stringify([{ check: "c", criterion: "AC-66", outcome: "pass", evidence: "r" }]), "[]", "[]", U.demo, rid()])).run_manifest_id as string;
-    await deliver(await approved("Assess values"), "Assess delivery", [U.demo], [run]);
+    await deliver(values, "Assess delivery", [U.demo], [run]);
     // the submitter: an assessment and a finding; the approver: the same version, assessed and unblocked, to decide
     const assessed = await deliver(await approved("Accept values"), "Accept delivery", [U.demo]);
     await rpc("record_assessment", [assessed.submission_id, assessed.content_sha256, "AC-66", "satisfied", "checked", R, rid()]);

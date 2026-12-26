@@ -4,6 +4,7 @@
 // god:not_owner at proposal, and a subject that comes under that rule before approval makes the act stale. A read's result goes only
 // into the answer to the approver; nothing is kept.
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
+import { withSessionCode } from "./_session_code";
 import { randomUUID } from "node:crypto";
 import { authStandIn, open, seed, U, withRollback, type Db } from "./db";
 import { teamFixtures, rid } from "./team-fixtures";
@@ -16,7 +17,7 @@ const q = <T = Record<string, unknown>>(sql: string, p: unknown[] = []) => db.qu
 const rpc = async (fn: string, args: unknown[]): Promise<any> => (await q<{ r: unknown }>(`select ${fn}(${args.map((_, i) => `$${i + 1}`).join(",")}) as r`, args))[0].r;
 const digest = async (kind: string, id: string) => (await q<{ s: string }>(`select god_subject_sha256($1, $2) as s`, [kind, id]))[0].s;
 const propose = async (op: string, codes: string[], kind: string, id: string, args: Record<string, unknown> = {}, actor = holder) =>
-  rpc("propose_god_act", [op, JSON.stringify(codes), kind, id, await digest(kind, id), JSON.stringify(args), null, null, actor, rid()]);
+  rpc("propose_god_act", [op, JSON.stringify(await withSessionCode(q, op, codes, kind, id, args, actor)), kind, id, await digest(kind, id), JSON.stringify(args), null, null, actor, rid()]);
 const approve = (act: { act_id: string; statement_sha256: string }, actor = holder) => rpc("approve_god_act", [act.act_id, act.statement_sha256, actor, rid()]);
 const notOwner = (c: keyof typeof GOD_NOT_OWNER_CAUSES) => `ERR_FORBIDDEN: [god:not_owner] ${GOD_NOT_OWNER_CAUSES[c].sentence}`;
 const invariant = /^ERR_FORBIDDEN: \[core:invariant\] This would break an internal invariant of the records, which no act changes: god_(change|delete) runs only inside the GOD act that names its subject/;
@@ -50,7 +51,7 @@ describe("god_change: the named fields of the subject, inside the act that names
       expect((await q<{ b: string; g: boolean }>(`select before_sha256 as b, content_gone as g from god_record where act_id = $1`, [a.act_id]))[0]).toEqual({ b: before, g: false });
     });
   });
-  it("outside an applying act it is refused, whatever the caller; with no fields or an unknown field the act is refused at approval", async () => {
+  it("outside an applying act it is refused, whatever the caller; with no fields the act is refused at approval, with an unknown field at the proposal", async () => {
     await withRollback(db, async () => {
       await expect(rpc("god_change", ["projects", project, JSON.stringify({ name: "x" }), U.stephen, rid()])).rejects.toThrow(invariant);
     });
@@ -59,9 +60,7 @@ describe("god_change: the named fields of the subject, inside the act that names
       await expect(approve(a)).rejects.toThrow(/\[core:input_shape\] An input is not of the shape the operation takes: name the fields to change/);
     });
     await withRollback(db, async () => {
-      const a = await propose("god_change", ["C-26"], "projects", project, { p_fields: { no_such_field: 1 } });
-      await refused(() => approve(a), /a field named is not one of the record/);
-      expect((await q<{ state: string }>(`select state from god_acts where id = $1`, [a.act_id]))[0].state).toBe("proposed");
+      await refused(() => propose("god_change", ["C-26"], "projects", project, { p_fields: { no_such_field: 1 } }), /\[core:input_shape\] .*each name is a field of the record/);
     });
   });
   it("during a maintenance window it is refused without core:maintenance and applied with it (DEC-386)", async () => {

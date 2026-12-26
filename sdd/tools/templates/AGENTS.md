@@ -1,6 +1,6 @@
 # @@TITLE@@
 
-This repository is run with Spec-Driven Development (SDD): the records under `sdd/` say what is decided, approved and done; agents derive status from them and never from a handoff note.
+This repository is run with Spec-Driven Delivery (SDD): the records under `sdd/` say what is decided, approved and done; agents derive status from them and never from a handoff note.
 
 ## Where things are
 
@@ -60,5 +60,6 @@ Conventions the status tool depends on:
 - Keep going inside what the owner approved and authorized: within an approved task list, work task after task without asking, and stop only at a gate verdict, an action the owner must authorize (the consequential actions above, merging included), a change to an approved file, a choice the approved text does not settle, or an action that was refused.
 - Review, fix, repeat: an independent review of each change to code, tools or workflows repeats on the fixed version until a round finds nothing of medium or higher, lows going to a named open item; before a package is offered to Gate 2 its full test sets pass, in one run each, on the final version.
 - Parallel work, one merge at a time: independent pieces may run in parallel; log-entry and migration numbers are fixed just before a branch merges, after the base is merged into it, and a branch that waited renumbers its own entries not yet merged (that is not editing an earlier entry); one heavy run (a full test set, a precheck) at a time on a machine.
+- When the kit or a module makes the work harder, write a module-improvement note: `python3 sdd/tools/sdd_note.py write --place PLACE --problem TEXT --proposal TEXT --evidence TEXT`. The note stays in the repository, and it is not a finding. Only a person sends it. The kit's guide says how, under "Module-improvement notes".
 - Report as a finding any place that decides or shows a state (a status, a stage, a setting) apart from the place where that state is declared.
 - Where the choice is the agent's, prefer what improves the user's, the developer's and the agent's experience together, and say when one gives way; such a choice never changes approved behaviour.

@@ -5,14 +5,16 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { fromPostgres } from "./errors";
 import { requireUuid } from "./membership";
+import type { SubjectKind } from "./valueSets";
 
-export type SubjectKind = "revision" | "delivery";
+export type { SubjectKind };
 export const REVIEWER_KINDS = ["agent", "person"] as const;
 export const IDENTITY_MAX = 300;
 export const EXAMINED_MAX = 4000;
 
-/** A record as revision_view and delivery_view list it (0123). */
-export type IndependentReview = { id: string; kind: "agent" | "person"; identity: string; examined: string; report_sha256: string; subject_sha256: string; recorded_by: string; recorded_at: string };
+/** A record as revision_view and delivery_view list it (0123). `counts` is the answer of independent_review_ok, which the gate reads
+ *  (0270, DEC-416): true for the one review that the gate counts. */
+export type IndependentReview = { id: string; kind: "agent" | "person"; identity: string; examined: string; report_sha256: string; subject_sha256: string; recorded_by: string; recorded_at: string; counts: boolean };
 
 const text = (v: unknown) => (typeof v === "string" ? v : null);
 const uuidOrNull = (v: unknown) => (typeof v === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v) ? v : null);

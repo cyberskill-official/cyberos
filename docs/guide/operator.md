@@ -6,7 +6,7 @@ upgrade, recovery (export, restore, drill), support diagnostics, the security se
 which versions are supported. Follow it in order the first time. You never need an SQL editor, a database console or a
 hand-edited JSON file.
 
-**One organization per installation.** An installation serves exactly one organization, on that organization's own Supabase and Vercel accounts. CyberSkill operates nothing in it, holds no account in it and receives nothing from it: the application sends no telemetry, no licence check and no update ping. The only exception is the daily entitlement fetch (section 15): it is off until the organization owner switches it on, and it sends only the installation id and the serial of the current entitlement file. A second organization needs a second installation.
+**One organization per installation.** An installation serves exactly one organization, on that organization's own Supabase and Vercel accounts. CyberSkill operates nothing in it, holds no account in it and receives nothing from it: the application sends no telemetry, no licence check and no update ping. There are two exceptions. Each is off until the organization owner switches it on. The daily entitlement fetch (section 15) sends only the installation id and the serial of the current entitlement file. The daily update check (section 6) sends only the grant token of your release access. A second organization needs a second installation.
 
 ## 1. What you need
 
@@ -123,8 +123,11 @@ configuration file and the hosting settings, never into a chat, ticket or email.
    | `PROVIDER_KEY_ENCRYPTION_KEY_CURRENT` | optional, with the one above: the version new keys are saved under, `1` at first; without both, each save, each removal and each use of an AI key answers that keys are unavailable, and nothing else changes |
    | `NOTICE_SMTP_HOST`, `NOTICE_SMTP_PORT`, `NOTICE_SMTP_USER`, `NOTICE_SMTP_PASSWORD`, `NOTICE_FROM` | optional, all five or none: your mail provider for email notices (section 13); `NOTICE_SMTP_PASSWORD` Type Secret |
    | `ENTITLEMENT_ENDPOINT` | optional, no default: the https address that the entitlement issuer gives for the daily entitlement fetch (section 15); without it the fetch sends nothing |
+   | `MODULE_ORIGIN` | optional, no default: the https address of the origin repository of the modules, which your supplier gives; a person who sends a module-improvement note opens a prefilled issue there in their own browser, and the application makes no request to it; without it a send gives the export file only. The person needs an account with access to that repository. If the page is not found, the person sends the export file by email |
+   | `MODULE_NOTE_ADDRESS` | optional, no default: the email address that receives module-improvement notes, one address with no name; your supplier gives it to you with the release. After a send, the screen tells the person to send the export file there; the application sends no email to it. Without it, the screen tells the person to ask you, so set it when you have it. Set it here only, and never write it in a repository, an issue or a record |
+   | `RELEASE_FEED`, `RELEASE_FEED_TOKEN` | optional, both or none, no default: the address and the grant token of the private release feed for the daily update check (section 6); mark the token as sensitive; without them the check sends nothing |
 
-   The application refuses to start a page with a missing or malformed value and names it; it has no defaults. The optional key-encryption values are the exception: when they are absent or malformed, AI keys are unavailable, and nothing else changes. For a malformed value, the log names the variable. For an absent value, the log says nothing.
+   The application refuses to start a page with a missing or malformed value and names it; it has no defaults. The optional key-encryption values are the exception: when they are absent or malformed, AI keys are unavailable, and nothing else changes. For a malformed value, the log names the variable. For an absent value, the log says nothing. Five more optional values do not stop a page. With a malformed `MODULE_ORIGIN` or `MODULE_NOTE_ADDRESS`, the Notes page names the setting that is not correct, and no note is sent until you correct it. With a malformed `ENTITLEMENT_ENDPOINT`, the daily fetch asks nothing, and the answer of the job gives the reason. With a malformed `RELEASE_FEED` or `RELEASE_FEED_TOKEN`, or with only one of the two, the update check asks nothing, and the Updates section says that the setting is not correct.
 
 ## 3. The configuration file
 
@@ -162,8 +165,11 @@ not echoed).
 | `NOTICE_SMTP_USER` | the SMTP user name |
 | `NOTICE_SMTP_PASSWORD` | the SMTP password or sending key (*secret*), used exactly as written: quote it if it begins or ends with a space |
 | `NOTICE_FROM` | the sender address, on a domain your provider has verified |
+| `ENTITLEMENT_ENDPOINT` | optional: the https address that the entitlement issuer gives for the daily entitlement fetch (section 15) |
+| `RELEASE_FEED` | optional, with the one below: the address of the private release feed, `https://<registry>/<repository>` (section 6, "The update check") |
+| `RELEASE_FEED_TOKEN` | the read-only grant token of the release feed (*secret*) |
 
-The five NOTICE_ values are set together or not at all, and the installer never asks for them in a terminal.
+The five NOTICE_ values are set together or not at all. The two RELEASE_FEED values are also set together or not at all. The installer never asks for them or for `ENTITLEMENT_ENDPOINT` in a terminal.
 
 Before it uses them, the installer checks every value against the world: the application origin answers over HTTPS with a
 verified certificate, the Supabase project accepts both keys and they belong to that project, the database accepts a TLS
@@ -194,6 +200,8 @@ cd installer && npm ci --omit=dev --ignore-scripts && cd ..
 The installer itself checks the whole archive later; the archive also holds this guide (`guide/operator.md`), the release
 notes (`release-notes.md`) and the licence notice (`licence-notice.md`).
 
+**The CLI for your people.** The archive also holds the folder `cli`, the CyberOS CLI. The people of your organization cannot download it from the installation, so you give it to them. Unpack it with `tar -xzf sdd-YEAR.MONTH.BUILD.tar.gz cli`, after the signature check above. Give the folder `cli`, and nothing else of the archive, to each person who asks for it, or put it on a shared drive of your organization. It holds no key and no address of your installation. Each person needs Node.js 22 or later and runs `npm install --global .` in the folder one time. After an upgrade, give the folder of the new release.
+
 Run the installer from a shell where no database or certificate setting is set: no `DATABASE_URL`, no variable starting with
 `PG`, no `NODE_TLS_REJECT_UNAUTHORIZED`, `NODE_EXTRA_CA_CERTS`, `SSL_CERT_FILE`, `SSL_CERT_DIR`, `OPENSSL_CONF` or
 `OPENSSL_MODULES`, and no TLS or OpenSSL flag in `NODE_OPTIONS`. The installer refuses to start otherwise and names the
@@ -216,7 +224,8 @@ overwritten). What happens, in order, each step printed:
 4. **Apply**: the release's database migrations, through the pinned Supabase CLI over a verified TLS connection, then the first
    owner's email is written into the database.
 5. **Verify**, read-only: the database holds exactly the release's migrations; every table has row-level security; the database
-   grants exactly the release's privilege catalog to the public roles and nothing more; the first owner's email is set; Google
+   grants exactly the release's privilege catalog to the public roles and nothing more; no role of the API has access to the
+   schema `cyberos_private`; the first owner's email is set; Google
    sign-in is enabled and new users may sign up in the Supabase project.
 6. **Deploy**: only onto a verified database, the release's prebuilt application to your Vercel project's production.
 7. **Report**: `install-report.json` with the release version, every file's digest, the schema version, the configuration
@@ -301,7 +310,7 @@ address, with no password and no other sign-in method; any other sign-in changes
 seven days after the command; run the command again to start a new one. A wrong address is replaced by running the command again
 with the right one (only the latest is honoured); an owner who can still sign in cancels it on Organization (Maintenance tab), in the
 "Owner recovery" panel, or ends it by a handover. Diagnostics (section 8) show a pending owner recovery by its time and method, never its
-email. It grants nothing else: the people who may record rule overrides keep that right until the new owner changes it.
+email. It grants nothing else. It ends the rule-override right of each other person, agent and service identity, and the new owner can grant it again.
 
 ## 6. Upgrade
 
@@ -315,18 +324,22 @@ test installations only, is named with its number, `YEAR.MONTH.BUILD-candidate.N
 node installer/cli.mjs upgrade --archive sdd-YEAR.MONTH.BUILD.tar.gz --signature sdd-YEAR.MONTH.BUILD.tar.gz.sig --operator admin@example.org --target YEAR.MONTH.BUILD --backup backups/before-YEAR.MONTH.BUILD --config install.env
 ```
 
+Use the installer of the new release: unpack it as section 4 says. An installer of an earlier release refuses an archive that has a part it does not know, for example the folder `cli`.
+
 `--backup` names a new directory for the backup taken before anything changes; `--report FILE` names the report (default
 `upgrade-report.json`). The order is fixed:
 
 1. preflight and configuration as for install; the database must already hold an earlier release's migrations;
 2. a **backup** of every table except the AI key table (section 7) into the backup directory, read back and verified;
-3. the **recovery flag** on: the application turns read-only for everyone, with a banner, except for the override act and direction token writes in section 7 ("Override acts and direction tokens during a maintenance window");
+3. the **recovery flag** on: the application turns read-only for everyone, with a banner, except for the override act and direction token writes in section 7 ("Override acts and direction tokens during a maintenance window"), the revocation of a paired credential, and the two switches that the organization owner can turn off (section 7, "Switches turned off during a maintenance window");
 4. a check that nothing was written between the backup and the flag, then every attachment file downloaded into the backup
    directory's `objects/` (still read-only: a large attachment store keeps the application read-only longer);
 5. **apply** the new migrations, then **verify** (as for install);
 6. **deploy** the new application, and check that production serves it (section 5, "When production does not serve the
    deploy");
 7. the recovery flag off, and the report, with the backup's manifest SHA-256.
+
+**A GOD act that waits for its approval.** This release changes the text of the statement of each GOD act. An act that waits when the upgrade runs becomes stale. The application then refuses its approval, and nothing runs. Its holder proposes the act again and reads the new statement. Before the upgrade, tell the organization owner and each person with an act that waits to approve it or cancel it.
 
 A failure **before apply** clears the flag and changes nothing. A failure **after apply** leaves the flag on, so the old
 application keeps serving read-only, never deploys the new one over a failed check, prints the restore procedure (also in the
@@ -340,6 +353,18 @@ example during the stored files step, changed nothing, but its flag stays on and
 is refused for it (nothing was applied), and a new run is refused while the flag is on: the organization administrator ends it
 under Organization → Maintenance → "Recovery mode" with **End recovery**, then you run the upgrade
 again with a new `--backup` directory.
+
+**The update check.** The organization owner can turn on a daily check for a newer release (Organization > Maintenance > "Updates"). The check is off after an install. While it is on, the installation asks the release feed one time each day which releases exist, and the Updates section shows the newest one. The check downloads no release and installs nothing: an update is always your upgrade, as this section says.
+
+To give the installation its feed, set `RELEASE_FEED` and `RELEASE_FEED_TOKEN` in the Vercel project's production environment, mark the token as sensitive, and deploy again. The values come with your release access. While they are not set, the check asks nothing, and the Updates section says so. No release feed exists yet for this release, so leave both values out until CyberSkill gives you them.
+
+What leaves the installation: requests for the list of release names, and the grant token, which goes only to the address of the feed. The requests hold no installation id, no organization name, no installed release, no usage and no record. As for each request, the feed sees the network address that asks, and it can know from the token which grant asks.
+
+The section compares the newest release with the release that runs. The installer writes the name of the release into the application at each install, upgrade and restore (the environment variable `CYBEROS_RELEASE` of each function), so you do not set it. If you see the variable in the Vercel project's settings, remove it there: the installer's value is the correct one. An application that was not deployed by the installer does not know its own release, and the section says so.
+
+When a check fails, the Updates section shows the time and the reason, and the newest release of the last successful check stays with its own time. The reasons are: the feed did not answer (no connection, a certificate that is not valid, or no full answer in 20 seconds), the feed did not accept the token, or its answer was not a list of releases (each other answer, a server error or a redirect included). When the owner turns the check off, its last result is deleted at the same time. The list of names is not signed. So a feed that gives false answers can hide a release or name one that does not exist, but it cannot install anything: the installer verifies the signature of each release (section 4). Compare the name with the release notes before you upgrade.
+
+The job is `/api/v1/cron/update-check`. Each run writes one log line with its outcome, and the line never holds the token.
 
 ## 7. Recover: export, restore, drill
 
@@ -396,6 +421,10 @@ whose admission has ended included, so after any restore from a platform backup,
 node installer/cli.mjs keys reset --cause restored --config restore.env
 ```
 
+Run it on the restored project before you point hosting at that project. If you point hosting first, the application can use those keys before the reset. With this cause the command also runs while recovery is in progress, because a backup that was taken during a recovery brings that state back. The command does not end the recovery. With the cause `kek_unavailable` it is refused while recovery is in progress.
+
+An MCP client that a person approved before the restore works as before. A client that no person approved yet must register again, because the new project makes its own key for the registrations: start the connection again in the client.
+
 The database's tables; each person's sign-in account, re-created with the same identity and
 email, which their next Google sign-in with that email reaches (shown on a live project in the 2026-11-13 recovery drill, check
 6.1: two members signed in to the restored project with clean data); and the attachment files. An upgrade's backup holds the files in its `objects/` folder and the
@@ -418,7 +447,22 @@ again after fixing the cause.
 
 **Override acts and direction tokens during a maintenance window (REQ-GOD-05, REQ-GOD-09; DEC-386, DEC-387).** A maintenance window is open while the recovery flag is on: during an upgrade or a restore, and while the administrator keeps "Recovery mode" on. In a window, the application refuses every write with `core:maintenance`. Some writes stay open. A person or an agent can propose an override act and cancel one. A person can make a direction token and revoke one. An override act that names `core:maintenance` among the rules it sets aside can write. Only an act that names `core:maintenance` is applied or used during a window. The application refuses another act at its approval, at its use, and at its proposal by an agent that runs unattended. Such a refusal writes nothing. A proposed act stays proposed, and an approved act stays not used. The application keeps no record of the refused proposal of an agent that runs unattended. A restore can lose or overwrite the write of an act applied during a window, so read the record and the act's subject after the restore. A proposal, a cancellation, a direction token and a revocation made during a window can also be lost to the restore that the window prepares. After such a restore, the restored database does not hold them: an act cancelled during the window reads as not cancelled, and a token revoked during the window reads as not revoked. Ask the person who made the change, or the organization owner, to make it again: on the act's statement screen, on My account or on the Organization screen.
 
-**Revoking a paired credential during a maintenance window (REQ-CH-03; DEC-452).** A person can revoke their own paired credential for the CLI or MCP during a maintenance window. The organization owner can revoke the credential of any person during a window too. The application does not refuse this write. The credential is refused at its next request. A restore from a backup that was made before the revocation undoes it. Then the credential is valid again until someone revokes it again or it expires. So after such a restore, ask each person who revoked a credential during the window to revoke it again. As the organization owner, you can also revoke it yourself. The screens for this do not exist yet.
+**Switches turned off during a maintenance window (REQ-CH-04, REQ-UPD-03; DEC-592).** The organization owner can turn remote MCP, the update check and the entitlement fetch off during a maintenance window. The application refuses "on" until the window ends. A restore from a backup that was made before the switch was turned off turns it on again. So after such a restore, ask the organization owner to look at the three switches on the Organization screen: remote MCP and the update check on the Maintenance tab, and the entitlement fetch on the Modules tab.
+
+**Revoking a paired credential during a maintenance window (REQ-CH-03; DEC-452).** A person can revoke their own paired credential for the CLI or MCP during a maintenance window. The organization owner can revoke the credential of any person during a window too. The application does not refuse this write. The credential is refused at its next request. A restore from a backup that was made before the revocation undoes it. Then the credential is valid again until someone revokes it again or it expires. So after such a restore, ask each person who revoked a credential during the window to revoke it again. As the organization owner, you can also revoke it yourself. The person does this on Connected devices (`/connect`). The organization owner does it on the Organization screen, People tab, "Paired credentials".
+
+**A secret value in an override act (REQ-GOD-05; T-GOD02-14).** The migration `god_secret_inputs` refuses a new override act whose inputs hold a secret value: an AI key, or a credential, a code or a token in a field for its fingerprint. An act that was proposed before the migration can still hold one, in its row and in its entry of the override record. After the upgrade that brings this migration, do these steps on each installation, on staging first and then on production:
+
+1. Read the migration's notice in the output of the upgrade: `god_secret_inputs: N device(s) revoked; the stored value of M device(s) replaced`. N is the number of workstations that the migration revoked, because their stored value was not a fingerprint. Usually N is 0. Each of these workstations must be paired again. An upgrade can hide the notice. In that case, the person sees the workstation as revoked on My workstation. Tell the person to pair it again.
+2. Run the scan. It changes nothing, and it prints no value:
+
+```bash
+node installer/cli.mjs god-secret-scan --config install.env
+```
+
+The scan names each act by its id and each entry of the override record by its number, with the fields that hold a value. It reads the inputs of the acts and the "With:" line of the entries, also when the act is gone. It also names an act or an entry whose inputs it could not read: look at its statement yourself. It exits with 0 when it finds nothing and with 1 when there is something to look at. It does not read free text such as a reason, the request log (which holds the same statement as the act), the backups, the mirror or the exports made before.
+
+If the scan finds a value, make the value useless, because the entry cannot be changed and the copies stay. For an AI key, make a new key at the provider, save it on the AI tab and delete the old key at the provider. For a credential of an agent, rotate it on the People tab. For a pairing code or a direction token, wait until it has expired or revoke it. For a workstation, revoke it and pair it again. For a paired credential of the CLI or MCP (`hash`), revoke it on Connected devices and pair the client again. For the password of the mail provider (`mail_digest`), make a new password at the provider, set `NOTICE_SMTP_PASSWORD` to it and deploy again as section 13 says. Then write down the act's id and what you did. A later scan names the same act and entry again: this is correct.
 
 **Restore receipts.** Every restore, the installer's after a failed upgrade included, confirms its restore entry outside the database. Right after the load commits it writes a pending receipt file, `god-restore-pending-<entry>-<digest>.json`, beside the backup directory when that is a local directory it can write to, else in the directory `--pending-dir` names, else in the working directory, and it prints the file's contents. Keep that file, or save the printed contents as a file, until the receipt is confirmed: if it is lost, the restore stays a critical break (`restore_unconfirmed`) for good. With `BLOB_READ_WRITE_TOKEN` set, the restore then runs its confirm step at once: under the new installation's folder `god-restores/<identity>/` it writes a copy of the cited manifest and then the receipt, skipping a file that is already there with the same bytes and refusing one with other bytes, and removes the pending file. The identity is derived from the target's Supabase project reference (the host `db.<ref>.supabase.co` or the pooler's user `postgres.<ref>`); a restore whose reference cannot be derived is refused before it loads anything. A store write that fails never refuses the recovery: the restore stands, and the pending file stays. Without the token, or after a failed write, run the confirm step yourself with the store's token:
 
@@ -466,7 +510,7 @@ back.
    The restored installation has a new installation id and only the core on: install an entitlement file for it (section 15).
 
 **Recovery in progress.** While you repair anything by hand, the administrator can switch the whole application to read-only
-under Organization → Maintenance → "Recovery mode", with a reason everyone sees, and end it there. Recovery mode is a maintenance window: the override act and direction token writes above stay open in it. The revocation of a paired credential also stays open.
+under Organization → Maintenance → "Recovery mode", with a reason everyone sees, and end it there. Recovery mode is a maintenance window: the override act and direction token writes above stay open in it. The revocation of a paired credential also stays open. The organization owner can also turn remote MCP, the update check and the entitlement fetch off, but not on.
 
 **Drill.** At least as often as your policy says, restore the newest export onto a spare empty Supabase project with a
 configuration that names a spare Vercel project (its variables set to the spare Supabase project), check that people and projects are there (for the projects, install an entitlement file for the spare installation's id first, section 14 and section 15), then delete the spare projects.
@@ -602,7 +646,7 @@ works from the diagnostics of section 8, through the contact named in your licen
 
 Email notices are off until you set them up. When they are on, the application emails a person when more things wait for them
 than at the count it kept, at most once an hour per address (a notice held back by that limit does not change the count). The email says only the organization's name, how many things wait
-and the link to My work; it names no project, package, draft, delivery or person. Each person can turn it off on My work. The
+and the links to them. For the organization owner it can also say that a notice about the entitlement waits, with the link to the Modules tab. It names no project, package, draft, delivery, person, module or date. Each person can turn it off on My work. The
 notice job runs every 15 minutes (Vercel's scheduler, with `CRON_SECRET`).
 
 **What you need.** An account with a mail provider that offers SMTP with TLS, a sending domain verified there, and a sending-only
@@ -632,11 +676,15 @@ since verification (seen <time>)". To turn email notices off for everyone, remov
 outcome (`sent`, `smtp_refused`, `smtp_unreachable`, `smtp_timeout` or `address_invalid`); a run with failures raises one alert
 (`ALERT_WEBHOOK_URL`) with the outcome codes and how many failed, never an address.
 
+**The email about unattended GOD acts.** An agent that runs unattended can do a GOD act that no person approves at that time. After the other notices, the same job tells the organization owner about these acts. It also tells the person whose approval of the grant covers them (the approver of record). The email gives the organization's name and the number of acts. A person who can read the GOD record also gets the link to it (`/god`). The email names no act, agent or person. A person gets it at most once an hour, apart from the hourly limit of the other notices. The setting on My work turns off both emails.
+
+**The alert about unattended GOD acts (`god-unattended`).** The health check (`/api/v1/ops/health-check`, every 15 minutes) counts these acts in the 30 minutes before its quarter hour. A count above zero raises one alert to `ALERT_WEBHOOK_URL`. The alert gives the count only. It also counts each act whose own row a later GOD act deleted, because that row says if the act was unattended. The entry of such an act in the GOD record says who approved it. One act is in two runs, so it can raise two alerts. The alert also comes while recovery is in progress, while SDD is off, and when email notices are off. When you get it, ask the organization owner to read the GOD record. When the count could not be read, the alert says "count unknown": then see if the database answers, and read the log of the function.
+
 ## 14. Modules switched off
 
 CyberOS is made of modules: SDD (Spec-Driven Delivery) and EVOLVE in this release, around a core that is always on. The organization owner switches a module on or off on the Organization screen's Modules tab (organization owner guide, "Modules"); no installer command switches one, and you never need to. With an entitlement file that names SDD, a fresh installation has SDD on and EVOLVE off. An installation upgraded from the release before the modules keeps SDD on and has EVOLVE off when the upgrade installs a file that names SDD. Without a file that verifies, only the core is on (section 15). Switching off deletes nothing: every record of the module stays in the database.
 
-**Jobs.** The core's jobs run whatever the modules' states: the export (`/api/v1/cron/export`, every 30 minutes), the attachment mirror (`/api/v1/cron/mirror`, hourly), the health check (`/api/v1/ops/health-check`, every 15 minutes), and the GOD record check (`/api/v1/ops/god-check`, nightly), which verifies the GOD record's chain against the newest backup's head and raises a critical alert naming the first entry that does not match. The entitlement fetch (`/api/v1/cron/entitlement`, daily) is a core job too. It sends nothing while the organization owner's fetch switch is off (section 15). SDD's jobs, the AI requests (`/api/v1/cron/inference`), the email notices (`/api/v1/cron/notices`) and the nightly journal check (`/api/v1/ops/journal-check`), do no work while SDD is off: each run answers 200, so the scheduler does not retry, and logs `skipped: module sdd off`. The email notices send nothing then, and nothing afterwards for that time: switching SDD on replays nothing.
+**Jobs.** The core's jobs run whatever the modules' states: the export (`/api/v1/cron/export`, every 30 minutes), the attachment mirror (`/api/v1/cron/mirror`, hourly), the health check (`/api/v1/ops/health-check`, every 15 minutes), and the GOD record check (`/api/v1/ops/god-check`, nightly), which verifies the GOD record's chain against the newest backup's head and raises a critical alert naming the first entry that does not match. The entitlement fetch (`/api/v1/cron/entitlement`, daily) is a core job too. It sends nothing while the organization owner's fetch switch is off (section 15). The update check (`/api/v1/cron/update-check`, daily) is also a core job. It sends nothing while its switch is off (section 6). SDD's jobs, the AI requests (`/api/v1/cron/inference`), the email notices (`/api/v1/cron/notices`) and the nightly journal check (`/api/v1/ops/journal-check`), do no work while SDD is off: each run answers 200, so the scheduler does not retry, and logs `skipped: module sdd off`. The email notices send nothing then, and nothing afterwards for that time: switching SDD on replays nothing.
 
 **Backups and restore with a module off.** The export every 30 minutes and an upgrade's backup cover every table except the AI key table (section 7, "What a restore brings back"), the records of a module that is off included, and the history of the switches with them. A restore (section 7) loads every table the backup holds, whatever the modules' states in the backup or in the new project: the restore is one of the core's declared writers, run in your session as the database's owner, whose writes the module guard lets through. The restore keeps the switch history, not the states. A restore onto a new project makes a new installation id, so only the core is on after the restore, whatever the states in the backup (section 15). Install an entitlement file for the new id. Then the organization owner switches SDD on on the Modules tab to see the projects again. In a drill (section 7), check the people on Organization > People. To check the projects, install an entitlement file for the spare installation's id first, then the owner switches SDD on there.
 
@@ -648,7 +696,7 @@ CyberOS is made of modules: SDD (Spec-Driven Delivery) and EVOLVE in this releas
 
 ## 15. Entitlement
 
-Each module except the core needs an entitlement, SDD included. The entitlement is a signed file from the entitlement issuer. The file names one installation id, the modules, an end time and a serial. The installation checks the file offline with the release's entitlement key. Without a file that verifies, only the core is on: people sign in, the organization owner manages people, and the export and the restore work. The organization owner switches each named module on, on the Organization screen's Modules tab. A new file never switches a module on by itself.
+Each module except the core needs an entitlement, SDD included. The entitlement is a signed file from the entitlement issuer. The file names one installation id, the modules, an end time and a serial. The installation checks the file offline with the release's entitlement key. Without a file that verifies, only the core is on: people sign in, the organization owner manages people, and the export and the restore work. The first file that names SDD brings SDD on. After a time with no entitlement, a new file does not switch a module on by itself: the organization owner does that, on the Organization screen's Modules tab.
 
 **No key in this release yet.** This release ships no entitlement key. The key comes in a later release, when the open item entitlement-issuer closes. Until then the installer refuses every entitlement file with `[entitlement:no_signer]`, and nothing is stored. An installation of this release therefore runs with only the core on. Do not try to make or edit an entitlement file yourself: the installation refuses a file that the release's key did not sign.
 
@@ -658,7 +706,7 @@ Each module except the core needs an entitlement, SDD included. The entitlement 
 node installer/cli.mjs entitlement id --config install.env
 ```
 
-Send this id to the entitlement issuer and ask for an entitlement file for it.
+Send this id to the entitlement issuer and ask for an entitlement file for it. The command also prints the file that the installation holds now, with its serial and its end, and the state of each module. A line that starts with "attention:" says that you need another file. Use this command to see when the file ends: no email about the end goes to you.
 
 **Installing a file.** When you have the file, run:
 
@@ -666,7 +714,7 @@ Send this id to the entitlement issuer and ask for an entitlement file for it.
 node installer/cli.mjs entitlement entitlement.json --config install.env
 ```
 
-The installer verifies the file's signature before it connects. Then the database checks the installation id, the key and the serial. A refused file stores nothing, and the current file stays. The refusals are: `[entitlement:wrong_installation]` (the file names another installation id), `[entitlement:serial_not_newer]` (the file's serial is not newer than the installed file's), `[entitlement:key_not_current]` (the file was not verified with the key this release holds), `[entitlement:signature_invalid]`, `[entitlement:file_malformed]` and `[entitlement:no_signer]`. On success the installer prints the installation id, the serial, the end time and the modules. Then the organization owner switches the named modules on. Exit codes: 0 installed, 1 refused or failed (nothing stored), 2 a wrong command line.
+The installer verifies the file's signature before it connects. Then the database checks the installation id, the key and the serial. A refused file stores nothing, and the current file stays. The refusals are: `[entitlement:wrong_installation]` (the file names another installation id), `[entitlement:serial_not_newer]` (the file's serial is not newer than the installed file's), `[entitlement:key_not_current]` (the file was not verified with the key this release holds), `[entitlement:signature_invalid]`, `[entitlement:file_malformed]` and `[entitlement:no_signer]`. On success the installer prints the installation id, the serial, the end time and the modules, and then the state of each module. When a module is entitled and off, the line says that the organization owner switches it on. The installation also accepts a file that has ended already, or that names a module that this release does not have, because the issuer signed it. Such a file replaces the earlier one, and the installer prints a line that starts with "attention:". Then ask the issuer for a correct file with a higher serial. Exit codes: 0 installed, 1 refused or failed (nothing stored), 2 a wrong command line.
 
 **The upgrade that brings entitlement.** An installation of an earlier release has no installation id. The first upgrade to a release that brings entitlement stops before it changes anything. It prints a new installation id and the two ways to go on. Ask the entitlement issuer for a file for that id, then run the upgrade again with the id and the file:
 
@@ -676,6 +724,51 @@ node installer/cli.mjs upgrade --archive sdd-YEAR.MONTH.BUILD.tar.gz --signature
 
 Use the address of an administrator of your installation in place of admin@example.org. Replace the example id with the id that the first run printed, in lower case. The installer verifies the file before the backup, and refuses a file that names another id. The upgrade stores the id and installs the file after the migrations. To go on with only the core, give `--entitlement core` in place of the file, and install a file later with the `entitlement` command above. `--installation-id` and `--entitlement` go together, and only for this one upgrade. For a later upgrade, use the `entitlement` command. While this release holds no entitlement key, use `--entitlement core`.
 
+**A release with a new entitlement key.** A release can bring a new key, for example after the earlier key was stolen. A file that is signed with the earlier key then entitles nothing. The upgrade to such a release says so before the backup, and the report has the step `entitlement key`. After that upgrade each module except the core is off, and every record is kept. You cannot install the new file before the upgrade, because the earlier release refuses it. Do these steps:
+
+1. Before the upgrade, ask the entitlement issuer for a file that is signed with the new key. Its serial must be higher than the serial of the file that you have now.
+2. Tell the people who use the installation that SDD is off for a short time.
+3. Run the upgrade (section 6).
+4. Install the new file with the `entitlement` command.
+5. Ask the organization owner to switch each module on, on the Organization screen's Modules tab.
+
 **A restore into a new project.** A restore (section 7) onto a new Supabase project is a new installation: it gets a new installation id of its own. The restore report shows it in the step `installation id`. The entitlement files in the backup name the old id, so they do not verify on the new project, and only the core is on after the restore. Ask the entitlement issuer for a file for the new id, then install it with the `entitlement` command.
 
 **The daily entitlement fetch.** The installation can ask the entitlement issuer once a day for a newer file (`/api/v1/cron/entitlement`). It asks only when two conditions are true: `ENTITLEMENT_ENDPOINT` is set in Vercel (section 2, step 5), and the organization owner switched the fetch on, on the Modules tab. The fetch is off by default. A request sends only the installation id and the serial of the current file. A newer file goes through the same checks as a file that you install.
+
+Set the same address in the configuration file (section 3) and in Vercel. The installer checks its form and puts it in the configuration digest of the report; the application reads the value in Vercel. While no address is set, the Modules tab says so, and no request leaves, also when the fetch is on.
+
+## 16. After an override act: the lock-out recovery and the restore
+
+A holder of the override right can do almost everything that the product can do. Two results of an override act can need you, the operator: the organization owner is locked out, or a part of the audit trail is deleted or changed. The owner's guide lists the risks (section "The override right is developer mode"). You do not need the override right for the steps below.
+
+**When an override act locked the owner out (REQ-DIST-14, REQ-DIST-15; baseline R-78).** An override act can give the owner's role to another person or to an agent. The owner then no longer has the "Organization" screen and is locked out: do steps 1 to 5 below. Do them also when the owner cannot sign in for another reason.
+
+In these other cases the owner still has the "Organization" screen and needs no recovery. A recovery that is not necessary ends the override right of each other holder.
+
+- **The owner's admission ended.** The home page says that the account waits for admission. The owner opens the "Organization" screen and presses "Admit this person again" on their own row of the People tab.
+- **The owner's override right ended.** When the admission also ended, the owner does that step first. Then the owner presses "Grant override right" on their own row of the People tab. After that they press "Revoke override right" or "Revoke the override right of ..." for the holder who did the act, if that is necessary. The command `recover-owner` refuses this case (`current-owner`).
+- **The owner's address in the records changed.** The owner loses nothing, because the access goes by their account. To correct the address, run `recover-owner` with the address that they sign in with, and ask them to sign in again. That also ends the override right of each other holder. Another way is a new override act.
+- **Recovery mode is on.** It stops most writes (section 7). The owner ends it on the Maintenance tab first, and then does the other steps.
+
+1. Speak with the owner, and make sure that the message comes from them. Agree on the person who becomes the owner and on their exact Google address.
+2. Run `recover-owner` with that address (section 5, "When no owner can sign in"). You can name the owner's own address again: the command refuses it only while that owner is still admitted and their address in the records is the address that they sign in with. The command also ends an open maintenance window, and the report names the window. So do not run it while an upgrade or a restore runs.
+3. Ask the named person to sign in with Google at once. Until that sign-in, each holder still has the override right. No override act cancels, changes or deletes the pending recovery, and a person who got the owner's role by an override act cannot cancel it. Nobody can start recovery mode while the recovery is pending, also not by an override act.
+4. After the sign-in, the named person is the only organization owner, and the override right of each other holder has ended. Nothing else ends: another person stays admitted, and the credential of an agent stays valid.
+5. Ask the new owner to open the override record (`/god`) and read the newest entries. They name the holder, the approver and the rules of each act. The owner then ends the admission of a person ("End admission of ...") or retires an identity ("Retire ...") on the People tab, if that is necessary.
+
+The recovery does not undo the act. When the act also deleted records, read the next part.
+
+**When an override act deleted or changed a part of the audit trail (REQ-GOD-04; baseline R-78).** An override act can delete other override acts, direction tokens and entries of the request log, or replace or empty a value in them. The override record keeps its entry of each act, with the statement and the fingerprints, but the deleted rows and the old values are gone. Only a restore puts them back into the installation, and it loses each change that people made after the export. So decide with the owner first:
+
+- **Only read the deleted rows or the old values.** Do step 1 below, and read the files `tables/request_log.ndjson`, `tables/god_acts.ndjson` and `tables/god_direction_tokens.ndjson` of that export. Each line is one row. A restore is not necessary, and the installation does not change. This is usually the better way.
+- **Return the installation to the time before the act.** Do the steps below.
+
+1. Ask the owner for the time of the act: the override record (`/god`) shows the time of each entry in the GMT+7 time zone. The file `manifest.json` of an export gives the time of its content in UTC (`snapshot_at`), which is seven hours less. Choose the newest complete export whose `snapshot_at` is before the act. The store keeps the newest 48 exports, which is about one day, and one export of each day for 30 days. Download the export at once, because the store deletes older ones.
+2. Ask the owner to press "Export the override record" on that screen and to keep the file. The restored database does not hold the entries that came after the export.
+3. Ask the owner to start recovery mode (Organization, Maintenance tab, "Recovery mode", "Start recovery (read-only)"), so that nobody makes changes that the restore loses.
+4. Restore the export into a new Supabase project with the `restore` command (section 7: "Restore", and steps 1 to 3 of "After a failed upgrade"). Keep the old project until the owner has read what they need from it.
+5. The restored database has the state of the time before the act. The person or the agent that did the act can hold the override right again, and a credential that somebody revoked after the export is valid again. A direction token that somebody revoked after the export is also valid again, until its own expiry (at most 90 days after it was made). A person whose admission ended after the export is admitted again. Ask the owner to sign in first, to press "Revoke override right" or "Revoke the override right of ..." for that holder, and to revoke each such credential again. Then ask the owner to press "Revoke this token" for each such token, and "End admission of ..." for each such person.
+6. If the owner of that time cannot sign in, run `recover-owner` with the configuration file of the new project.
+
+An override act can also leave records in a state that a later operation does not expect. The database refuses some broken records, but not each one. When an operation fails after an override act, send the error text and the entry number of the act to support (section 8), and do not change the database by hand.

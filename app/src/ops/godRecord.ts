@@ -12,9 +12,11 @@
 // the record's integrity, on purpose, tested equal).
 // The readers: the organization owner and every current holder read the whole record; a project's members read its entries.
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { finalExportRefusal } from "@/domain/channels";
 import { DomainError, fromPostgres } from "@/domain/errors";
 import { GOD_RECORD_SELECT, NO_IDENTITY, breakText, checkRecord, databaseInput, godCheckInput, listBackups, recordRows, warningText, type AnchorStore, type CheckInput,
   type CheckResult, type RecordRow, type RetainOptions, type StoredBackup } from "../../installer/god-anchor.mjs";
+import type { WaitingAct } from "@/domain/godActs";
 import type { Alert, Notifier } from "./alerts";
 
 export type { CheckInput, CheckResult, GodWarning, RestoreWarning } from "../../installer/god-anchor.mjs";
@@ -43,8 +45,10 @@ export type GodEntry = {
    *  this entry names after the corrections before it in the group. */
   root_seq: number; chain_subject_kind: string | null; chain_subject_id: string | null;
 };
-/** `can_correct`: the reader is the organization owner, who alone records a correction (revision v0.26.8, T-GOD02-09). */
-export type GodRecordView = { head: { seq: number; entry_sha256: string }; entries: GodEntry[]; can_correct?: boolean };
+/** `can_correct`: the reader is the organization owner, who alone records a correction (revision v0.26.8, T-GOD02-09).
+ *  `changed_acts`: the proposed acts whose holding changed, for the organization owner, who cancels them; empty for each other
+ *  reader (revision v0.44, T-GOD02-10). */
+export type GodRecordView = { head: { seq: number; entry_sha256: string }; entries: GodEntry[]; can_correct?: boolean; changed_acts?: WaitingAct[] };
 export type GodProjectEntries = { project_id: string; entries: GodEntry[] };
 
 /** The whole record, for the owner and the holders; anyone else 403 `[god:not_god_holder]`. */
@@ -106,16 +110,21 @@ export async function godAnchor(db: SupabaseClient, store: AnchorStore | null, i
 }
 
 /** The caller's right to the complete project archive, checked before any anchor is read (S2): a non-member, or no such project,
- *  not found (DEC-160); a member who is not the project's current approver forbidden (U-04), as export_project_archive answers. */
+ *  not found (DEC-160); a member who is not the project's current approver forbidden (U-04), as export_project_archive answers. While
+ *  the module is not entitled, the organization owner passes for each project (T-ENT01-06; REQ-ENT-05, DEC-593); the database decides. */
 export async function requireArchiveRight(db: SupabaseClient, a: { projectId: string; actorId: string }): Promise<void> {
+  if (await call<boolean>(db, "is_current_approver", { p_project: a.projectId, p_user: a.actorId })) return;   // a current member too
+  if ((await call<boolean>(db, "owner_export_after_end", { p_user: a.actorId })) === true) {
+    if (await call<boolean>(db, "final_export_needs_session", { p_project: a.projectId, p_actor: a.actorId })) throw new DomainError("FORBIDDEN", finalExportRefusal());
+    return;
+  }
   if (!(await call<boolean>(db, "is_current_member", { p_project: a.projectId, p_user: a.actorId }))) throw new DomainError("NOT_FOUND");
-  if (!(await call<boolean>(db, "is_current_approver", { p_project: a.projectId, p_user: a.actorId })))
-    throw new DomainError("FORBIDDEN", "complete archive is exported only by the current approver (U-04)");
+  throw new DomainError("FORBIDDEN", "complete archive is exported only by the current approver (U-04)");
 }
 /** The caller's right to the GOD record export, checked before any anchor is read (S2): the owner and the current holders
- *  (is_current_god), else `[god:not_god_holder]` as export_god_record answers. */
+ *  (god_reads_record), else `[god:not_god_holder]` as export_god_record answers. */
 export async function requireGodRecordExportRight(db: SupabaseClient, actorId: string): Promise<void> {
-  if (!(await call<boolean>(db, "is_current_god", { p_user: actorId })))
+  if (!(await call<boolean>(db, "god_reads_record", { p_actor: actorId })))
     throw new DomainError("FORBIDDEN", "[god:not_god_holder] Only the organization owner and a current GOD holder export the GOD record.");
 }
 /** The database's check against that input (the exports' derivation, kept on purpose: DEC-248 clause 2). */

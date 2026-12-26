@@ -17,6 +17,7 @@ import { DomainError, fromPostgres } from "@/domain/errors";
 import { isEntitlementState, type EntitlementReason } from "@/domain/entitlement";
 import { TERMS, type Term } from "@/ui/terms";
 import { PROGRESS_STATUSES } from "@/domain/packages";
+import { FINDING_RESOLUTIONS, FINDING_SEVERITIES } from "@/domain/valueSets";
 
 /** A module's state (REQ-MOD-03). No stored switch means the default, which only the database's `module_state` knows (ADR-014 point 2). */
 export const MODULE_STATES = ["on", "off"] as const;
@@ -81,7 +82,7 @@ export type EventKind = { kind: string; source: EventSource };
  *  `cyberos.core_write = <name>` and is accepted by that name. An `owner session` (the operator's restore and the upgrade's
  *  migration apply, each the installer script at `path`) is accepted when the session's role (the `role` setting, else the login
  *  role) is a member of the role that owns the guarded table, never by a name alone; no request can take that role. */
-/** Who may see a tool (REQ-CH-05): `admitted` any admitted person, `owner` the organization owner (S) only. The route the tool
+/** Who may see a tool (REQ-CH-05): `admitted` any admitted person and any current agent account (ADR-017 point 7), `owner` the organization owner (S) only. The route the tool
  *  calls checks again, as for the browser (REQ-CH-02): a tool listed is never a right of its own. */
 export const TOOL_RIGHTS = ["admitted", "owner"] as const;
 export type ToolRights = (typeof TOOL_RIGHTS)[number];
@@ -105,6 +106,15 @@ const REQUEST_ID = uuidIn("A new random id for this request. Send it again only 
 const longTextIn = (description: string): ToolInputField => ({ type: "string", description, minLength: 1, maxLength: 4000 });
 const input = (properties: Record<string, ToolInputField>, required: readonly string[] = Object.keys(properties)): ToolInputSchema =>
   ({ type: "object", properties, required, additionalProperties: false });
+/** The fields of a module-improvement note, for the tools that write and edit one (T-NOTE01-01; the limits of noteText.ts). */
+const NOTE_FIELDS_IN: Record<string, ToolInputField> = {
+  module: textIn("The module the note is about.", { enum: ["core", "sdd", "evolve"] }),   // the ids of MODULES below, tested equal
+  moduleVersion: textIn("The version of the module: the release_version that notes_list gives. If that is null and nobody can tell you the version, give the word unknown.", { minLength: 1, maxLength: 100 }),
+  place: textIn("Where you found it: a screen, a file or a command, in one line.", { minLength: 1, maxLength: 500 }),
+  problem: textIn("What went wrong. Give no project content and no secret.", { minLength: 1, maxLength: 8000 }),
+  proposal: textIn("The proposed change.", { minLength: 1, maxLength: 8000 }),
+  evidence: textIn("The evidence. Give no project content and no secret.", { minLength: 1, maxLength: 8000 }),
+};
 
 // "row trigger": a function that is a row trigger on a module's table; while the module is not entitled, module_write_allowed lets
 // an insert into that table pass, and the trigger keeps only the rows it allows (ADR-018 point 5a; migration entitlement)
@@ -124,8 +134,9 @@ export type ModuleEntry = {
   tabs?: readonly string[];
   operations: readonly string[];
   /** The operations that are approvals (REQ-CH-06; ADR-017 point 4; T-CH01-01): a gate verdict, an acceptance, the approval of a
-   *  GOD act, a direction token, a pairing's approval, S's acts that make or widen authority and the ten session-only acts of
-   *  revision v0.27.1. Each is `<METHOD> <pattern>`: the writing method and a pattern of this entry's operations. A path that
+   *  GOD act, a direction token, a pairing's approval, S's acts that make or widen authority, the ten session-only acts of
+   *  revision v0.27.1, the grant and the decline of an approval request, the switch of the entitlement fetch, a runner's caps and
+   *  the clear of its stop switch, and the send of improvement notes (revision v0.43, DEC-574). Each is `<METHOD> <pattern>`: the writing method and a pattern of this entry's operations. A path that
    *  also has a read (`GET /api/v1/projects`, the read of the evidence reviewer) stays open to a credential for that read
    *  (AC-CH-01). The request reader refuses any bearer on a marked method and path `[channel:approval_needs_session]`, and
    *  the function behind each refuses again every channel but a browser session. tests/channels_declaration.test.ts fails
@@ -162,11 +173,17 @@ const CORE: ModuleEntry = {
     "/account",                                 // My account: a person's own direction tokens (T-GOD02-09) and, while SDD is off, their own keys and email notices (T-STATE02-05)
     "/inbox",                                   // the approval inbox: the requests a person grants and the requests a person raised (T-AGT01-03)
     "/connect", "/connect/cli",                 // the person's paired credentials and the CLI's pairing approval (T-CH01-02)
+    "/notes",                                   // the module-improvement notes: write, preview and send (REQ-NOTE-01; T-NOTE01-01)
+    "/connect/mcp",                             // the approval of a remote MCP client (T-CH01-05)
     "/runners"],                                // the runner screens: each runner's state, work and spending; work items (T-RUN01-02)
   operations: [
     "/auth/*",
     "/connect/authorize", "/connect/token",     // pairing: the authorization-code and token endpoints (ADR-017 points 2 and 5; T-CH01-02)
     "/connect/credentials/*",                   // the revocation of a paired credential by its person or S (T-CH01-02)
+    "/connect/mcp/register",                    // the registration of a remote MCP client (ADR-017 point 6; T-CH01-05)
+    "/.well-known/oauth-authorization-server", "/.well-known/oauth-protected-resource/api/v1/mcp",   // the metadata of the MCP authorization flow (T-CH01-05)
+    "/api/v1/mcp",                              // remote MCP (REQ-CH-04; T-CH01-05)
+    "/api/v1/admin/remote-mcp",                 // S's switch of remote MCP (the Maintenance tab; T-CH01-05)
     "/api/v1/admin/users/*",            // admission and its end
     "/api/v1/admin/owner/*",            // the owner's handover and recovery
     "/api/v1/admin/god/*",              // GOD grants and revocations
@@ -175,6 +192,7 @@ const CORE: ModuleEntry = {
     "/api/v1/admin/maintenance",
     "/api/v1/admin/modules/*",          // the module switch (the Modules tab)
     "/api/v1/admin/entitlement/*",      // S's switch of the entitlement fetch (the Modules tab; REQ-UPD-02, T-ENT01-03)
+    "/api/v1/admin/update-check",       // the owner's switch of the update check (the Maintenance tab; REQ-UPD-01, T-ENT01-04)
     "/api/v1/admin/profiles/*",         // the AI tab (Gate 1 question Q-c, recommended answer)
     "/api/v1/health",
     "/api/v1/account/keys", "/api/v1/account/notices-off",   // a person's own settings, also while SDD is off (REQ-MOD-02; T-STATE02-05)
@@ -182,6 +200,7 @@ const CORE: ModuleEntry = {
     "/api/v1/requests/*",               // the approval inbox: raise, read, withdraw, grant, decline (ADR-019 point 2; T-AGT01-02)
     "/api/v1/runners/*",                // the runners: S's runner and caps, the stop switch, a runner's claim, heartbeat and spending (ADR-019 point 4; T-RUN01-01)
     "/api/v1/work-items/*",             // the work items: made by S or a project's approver, reported by the runner (REQ-RUN-07; T-RUN01-01)
+    "/api/v1/notes/*",                  // the module-improvement notes: written, previewed and sent (REQ-NOTE-01 to REQ-NOTE-04; T-NOTE01-01)
   ],
   approvals: [
     "POST /api/v1/admin/god/grants", "POST /api/v1/admin/god/revocations",  // grant_god, revoke_god
@@ -199,23 +218,49 @@ const CORE: ModuleEntry = {
     "DELETE /api/v1/admin/users/[userId]/admission",                        // end_admission
     "PUT /api/v1/admin/modules/[module]",                                   // set_module_state
     "PUT /api/v1/admin/entitlement/fetch",                                  // set_entitlement_fetch (REQ-UPD-02; T-ENT01-03)
+    "PUT /api/v1/admin/remote-mcp",                                         // set_remote_mcp (REQ-CH-04; T-CH01-05)
+    "PUT /api/v1/admin/update-check",                                       // set_update_check (REQ-UPD-01, REQ-CH-06; T-ENT01-04)
     "POST /api/v1/requests/[requestId]/grant",                              // grant_request (ADR-019 point 3; T-AGT01-02)
     "POST /api/v1/requests/[requestId]/decline",                            // decline_request
     "POST /connect/authorize",                                              // approve_pairing (ADR-017 point 4; T-CH01-02)
     "POST /api/v1/runners",                                                 // set_runner: a runner's caps (REQ-CH-06; T-RUN01-01)
     "POST /api/v1/runners/[runnerId]/stop/clearance",                       // clear_runner_stop
+    "POST /api/v1/notes/send",                                              // send_notes (REQ-CH-06, revision v0.43, DEC-574; T-NOTE01-01)
+    // the rule of revision v0.46 (REQ-CH-06, DEC-592; T-CH01-07): S's acts on access, secrets, the places data goes and the run
+    "POST /api/v1/admin/maintenance",                                       // set_maintenance
+    "POST /api/v1/admin/profiles",                                          // add_catalog_profile
+    "POST /api/v1/admin/profiles/[profileId]/enablement",                   // set_profile_enabled
+    "POST /api/v1/admin/profiles/[profileId]/member-keys",                  // set_member_keys
+    "POST /api/v1/admin/profiles/[profileId]/organization-key",             // save_provider_key, the organization's key
+    "DELETE /api/v1/admin/profiles/[profileId]/organization-key",           // remove_provider_key, the organization's key
+    "DELETE /api/v1/admin/profiles/[profileId]/member-keys/[userId]",       // remove_provider_key, S removes a member's key
   ],
   tools: [
     { name: "god_act_view", kind: "read", method: "GET", route: "/api/v1/god/acts/[actId]", rights: "admitted",
       summary: "Shows a GOD act and its statement to a party of the act.",
       inputSchema: input({ actId: uuidIn("The GOD act.") }) },
     { name: "god_act_cancel", kind: "write", method: "POST", route: "/api/v1/god/acts/[actId]/cancellation", rights: "admitted",
-      summary: "Cancels a GOD act that is not applied, for its holder, its approver or the organization owner.",
+      summary: "Cancels a proposed GOD act: its holder, its approver, or the organization owner when its token or its holding is no longer valid.",
       inputSchema: input({ actId: uuidIn("The GOD act."), requestId: REQUEST_ID }) },
+    // the module-improvement notes (REQ-NOTE-01; T-NOTE01-01). No tool sends a note: a person sends it, after its preview (REQ-NOTE-02)
+    { name: "notes_list", kind: "read", method: "GET", route: "/api/v1/notes", rights: "admitted",
+      summary: "Lists the module-improvement notes that you may read, the newest 200 first, and the version of the modules.",
+      inputSchema: input({ projectId: uuidIn("The project, to list its notes only."), before: uuidIn("The id of the last note of an answer, to list the notes older than it.") }, []) },
+    { name: "note_preview", kind: "read", method: "GET", route: "/api/v1/notes/preview", rights: "admitted",
+      summary: "Shows the exact text that a send of a module-improvement note gives and each flagged line, and sends nothing.",
+      inputSchema: input({ notes: textIn("The ids of the notes, with a comma between them. The notes are of one module and one version.") }) },
+    { name: "note_write", kind: "write", method: "POST", route: "/api/v1/notes", rights: "admitted",
+      summary: "Writes a module-improvement note, which stays in the installation until a person sends it.",
+      inputSchema: input({ projectId: uuidIn("The project you worked in. Leave it out for a note with no project, which only the organization owner reads."), ...NOTE_FIELDS_IN, requestId: REQUEST_ID },
+        [...Object.keys(NOTE_FIELDS_IN), "requestId"]) },
+    { name: "note_edit", kind: "write", method: "PUT", route: "/api/v1/notes/[noteId]", rights: "admitted",
+      summary: "Changes the text of a module-improvement note that is not sent.",
+      inputSchema: input({ noteId: uuidIn("The note."), expectedSha256: shaIn("The content_sha256 of the note, as you read it."), ...NOTE_FIELDS_IN, requestId: REQUEST_ID }) },
   ],
   // the backup (D-025), the health check and the nightly GOD record check (REQ-GOD-07; T-GOD02-06)
   // the daily entitlement fetch (REQ-UPD-02; T-ENT01-03): the core's, so it runs whatever a module's state
-  jobs: ["/api/v1/cron/export", "/api/v1/cron/mirror", "/api/v1/ops/health-check", "/api/v1/ops/god-check", "/api/v1/cron/entitlement"],
+  jobs: ["/api/v1/cron/export", "/api/v1/cron/mirror", "/api/v1/ops/health-check", "/api/v1/ops/god-check", "/api/v1/cron/entitlement",
+    "/api/v1/cron/update-check"],   // the daily update check (REQ-UPD-01; T-ENT01-04)
   recordKinds: [
     "users", "org_admins", "god_holders", "installation_settings", "installation_decisions", "shell_handovers", "maintenance_windows",
     "org_policy", "profiles", "profile_enablements", "request_log", "export_runs", "export_files", "objects", "object_mirror_log",
@@ -231,10 +276,13 @@ const CORE: ModuleEntry = {
     "god_acts", "god_direction_tokens",            // GOD acts and the direction tokens of directed agents (migration 0148; ADR-016 point 3)
     "service_identity_answerable_changes",         // the changes of an identity's answerable person (migration god_state_gaps; revision v0.26.8)
     "paired_credentials", "pairing_authorizations",  // paired credentials and approved pairings (migration paired_credentials; T-CH01-01)
+    "mcp_clients",                                  // the approved remote MCP clients (migration mcp_clients; T-CH01-05)
     "approval_requests", "request_grants",         // the approval inbox's requests and grant records (migration approval_inbox; T-AGT01-02)
     "installation", "entitlement_signers", "entitlement_files",   // the installation id and the entitlement (migration entitlement; T-ENT01-01)
     "entitlement_fetch_switches",                                // S's switch of the entitlement fetch (T-ENT01-03)
+    "update_check_switches", "update_check_state",               // the update check: the owner's switch and the row of the last result (T-ENT01-04)
     "runners", "work_items", "runner_spend", "runner_spend_refused", "runner_allowances",   // the runner contract (migration runners; T-RUN01-01)
+    "improvement_notes", "object_line_digests",   // the module-improvement notes, and the line digests of stored files for their preview (T-NOTE01-01)
   ],
   eventKinds: [
     { kind: "module_switched", source: { fn: "set_module_state" } },
@@ -247,6 +295,9 @@ const CORE: ModuleEntry = {
   coreWriters: [
     { name: "end_admission", does: "ending a person's admission", by: "function" },
     { name: "hand_over_org_admin", does: "the organization owner's handover", by: "function" },
+    // T-GOD02-12 (DEC-584): called by end_admission and retire_service_identity, and by the triggers of a GOD change or a GOD delete
+    { name: "end_admission_rights", does: "the end of what a person holds, when the admission ends", by: "function" },
+    { name: "end_identity_rights", does: "the end of what an identity holds, when the identity ends", by: "function" },
     // the trigger of 0165 that ends a retired identity's memberships (T-AGT01-01, ADR-019 point 1)
     // T-GOD03-11 (spec REQ-GOD-01): both end the holder's queued and handed-out AI requests, which are SDD's records
     { name: "revoke_god", does: "the end of a revoked holder's waiting AI requests", by: "function" },
@@ -286,10 +337,14 @@ const SDD: ModuleEntry = {
     "POST /api/v1/projects/[projectId]/approver",                           // appoint_approver
     "POST /api/v1/projects/[projectId]/evidence-reviewer",                  // designate_evidence_reviewer; GET reads the reviewer
     "PUT /api/v1/admin/separation",                                         // set_full_separation
+    // the rule of revision v0.46 (REQ-CH-06, DEC-592; T-CH01-07)
+    "POST /api/v1/admin/recovery-imports",                                  // import_project_archive
+    "DELETE /api/v1/admin/projects/[projectId]/members/[userId]",           // remove_member_by_owner
+    "POST /api/v1/projects/[projectId]/releases",                           // record_release
   ],
   // REQ-MOD-04's exports: the complete project archive, the task bundle and the review bundle (one route), the trace and the
-  // handoff export
-  exports: ["POST /api/v1/exports", "GET /api/v1/revisions/[revisionId]/trace", "GET /api/v1/handoffs/[handoffId]"],
+  // handoff export; and for the archive, its next pages and the content of its attached files (T-ENT01-07)
+  exports: ["POST /api/v1/exports", "GET /api/v1/exports", "POST /api/v1/objects/[sha]/access", "GET /api/v1/revisions/[revisionId]/trace", "GET /api/v1/handoffs/[handoffId]"],
   tools: [
     { name: "my_turn", kind: "read", method: "GET", route: "/api/v1/me/turn", rights: "admitted",
       summary: "Counts the items that wait for you in My work.",
@@ -311,10 +366,10 @@ const SDD: ModuleEntry = {
       inputSchema: input({ revisionId: uuidIn("The package revision."), subjectSha256: shaIn("The SHA-256 of the revision's content, as you read it."), requestId: REQUEST_ID }) },
     { name: "finding_add", kind: "write", method: "POST", route: "/api/v1/submissions/[submissionId]/findings", rights: "admitted",
       summary: "Adds a finding to a delivery version.",
-      inputSchema: input({ submissionId: uuidIn("The delivery version."), submissionSha256: shaIn("The SHA-256 of the delivery version, as you read it."), severity: textIn("How the finding blocks Gate 2.", { enum: ["blocking", "non_blocking"] }), criterionId: textIn("The acceptance criterion the finding is about, if any.", { maxLength: 50 }), text: longTextIn("What you found."), requestId: REQUEST_ID }, ["submissionId", "submissionSha256", "severity", "text", "requestId"]) },
+      inputSchema: input({ submissionId: uuidIn("The delivery version."), submissionSha256: shaIn("The SHA-256 of the delivery version, as you read it."), severity: textIn("How the finding blocks Gate 2.", { enum: [...FINDING_SEVERITIES] }), criterionId: textIn("The acceptance criterion the finding is about, if any.", { maxLength: 50 }), text: longTextIn("What you found."), requestId: REQUEST_ID }, ["submissionId", "submissionSha256", "severity", "text", "requestId"]) },
     { name: "finding_resolve", kind: "write", method: "POST", route: "/api/v1/findings/[findingId]/resolutions", rights: "admitted",
       summary: "Records the resolution of a finding.",
-      inputSchema: input({ findingId: uuidIn("The finding."), status: textIn("The new state of the finding.", { enum: ["resolved", "reopened"] }), rationale: longTextIn("Why."), requestId: REQUEST_ID }) },
+      inputSchema: input({ findingId: uuidIn("The finding."), status: textIn("The new state of the finding.", { enum: [...FINDING_RESOLUTIONS] }), rationale: longTextIn("Why."), requestId: REQUEST_ID }) },
     { name: "progress_report", kind: "write", method: "POST", route: "/api/v1/packages/[packageId]/progress", rights: "admitted",
       summary: "Adds a progress report to a package.",
       inputSchema: input({ packageId: uuidIn("The package."), revisionId: uuidIn("The package revision the report is about, if any."), taskRef: textIn("The task the report is about, if any."), status: textIn("The state of the work.", { enum: PROGRESS_STATUSES }), note: textIn("A note, if any."), requestId: REQUEST_ID }, ["packageId", "status", "requestId"]) },

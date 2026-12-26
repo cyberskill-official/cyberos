@@ -117,13 +117,13 @@ describe("S registers, rotates and retires an identity; the credential is shown 
     expect(t).toMatchObject({ status: 200, body: { status: "retired", identity_id: id } });
     expect(await read(r.body.credential)).toMatchObject({ status: 401, body: { reason: "god:credential_expired" } });
   });
-  it("an expired credential answers 401 credential_expired; an unknown one 401 with no reason", async () => {
+  it("an expired credential answers 401 credential_expired; an unknown one 401 channel:agent_credential_unknown (T-CH01-06, audit CH-1)", async () => {
     const { body } = await registerOne();
     await state.db!.query(`update service_credentials set created_at = now() - interval '2 days', expires_at = now() - interval '1 second' where identity = $1`, [body.identity_id]);
     const call = (c: string) => asIdentity(c, (h) => propose(post({ operation: "probe", subjectKind: "users", subjectId: U.demo, subjectSha256: "0".repeat(64), ruleCodes: ["C-26"], args: {}, requestId: randomUUID() }, h, "http://test.local/api/v1/god/acts")));
     expect(await call(body.credential)).toMatchObject({ status: 401, body: { reason: "god:credential_expired" } });
     const unknown = await call(`cyos_svc_${"A".repeat(43)}`);
-    expect(unknown.status).toBe(401); expect(unknown.body.reason).toBeUndefined();
+    expect(unknown).toMatchObject({ status: 401, body: { reason: "channel:agent_credential_unknown" } });
   });
 });
 
@@ -136,8 +136,7 @@ describe("the credential on the routes (ADR-016 point 1)", () => {
   it("with a person's session on the same request it is refused 401: whose request it is would be a guess", async () => {
     as(U.stephen);   // the session
     const r = await res(propose(post({ operation: "probe", subjectKind: "users", subjectId: U.demo, subjectSha256: "0".repeat(64), ruleCodes: ["C-26"], args: {}, requestId: randomUUID() }, bearer(credential), "http://test.local/api/v1/god/acts")));
-    expect(r).toMatchObject({ status: 401, body: { error: "UNAUTHENTICATED" } });
-    expect(r.body.message).toMatch(/either a session or a credential, not both/);
+    expect(r).toMatchObject({ status: 401, body: { error: "UNAUTHENTICATED", reason: "channel:session_and_credential" } });
   });
   it("an identity holding GOD reaches every route: none answers it 401; each job route answers it 403 `[job:scheduler_only]` (revision v0.26.2)", async () => {
     const reached: string[] = []; const refused: string[] = []; const jobs: string[] = [];
@@ -151,7 +150,7 @@ describe("the credential on the routes (ADR-016 point 1)", () => {
       else reached.push(`${method} ${r.pattern}`);
     }
     expect(refused).toEqual([]);
-    expect(jobs.length).toBe(8);   // cron: entitlement (T-ENT01-03), export, inference, mirror, notices; ops: god-check (T-GOD02-06), health-check, journal-check
+    expect(jobs.length).toBe(9);   // cron: entitlement (T-ENT01-03), export, inference, mirror, notices, update-check (T-ENT01-04); ops: god-check (T-GOD02-06), health-check, journal-check
     expect(reached.length).toBeGreaterThan(50);
     // the device routes among them: the identity reaches each as its own connector (tests/api/service_device_routes.test.ts)
     for (const p of [...SIGN_IN_BY.device, ...SIGN_IN_BY.none]) expect(reached.some((x) => pathMatches(p, x.split(" ")[1])), p).toBe(true);

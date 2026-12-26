@@ -5,16 +5,14 @@
 // and this page, no screen recorded a proof. The real page and route run against the PGlite-backed harness.
 import { describe, it, expect, beforeAll, vi } from "vitest";
 import { randomUUID } from "node:crypto";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { createRequire } from "node:module";
-import type { ReactElement } from "react";
+import { createElement, type ReactElement, type ReactNode } from "react";
 import { boot, as, ctx, req, res, state, serverMock } from "../api/_harness";
 import { U } from "../db";
 vi.mock("@/db/server", () => serverMock());
 vi.mock("next/navigation", async (orig) => ({ ...(await orig<object>()), useRouter: () => ({ refresh: () => undefined, push: () => undefined }) }));
 import DeliveryPage from "@/app/projects/[projectId]/packages/[packageId]/deliveries/[deliveryId]/page";
-import { proofCall } from "@/app/projects/[projectId]/packages/[packageId]/deliveries/[deliveryId]/ProofActions";
+import { ProofActions, proofCall, type NamedRun } from "@/app/projects/[projectId]/packages/[packageId]/deliveries/[deliveryId]/ProofActions";
 import { intentRequest } from "@/ui/outcomes";
 import { POST as proofRoute } from "@/app/api/v1/run-manifests/[runId]/proofs/route";
 
@@ -51,8 +49,8 @@ beforeAll(async () => {
   await q("declare_contribution", [rev.revision_id, U.demo, "authored", null, U.demo, rid()]);
   await q("mark_ready", [rev.revision_id, rev.content_sha256, U.demo, rid()]);
   await q("gate1_approve", [rev.revision_id, rev.content_sha256, U.stephen, rid(), null]);
-  const k = await q("create_generation_contract", [state.project, null, "gen-p", "e".repeat(64), JSON.stringify([{ ref: "spec.md", sha256: "a".repeat(64) }]),
-    "{}", "{}", "[]", JSON.stringify([{ check: "c", criterion: "AC-61" }]), U.demo, rid()]);
+  const k = await q("create_generation_contract", [state.project, rev.revision_id, "gen-p", "e".repeat(64), JSON.stringify([{ ref: "spec.md", sha256: "a".repeat(64) }]),
+    "{}", "{}", "[]", JSON.stringify([{ check: "c", criterion: "AC-61" }]), U.stephen, rid()]);   // bound to the revision by the approver (AC-95)
   const run = async (output: string) => (await q("record_run_manifest", [k.contract_id, k.contract_sha256, "clean-regeneration", "{}", "{}",
     JSON.stringify([{ ref: "spec.md", sha256: "a".repeat(64) }]), "{}", "agent", "env", "{}", output, JSON.stringify({ [UNIT]: "d".repeat(64) }),
     JSON.stringify([{ check: "c", criterion: "AC-61", outcome: "pass", evidence: "r" }]), "[]", "[]", U.demo, rid()])).run_manifest_id;
@@ -123,10 +121,60 @@ describe("Record proof sends one proof per intent", () => {
     expect(intentRequest(a, "k1", fresh)).toBe(a);
     expect(intentRequest(a, "k2", fresh)).toEqual({ key: "k2", id: "id-2" });
   });
-  it("the control is off while a record is in flight or the page refreshes, and sends the intent's request id", () => {
-    const src = readFileSync(join(__dirname, "..", "..", "src", "app", "projects", "[projectId]", "packages", "[packageId]", "deliveries", "[deliveryId]", "ProofActions.tsx"), "utf8");
-    expect(src).toMatch(/setBusy\(true\);\s*try \{[\s\S]*\} finally \{ setBusy\(false\); \}/);
-    expect(src).toMatch(/const c = proofCall\([^;]+\);\s*const r = await sendIntent\(c\);/);   // the intent form (T-STATE02-02)
-    expect(src).toMatch(/disabled=\{busy \|\| s\.refreshing\} onClick=\{\(\) => void record\(\)\}>Record proof</);
+  // state01-review-lows: the behaviour of the control, not its source text. Its hook (useAction) is replaced by one that this test holds.
+  it("the control is off while a record is in flight or the page refreshes, and one press sends proofCall's request one time", async () => {
+    const calls: unknown[][] = []; let busy = false;
+    const announce = await import("@/ui/announce");
+    const spy = vi.spyOn(announce, "useAction").mockImplementation(() => ({ run: (...a: unknown[]) => { calls.push(a); return Promise.resolve(null); }, busy, region: null }) as never);
+    try {
+      const run: NamedRun = { id: "r1", kind: "repair", output_commit: null, recorded_by: "a", proof: null, can_prove: true, contract_refusal: null, reviewer_refusal: null, uncounted_proof: null };
+      let press: (() => void) | undefined;
+      const find = (n: ReactNode): void => { if (Array.isArray(n)) { n.forEach(find); return; }
+        const e = n as ReactElement<{ children?: ReactNode; onClick?: () => void }> | null;
+        if (e && typeof e === "object" && "props" in e) { if (e.type === "button") press = e.props.onClick; find(e.props.children); } };
+      const Probe = () => { const el = ProofActions({ run, place: 1, generatedUnits: [] }); find(el); return el; };
+      const html = () => renderToStaticMarkup(createElement(Probe));
+      expect(html()).not.toMatch(/<button[^>]* disabled/);
+      press!(); expect(calls).toHaveLength(1); expect(calls[0][0]).toEqual(proofCall("r1", "pass", "", []));
+      busy = true; expect(html()).toMatch(/<button[^>]* disabled=""[^>]*>Record proof/);
+    } finally { spy.mockRestore(); }
+  });
+});
+
+// T-STATE02-04 (AC-95): a proof is offered only where Gate 2 can count it, and the page says why a run has no proof control.
+describe("a run whose generation contract is not approved for the delivered revision (AC-95)", () => {
+  const lead = "A proof of this run does not count at delivery acceptance (Gate 2): ";
+  it("the evidence reviewer sees no control and no home item, and the page gives the reason and the way out; a direct proof is stored and changes neither", async () => {
+    const deliver = async (title: string, contract: { revision: string | null; by: string }) => {
+      const p = (await q("create_package", [state.project, title, U.stephen, rid()])).package_id;
+      const rev = await q("create_revision", [p, null, JSON.stringify({ spec_set: { title, text: "..." }, policy_version: "CONST-SDD-001 v0.7", adr_refs: [], plan: { text: "p" },
+        tasks: [{ id: "T-STATE02-04" }], criteria: [{ id: "AC-95", text: "proof", check: "t" }] }), U.demo, rid()]);
+      await q("declare_contribution", [rev.revision_id, U.demo, "authored", null, U.demo, rid()]); await q("mark_ready", [rev.revision_id, rev.content_sha256, U.demo, rid()]);
+      await q("gate1_approve", [rev.revision_id, rev.content_sha256, U.stephen, rid(), null]);
+      const k = await q("create_generation_contract", [state.project, contract.revision === "own" && contract.by === U.stephen ? rev.revision_id : contract.revision === "own" ? null : contract.revision, title, "e".repeat(64), "[]", JSON.stringify({ lockfile_sha256: "c".repeat(64) }), "{}", "[]",
+        JSON.stringify([{ check: "c", criterion: "AC-95" }]), contract.by, rid()]);
+      // bound by a person who is not the approver: the state of a GOD act or of a row from before 0104 (the function refuses it)
+      if (contract.revision === "own" && contract.by !== U.stephen) k.contract_id = (await state.db!.query<{ id: string }>(`insert into generation_contracts (project_id, revision_id, name, version, recipe_sha256, allowed_inputs, dependency_pins, profile_bounds, declared_network, deciding_checks, contract_sha256, frozen_at, created_by)
+        select project_id, $2, name || ' copy', version, recipe_sha256, allowed_inputs, dependency_pins, profile_bounds, declared_network, deciding_checks, contract_sha256, now(), created_by from generation_contracts where id = $1 returning id`, [k.contract_id, rev.revision_id])).rows[0].id;
+      const run = (await q("record_run_manifest", [k.contract_id, k.contract_sha256, "clean-regeneration", "{}", "{}", "[]", "{}", "agent", "env", "{}", title, JSON.stringify({ [UNIT]: "d".repeat(64) }),
+        JSON.stringify([{ check: "c", criterion: "AC-95", outcome: "pass", evidence: "r" }]), "[]", "[]", U.demo, rid()])).run_manifest_id;
+      const d = (await q("submit_delivery", [p, null, title, rev.revision_id, rev.content_sha256, title, OUT, "Claude Code", JSON.stringify([{ human_id: U.demo, role: "contributor" }]),
+        JSON.stringify([{ criterion_id: "AC-95", result: "pass", summary: "ok" }]), null, U.demo, rid(), JSON.stringify([run])])).delivery_id;
+      return { run, d, html: async () => renderToStaticMarkup(await DeliveryPage({ params: Promise.resolve({ projectId: state.project, packageId: p, deliveryId: d }) })) };
+    };
+    const other = (await state.db!.query<{ r: string }>(`select revision_id as r from submissions where delivery_id = $1`, [delivery])).rows[0].r;
+    for (const [title, contract, words] of [["commit u1", { revision: null, by: U.stephen }, "is not for the revision that this version implements"],
+      ["commit u2", { revision: other, by: U.stephen }, "is not for the revision that this version implements"],
+      ["commit u3", { revision: "own", by: U.demo }, "was not approved by the project approver of that time"]] as const) {
+      const x = await deliver(title, contract); as(R);
+      const said = `${lead}its generation contract ${words}. A version that changes generated units needs a proof that counts. To get one, the project approver records a generation contract for this revision. Then the submitter submits a new version that names a run of that contract.`;
+      let html = await x.html(); expect(html, title).toContain(said); expect(html).not.toContain("Proof verdict for ");
+      expect((await proofItems(R)).filter((w) => w.href.endsWith(x.d))).toEqual([]);
+      expect((await post(x.run, "pass", "by direct request", [])).status).toBe(201);
+      html = await x.html(); expect(html).toContain("proof <strong>pass</strong>"); expect(html).toContain(said);
+    }
+    const ok = await deliver("commit u4", { revision: "own", by: U.stephen }); as(R);
+    const html = await ok.html(); expect(html).toContain("Proof verdict for "); expect(html).not.toContain(lead);
+    expect((await proofItems(R)).filter((w) => w.href.endsWith(ok.d))).toHaveLength(1);
   });
 });

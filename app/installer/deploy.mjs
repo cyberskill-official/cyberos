@@ -9,6 +9,8 @@
 // was serving in place: production moves only when the CLI succeeds. Next's build keys (the server-actions key and the
 // preview-mode id and keys) are made per build, so every installation of a release would share them: each install
 // replaces them with its own in every file it writes (dist01-09-build-host).
+// Each function's environment gets the name of the release (CYBEROS_RELEASE), so the application knows which release it is; the
+// database keeps no such record (T-ENT01-04; ADR-009 point 2, revision v0.44).
 // After the CLI succeeds, the deploy is done only when every production domain of the project serves the new deployment
 // (drill-d1, finding D1 of sdd/plan/ops/drill-run-2026-11-13.md): after an Instant Rollback Vercel stops assigning the
 // production domains to new deployments while the CLI still reports production. The installer refuses with the state's
@@ -18,6 +20,7 @@ import { randomBytes } from "node:crypto";
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve, sep } from "node:path";
+import { RELEASE_NAME } from "./preflight.mjs";
 
 export class DeployError extends Error {
   /** `state`: the PRODUCTION state when the CLI deployed but production was not read back as serving it, else undefined. */
@@ -72,9 +75,20 @@ const swapped = (data, swaps) => {
   return Buffer.from(text, "latin1");
 };
 
+/** The variable that tells the application which release it is (T-ENT01-04; ADR-009 point 2; src/config/installation.ts). */
+export const RELEASE_VARIABLE = "CYBEROS_RELEASE";
+
+/** A function's .vc-config.json with the release's name in its environment. Its other values stay as they are. */
+function withRelease(name, data, release) {
+  const config = json(data), env = config?.environment ?? {};
+  if (typeof config !== "object" || config === null || Array.isArray(config) || typeof env !== "object" || Array.isArray(env)) throw new DeployError(`${name} is not a function configuration that the installer can write the release name in`);
+  return Buffer.from(`${JSON.stringify({ ...config, environment: { ...env, [RELEASE_VARIABLE]: release } })}\n`);
+}
+
 /** Write the release's app/ members to <dir>/.vercel/output (files, then links) and its app-files/ members to <dir>.
- *  Returns the output directory. */
-export function writeBuildOutput(files, links, dir) {
+ *  `release` is the name of the release, which each function gets in its environment. Returns the output directory. */
+export function writeBuildOutput(files, links, dir, release) {
+  if (!RELEASE_NAME.test(release)) throw new DeployError("the name of the release is missing or malformed");
   const out = join(dir, ".vercel", "output");
   mkdirSync(out, { recursive: true });
   const target = (name) => {
@@ -88,7 +102,8 @@ export function writeBuildOutput(files, links, dir) {
   for (const name of app) {
     const p = target(name);
     mkdirSync(dirname(p), { recursive: true });
-    writeFileSync(p, swapped(files.get(name), swaps), { flag: "wx", mode: 0o644 });   // wx: never through an existing file or link
+    const data = swapped(files.get(name), swaps);
+    writeFileSync(p, name.startsWith("app/functions/") && name.endsWith("/.vc-config.json") ? withRelease(name, data, release) : data, { flag: "wx", mode: 0o644 });   // wx: never through an existing file or link
   }
   for (const name of [...files.keys()].filter((n) => n.startsWith("app-files/")).sort()) {
     const p = resolve(dir, name.slice("app-files/".length));
@@ -181,16 +196,16 @@ export async function productionState({ url, values, fetch, timeoutMs = 15000 })
 }
 
 /**
- * Deploy the release's application build to production. `runVercel(args, {cwd, env})` runs the pinned CLI → {status,
+ * Deploy the release's application build to production; `release` is its name (releaseName of its manifest). `runVercel(args, {cwd, env})` runs the pinned CLI → {status,
  * signal, error, stdout}; `fetch` reads back what production serves, again after each wait of REREAD_MS (`wait`; the tests give
  * one that does not wait) while it does not show it served. Returns {url, domains} once every production domain serves the
  * deployment; throws DeployError otherwise, its message led by the PRODUCTION state. The working directory is removed afterwards.
  */
-export async function deployBuild({ files, links, values, runVercel, fetch, ambient = process.env, log = () => {}, wait = (ms) => new Promise((r) => globalThis.setTimeout(r, ms)) }) {
+export async function deployBuild({ files, links, release, values, runVercel, fetch, ambient = process.env, log = () => {}, wait = (ms) => new Promise((r) => globalThis.setTimeout(r, ms)) }) {
   let dir;
   try {
     // any failure here (a full disk, a refused path) is a deploy failure: nothing reached production
-    try { dir = mkdtempSync(join(tmpdir(), "sdd-deploy-")); writeBuildOutput(files, links, dir); }
+    try { dir = mkdtempSync(join(tmpdir(), "sdd-deploy-")); writeBuildOutput(files, links, dir, release); }
     catch (e) { throw e instanceof DeployError ? e : new DeployError(`the build output could not be written (${typeof e?.code === "string" && /^[A-Z0-9_]{1,40}$/.test(e.code) ? e.code : "error"})`); }
     const env = Object.fromEntries(["PATH", "HOME", "TMPDIR", "LANG", "LC_ALL"].filter((k) => ambient[k] !== undefined).map((k) => [k, ambient[k]]));
     Object.assign(env, { VERCEL_TOKEN: values.VERCEL_TOKEN, VERCEL_ORG_ID: values.VERCEL_ORG_ID, VERCEL_PROJECT_ID: values.VERCEL_PROJECT_ID, VERCEL_TELEMETRY_DISABLED: "1" });

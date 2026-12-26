@@ -3,6 +3,7 @@ import { IN_FLIGHT_STATUSES, jobView } from "@/domain/inference";
 import { discoveryAiState } from "@/ui/outcomes";
 import { aiMissingStep } from "./missing";
 import { OPEN_PROPOSAL_STATUSES, type OpenProposalStatus } from "@/domain/discovery";
+import type { Source } from "@/domain/valueSets";
 import { Discovery } from "./Discovery";
 import { notFound } from "next/navigation";
 import Link from "next/link";
@@ -56,7 +57,7 @@ export default async function DiscoveryPage({ params }: { params: Promise<{ proj
   const { data: ps, error: psError } = await db.from("proposals").select("id, source, status, content, created_at")
     .eq("conversation_id", conversationId).in("status", [...OPEN_PROPOSAL_STATUSES]).order("created_at", { ascending: false }).order("id");
   if (psError) console.error(`discovery page: the proposals could not be read: ${psError.message}`);
-  const proposals = psError ? null : (ps ?? []).map((x) => ({ id: x.id as string, source: x.source as "manual" | "ai", status: x.status as OpenProposalStatus,
+  const proposals = psError ? null : (ps ?? []).map((x) => ({ id: x.id as string, source: x.source as Source, status: x.status as OpenProposalStatus,
     content: x.content as Record<string, unknown>, created_at: x.created_at instanceof Date ? x.created_at.toISOString() : String(x.created_at) }));
   // The conversation's AI request in flight, newest first (REC-AUDIT-005 db-discovery-ai-2#1, db-discovery-ai-3#0): the screen
   // follows it after a reload, with its state from the job route's own read and Cancel for its requester; before, it was known only

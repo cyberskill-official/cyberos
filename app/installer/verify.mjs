@@ -5,7 +5,7 @@
 // the first owner's email is the configured one. Sign-in: the project's Auth settings have Google sign-in enabled (and, at
 // install, sign-up allowed). Each check is {name, ok, detail}; a detail names objects and counts, never a configured value.
 import { readAppliedMigrations } from "./apply.mjs";
-import { sweep, sweepReport } from "./sweep.mjs";
+import { PRIVATE_SCHEMA, privateSchemaAccess, sweep, sweepReport } from "./sweep.mjs";
 
 /** Run `fn(client)` inside one READ ONLY transaction with a statement timeout; always rolled back. */
 export async function readOnly(client, fn, timeout = "30s") {
@@ -38,15 +38,19 @@ export async function verifyDatabase(db, { migrations, catalog, firstOwnerEmail,
   const latest = (l) => (l.length ? l[l.length - 1].version : "none");
   check("migrations", same, `${applied.length} applied, latest ${latest(applied)}; release ${migrations.length}, latest ${latest(migrations)}`);
 
-  const noRls = (await db.query(`select c.relname from pg_class c join pg_namespace n on n.oid = c.relnamespace
-                                  where n.nspname = 'public' and c.relkind in ('r', 'p') and not c.relrowsecurity order by 1`)).rows.map((r) => r.relname);
-  check("row-level security", noRls.length === 0, noRls.length ? `tables without RLS: ${noRls.join(", ")}` : "every table in public");
+  const noRls = (await db.query(`select case when n.nspname = 'public' then c.relname else n.nspname || '.' || c.relname end as relname from pg_class c join pg_namespace n on n.oid = c.relnamespace
+                                  where n.nspname in ('public', $1) and c.relkind in ('r', 'p') and not c.relrowsecurity order by 1`, [PRIVATE_SCHEMA])).rows.map((r) => r.relname);
+  check("row-level security", noRls.length === 0, noRls.length ? `tables without RLS: ${noRls.join(", ")}` : `every table in public and ${PRIVATE_SCHEMA}`);
 
   const swept = await sweep(db, catalog);
   const lines = sweepReport(swept);
   check("privilege catalog", lines.length === 0, lines.length ? lines.join("; ") : `PUBLIC, anon and authenticated hold exactly the ${catalog.length} catalog entries`);
   const anon = swept.undeclared.filter((u) => (u.grantee === "anon" || u.grantee === "PUBLIC") && u.kind === "function");
   check("anon executes nothing beyond the catalog", anon.length === 0, anon.length ? anon.map((u) => `${u.grantee} ${u.object}`).join("; ") : "none");
+
+  // the private schema is outside the catalog: no role of the API holds a privilege in it (0252)
+  const access = await privateSchemaAccess(db);
+  check("private schema", access.length === 0, access.length ? access.map((a) => `${a.grantee} ${a.privilege} on ${a.kind} ${a.object}`).join("; ") : `no role of the API has access to ${PRIVATE_SCHEMA}`);
 
   // install: the configured email must be set. upgrade and restore (firstOwnerRequired false): an installation from
   // before 0094 has no settings row, or no settings table, and its first-owner step is closed once an S exists

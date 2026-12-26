@@ -64,6 +64,12 @@ export function hideSecrets(error: object, read = new Set<object>()): void {
 // Each installer test file imports this file. Thus this hook reads each failed test of the installer after the hooks of that file.
 afterEach(({ task }) => { for (const e of task.result?.errors ?? []) hideSecrets(e); });
 
+/** The release's name in the environment of the function that a deploy brings (CYBEROS_RELEASE; T-ENT01-04). */
+const deployedRelease = (cwd: string): string | undefined => {
+  const f = join(cwd, ".vercel", "output", "functions", "api.func", ".vc-config.json");
+  return existsSync(f) ? (JSON.parse(readFileSync(f, "utf8")) as { environment?: Record<string, string> }).environment?.CYBEROS_RELEASE : undefined;
+};
+
 const made: string[] = [];
 /** A new temporary directory, remembered so the reports written into it are scanned at the end (scanReports). testDir removes it
  *  after the last test of the file, so scanReports has read the reports before. */
@@ -107,7 +113,7 @@ export function configFile(dir: string, vals: Record<string, string> = values())
 export type World = {
   io: Io & { stdout: { write(s: string): void }; stderr: { write(s: string): void } };
   calls: { fetch: string[]; headers: Record<string, string>[]; connect: number; queries: string[]; cli: { args: string[]; env: Record<string, string>; cwd: string; staged: string[] }[];
-    vercel: { args: string[]; env: Record<string, string>; cwd: string; built: boolean }[] };
+    vercel: { args: string[]; env: Record<string, string>; cwd: string; built: boolean; release?: string }[] };
   state: { applied: Migration[]; firstOwner: string | null; deployed: boolean;
     /** The project's stored files by bucket path, and its Auth accounts by id (the fake Storage and Auth admin API). */
     files: Map<string, Uint8Array>; accounts: Map<string, string> };
@@ -134,7 +140,7 @@ export function world({ applied = [] as Migration[], status = 200, connectError,
     wait: async () => {},   // the reads again of what production serves do not wait in a test (deploy.mjs REREAD_MS)
     run: (cmd: string) => ({ status: 0, stdout: cmd === "vercel" ? `Vercel CLI ${vercelVersion}\n${vercelVersion}\n` : `${supabaseVersion}\n` }),
     runVercel: (args, { cwd, env }) => {
-      calls.vercel.push({ args, env, cwd, built: existsSync(join(cwd, ".vercel", "output", "config.json")) });
+      calls.vercel.push({ args, env, cwd, built: existsSync(join(cwd, ".vercel", "output", "config.json")), release: deployedRelease(cwd) });
       if (deploy.status && deploy.status !== 0) return { status: deploy.status, stdout: "Error: deployment failed" };
       state.deployed = true;
       return { status: 0, stdout: "Inspect: https://vercel.com/x/y\nProduction: https://sdd-example-abc123.vercel.app [3s]\n" };

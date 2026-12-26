@@ -10,10 +10,10 @@ import { createRequire } from "node:module";
 import { createElement, type ReactElement } from "react";
 vi.mock("next/navigation", async (orig) => ({ ...(await orig<object>()), useRouter: () => ({ refresh: () => undefined, push: () => undefined }) }));
 import { RequestList, actScreen, doneWords, nobodyGrants } from "@/app/inbox/RequestList";
-import { REQUEST_KIND_WORDS, REQUEST_STATE_WORDS } from "@/app/inbox/words";
+import { REQUEST_KIND_WORDS, REQUEST_STATE_WORDS, STALE_CODE_WORDS } from "@/app/inbox/words";
 import { IDENTITY_PURPOSE_WORDS, IdentityRegister, identityBody, offersUnattended } from "@/app/admin/AdminActions";
 import { Frame } from "@/ui/Shell";
-import { IDENTITY_NAMES, IDENTITY_PURPOSES, identityName, REQUEST_KINDS, REQUEST_STATES, type RequestKind, type RequestState } from "@/domain/agents";
+import { IDENTITY_NAMES, IDENTITY_PURPOSES, identityName, REQUEST_KINDS, REQUEST_STATES, STALE_CODES, type RequestKind, type RequestState } from "@/domain/agents";
 import { noticeMessage } from "@/domain/notices";
 import type { ApprovalRequest } from "@/app/api/v1/requests/_inbox";
 
@@ -23,7 +23,7 @@ const request = (kind: RequestKind, state: RequestState = "pending", o: Partial<
   id: `r-${kind}-${state}`, kind, project_id: "p1", subject: kind === "gate1" ? { revision: "rev1" } : kind === "god_act" ? { act: "act1" }
     : kind === "gate2" || kind === "acceptance" ? { submission: "sub1" } : { what: SECRET },
   subject_sha256: "a".repeat(64), reason: `The agent needs it: ${SECRET}`, if_granted: "The agent goes on.", if_declined: "The agent stops.",
-  raised_by: "agent1", raised_by_name: "Inbox agent", raised_at: "2026-12-08T10:00:00Z", state, closed_at: state === "pending" ? null : "2026-12-08T11:00:00Z",
+  raised_by: "agent1", raised_by_name: "Inbox agent", raised_at: "2026-12-08T10:00:00Z", state, stale_code: state === "stale" ? "agent:request_stale" : null, closed_at: state === "pending" ? null : "2026-12-08T11:00:00Z",
   granter: "s1", grants: [], package_id: kind === "god_act" ? null : "pkg1", delivery_id: kind === "gate2" || kind === "acceptance" ? "del1" : null, ...o });
 const render = (requests: ApprovalRequest[], list: "inbox" | "raised" = "inbox") => renderToStaticMarkup(createElement(RequestList, { requests, list, states: { sdd: "on" } }));
 // one request's item: from its own <li> to the next request's item (the subject's nested list closes its own <li> first)
@@ -38,6 +38,7 @@ describe("the words are keyed by agents.ts (AC-91)", () => {
   it("every kind and every state has its words, and no other key", () => {
     expect(Object.keys(REQUEST_KIND_WORDS)).toEqual([...REQUEST_KINDS]);
     expect(Object.keys(REQUEST_STATE_WORDS)).toEqual([...REQUEST_STATES]);
+    expect(Object.keys(STALE_CODE_WORDS)).toEqual([...STALE_CODES]);
     expect(Object.keys(IDENTITY_PURPOSE_WORDS)).toEqual([...IDENTITY_PURPOSES]);
     expect(Object.keys(IDENTITY_NAMES)).toEqual([...IDENTITY_PURPOSES]);
     expect(["agent", "job", "other", null, undefined].map(identityName)).toEqual(["an agent account", "a job identity",
@@ -85,6 +86,33 @@ describe("the inbox: each request with its subject and both outcomes (REQ-INB-01
     expect(html).not.toContain("data-primary-action");
     expect(item(html, "db_push")).toContain("Nobody can grant a stale request");
     expect(item(html, "spending")).toContain("Granted");
+  });
+  it("a request that waits for its override act keeps its decline and its withdrawal, and says that it waits again (REQ-INB-03)", () => {
+    const r = request("god_act", "stale", { stale_code: "agent:request_not_approvable_now", closed_at: null });
+    const inbox = render([r]); const raised = render([r], "raised");
+    expect(inbox).toContain("Decline this request"); expect(inbox).not.toContain("Withdraw this request"); expect(inbox).not.toContain("Open the act"); expect(inbox).not.toContain("Grant this request");
+    expect(raised).toContain("Withdraw this request"); expect(raised).not.toContain("Decline this request");
+    for (const h of [inbox, raised]) { expect(h).toContain(`${STALE_CODE_WORDS["agent:request_not_approvable_now"]} (<code>agent:request_not_approvable_now</code>)`); expect(h).not.toContain("The raiser raises a new request"); }
+    expect(render([{ ...r, as_holder: true }])).not.toContain("Decline this request");
+    for (const list of ["inbox", "raised"] as const) expect(render([request("god_act", "stale")], list)).not.toMatch(/Decline this request|Withdraw this request/);
+  });
+  it("a stale request names its reason with the code, in each list (T-AGT01-05)", () => {
+    for (const list of ["inbox", "raised"] as const) for (const code of STALE_CODES) {
+      const html = item(render([request("gate2", "stale", { stale_code: code, closed_at: null })], list), "gate2");
+      expect(html).toContain(STALE_CODE_WORDS[code]); expect(html).toContain(`<code>${code}</code>`);
+      expect(html.includes("The raiser raises a new request")).toBe(code !== "agent:request_not_approvable_now");   // that request can wait again
+    }
+    expect(render([request("gate2")])).not.toContain("The raiser raises a new request");
+  });
+  it("a request that was declined before its act was made shows both, in each list; no other request has that line (DEC-573)", () => {
+    const grants = [{ id: "g1", decision: "declined" as const, person: "s1", holder_id: null, at: "2026-12-08T10:30:00Z", corrects: null }];
+    const line = "This request was declined on 8 Dec 2026, 17:30";
+    for (const list of ["inbox", "raised"] as const) {
+      const html = render([request("gate1", "granted", { grants }), request("god_act", "declined", { grants }), request("gate2", "granted"), request("spending", "declined", { grants })], list);
+      expect(item(html, "gate1")).toContain(line);
+      expect(item(html, "gate1")).toContain("The act was made after that, so the request is granted.");
+      for (const k of ["god_act", "gate2", "spending"]) expect(item(html, k)).not.toContain("This request was declined on");
+    }
   });
   it("the raiser's list: withdraw for a waiting request, never grant or decline", () => {
     const html = render([request("open_choice"), request("refused_action", "declined")], "raised");

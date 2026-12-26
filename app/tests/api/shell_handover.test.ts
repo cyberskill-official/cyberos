@@ -28,7 +28,7 @@ import { GET as callback } from "@/app/auth/callback/route";
 import { GET as start } from "@/app/auth/shell/start/route";
 import { GET as finishPage, POST as confirm } from "@/app/auth/shell/finish/route";
 import { POST as exchange } from "@/app/auth/shell/exchange/route";
-import { SHELL_CHALLENGE_COOKIE, SHELL_EXCHANGE_REFUSALS, SHELL_FINISH_REFUSALS, SHELL_HANDOVER_STATES, SHELL_REFUSAL_CODES, challengeOf, codeHash } from "@/domain/shellHandover";
+import { SHELL_CHALLENGE_COOKIE, SHELL_CODE_SECONDS, SHELL_EXCHANGE_REFUSALS, SHELL_FINISH_REFUSALS, SHELL_HANDOVER_STATES, SHELL_REFUSAL_CODES, challengeOf, codeHash } from "@/domain/shellHandover";
 
 const ORIGIN = "https://sdd.example.test";
 const EMAIL: Record<string, string> = { [U.stephen]: "approver.synthetic@example.test", [U.demo]: "reviewer.synthetic@example.test", [U.pending]: "pending.synthetic@example.test" };
@@ -314,6 +314,11 @@ describe("AC-76 the declared states and refusals, and the privileges (ADR-008)",
     expect(Object.keys(SHELL_REFUSAL_CODES).sort()).toEqual([...take, "core:handover_used", "core:handover_expired"].sort());
     for (const w of Object.values(SHELL_REFUSAL_CODES)) expect(Object.keys(SHELL_EXCHANGE_REFUSALS), w).toContain(w);
     expect(Object.keys(SHELL_FINISH_REFUSALS)).toContain("no-user-row");
+  });
+  it("the life of a code is one value: the SQL sets it and the refusal names it (state audit L-3)", async () => {
+    const def = (await q<{ d: string }>(`select pg_get_functiondef('shell_handover_issue(uuid,text,text)'::regprocedure) as d`))[0].d;
+    expect([...def.matchAll(/now\(\) \+ interval '([^']+)'/g)].map((m) => m[1])).toEqual([`${SHELL_CODE_SECONDS} seconds`]);
+    expect(SHELL_EXCHANGE_REFUSALS.lapsed).toContain(`lapsed after ${SHELL_CODE_SECONDS} seconds`);
   });
   it("anon and authenticated reach neither the table nor the functions", async () => {
     for (const role of ["anon", "authenticated"] as const) {

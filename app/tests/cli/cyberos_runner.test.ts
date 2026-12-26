@@ -25,7 +25,7 @@ import { U } from "../db";
 import { teamFixtures, rid } from "../team-fixtures";
 import { credentialDigest, newCredential } from "@/domain/identities";
 import { pathMatches } from "@/domain/modules";
-import { REQUEST_STATES, WORK_ITEM_HEARTBEAT_SECONDS, WORK_ITEM_STATES } from "@/domain/agents";
+import { REQUEST_STATES, STALE_CODES, WORK_ITEM_HEARTBEAT_SECONDS, WORK_ITEM_STATES } from "@/domain/agents";
 vi.mock("@/db/server", () => serverMock());
 import { GET as listRunners, POST as setRunner } from "@/app/api/v1/runners/route";
 import { POST as claimRoute } from "@/app/api/v1/runners/me/claim/route";
@@ -42,7 +42,7 @@ import { POST as withdrawalRoute } from "@/app/api/v1/requests/[requestId]/withd
 import { GET as packageRoute } from "@/app/api/v1/packages/[packageId]/route";
 import { AGENT_ENV_REMOVED, AGENT_REQUEST_ENDS, agentProgress, CREDENTIAL_HELPER, DELIVER_TRIES, HEARTBEAT_MS, HELD_STATES, newReadOnlyFile, RUNNER_ENV, RunnerError, advance, codeText, branchName, capRequest, checkRunnerConfig, newRunner, runAgent, runRunner,
   reportIdKey, REVIEW_DIFF_MAX, reviewRoot, runnerApi, runnerTick, startRunner, storePath, type Runner, type RunnerConfig } from "../../cli/runner.mjs";
-import { approvalAt, approvalCovers, autoMergeOn, CHECK_FAILED_DANGEROUS_TEXT, execFile, failedDangerousCheck, REQUEST_STATE, failedRequiredCheck, gitEnv, GIT_SAFE_ENV, gitSafe, grantCovers, kitJudge, latestReview, MERGE_STEPS, mergeStep, reviewLine, REVIEW_CHECK, GATE_CHECK,
+import { approvalAt, approvalCovers, autoMergeOn, CHECK_FAILED_DANGEROUS_TEXT, execFile, failedDangerousCheck, REQUEST_NOT_APPROVABLE_NOW, REQUEST_STATE, failedRequiredCheck, gitEnv, GIT_SAFE_ENV, gitSafe, grantCovers, kitJudge, latestReview, MERGE_STEPS, mergeStep, reviewLine, REVIEW_CHECK, GATE_CHECK,
   type CheckRun, type CodeHost, type CommitStatus, type IssueComment, type Review, type Run } from "../../cli/runner_merge.mjs";
 import { checkKillAll, dotGit, exportTree, godList, KILL_CHECK_MARK, mergeTree, SEPARATE_CHECK_MARK, listsLogin, probeIsolation, PROBE_RESULTS, refused, REVIEW_LIMITS, SNAPSHOT_FILE_MAX } from "../../cli/runner_isolation.mjs";
 import { CodeHostError, githubHost, rateLimited } from "../../cli/runner_github.mjs";
@@ -2010,6 +2010,7 @@ describe("state audit of 598bb4c6f and guide reviews: the item read before each 
   it("L-3, L-4: the heartbeat and the request states are agents.ts's; each code of the runner is declared, and a server code is not wrapped", () => {
     expect(HEARTBEAT_MS).toBe(WORK_ITEM_HEARTBEAT_SECONDS * 1000);
     for (const v of Object.values(REQUEST_STATE)) expect(REQUEST_STATES).toContain(v);
+    expect(STALE_CODES).toContain(REQUEST_NOT_APPROVABLE_NOW);
     const src = ["../../cli/runner.mjs", "../../cli/runner_merge.mjs"].map((f) => readFileSync(fileURLToPath(new URL(f, import.meta.url)), "utf8")).join("\n");
     const codes = new Set([...src.matchAll(/new RunnerError\("([a-z_]+)"/g), ...src.matchAll(/"runner:([a-z_]+)"/g), ...src.matchAll(/codeText\("([a-z_]+)"\)/g),
       ...src.matchAll(/sayOnce\(r, [^,]+, "([a-z_]+)"/g)].map((m) => m[1]));
@@ -2190,6 +2191,18 @@ describe("revision v0.33 F2 (DEC-532): a work item that waits on the request tha
     expect(await itemOf(stale)).toMatchObject({ state: "stopped", progress: expect.stringMatching(/^\[runner:agent_request_closed\] /) });
     expect(AGENT_REQUEST_ENDS).toEqual({ granted: "agent_request_granted", declined: "agent_request_declined", withdrawn: "agent_request_closed", stale: "agent_request_closed" });
     for (const k of Object.keys(AGENT_REQUEST_ENDS)) expect(REQUEST_STATES).toContain(k);
+  });
+
+  it("a request that is stale only while nobody can approve its GOD act keeps the wait; the item ends when the reason is another one (REQ-INB-03)", async () => {
+    const s = await setup();
+    const id = await workItem(s.a, s.fx.repo, { files: ORDINARY, request: DB_PUSH });
+    await runnerTick(s.r);
+    const before = await itemOf(id); const read = s.r.api.request; let code = REQUEST_NOT_APPROVABLE_NOW as string;
+    s.r.api.request = async (rq: string) => ({ ...(await read.call(s.r.api, rq)), state: "stale", stale_code: code });
+    await runnerTick(s.r); await runnerTick(s.r);
+    expect(await itemOf(id)).toMatchObject({ state: "waiting_on_request", progress: (before as { progress: string }).progress }); expect(s.r.held.size).toBe(1);
+    code = "agent:request_stale"; await runnerTick(s.r);
+    expect(await itemOf(id)).toMatchObject({ state: "stopped", progress: expect.stringMatching(/^\[runner:agent_request_closed\] /) });
   });
 
   it("on a dangerous pull request the runner withdraws its own pending dangerous_merge request before it reports the end; another raiser's stays", async () => {

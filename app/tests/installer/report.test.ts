@@ -7,6 +7,8 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { REPORT_FORMAT, ReportError, buildReport, configDigest, secretFindings, writeReport } from "../../installer/report.mjs";
 import { secretsIn } from "./_secrets";
+import { HIDING, UNSEEN, withoutHidden, withoutUnseen } from "../../installer/unseen.mjs";
+import unseen from "../support/note_unseen_cases.json";
 import { release } from "./_release";
 import { DB_PASSWORD, HAS_GITLEAKS, jwt, scanReports, tmp, values, FIXTURE_DOMAIN } from "./_world";
 
@@ -79,6 +81,26 @@ describe("secret scan before the write", () => {
   it("finds a configured secret written escaped by JSON (a quote or backslash in the value)", () => {
     const value = 'abc"def\\ghi-secret';
     expect(secretFindings(JSON.stringify({ x: value }), { GOOGLE_OAUTH_CLIENT_SECRET: value })).toEqual(["the value of GOOGLE_OAUTH_CLIENT_SECRET"]);
+  });
+  it("finds a secret with a character inside that draws nothing: each shape and a configured value (unseen-other-scans)", () => {
+    const points = [...unseen.ranges.map(([from]) => parseInt(from, 16)), ...HIDING.map(([from]) => from || 1), 0x0c, 0x0d, 0x1b, 0x202e, 0xe0041];
+    const configured = "synthetic-configured-value";
+    const texts: Array<[string, string]> = [...seeded.map(([label, value]) => [label, value()] as [string, string]), ["configured", configured]];
+    for (const n of points) for (const [label, value] of texts) {
+      const c = String.fromCodePoint(n); const i = 3; const hidden = value.slice(0, i) + c + value.slice(i);
+      const want = secretFindings(JSON.stringify({ reason: value }), { ...secrets(), OTHER: configured }); expect(want, label).not.toEqual([]);
+      expect([label, n, secretFindings(JSON.stringify({ reason: hidden }), { ...secrets(), OTHER: configured })]).toEqual([label, n, want]);
+    }
+    // a real backslash in the value before a letter that JSON uses for a control character (review of bd75992e4, L-2)
+    for (const sample of ["pa\\bss-synthetic", "pa\\fss-synthetic", "x\\u0007-synthetic", "C:\\\\files-synth"]) for (let i = 1; i < sample.length; i++) for (const c of ["", "\u200b", "\f"])
+      expect([sample, i, secretFindings(JSON.stringify({ reason: sample.slice(0, i) + c + sample.slice(i) }), { OTHER: sample })]).toEqual([sample, i, ["the value of OTHER"]]);
+    expect(secretFindings(JSON.stringify({ operator: "Ng\u01b0\u1eddi v\u1eadn h\u00e0nh \u200d", reason: "an ordinary reason\r\nC:\\bin\\file" }), secrets())).toEqual([]);
+  });
+  it("the list of characters is the shared one, and each character of it is removed (note_unseen_cases.json)", () => {
+    expect(UNSEEN.map(([a, b]) => [a, b])).toEqual(unseen.ranges.map(([a, b]) => [parseInt(a, 16), parseInt(b, 16)]));
+    for (const c of unseen.cases) expect([c.name, withoutUnseen(c.text)]).toEqual([c.name, c.without]);
+    for (const [from, to] of HIDING) for (const n of [from, to]) expect([n, withoutHidden(`a${String.fromCodePoint(n)}b`)]).toEqual([n, "ab"]);
+    expect(withoutHidden("a\tb\nc")).toBe("a\tb\nc");
   });
 });
 

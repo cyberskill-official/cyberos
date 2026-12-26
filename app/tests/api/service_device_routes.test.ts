@@ -100,7 +100,7 @@ async function deviceJob(): Promise<string> {
 }
 const cancel = (id: string) => rpc("cancel_inference_job", { p_job: id, p_actor: U.demo, p_request_id: rid() });
 /** Ends an identity's job by fixture: only its requester cancels it, and the identity's cancel is not this task's. */
-const end = (id: string) => q(`update inference_jobs set status = 'cancelled', lease_until = null, claim_id = null where id = $1`, [id]);
+const end = (id: string) => q(`update inference_jobs set status = 'cancelled', cancelled_at = now(), lease_until = null, claim_id = null where id = $1`, [id]);
 
 beforeAll(async () => {
   // every console line from the first, before boot() and the identity's registration (review round 2, B-L2)

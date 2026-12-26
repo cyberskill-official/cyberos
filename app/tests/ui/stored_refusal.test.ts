@@ -36,15 +36,15 @@ const REFUSAL_WORDS = ["already_decided", "blocked", "conflict", "failed", "refu
 /** The status words of answers that are not refusals. A new word must go in one of the two lists. */
 const ANSWER_WORDS = ["accepted", "added", "admitted", "already-loaded", "already_bound", "answered", "applied", "appointed", "approved",
   "assessed", "attested", "bound", "busy", "cancelled", "changed", "claimed", "cleared", "configured", "created", "declared", "deleted",
-  "designated", "discarded", "ended", "exported", "frozen", "granted", "imported", "issued", "issued_before", "loaded", "none", "nothing",
+  "designated", "discarded", "edited", "ended", "exported", "frozen", "granted", "imported", "issued", "issued_before", "loaded", "none", "nothing",
   "paired", "proposed", "published", "queued", "raised", "ready", "reconciled", "recorded", "registered", "removed", "renewed", "reported",
   "reserved", "resolved", "retired", "reviewed", "revoked", "rolled_back", "rotated", "saved", "selected", "set", "staged", "started", "stopped",
-  "stored", "submitted", "unchanged", "withdrawn"];
+  "stored", "submitted", "unchanged", "withdrawn", "written"];
 
 /** Each stored refusal: the form in which a screen gets it ("status": a string status and no error; a code of
  *  STORED_REFUSAL_CODES), or why no screen gets it. */
 const STORED: Record<string, string> = {
-  "approve_god_act stale": "god:statement_stale",            // godActs.ts throws STALE: 412 with error
+  "approve_god_act stale": "god:statement_stale or god:secret_in_input",   // godActs.ts throws STALE with the reason of god_act_stale_reason: 412 with error
   "request_decide refused": "agent:request_stale",           // requests/_inbox.ts throws STALE: 412 with error
   "gate1_approve already_decided": "status",                 // 409
   "gate2_accept already_decided": "status",                  // 409
@@ -59,7 +59,7 @@ const STORED: Record<string, string> = {
 };
 /** Each storing function with a status from an expression, and what that status is. */
 const DYNAMIC: Record<string, string> = {
-  create_inference_request: "refused or queued; a refusal (402, 423) comes with status and no error",
+  create_inference_request: "refused, queued or ended; a refusal or an ended request (402, 423) comes with status and no error",
   current_question: "a field of a read row", delivery_view: "a field of a read row", export_review_bundle: "a field of a read row",
   handoff_source: "a field of a read row", import_project_archive: "a field of a claim row; the answer is imported",
   inference_job_view: "a field of a read row", package_view: "a field of a read row", project_view: "a field of a read row",
@@ -70,6 +70,7 @@ const DYNAMIC: Record<string, string> = {
   revoke_god: "revoked or unchanged", save_provider_key: "saved or replaced", select_project_profile: "selected or deselected",
   set_ai_pause: "paused or active", set_assumption_status: "confirmed or retracted", set_authorization: "active or paused",
   set_member_keys: "allowed or withdrawn", set_profile_enabled: "enabled or disabled", set_runner: "created or changed",
+  send_notes: "sent or unchanged",
   settle_reservation: "a reservation state; not a screen", staged_attachment: "a field of a read row", trace_revision: "a field of a read row",
 };
 
@@ -117,11 +118,11 @@ describe("the schema scan of stored refusals (H-1)", () => {
     expect([...words].filter((w) => !REFUSAL_WORDS.includes(w) && !ANSWER_WORDS.includes(w))).toEqual([]);
   });
   it("the codes in the table are the codes of storedRefusal, and only the codes that a screen gets", () => {
-    const codes = Object.values(STORED).filter((v) => v !== "status" && !v.startsWith("not a screen"));
+    const codes = Object.values(STORED).filter((v) => v !== "status" && !v.startsWith("not a screen")).flatMap((v) => v.split(" or "));
     expect([...codes].sort()).toEqual([...STORED_REFUSAL_CODES].sort());
   });
-  it("the two STALE codes come from a stored answer only, and the route sends each as its own code", () => {
-    expect(readFileSync(join(SRC, "domain/godActs.ts"), "utf8")).toMatch(/if \(r\.status === "stale"\) throw new DomainError\("STALE", `\[god:statement_stale\] /);
+  it("the STALE codes come from a stored answer only, and the route sends each as its own code", () => {
+    expect(readFileSync(join(SRC, "domain/godActs.ts"), "utf8")).toMatch(/if \(r\.status === "stale"\) throw new DomainError\("STALE", `\[god:\$\{stale\}\] /);
     expect(readFileSync(join(SRC, "app/api/v1/requests/_inbox.ts"), "utf8"))
       .toMatch(/if \(r\.status === "refused" && r\.reason === "agent:request_stale"\) \{\s*throw new DomainError\("STALE", `\[agent:request_stale\] /);
   });

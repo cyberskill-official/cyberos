@@ -181,6 +181,13 @@ describe("the Modules tab's read and a current file of another installation (REQ
     await endingAt(days(31), async () => expect((await view()).ending_soon).toBe(false));
     await endingAt(days(-1), async () => expect((await view()).ending_soon).toBe(false));
   });
+  it("ending_soon is false when the release has another key: the file entitles nothing, so nothing ends (the audit of SDD-ENT-01, EN-8)", async () => {
+    await endingAt(days(29), async () => {
+      await q(`insert into entitlement_signers (fingerprint, release) values (repeat('a', 64), 'a later release')`);
+      expect(await view()).toMatchObject({ ending_soon: false, file_other_installation: false, file: { serial: 900, key_current: false } });
+      expect((await q<{ n: boolean }>(`select entitlement_notice($1) as n`, [U.stephen]))[0].n).toBe(false);
+    });
+  });
   it("anyone but S is refused core:not_owner", async () => {
     for (const who of [U.demo, U.pending, U.outsider]) await expect(view(who), who).rejects.toThrow(/\[core:not_owner\]/);
   });

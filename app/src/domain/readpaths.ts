@@ -1,5 +1,7 @@
 // Project-scoped reads and per-retrieval attachment access (architecture §4; spec §7 rule 4; REQ-J01-01; AC-02).
+import { withoutHidden } from "../../installer/unseen.mjs";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { finalExportRefusal } from "./channels";
 import { DomainError, fromPostgres, serviceRefusal } from "./errors";
 
 export const EVIDENCE_BUCKET = process.env.SUPABASE_EVIDENCE_BUCKET ?? "evidence";
@@ -25,10 +27,11 @@ const CREDENTIAL_SIGN = /eyJ|sb_|https?[^\w\s]|:\\*\/\\*\/|%(?:25)*(?:3A|2F)|tok
 const SAFE_MESSAGES = /^(?:invalid key|the specified key does not exist|invalid api key|invalid signature|signature verification failed|no token returned by api)\.?$/i;
 
 /** A message for the server log: one line, cut after 200 characters, or one fixed sentence when the message has a sign of a
- *  credential or an address. A credential with none of these signs stays in the message. */
+ *  credential or an address. A credential with none of these signs stays in the message. A character that draws nothing can stand
+ *  inside a sign, so the sign is also looked for in the message without such characters (unseen-other-scans). */
 export function loggableMessage(text: string): string {
   const line = text.replace(/[\s\p{Cc}]+/gu, " ").trim();
-  if (CREDENTIAL_SIGN.test(line) && !SAFE_MESSAGES.test(line)) return LEFT_OUT;
+  if ((CREDENTIAL_SIGN.test(line) || CREDENTIAL_SIGN.test(withoutHidden(text))) && !SAFE_MESSAGES.test(line)) return LEFT_OUT;
   return line.length > 200 ? `${line.slice(0, 200)}...` : line;
 }
 
@@ -47,7 +50,7 @@ async function call<T>(db: SupabaseClient, fn: string, args: Record<string, unkn
 
 export type AccessDecision =
   | { allowed: true; storage_path: string; mime: string; size_bytes: number; expires_in_seconds: number }
-  | { allowed: false; reason: "C-06-membership" | "sdd:record_missing" };   // T-GOD02-04c: a rule, then a fact (DEC-403)
+  | { allowed: false; reason: "C-06-membership" | "sdd:record_missing" | "channel:approval_needs_session" };   // T-GOD02-04c: a rule, then a fact (DEC-403)
 
 export function requireSha256(v: unknown): string {
   if (typeof v !== "string" || !/^[0-9a-f]{64}$/.test(v)) throw new DomainError("UNPROCESSABLE", "sha must be 64 lowercase hex chars");
@@ -57,6 +60,7 @@ export function requireSha256(v: unknown): string {
 /** Re-checks membership for this retrieval, records the decision, and returns a short-lived signed URL. */
 export async function objectAccess(db: SupabaseClient, a: { sha: string; projectId: string; actorId: string }) {
   const d = await call<AccessDecision>(db, "authorize_object_access", { p_sha: a.sha, p_project: a.projectId, p_actor: a.actorId });
+  if (!d.allowed && d.reason === "channel:approval_needs_session") throw new DomainError("FORBIDDEN", finalExportRefusal());   // DEC-618
   if (!d.allowed) throw new DomainError("NOT_FOUND");   // a non-member and an unbound sha alike: no existence probe (DEC-160)
   // signed as a download (Content-Disposition: attachment), so the bytes are never rendered inline on the storage origin
   const { data, error } = await db.storage.from(EVIDENCE_BUCKET).createSignedUrl(d.storage_path, ACCESS_URL_SECONDS, { download: true });

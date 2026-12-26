@@ -5,11 +5,11 @@
 // badge shows an act wherever the evidence of the rule it set aside would have appeared (a delivery version's acceptance). Each
 // entry's statement is the text the database kept, shown line by line, each name bounded by its quoting as the statement screen
 // bounds it (statement.ts); codes, identifiers and fingerprints sit inside expandable detail (AC-70).
-import { godRuleCodes, GOD_JOB_ROUTE_KIND, GOD_JOB_ROUTE_NAME, GOD_RECORD_KIND_NAMES, type GodEntryKind } from "@/domain/god";
+import { declaredCodeSentence, GOD_JOB_ROUTE_KIND, GOD_JOB_ROUTE_NAME, GOD_RECORD_KIND_NAMES, type GodEntryKind } from "@/domain/god";
 import type { GodEntry } from "@/ops/godRecord";
 import { when } from "@/ui/ItemList";
 import { Panel, sha } from "@/ui/Shell";
-import { isNameLine, nameSegments, statementSections } from "./statement";
+import { isNameLine, isRiskLine, nameSegments, statementSections } from "./statement";
 import { CorrectionForm } from "./CorrectionForm";
 
 /** What each entry kind is, in plain words. */
@@ -23,8 +23,8 @@ export const ENTRY_KIND_TEXT: Record<GodEntryKind, string> = {
   restore: "Restored from a backup",
 };
 const kindText = (k: string) => (k in ENTRY_KIND_TEXT ? ENTRY_KIND_TEXT[k as GodEntryKind] : k);
-/** A rule an entry names, by its plain sentence; an unknown code by itself. */
-const ruleText = (code: string) => godRuleCodes()[code]?.sentence ?? code;
+/** A rule an entry names, by its plain sentence; an unknown code by itself. An old entry can name a code that no act sets aside now. */
+const ruleText = (code: string) => declaredCodeSentence(code) ?? code;
 /** A record kind by its plain name; anything else as stored. */
 // the installation by its declared plain name, with no id (GOD_RECORD_KIND_NAMES; DEC-385 S2), and a run_job act's job route, which is
 // no record kind, in plain words (ADR-016 point 1a; T-GOD02-04a): neither entry records a subject id
@@ -33,8 +33,9 @@ const recordKind = (k: string | null) => (k === null ? "nothing" : (GOD_RECORD_K
 const who = (name: string | null, kind?: string | null) => (name === null ? "nobody named" : `${name}${kind === "service" ? " (an agent)" : ""}`);
 
 /** One line of a kept statement: on a line that holds names, each name inside its own isolated span, as the statement screen
- *  shows it; any other line as text. */
+ *  shows it; a warning in strong text, as there (T-GOD03-06); any other line as text. */
 function StatementLine({ title, text }: { title: Parameters<typeof isNameLine>[0]; text: string }) {
+  if (isRiskLine(text)) return <strong data-statement-risk>{text}</strong>;
   const segments = isNameLine(title, text) ? nameSegments(text) : null;
   if (segments === null) return <>{text}</>;
   return <>{segments.map((s, i) => s.name ? <span key={i} data-statement-name>&quot;<bdi>{s.text}</bdi>&quot;</span> : s.text)}</>;

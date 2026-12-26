@@ -1,6 +1,6 @@
-# Messages and answers of Stephen of 2026-12-26 (evidence for DEC-597 to DEC-619)
+# Messages and answers of Stephen of 2026-12-26 (evidence for DEC-597 to DEC-632)
 
-This file gives Stephen's words exactly as he typed them in the chat of the coordinator session, and the text that he answered, and the questions of six AskUserQuestion calls with their options and his answers. Text is verbatim; nothing is translated or shortened.
+This file gives Stephen's words exactly as he typed them in the chat of the coordinator session, and the text that he answered, and the questions of nine AskUserQuestion calls with their options and his answers. Text is verbatim; nothing is translated or shortened.
 
 ## Chat message, typed 00:30:22 +07 (17:30:22 UTC on 2026-12-25): DEC-597
 
@@ -276,3 +276,142 @@ cyberskill-plugins-sync    selected
 ```
 
 The read before it and the coordinator's request between the reads are in sdd/records/evidence/ops/app-permissions-2026-12-26/reads.md.
+
+## AskUserQuestion toolu_01FLE4CrT6ARDSd11yv5tFnp: shown 12:36:38, answered 12:38:54 +07 (05:36:38 and 05:38:54 UTC)
+
+Four questions in one call, read from the coordinator session transcript. The questions and the options are the prepared question file (SHA-256 5ca470147e9a12a82a666bdb917f2c43ef72cb247815b1f868c6e5d3d0cc0ae4) word for word.
+
+### Question (Hồ sơ khác): DEC-620
+
+Bạn đã chọn nạp toàn bộ hồ sơ cũ của CyberOS vào ứng dụng (DEC-608), một lần, trước Gate đầu tiên được review trong ứng dụng. Văn bản đã duyệt (REQ-SRC-07 bước 4) đòi giữ người làm và thời điểm gốc của mỗi hồ sơ. Ứng dụng có chỗ sẵn cho 79 phán quyết Gate, gói việc, bản sửa đổi, giao hàng, bằng chứng và báo cáo tiến độ của từng gói. Hai nhóm không có chỗ sẵn: khoảng 540 quyết định khác (trong 619) và khoảng 5.000 dòng nhật ký tiến độ (phần lớn ghi phiên làm việc và việc còn mở, không thuộc gói nào). Về file bằng chứng (khoảng 450 MB, khoảng 4.700 file), đề xuất của chúng tôi cho cả ba cách: chỉ các file mà một phán quyết được nạp trỏ tới vào kho file của bản cài, sau khi được quét tìm bí mật và địa chỉ riêng (khoảng 280 file có địa chỉ email); các file khác ở lại kho mã, mỗi file có dấu kiểm tra nội dung và đường dẫn. Đề xuất này hẹp hơn chữ "toàn bộ" của DEC-608: ứng dụng không giữ các file ở lại. Hôm nay kho mã cyberos còn công khai, nên ai cũng mở được các file ở lại cho đến khi bạn chuyển kho sang riêng tư. Mọi thành viên dự án CyberOS, cả người thêm sau này, mở được các file đã vào. Nếu bạn muốn mọi file đều vào ứng dụng, hãy ghi điều đó ở ô "Other". Hai nhóm quyết định và nhật ký nạp vào đâu?
+
+Options:
+
+- Tệp kèm chỉ mục (Recommended): Nạp sổ quyết định và nhật ký tiến độ như tệp đính kèm nguyên văn, cộng một chỉ mục nhỏ trong ứng dụng: mỗi quyết định và mỗi dòng nhật ký một mục, chỉ có mã số, người làm, thời điểm gốc và chỗ trong tệp; người làm ghi đúng như trong hồ sơ, ví dụ một phiên AI hoặc "theo lời người điều phối", không cần tài khoản. Lợi: giữ người làm và thời điểm của từng hồ sơ như DEC-608 đòi; tìm và kiểm tra được từng mục; chỉ thêm một bảng nhỏ và một danh sách trong khung "Seed load" của màn hình Tổ chức. Hại: muốn đọc nội dung phải mở tệp; vẫn là thêm một bảng phải xây và review.
+- Chỉ tệp đính kèm: Nạp sổ quyết định và nhật ký tiến độ như tệp đính kèm nguyên văn, không có chỉ mục. Lợi: ít việc xây nhất; người đọc thấy nguyên văn. Hại: người làm và thời điểm của từng quyết định chỉ nằm trong chữ của tệp; màn hình không hiện, không lọc và không kiểm tra được từng mục, nên văn bản phải ghi rằng việc giữ người làm gốc được thỏa theo cách này.
+- Danh sách Hồ sơ đầy đủ: Thêm một danh sách chỉ đọc "Hồ sơ": mỗi quyết định và mỗi dòng nhật ký là một mục, có toàn bộ nội dung, người làm và thời điểm gốc. Lợi: đọc, tìm và lọc từng mục ngay trên màn hình. Hại: một màn hình và một bảng lớn hơn phải xây, review và giữ; lần nạp xong muộn hơn.
+
+
+Answer: Tệp kèm chỉ mục (Recommended)
+
+### Question (Người cũ): DEC-621
+
+Bộ nạp chỉ ghi một người là người làm khi người đó là thành viên đã được nhận vào bản cài. Khoảng 26 phán quyết đầu (trước DEC-283) có review và đánh giá bằng chứng của một người review trước đây, không còn là thành viên. Văn bản đã duyệt đòi giữ người làm gốc của mỗi hồ sơ, và quy tắc tài khoản (REQ-ACC-02) nói việc gỡ một người không viết lại người làm của hồ sơ cũ. Bộ nạp kiểm tra rằng người review khác người duyệt. Hồ sơ của người đó ghi thế nào?
+
+Options:
+
+- Người trong hồ sơ cũ (Recommended): Ghi người đó là "người trong hồ sơ cũ": chỉ có tên như trong hồ sơ, không đăng nhập, không quyền, không email. Bộ nạp nhận người này là người review khác người duyệt, chỉ cho hồ sơ được nạp. Lợi: giữ đúng người làm (REQ-ACC-02); bản cài không lưu email hay tài khoản của người không còn là thành viên. Hại: một loại người mới trong ứng dụng; loại này không bao giờ qua kiểm tra đăng nhập hay thành viên; chỉ bộ nạp nhận nó làm người review cũ, và mỗi chỗ kiểm tra phải được thử với loại này; thêm việc xây và review.
+- Tài khoản đã kết thúc: Tạo một tài khoản với email công việc cũ, nhận vào chỉ để nạp, rồi kết thúc việc nhận ngay sau lần nạp. Lợi: không cần loại người mới; các phán quyết hai người nạp như đã xảy ra. Hại: bản cài lưu tên và email công việc của người không còn là thành viên, và mọi bản lưu trọn bộ dự án ghi chúng (DEC-612); trong một khoảng ngắn có một tài khoản đang được nhận.
+- Chỉ ghi trong nguồn: Ghi phần việc của người đó dưới tên bạn, người nạp, và ghi tên gốc trong nguồn gốc của dòng. Lợi: không có loại người mới, không có tài khoản. Hại: màn hình hiện bạn là người review phán quyết của chính bạn, nên bộ nạp từ chối các phán quyết đó; trái với REQ-ACC-02 và phải sửa văn bản về giữ người làm gốc.
+
+
+Answer: Người trong hồ sơ cũ (Recommended)
+
+### Question (Thiếu phần): DEC-622
+
+Một số phán quyết cũ thiếu một phần mà Gate hôm nay đòi. Chúng tôi đã đếm từ hồ sơ, chưa nạp: trong 79 phán quyết (65 Gate 1, 14 Gate 2), 47 phán quyết Gate 1 ở chế độ một người (từ DEC-286) không lưu báo cáo review độc lập của đúng bản được duyệt thành file; hồ sơ chỉ ghi người review và số lỗi, mà ứng dụng đòi file báo cáo có dấu kiểm tra nội dung. 3 phán quyết đầu của chế độ này không có review độc lập nào. Một phần báo cáo có thể lấy lại từ bình luận trên PR; số này chỉ biết khi chạy thử. Theo mã phạm vi, các phán quyết này chạm 29 trong 39 gói; 19 gói (trong đó có GOD-02, CH-01, MERGE-01, RUN-01, ENT-01) chỉ có phán quyết loại này. Phần đánh giá của 14 Gate 2 chưa đếm chắc được. Văn bản gốc bạn đã chấp nhận (AC-19) nói: khi nạp, phán quyết thiếu bằng chứng không được thành "đã duyệt". Bộ nạp hôm nay từ chối cả lần nạp khi gặp phán quyết như vậy, và một phán quyết chưa duyệt chặn mọi phán quyết sau của cùng gói. Chúng tôi đề xuất "Nạp, đánh dấu thiếu", vì với hai cách kia 19 gói hiện như chưa từng được duyệt, sai với điều đã xảy ra. Bộ nạp làm gì với các phán quyết này?
+
+Options:
+
+- Nạp, đánh dấu thiếu (Recommended): Nạp như đã duyệt, với một dấu ghi rõ phần nào thiếu. Lợi: hồ sơ đúng với điều đã xảy ra; người đọc thấy chỗ yếu. Hại: trái với AC-19, nên văn bản gốc phải đổi và bạn phải chấp nhận lại văn bản gốc; ứng dụng có phán quyết không đủ theo quy tắc hôm nay, chỉ phân biệt bằng dấu.
+- Nạp như chưa duyệt: Nạp gói đó, ghi phán quyết là chưa duyệt và ghi rõ phần nào thiếu; phán quyết gốc vẫn đọc được trong hồ sơ. Lợi: đúng AC-19, văn bản gốc không đổi; "đã duyệt" trong ứng dụng chỉ có một nghĩa. Hại: các gói đã duyệt và đã làm xong hiện như chưa duyệt; người đọc có thể duyệt lại chúng, nên mỗi gói này mang một dòng giải thích; các phán quyết sau trong cùng gói, xây trên bản chưa duyệt đó, cũng không nạp được như đã duyệt nếu bộ nạp không đổi: 19 gói không có bản nào đã duyệt, 10 gói khác chỉ còn một bản đã duyệt cũ của hai người.
+- Từ chối cả lần nạp: Không nạp gì cho đến khi mọi phán quyết đủ phần, như bộ nạp làm hôm nay. Lợi: hồ sơ trong ứng dụng đều đủ theo quy tắc hôm nay. Hại: phần thiếu không bổ sung được về sau (không ai tạo lại một đánh giá chưa từng có), nên hồ sơ cũ không bao giờ vào được ứng dụng, trái với DEC-608.
+
+
+Answer: Nạp, đánh dấu thiếu (Recommended)
+
+### Question (Gỡ nạp): DEC-623
+
+Bộ nạp chạy một lần cho mỗi bản cài, và hồ sơ trong ứng dụng không sửa hay xóa được. Văn bản đã duyệt đòi chạy thử bộ nạp với hồ sơ thử trước, và kiểm tra nội dung trên màn hình trước khi ứng dụng thành nơi ghi chính thức (REQ-SRC-07 bước 5, AC-19). Nếu lần nạp thật vẫn sai (ví dụ nhầm người hoặc thiếu tệp), lấy lại thế nào?
+
+Options:
+
+- Khôi phục hoặc cài lại (Recommended): Trước việc đầu tiên làm trong ứng dụng sau lần nạp: khôi phục bản sao lưu làm ngay trước lần nạp, hoặc cài lại bản trống, rồi nạp lại. Sau việc đầu tiên đó, chỗ sai chỉ sửa bằng một quyết định mới. Lợi: ứng dụng không có lệnh xóa hồ sơ. Hại: cần một bản sao lưu của đúng bản cài, làm ngay trước lần nạp, và gói dịch vụ phải cho khôi phục; khôi phục đưa mọi dữ liệu về lúc sao lưu, nên mất mọi việc làm sau đó (ví dụ ghép máy, nhận người); phát hiện sai muộn thì chỉ sửa bằng quyết định mới.
+- Lệnh gỡ nạp: Thêm một việc gỡ lần nạp, chỉ bạn làm được, trong trình duyệt. Lợi: gỡ được bất cứ lúc nào. Hại: một lối xóa hồ sơ trong ứng dụng, trái với quy tắc hồ sơ không xóa được và với việc nạp một lần; phải xây và review thêm.
+
+
+Answer: Khôi phục hoặc cài lại (Recommended)
+
+## AskUserQuestion toolu_01KEdnMiQ85R79DC5WDRDzws: shown 13:46:13, answered 13:56:18 +07 (06:46:13 and 06:56:18 UTC)
+
+Two questions in one call, read from the coordinator session transcript. The questions and the options are the prepared question file (SHA-256 1f73446167b7401af836c82082a90311654f4e2cabd9a10c9faa08860675272f) word for word.
+
+### Question (Gate 1 v0.49): DEC-624, DEC-625 and DEC-626
+
+Gate 1 cho bản sửa đổi v0.49 (gói tại commit 244e7c4e98bc00fd042cc029f1a3bd5f13f5c996; review độc lập 0 lỗi nặng, 0 trung bình, 0 nhẹ). Bản này đưa vào văn bản các câu trả lời của bạn về việc nạp hồ sơ cũ của CyberOS (DEC-608, DEC-620 đến DEC-623) và về việc xuất dữ liệu chỉ trong trình duyệt (DEC-618), cộng một chốt chặn hạn 30 ngày của bản xác nhận máy chạy AI, hai câu về bản lưu dự án, và một câu sửa việc ghi lý do kết thúc của mã ghép máy cũ (mã cũ đã dùng để ghép máy ghi 'đã ghép'; các mã khác, kể cả mã bị kết thúc khi gỡ người trước đây, vẫn để trống lý do). Ba điểm khác với văn bản đã duyệt hoặc là đề xuất của chúng tôi: (1) Thay đổi ADR-013 (một quyết định kiến trúc đã duyệt): hôm nay mọi phán quyết được nạp không có nhãn. Bản này cho mỗi phán quyết một người được nạp mang nhãn "Một người", như hiến chương C-32 muốn cho một phán quyết trong bản cài; review độc lập của agent được ghi cùng nhãn khi có báo cáo đã lưu. Khi không có review hoặc không có báo cáo đã lưu, nhãn không ghi review nào và phán quyết mang dấu "thiếu" (DEC-622), để không ai đọc nhầm là đã review. Mọi hồ sơ nạp khác vẫn không có nhãn. (2) Hiến chương v0.22 sửa một câu của C-32 (bỏ chữ "sau khi phát hành", vì hồ sơ vào ứng dụng trước) và thêm một câu nói điều (1). (3) Đề xuất của chúng tôi: trước khi đóng gói, công cụ lưu báo cáo review còn nằm trong bình luận PR thành file trong kho mã, có đường dẫn và dấu kiểm tra nội dung. Một báo cáo như vậy chỉ thay cho báo cáo đã lưu khi nó ghi đúng commit hoặc gói được review; nếu không, dấu "thiếu" ở lại. Cùng câu trả lời này: chấp nhận hiến chương v0.22 và văn bản gốc v0.15 (cho phép riêng bản cài CyberOS nạp hồ sơ của chính nó một lần; khách hàng vẫn bắt đầu trống; và sửa AC-19: phán quyết cũ thiếu một phần được nạp như đã duyệt, có dấu ghi phần thiếu (DEC-622)). Bạn có duyệt không?
+
+Options:
+
+- Duyệt, nhận v0.22 và v0.15 (Recommended): Duyệt gói, chấp nhận hiến chương v0.22 và văn bản gốc v0.15. Lợi: mỗi phán quyết một người được nạp cho thấy một người đã làm nó và có review hay không; việc xây bộ nạp bắt đầu được. Hại: một ADR đã duyệt và bài kiểm tra của nó đổi; một số phán quyết cũ hiện dấu "thiếu" cạnh nhãn.
+- Không duyệt: Giữ văn bản hiện nay. Lợi: không đổi ADR-013 và hiến chương. Hại: văn bản vẫn nói việc nạp hồ sơ cũ nằm ngoài bản 1.0, nên bộ nạp không xây được theo các câu trả lời của bạn; phán quyết nạp không có nhãn nên không thấy được một người đã làm.
+
+
+Answer: Duyệt, nhận v0.22 và v0.15 (Recommended)
+
+### Question (Cách đọc): DEC-627
+
+Hai cách đọc của chúng tôi trong bản v0.49, và một sự thật để bạn biết. (A) Người review cũ (DEC-621): bạn chọn rằng bản cài không lưu email hay tài khoản của người không còn là thành viên. Chúng tôi ghi người đó là một dòng chỉ có tên: không đăng nhập được, không có khóa, không có địa chỉ thật (chỉ một địa chỉ giả không bao giờ hiện, gửi hay xuất), không bao giờ thành thành viên. Theo cách đọc của chúng tôi, đó không phải là tài khoản. Nếu người đó quay lại, họ nhận tài khoản mới, và hồ sơ cũ vẫn ở với tên cũ. (B) Xuất chỉ trong trình duyệt (DEC-618): ngoài việc xuất và các trang của bản lưu, khi giấy phép mô-đun đã hết hạn, việc mở file đính kèm của một dự án mà bạn không phải thành viên cũng chỉ làm được trong trình duyệt, vì file là một phần của bản lưu. Sự thật (không cần trả lời): chốt chặn mới chỉ giữ hạn 30 ngày. Một việc GOD, có ghi lại, vẫn làm được hai điều: cho bản xác nhận của một máy tính dùng cho một máy khác, hoặc cho một bản xác nhận đã kết thúc có hiệu lực lại. Cả hai vẫn hết hạn chậm nhất 30 ngày sau lúc xác nhận. Nếu bạn muốn chặn cả hai, hãy ghi ở ô "Other". Bạn có đồng ý hai cách đọc A và B không?
+
+Options:
+
+- Đồng ý A và B (Recommended): Lợi: bộ nạp giữ đúng người làm mà không lưu email hay quyền của người đó; một thiết bị ghép bị lộ không lấy được file của dự án bạn không phải thành viên. Hại: có thêm một loại dòng người mới cần kiểm tra ở mọi chỗ lọc người; bạn phải mở trình duyệt để lấy file.
+- Không đồng ý: Ghi ở ô "Other" điểm nào bạn đọc khác. Lợi: văn bản theo đúng cách bạn hiểu. Hại: bản v0.49 phải sửa và review lại trước khi xây; nếu A bị từ chối, người review cũ vào một bảng riêng và việc xây lớn hơn.
+
+
+Answer: Đồng ý A và B (Recommended)
+
+## AskUserQuestion toolu_01YU9L4NvmsbS29G43ceoTBY: shown 16:51:11, answered 22:06:09 +07 (09:51:11 and 15:06:09 UTC)
+
+Four questions in one call, read from the coordinator session transcript. The questions and the options are the prepared question file (SHA-256 1e9415d9a8583a9207748281fa1fa1ca6e9dcb32edd8cc6e0ff64b07231d55dd) word for word.
+
+### Question (SHA v0.15): DEC-629
+
+Bạn đã chấp nhận văn bản gốc v0.15 (baseline) cùng Gate 1 của v0.49 (DEC-626). Chính văn bản này đòi một câu trả lời ghi đúng dấu kiểm tra nội dung (SHA-256) của phần được chấp nhận. Câu hỏi lần trước chỉ ghi commit của gói (244e7c4e9), không ghi số này. Phần được chấp nhận (phần nằm giữa hai dấu BEGIN và END ACCEPTED SUBJECT trong docs/product/baseline-v0.15.md, 485.212 byte, giống hệt ở commit 244e7c4e9) có SHA-256 4d17a6ba7209e4119d3f6775f3f70649aad66b538bb2c4767927bc0d9a3a9524. Bạn có xác nhận rằng văn bản bạn chấp nhận là văn bản có SHA-256 này không?
+
+Options:
+
+- Xác nhận SHA-256 này (Recommended): Lợi: việc chấp nhận v0.15 đủ điều kiện mà chính văn bản đặt ra, như mọi lần chấp nhận trước. Hại: không có; văn bản không đổi.
+- Chưa xác nhận: Ghi ở ô "Other" điều bạn muốn kiểm tra. Lợi: bạn xem lại văn bản trước. Hại: PR của bản sửa đổi v0.49 chưa ghép được cho đến khi bạn xác nhận, và việc nạp hồ sơ chờ theo.
+
+
+Answer: Xác nhận SHA-256 này (Recommended)
+
+### Question (Email cũ): DEC-630
+
+Bộ nạp đưa nhật ký quyết định và nhật ký tiến độ vào ứng dụng như tệp kèm (DEC-620). Ba điều đã duyệt không cùng đúng được: (1) bộ quét dừng khi gặp một địa chỉ riêng; (2) nhật ký vào nguyên từng byte; (3) bản cài không lưu email của người không phải thành viên (DEC-621). Nhật ký có 25 chỗ ghi email công việc trong 20 dòng, của 4 địa chỉ: địa chỉ của bạn (9 dòng); của người review trước đây (6 dòng); của giám khảo thứ ba của bài đánh giá, không phải thành viên (DEC-234, 2 dòng); và hộp thư chung của công ty (5 dòng). Hai dòng có hai địa chỉ. DEC-621 chỉ chạm hai địa chỉ của người không phải thành viên (9 chỗ trong 8 dòng). Địa chỉ của bạn và hộp thư chung không thuộc DEC-621, nhưng bộ quét hôm nay cũng dừng khi gặp chúng. Cách nào cũng cần sửa một câu của văn bản đã duyệt (REQ-SRC-07, T-V049-01) trong một bản sửa đổi nhỏ có Gate 1. Nhật ký nạp thế nào? Khuyến nghị: che cả bốn địa chỉ. So với che hai: che cả bốn là một quy tắc đơn giản cho bộ quét (che mọi email), và người đọc không mất gì cần thiết, vì tên và vai trò vẫn còn; che hai giữ được nhiều văn bản gốc hơn, nhưng cần hai quy tắc (một danh sách người được giữ, và một ngoại lệ cho hộp thư chung), và mỗi địa chỉ mới phải có người xét.
+
+Options:
+
+- Che cả bốn địa chỉ (Recommended): Nạp một bản sao đã che 25 chỗ trong 20 dòng, kèm SHA-256 và commit của bản gốc, và danh sách các chỗ đã che. Lợi: giữ DEC-620 và DEC-621; một quy tắc đơn giản (che mọi email); bản gốc kiểm tra được trong kho mã. Hại: tệp không giống từng byte với bản gốc; địa chỉ của bạn và hộp thư chung cũng bị che, dù không cần.
+- Che hai địa chỉ người ngoài: Chỉ che 9 chỗ trong 8 dòng của người review trước đây và giám khảo thứ ba; địa chỉ của bạn và hộp thư chung giữ nguyên. Lợi: giữ DEC-621; tệp giữ nhiều văn bản gốc hơn. Hại: tệp vẫn không giống từng byte; văn bản phải cho phép bộ quét bỏ qua địa chỉ của thành viên và hộp thư chung; mọi thành viên dự án đọc được địa chỉ của bạn.
+- Ngoại lệ có ghi lại: Nạp nguyên bản, với một ngoại lệ ghi rõ cho đúng 20 dòng này. Lợi: tệp giống từng byte với bản gốc. Hại: trái DEC-621: email của hai người không phải thành viên nằm trong ứng dụng, mọi thành viên dự án (cả người thêm sau) đọc được; một ngoại lệ mở đường cho ngoại lệ khác.
+- Không nạp nhật ký: Chỉ nạp mục lục, mỗi tệp có SHA-256 và đường dẫn trong kho mã. Lợi: không địa chỉ nào vào ứng dụng. Hại: trái lựa chọn DEC-620 của bạn (tệp kèm chỉ mục); người đọc phải mở kho mã mới đọc được khoảng 540 quyết định và 5.000 dòng nhật ký.
+
+
+Answer: Che cả bốn địa chỉ (Recommended)
+
+### Question (Phạm vi): DEC-631
+
+Năm phán quyết Gate 1 cũ (DEC-082, DEC-088, DEC-090 của bản sửa đổi v0.5 đến v0.7, DEC-172 của v0.11, DEC-286 của v0.18) không ghi gói việc nào. Mỗi phán quyết được nạp phải gắn với một gói. Cách đọc đề xuất của chúng tôi: mỗi phán quyết áp cho mọi gói mà một phán quyết trước đã duyệt. Khi đó DEC-082, 088, 090 chạm 15 gói (GUI-01 đến GUI-04, PORT-01, SOURCE-01, GOD-01, ADAPT-01, AI-PORT-01, PLAN-02, PLAN-03, READY-01, SEC-01, EVID-01, QUAL-01); DEC-172 thêm PILOT-01 (16); DEC-286 thêm DIST-01, UI-01, STATE-01, OWNER-01 (20); tổng 81 mục duyệt. Lời văn không đều: DEC-172 và DEC-286 nói bản sửa đổi chi phối "mọi việc đã được phép"; DEC-082 và DEC-088 kể tên các phán quyết có việc tiếp tục; DEC-090 chỉ nói việc của PLAN-03 không đổi, nên cách đọc này yếu nhất ở DEC-090. Năm phán quyết này nạp thế nào? Khuyến nghị: theo cách đọc, vì nó khớp lời của DEC-172 và DEC-286 và giữ chuỗi duyệt của các gói đúng như đã xảy ra; DEC-090 ghi rõ là cách đọc.
+
+Options:
+
+- Theo cách đọc (Recommended): Mỗi phán quyết gắn với các gói đã kể, và hồ sơ ghi "cách đọc của chúng tôi", không phải lời của bạn. Lợi: mỗi gói thấy đủ bản sửa đổi đã chi phối nó; 13 chấp nhận Gate 2 (12 gói của DEC-207, và PLAN-02 của DEC-270) trỏ đúng bản v0.11. Hại: 81 mục duyệt dựa trên cách đọc, và ở DEC-090 cách đọc này yếu.
+- Không gắn gói: Năm phán quyết chỉ vào mục lục, không gắn gói nào. Lợi: không ghi gì bạn chưa nói. Hại: 13 chấp nhận Gate 2 trỏ tới bản sửa đổi cũ hơn DEC-172, như thể v0.11 chưa từng được duyệt cho các gói đó (dù không gói nào mất hết phán quyết duyệt).
+- Theo cách đọc, trừ DEC-090: DEC-082, 088, 172, 286 theo cách đọc; DEC-090 chỉ gắn với PLAN-03. Lợi: chỉ dùng cách đọc ở nơi lời văn đủ mạnh. Hại: 14 gói còn lại không thấy v0.7 trong chuỗi duyệt; thêm một quy tắc riêng cho một phán quyết.
+
+
+Answer: Theo cách đọc (Recommended)
+
+### Question (Báo cáo cũ): DEC-632
+
+Với một phán quyết cũ ở chế độ một người, báo cáo review nào được tính? Trong 53 phán quyết đó, hồ sơ có bốn trường hợp. (1) 3 phán quyết có báo cáo lưu trước khi bạn duyệt, trên đúng bản bạn duyệt. (2) 4 phán quyết có báo cáo lưu trước khi bạn duyệt, nhưng vòng review cuối đọc bản ngay trước khi sửa vài lỗi nhẹ do chính vòng đó tìm ra; sau vòng cuối chỉ có các sửa đó (chúng tôi đã so từng thay đổi). Hôm nay bộ nạp tính 1 trong 4 và đánh dấu thiếu 3 cái kia, dù chúng cùng một trường hợp. Lưu ý: "lỗi nhẹ" không có nghĩa là chỉ sửa câu chữ. Ở 3 trong 4 phán quyết này, các sửa cuối đổi nội dung của văn bản được duyệt; ví dụ ở DEC-360, một quy tắc của đặc tả (bản sao lưu nào làm mốc kiểm tra) được thay bằng quy tắc mới. Cái thứ tư đổi một dòng của bản kê giao hàng. (3) 3 phán quyết chỉ có bình luận review viết sau khi bạn duyệt; các review đó kiểm tra PR ghi phán quyết, không kiểm tra gói. (4) 43 phán quyết còn lại: 40 không có báo cáo nào, 3 không có review. Văn bản đã duyệt chỉ đòi báo cáo ghi đúng commit; nó không nói gì về thời điểm hay về bản ngay trước các sửa lỗi nhẹ. Câu trả lời "Nạp, đánh dấu thiếu" (DEC-622) vẫn giữ; câu hỏi này chỉ quyết phán quyết nào mang dấu. Đây là lựa chọn về ý nghĩa, nên bạn quyết. Với lựa chọn nào, câu sửa văn bản cũng đi chung bản sửa đổi nhỏ của câu "Email cũ" (đề xuất của chúng tôi). Với lựa chọn nào cũng có một bảng ngắn (phán quyết, file báo cáo, vòng, bản đã đọc, kết quả, quan hệ với bản đã duyệt): một người review đọc từng dòng, công cụ chứng minh file, bản và thời điểm. Khuyến nghị: lựa chọn đầu, vì với mỗi phán quyết nhãn nói đúng điều đã xảy ra, và bốn phán quyết cùng trường hợp được xử lý như nhau.
+
+Options:
+
+- Trước khi duyệt thì tính (Recommended): Báo cáo lưu trước khi duyệt được tính; khi nó đọc bản ngay trước các sửa lỗi nhẹ cuối, nhãn ghi đúng như vậy; báo cáo viết sau khi duyệt không tính. Kết quả: 43 phán quyết mang dấu thiếu báo cáo, 12 gói chỉ có phán quyết mang dấu. Lợi: nhãn đúng với từng trường hợp. Hại: các sửa cuối không ai review lại, và mức "nhẹ" là do chính vòng review đó đánh giá; nhãn không nói rõ khác biệt này, chỉ trang của phán quyết nói báo cáo đã đọc bản nào; văn bản thêm hai câu trong một bản sửa đổi nhỏ có Gate 1.
+- Chỉ đúng bản đã duyệt: Chỉ báo cáo lưu trước khi duyệt, trên đúng bản bạn duyệt, được tính. Kết quả: 47 mang dấu, 16 gói. Lợi: quy tắc đơn giản nhất; văn bản thêm một câu trong một bản sửa đổi nhỏ có Gate 1. Hại: 4 phán quyết có review thật trước khi duyệt vẫn mang dấu thiếu báo cáo, sai với điều đã xảy ra.
+- Tính tất cả, cả báo cáo sau: Mọi báo cáo được tính, cả bình luận viết sau khi duyệt. Kết quả: 40 mang dấu, 5 gói. Lợi: ít dấu nhất; gần chữ của văn bản hôm nay. Hại: 3 phán quyết mang nhãn review mà bạn chưa có lúc duyệt, và review đó không kiểm tra gói; văn bản vẫn thêm câu về bản ngay trước sửa lỗi nhẹ; bộ nạp phải nhận review sau phán quyết.
+
+
+Answer: Trước khi duyệt thì tính (Recommended)

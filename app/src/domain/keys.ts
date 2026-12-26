@@ -10,7 +10,7 @@ import { NextResponse } from "next/server";
 import { InstallationConfigError, providerKeyEncryptionKeys, type ProviderKeks } from "@/config/installation";
 import { DomainError, fromPostgres } from "./errors";
 import { coreReasonCode, coreRefusalAnswer, type GodCoreCode } from "./god";
-import { adapterOf } from "./providers/registry";
+import { adapterOf, KEY_SHAPE } from "./providers/registry";
 import { requireKeyLeftOut } from "@/db/requestHash";
 
 /** A slot's states as every screen shows them (REQ-KEY-07): none and removed are the absence of a row (removed has its history). */
@@ -90,7 +90,7 @@ export function configuredKeks(env: Record<string, string | undefined> = process
 /** A key's shape as it arrives (REQ-KEY-08): one line of printable ASCII without spaces, 20 to 512 characters. The profile's adapter
  *  asks more in saveKey (requireAdapterShape). The value is never echoed in the error. */
 export function requireKeyShape(v: unknown): string {
-  if (typeof v !== "string" || !/^[\x21-\x7e]{20,512}$/.test(v)) throw new DomainError("UNPROCESSABLE", "[core:input_shape] key must be one line of 20 to 512 printable characters without spaces");
+  if (typeof v !== "string" || !KEY_SHAPE.test(v)) throw new DomainError("UNPROCESSABLE", "[core:input_shape] key must be one line of 20 to 512 printable characters without spaces");
   return v;
 }
 /** The shape that the profile's adapter asks of a key (ADR-010 point 3; keys01-review-lows L9), so that a password or a key

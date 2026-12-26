@@ -29,8 +29,9 @@ export function login(o: { installation: string; device?: string; keychain: Keyc
   say?: (s: string) => void; waitMs?: number; settingsFile?: string }): Promise<Settings>;
 export function apiClient(o: { keychain: Keychain; settings?: Settings; fetchImpl?: typeof fetch; timeoutMs?: number }): Promise<Api>;
 export function listTools(api: Api): Promise<Tool[]>;
+export function findTool(api: Api, name: string): Promise<{ tool?: Tool; refused?: ApiResult }>;
 export function toolRequest(tool: Tool, input?: Record<string, unknown>): { method: string; path: string; body: Record<string, unknown> | undefined };
 export function callTool(api: Api, name: string, input?: Record<string, unknown>): Promise<ApiResult>;
-export function refusalText(r: ApiResult): string;
+export function refusalText(r: ApiResult, installation?: string): string;
 export function logout(o: { keychain: Keychain; settings?: Settings; fetchImpl?: typeof fetch; say?: (s: string) => void; settingsFile?: string }): Promise<void>;
 export function revokeCredential(o: { origin: string; credential: string; credentialId: string; fetchImpl?: typeof fetch; timeoutMs?: number }): Promise<"revoked" | "already_invalid">;

@@ -47,6 +47,7 @@ The stop points of item 1 of "How agents work" below are a working rule (DEC-328
    - A record that never changes once written (a delivery manifest, a gate package) merges before anything that would renumber what it cites.
    - A session never does what another session was refused.
 6. **Write in ASD-STE100.** Write all new and changed text in ASD-STE100, in each session and not only in a code pull request (DEC-410). Standard 4 of AGENTS.md (DEC-409) gives the rule. Annexes and agent definitions are included.
+7. **A choice of meaning (what a text, rule or record means or must say) goes to Stephen** (DEC-628). Ask Stephen with the context, the options with their good and bad points, and a recommendation with its reason. Until Stephen confirms, write "our reading" or "our proposal", never Stephen's answer. The limit on DEC-505 is open (dec505-scope-after-dec628).
 
 **Model and effort** (DEC-303; a working rule, change it by a decision row)
 

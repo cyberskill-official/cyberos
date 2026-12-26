@@ -169,7 +169,7 @@ export async function revokeCredential({ origin, credential, credentialId, fetch
   const data = await r.json().catch(() => null);
   if (r.ok) return "revoked";
   if (r.status === 401 && data?.reason === "channel:credential_invalid") return "already_invalid";
-  throw new CliError("not_revoked", `The installation did not revoke the credential: ${refusalText({ status: r.status, ok: r.ok, data })}.`);
+  throw new CliError("not_revoked", `The installation did not revoke the credential: ${refusalText({ status: r.status, ok: r.ok, data })}`);
 }
 
 /** Reads the credential that the settings name, before a new login can replace it in the keychain. */
@@ -198,6 +198,8 @@ async function revokeEarlier(earlier, { fetchImpl, say }) {
 export async function login({ installation, device = hostname(), keychain, fetchImpl = globalThis.fetch, open = openBrowser, say = console.log, waitMs, settingsFile = settingsPath() }) {
   const origin = installationOrigin(installation);
   const earlier = await earlierCredential({ keychain, settingsFile });
+  if (earlier && earlier.prior.installation !== origin) say(`This device is paired with ${earlier.prior.installation}. The CLI holds one installation at a time: `
+    + `after you approve this pairing, the credential for ${earlier.prior.installation} is revoked. To keep it, do not approve, and stop this command.`);
   const { verifier, challenge } = pkce();
   const state = base64url(randomBytes(16));
   let redirect = "";
@@ -244,11 +246,19 @@ export async function apiClient({ keychain, settings = readSettings(), fetchImpl
   return { call, installation: origin };
 }
 
-/** The tools the caller may use now (GET /api/v1/tools; REQ-CH-05): read again at each listing. */
-export async function listTools(api) {
+/** The answer of GET /api/v1/tools: `tools`, the tools that the caller may use now, and `off`, those of a module that is off. */
+async function readTools(api) {
   const r = await api.call("GET", "/api/v1/tools");
-  if (!r.ok || !Array.isArray(r.data?.tools)) throw new CliError("refused", refusalText(r));
-  return r.data.tools;
+  if (!r.ok || !Array.isArray(r.data?.tools)) throw new CliError("refused", refusalText(r, api.installation));
+  return { tools: r.data.tools, off: Array.isArray(r.data.off) ? r.data.off : [] };
+}
+/** The tools the caller may use now (REQ-CH-05): read again at each listing. */
+export const listTools = async (api) => (await readTools(api)).tools;
+/** The tool of this name, read again at each call: `tool` when it is open, or `refused`, the refusal of its route, when its module
+ *  is off or not entitled (an older list can still name it). Neither for any other name. */
+export async function findTool(api, name) {
+  const { tools, off } = await readTools(api), shut = off.find((t) => t.name === name);
+  return { tool: tools.find((t) => t.name === name), refused: shut && { status: shut.status, ok: false, data: shut.refusal } };
 }
 
 /** The request a tool makes (ADR-017 point 3): each `[name]` of the route from the input, the other fields in the query of a GET
@@ -273,16 +283,19 @@ export function toolRequest(tool, input = {}) {
 
 /** Calls a tool by its route; the route's answer comes back as it is, a refusal too. */
 export async function callTool(api, name, input = {}) {
-  const tool = (await listTools(api)).find((t) => t.name === name);
+  const { tool, refused } = await findTool(api, name);
+  if (refused) return refused;
   if (!tool) throw new CliError("no_tool", `No tool ${name} is open to you now. Run cyberos tools to list them.`);
   const req = toolRequest(tool, input);
   return api.call(req.method, req.path, req.body);
 }
 
-/** A refusal of the installation in one line: its code and its message. */
-export function refusalText(r) {
+/** A refusal of the installation in one line: its code, its message and its declared next step. For a credential that is not
+ *  valid, it also gives the command that pairs this device again with `installation`. */
+export function refusalText(r, installation) {
   const d = r.data ?? {};
-  return [d.reason ?? d.error ?? `HTTP ${r.status}`, d.message && d.message !== d.error ? d.message : null].filter(Boolean).join(": ");
+  return [[d.reason ?? d.error ?? `HTTP ${r.status}`, d.message && d.message !== d.error ? d.message : null].filter(Boolean).join(": "), d.clears,
+    installation && d.reason === "channel:credential_invalid" ? `Run cyberos login ${installation}.` : null].filter(Boolean).join(" ");
 }
 
 /** `cyberos logout`: revokes the credential on the installation. Then it removes the credential from the keychain and clears

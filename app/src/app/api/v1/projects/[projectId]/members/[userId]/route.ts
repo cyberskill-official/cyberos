@@ -1,5 +1,8 @@
 // DELETE /api/v1/projects/:id/members/:userId?requestId=… — A removes a member (future access only; attribution kept).
 // 403 unless current A; 422 if the user is the current approver.
+// The route serves two roles, so it is no approval route. An approver who is not the organization owner uses it with a credential as in the
+// browser. The act of the organization owner, who can also be the approver, is done only in the browser: remove_member refuses it on each
+// other channel with 403 `channel:approval_needs_session` (REQ-CH-06; T-V047-01).
 import { NextResponse } from "next/server";
 import { transitionClient } from "@/db/server";
 import { removeMember, requireUuid } from "@/domain/membership";

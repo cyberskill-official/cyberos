@@ -193,18 +193,18 @@ describe("three lows (REQ-DAY-10, AC-83)", () => {
   });
 });
 
-// review R2-L-2: criterionOpen read from the database's own sentences (acceptance_blockers)
+// review R2-L-2: criterionOpen read from the codes of the blockers (acceptance_blockers; T-STATE02-06)
 import { criterionToAssess, deliveryFacts } from "@/ui/stage";
-describe("a criterion to assess, from the blocker sentences", () => {
+describe("a criterion to assess, from the codes of the blockers", () => {
   const f = (b: string[]) => deliveryFacts("d", { revision_id: "r", is_latest: true, blockers: [], acceptance_blockers: b, decision: null });
   it("not yet assessed, to reassess after the approver, or to assess again in the case: open; a not-satisfied criterion alone: not", () => {
-    expect(f(["criterion AC-1 not yet assessed"]).criterionOpen).toBe(true);
-    expect(f(["criterion AC-1 was assessed by the current approver; the evidence reviewer reassesses it (REQ-ACC-07)"]).criterionOpen).toBe(true);
+    expect(f(["[sdd:criterion_not_assessed] criterion AC-1 not yet assessed"]).criterionOpen).toBe(true);
+    expect(f(["[sdd:assessed_by_approver] criterion AC-1 was assessed by the current approver; the evidence reviewer reassesses it (REQ-ACC-07)"]).criterionOpen).toBe(true);
     expect(f(["[team:assessor_not_allowed] The case of this package does not allow this person to record its assessments. Criterion AC-1: the person the case names assesses it again."]).criterionOpen).toBe(true);
-    expect(f(["criterion AC-1 assessed as not satisfied"]).criterionOpen).toBe(false);
+    expect(f(["[sdd:criterion_not_satisfied] criterion AC-1 assessed as not satisfied"]).criterionOpen).toBe(false);
   });
   // a criterion id is free text (L-A review M-1): it can have a space or a line break, or hold the words of a blocker
-  const forms = (id: string) => [`criterion ${id} not yet assessed`, `criterion ${id} was assessed by the current approver; the evidence reviewer reassesses it (REQ-ACC-07)`,
+  const forms = (id: string) => [`[sdd:criterion_not_assessed] criterion ${id} not yet assessed`, `[sdd:assessed_by_approver] criterion ${id} was assessed by the current approver; the evidence reviewer reassesses it (REQ-ACC-07)`,
     `[team:assessor_not_allowed] The case of this package does not allow this person to record its assessments. Criterion ${id}: the person the case names assesses it again.`];
   it("the id of the criterion is read whole, whatever text it is", () => {
     for (const id of ["", "AC-1", "AC 1", " two  spaces ", "line\nbreak", "contributor", "AC 1 not yet assessed", "AC 1 assessed as not satisfied",
@@ -215,30 +215,25 @@ describe("a criterion to assess, from the blocker sentences", () => {
       }
   });
   it("a blocker that asks for no assessment names no criterion, also when the id or a finding quotes one that does", () => {
-    for (const b of ["criterion AC 1 assessed as not satisfied", "criterion AC 1 not yet assessed assessed as not satisfied", "criterion AC 1 not yet assessed has no evidence",
-      "blocking finding F-1 open: Criterion AC-1: the person the case names assesses it again.", "blocking finding F-2 open: criterion AC-1 not yet assessed"])
+    for (const b of ["[sdd:criterion_not_satisfied] criterion AC 1 assessed as not satisfied", "[sdd:criterion_not_satisfied] criterion AC 1 not yet assessed assessed as not satisfied",
+      "[sdd:evidence_missing] criterion AC 1 not yet assessed has no evidence", "[sdd:finding_open] blocking finding F-1 open: Criterion AC-1: the person the case names assesses it again.",
+      "[sdd:finding_open] blocking finding F-2 open: [sdd:criterion_not_assessed] criterion AC-1 not yet assessed", "[sdd:evidence_missing] criterion AC-1 not yet assessed", "criterion AC-1 not yet assessed"])
       expect(criterionToAssess(b), b).toBeNull();
   });
-  it("review 1b L-7: a scope blocker is sorted by the scope_blockers field: an address with the word contributor does not make it the submitter's", () => {
-    const b = "1. clean-regeneration run recorded by contributor.synthetic@example.test worked on task T-ELSEWHERE-01, outside the approved revision's tasks: out-of-scope work cannot satisfy acceptance (AC-29)";
-    const facts = deliveryFacts("d", { revision_id: "r", is_latest: true, blockers: [], acceptance_blockers: [b], scope_blockers: [b], decision: null });
-    expect(facts).toMatchObject({ blockedOnSubmitter: false, assessmentOpen: true });
-    expect(f([b]).blockedOnSubmitter).toBe(false);   // nor does the sentence alone
+  it("review 1b L-7: the words of a sentence decide nothing: the address of a run's recorder has the word contributor, and its code decides", () => {
+    const words = "1. clean-regeneration run recorded by contributor.synthetic@example.test worked on task T-ELSEWHERE-01, outside the approved revision's tasks: out-of-scope work cannot satisfy acceptance (AC-29)";
+    expect(f([`[sdd:run_outside_revision] ${words}`])).toMatchObject({ blockedOnSubmitter: true, assessmentOpen: false });
+    expect(f([`[sdd:finding_open] ${words}`])).toMatchObject({ blockedOnSubmitter: false, assessmentOpen: false, findingOpen: true });
   });
-  it("the words of an open blocking finding never give the next step to the submitter (L-A delta review M-1)", () => {
+  it("the words of an open blocking finding never give the next step to the submitter or to the evidence reviewer (L-A delta review M-1)", () => {
     for (const text of ["Tab order is wrong", "The contributor list is empty", "AC-1 has no evidence of a keyboard test", "docs are out of date",
       "criterion AC-1 has no evidence", "see below\ncriterion AC-1 has no evidence", "no accountable contributor declared (U-06, C-09)"])
-      expect(f([`blocking finding F-1 open: ${text}`]), text).toMatchObject({ blockedOnSubmitter: false, assessmentOpen: true, criterionOpen: false });
+      expect(f([`[sdd:finding_open] blocking finding F-1 open: ${text}`]), text).toMatchObject({ blockedOnSubmitter: false, assessmentOpen: false, criterionOpen: false, findingOpen: true });
   });
-  it("each sentence that the server writes for the submitter is the submitter's, whatever the id of the criterion is", () => {
-    const own = ["out of date: submitted against a revision that is not the package's current approved revision", "no accountable contributor declared (U-06, C-09)",
-      ...["", "AC-1", "a b", "line\nbreak", "AC 1 not yet assessed"].flatMap((id) => ["has no evidence", "has no passing evidence", "assessed as not satisfied",
-        "evidence attachment 0a1b2c3d4e5f is no longer bound to this project (tombstoned or missing)"].map((x) => `criterion ${id} ${x}`))];
-    for (const b of own) expect(f([b]), b).toMatchObject({ blockedOnSubmitter: true, assessmentOpen: false, criterionOpen: false });
-    // the sentences are the ones of the database, letter by letter
+  it("the sentences that hold the id of a criterion are the ones of the database, letter by letter", () => {
     const sql = readFileSync(fileURLToPath(new URL("../../supabase/schema.snapshot.sql", import.meta.url)), "utf8").replaceAll("''", "'");
-    for (const x of [own[0], own[1], "criterion %s has no evidence", "criterion %s has no passing evidence", "criterion %s assessed as not satisfied",
-      "criterion %s evidence attachment %s is no longer bound to this project (tombstoned or missing)", "blocking finding F-%s open: %s"]) expect(sql, x).toContain(`'${x}'`);
+    for (const x of ["[sdd:criterion_not_assessed] criterion %s not yet assessed", "[sdd:assessed_by_approver] criterion %s was assessed by the current approver; the evidence reviewer reassesses it (REQ-ACC-07)",
+      "[team:assessor_not_allowed] The case of this package does not allow this person to record its assessments. Criterion %s: the person the case names assesses it again."]) expect(sql, x).toContain(`'${x}'`);
   });
 });
 
