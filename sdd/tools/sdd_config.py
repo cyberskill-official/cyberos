@@ -474,8 +474,9 @@ def working_branches(impl):
 def names_constitution(path):
     """True when the file name of `path` is constitution.md, in any case. This name marks the constitution of a project
     (ADR-019 point 2, revision v0.45). The approval inbox checks the same name (raise_request), so a change to the
-    constitution goes to the organization owner."""
-    return path.rsplit("/", 1)[-1].lower() == "constitution.md"
+    constitution goes to the organization owner. The comparison uses Unicode case folding: a disk that folds case opens
+    the constitution also for a name with the long s, U+017F (revision v0.47)."""
+    return path.rsplit("/", 1)[-1].casefold() == "constitution.md"
 
 
 def check_values(cfg, missing=()):
@@ -649,7 +650,8 @@ def scaffold_drift(cfg, root=None):
 
 def verify_paths(cfg, root=None):
     """Problems with the files the project values name: the specification, the implementation and migrations
-    directories, the evidence manifest and the generated-doc targets must exist where they are set."""
+    directories, the evidence manifest and the generated-doc targets must exist where they are set. One entry of
+    approved.paths with the name of the constitution must be a file of the repository (ADR-019 point 2, revision v0.47)."""
     root = Path(root) if root else ROOT
     problems = []
     named = [("paths.spec", cfg["paths"]["spec"], "file"), ("implementation.dir", cfg["implementation"]["dir"], "dir"),
@@ -663,6 +665,13 @@ def verify_paths(cfg, root=None):
         if not (p.is_dir() if kind == "dir" else p.is_file()): problems.append(f"{key}: {rel} does not exist")
         elif key == "kit" and p.is_symlink():   # CI reads the installer from git: a link there turns the adoption fallback on
             problems.append(f"kit: {rel} is a symbolic link; commit the installer itself (CI reads it from git)")
+    # A list with no entry of that name is the problem that check_values reports. A link does not count, in the file or in a
+    # folder above it: a change to the text behind the link is not a change to the path in the list.
+    texts = [p for p in cfg["approved"]["paths"] if names_constitution(p)]
+    if texts and not any(repo_path(p) and (root / p).is_file() and (root / p).resolve() == root.resolve() / p for p in texts):
+        problems.append(f"approved.paths: no entry with the name of the constitution is the path of a file in the repository ({', '.join(texts)}). "
+                        "Write the path from the root of the repository, without ./ or .. and without a symbolic link. Without it, a "
+                        "change to the constitution is not a change to an approved text")
     return problems
 
 
