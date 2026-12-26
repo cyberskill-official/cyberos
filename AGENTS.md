@@ -28,7 +28,7 @@ Derived status (regenerated from the logs by `python3 sdd/tools/sdd_docs.py --wr
 - Gate 2 verdicts: DEC-207 accept `3a378eed`; DEC-231 accept `fc74ddd0`; DEC-241 accept `b4aa472d`; DEC-258 accept `996f2a5f`; DEC-267 accept `16e41358`; DEC-270 accept `02ccd185`; DEC-277 accept `02ccd185`; DEC-279 accept `02ccd185`; DEC-298 accept `560d987c`; DEC-338 accept `ec2f1fea`; DEC-339 accept `ec2f1fea`; DEC-344 accept `d47504bd`; DEC-356 accept `fe2e0c3f`; DEC-539 accept `ec4423f2`.
 - Implementation: `app/` with 239 migrations (latest `0239_inbox_and_identity_state.sql`).
 - Main Supabase project schema: `0088_connector_renew_held_first` (PRG-1221); pushes only with Stephen's per-push authorization — see the standing register.
-- CI: `.github/workflows/kit-release.yml`, `.github/workflows/review-evidence-rerun.yml`, `.github/workflows/review-evidence.yml`, `.github/workflows/sdd-gate.yml`, `.github/workflows/sdd-release.yml`.
+- CI: `.github/workflows/kit-release.yml`, `.github/workflows/org-alert.yml`, `.github/workflows/review-evidence-rerun.yml`, `.github/workflows/review-evidence.yml`, `.github/workflows/sdd-gate.yml`, `.github/workflows/sdd-release.yml`.
 - Live view: `python3 sdd/tools/status.py`; what is in force: `sdd/records/standing.md`.
 <!-- END GENERATED STATUS -->
 - The default branch is **`impl/first-wave`** (DEC-053, T-BOOT-06 done 2026-10-03): a fresh clone lands here. Branch `legacy/v1` (formerly `main`) holds the legacy CyberOS v1.14.0 with its own AGENTS.md; it is not this product and is never worked on.
