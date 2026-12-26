@@ -5013,7 +5013,7 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 - Loại: Quy tắc
 - Trạng thái: Còn hiệu lực
 - Chuyện gì: Bạn muốn làm lại toàn bộ giao diện (DEC-678) nhưng chưa nói lúc nào.
-- Đã quyết: Ngày 27/12 lúc 03:23, bạn chọn "Trước bản đầu" (không phải phương án được đề xuất). Bản 2026.12.1 ra với giao diện mới, chỉ có SDD. Theo cách đọc của chúng tôi, lựa chọn này thay mong muốn 1-2 ngày ở Câu 29 (DEC-671); phạm vi của DEC-671 giữ nguyên. Lý do của DEC-674 cho hạn đổi số phiên bản (bản đầu ra trong 1-2 ngày) không còn; bạn được hỏi lại ở Câu 30n, và hạn đó không đổi trước khi bạn trả lời. Một agent chuẩn bị các hướng thiết kế và bản mẫu để bạn chọn (đề xuất của chúng tôi).
+- Đã quyết: Ngày 27/12 lúc 03:23, bạn chọn "Trước bản đầu" (không phải phương án được đề xuất). Bản 2026.12.1 ra với giao diện mới, chỉ có SDD. Theo cách đọc của chúng tôi, lựa chọn này thay mong muốn 1-2 ngày ở Câu 29 (DEC-671); phạm vi của DEC-671 giữ nguyên. DEC-674 đặt hạn đổi số khi bản đầu còn dự kiến 1-2 ngày; lựa chọn đó chấp nhận văn bản trong bản đầu giữ số cũ. Bạn được hỏi lại ở Câu 30n. Một agent chuẩn bị các hướng thiết kế và bản mẫu để bạn chọn (đề xuất của chúng tôi).
 - Rủi ro: không kịp 1-2 ngày; bạn phải chọn hướng thiết kế trước, rồi mọi màn hình đổi; CHAT và EVOLVE bắt đầu muộn hơn.
 - Nếu muốn đổi: Ngay sau bản đầu. Lợi: bản đầu sớm; bạn góp ý từ việc dùng thật. Hại: đội CyberSkill dùng giao diện khó một thời gian.
 - Nên xem lại: có
