@@ -1,10 +1,10 @@
-# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-628)
+# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-632)
 
 Tài liệu này viết lại các quyết định của dự án bằng ngôn ngữ kinh doanh, để bạn đọc và kiểm tra lại. Bản gốc có hiệu lực là sdd/records/decisions.md. Nếu hai bản khác nhau, bản gốc đúng. Bản này viết theo bản gốc ở commit ee23b8011, với DEC-512 đến DEC-525 thêm sau. Các DEC của các nhánh khác sẽ có số mới và có mục khi các nhánh đó được gộp. Mỗi DEC mới có một mục ở đây (DEC-515). Tài liệu này viết cho Stephen; "bạn" trong tài liệu là Stephen.
 
 Cách đọc: "Quy tắc" thay đổi cách người, agent hoặc sản phẩm hoạt động. "Bảo mật" là một quy tắc thay đổi rủi ro về bí mật, quyền hoặc tài khoản. "Ghi nhận" là kết quả review, phán quyết hoặc sự kiện, không có quy tắc mới. "Kỹ thuật nội bộ" không có ảnh hưởng mà người dùng thấy được. Bạn có thể bỏ qua hai loại sau.
 
-Số lượng: 400 quy tắc, 11 bảo mật, 173 ghi nhận, 44 kỹ thuật nội bộ. 277 mục còn hiệu lực, 224 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
+Số lượng: 403 quy tắc, 11 bảo mật, 174 ghi nhận, 44 kỹ thuật nội bộ. 280 mục còn hiệu lực, 225 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
 
 ## Nên xem lại trước (102 mục)
 
@@ -4536,7 +4536,7 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 - Loại: Ghi nhận
 - Trạng thái: Đã xong (việc một lần)
 - Chuyện gì: Baseline v0.15 thêm năm câu vào v0.14, không bỏ câu nào: riêng bản cài CyberOS nạp hồ sơ cũ của chính nó một lần, khách hàng vẫn bắt đầu trống, và AC-19 cho phép một phán quyết cũ thiếu một phần được nạp như đã duyệt, có dấu ghi phần thiếu.
-- Đã quyết: Ngày 26/12 lúc 13:56, bạn chấp nhận baseline v0.15 trong gói 244e7c4e9 (SHA-256 4d17a6ba..., câu hỏi không ghi số này; một câu hỏi ngắn ghi đủ số này sẽ hỏi bạn trước khi PR C được ghép). Đây không phải Gate 1. Tag baseline-v0.15-accepted do bạn tạo sau khi PR được ghép.
+- Đã quyết: Ngày 26/12 lúc 13:56, bạn chấp nhận baseline v0.15 trong gói 244e7c4e9 (SHA-256 4d17a6ba..., câu hỏi không ghi số này; sau đó bạn xác nhận đủ số này, DEC-629). Đây không phải Gate 1. Tag baseline-v0.15-accepted do bạn tạo sau khi PR được ghép.
 - Rủi ro: các file ở lại kho mã đọc được khi kho còn công khai; một phán quyết có dấu không đủ theo quy tắc hôm nay.
 - Nếu muốn đổi: Một baseline mới. Lợi: đổi đúng câu bạn muốn. Hại: thêm một lần chấp nhận, và việc nạp chờ.
 - Nên xem lại: không
@@ -4558,3 +4558,39 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 - Rủi ro: thêm nhiều đợt câu hỏi cho bạn; việc viết lại bắt đầu muộn hơn. Quy tắc mới chạm quyền GOD bạn giao ngày 13/12 (DEC-505); quyết định này chưa nói chạm tới đâu, câu hỏi đó ở đợt đầu.
 - Nếu muốn đổi: Viết lại trước, soát sau. Lợi: việc viết lại bắt đầu ngay. Hại: văn bản được viết lại hai lần khi bạn đổi ý nghĩa; người review khó phân biệt thay đổi câu chữ với thay đổi ý nghĩa.
 - Nên xem lại: có
+
+### DEC-629 - Xác nhận SHA-256 của baseline v0.15
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Câu hỏi chấp nhận baseline v0.15 trước đây chỉ ghi commit của gói, không ghi dấu kiểm tra nội dung (SHA-256) mà chính văn bản đòi.
+- Đã quyết: Ngày 26/12 lúc 22:06, bạn chọn "Xác nhận SHA-256 này" (phương án được đề xuất) cho phần được chấp nhận có SHA-256 4d17a6ba... (485.212 byte). Điều kiện còn mở của DEC-626 đã xong.
+- Rủi ro: không có rủi ro mới.
+- Nếu muốn đổi: Chưa xác nhận. Lợi: bạn đọc lại văn bản trước. Hại: PR của bản sửa đổi v0.49 không ghép được.
+- Nên xem lại: không
+
+### DEC-630 - Nhật ký nạp với mọi địa chỉ email bị che
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Nhật ký quyết định và nhật ký tiến độ có 25 chỗ ghi 4 địa chỉ email (của bạn, của người review trước đây, của giám khảo thứ ba, và hộp thư chung). Ba điều đã duyệt không cùng đúng được: bộ quét dừng khi gặp địa chỉ, nhật ký vào nguyên từng byte, và không lưu email của người không phải thành viên.
+- Đã quyết: Ngày 26/12 lúc 22:06, bạn chọn "Che cả bốn địa chỉ" (phương án được đề xuất). Nhật ký vào ứng dụng là bản sao đã che mọi email, kèm SHA-256 và commit của bản gốc và danh sách chỗ đã che. Báo cáo và file bằng chứng vẫn giữ nguyên từng byte. Văn bản đổi trong một bản sửa đổi nhỏ có Gate 1.
+- Rủi ro: nhật ký trong ứng dụng không giống từng byte với bản gốc; ai cần địa chỉ phải mở kho mã.
+- Nếu muốn đổi: Chỉ che hai địa chỉ của người không phải thành viên. Lợi: giữ nhiều văn bản gốc hơn. Hại: cần hai quy tắc, và mọi thành viên dự án đọc được địa chỉ của bạn.
+- Nên xem lại: không
+
+### DEC-631 - Năm phán quyết không ghi gói nạp theo cách đọc
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Năm phán quyết Gate 1 cũ (DEC-082, 088, 090, 172, 286) không ghi gói việc nào, mà mỗi phán quyết nạp phải gắn với gói.
+- Đã quyết: Ngày 26/12 lúc 22:06, bạn chọn "Theo cách đọc" (phương án được đề xuất): mỗi phán quyết áp cho mọi gói mà một phán quyết trước đã duyệt, tổng 81 mục duyệt. Cách đọc là của agent; bạn chọn phương án đó. Mỗi phán quyết nạp ghi rõ rằng dòng gốc không ghi gói và các gói là cách đọc của chúng tôi.
+- Rủi ro: 81 mục duyệt dựa trên cách đọc; ở DEC-090 cách đọc này yếu.
+- Nếu muốn đổi: Không gắn gói. Lợi: không ghi gì bạn chưa nói. Hại: 13 chấp nhận Gate 2 trỏ tới bản sửa đổi cũ hơn.
+- Nên xem lại: không
+
+### DEC-632 - Báo cáo review lưu trước khi duyệt thì được tính
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Với 53 phán quyết cũ ở chế độ một người, cần một nguyên tắc: báo cáo review nào được tính.
+- Đã quyết: Ngày 26/12 lúc 22:06, bạn chọn "Trước khi duyệt thì tính" (phương án được đề xuất). Báo cáo lưu trước khi duyệt được tính, cả khi vòng cuối đọc bản ngay trước các sửa lỗi nhẹ của chính vòng đó; nhãn ghi rõ bản đã đọc. Báo cáo viết sau khi duyệt không tính. Kết quả: 7 phán quyết có báo cáo, 43 mang dấu thiếu báo cáo. Câu trả lời của DEC-622 vẫn giữ.
+- Rủi ro: các sửa cuối không ai review lại; ở 3 trong 4 trường hợp chúng đổi nội dung văn bản được duyệt.
+- Nếu muốn đổi: Chỉ tính báo cáo trên đúng bản đã duyệt. Lợi: quy tắc đơn giản nhất. Hại: 4 phán quyết có review thật vẫn mang dấu thiếu.
+- Nên xem lại: không

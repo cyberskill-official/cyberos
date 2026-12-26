@@ -1,6 +1,6 @@
-# Messages and answers of Stephen of 2026-12-26 (evidence for DEC-597 to DEC-627)
+# Messages and answers of Stephen of 2026-12-26 (evidence for DEC-597 to DEC-632)
 
-This file gives Stephen's words exactly as he typed them in the chat of the coordinator session, and the text that he answered, and the questions of eight AskUserQuestion calls with their options and his answers. Text is verbatim; nothing is translated or shortened.
+This file gives Stephen's words exactly as he typed them in the chat of the coordinator session, and the text that he answered, and the questions of nine AskUserQuestion calls with their options and his answers. Text is verbatim; nothing is translated or shortened.
 
 ## Chat message, typed 00:30:22 +07 (17:30:22 UTC on 2026-12-25): DEC-597
 
@@ -359,3 +359,59 @@ Options:
 
 
 Answer: Đồng ý A và B (Recommended)
+
+## AskUserQuestion toolu_01YU9L4NvmsbS29G43ceoTBY: shown 16:51:11, answered 22:06:09 +07 (09:51:11 and 15:06:09 UTC)
+
+Four questions in one call, read from the coordinator session transcript. The questions and the options are the prepared question file (SHA-256 1e9415d9a8583a9207748281fa1fa1ca6e9dcb32edd8cc6e0ff64b07231d55dd) word for word.
+
+### Question (SHA v0.15): DEC-629
+
+Bạn đã chấp nhận văn bản gốc v0.15 (baseline) cùng Gate 1 của v0.49 (DEC-626). Chính văn bản này đòi một câu trả lời ghi đúng dấu kiểm tra nội dung (SHA-256) của phần được chấp nhận. Câu hỏi lần trước chỉ ghi commit của gói (244e7c4e9), không ghi số này. Phần được chấp nhận (phần nằm giữa hai dấu BEGIN và END ACCEPTED SUBJECT trong docs/product/baseline-v0.15.md, 485.212 byte, giống hệt ở commit 244e7c4e9) có SHA-256 4d17a6ba7209e4119d3f6775f3f70649aad66b538bb2c4767927bc0d9a3a9524. Bạn có xác nhận rằng văn bản bạn chấp nhận là văn bản có SHA-256 này không?
+
+Options:
+
+- Xác nhận SHA-256 này (Recommended): Lợi: việc chấp nhận v0.15 đủ điều kiện mà chính văn bản đặt ra, như mọi lần chấp nhận trước. Hại: không có; văn bản không đổi.
+- Chưa xác nhận: Ghi ở ô "Other" điều bạn muốn kiểm tra. Lợi: bạn xem lại văn bản trước. Hại: PR của bản sửa đổi v0.49 chưa ghép được cho đến khi bạn xác nhận, và việc nạp hồ sơ chờ theo.
+
+
+Answer: Xác nhận SHA-256 này (Recommended)
+
+### Question (Email cũ): DEC-630
+
+Bộ nạp đưa nhật ký quyết định và nhật ký tiến độ vào ứng dụng như tệp kèm (DEC-620). Ba điều đã duyệt không cùng đúng được: (1) bộ quét dừng khi gặp một địa chỉ riêng; (2) nhật ký vào nguyên từng byte; (3) bản cài không lưu email của người không phải thành viên (DEC-621). Nhật ký có 25 chỗ ghi email công việc trong 20 dòng, của 4 địa chỉ: địa chỉ của bạn (9 dòng); của người review trước đây (6 dòng); của giám khảo thứ ba của bài đánh giá, không phải thành viên (DEC-234, 2 dòng); và hộp thư chung của công ty (5 dòng). Hai dòng có hai địa chỉ. DEC-621 chỉ chạm hai địa chỉ của người không phải thành viên (9 chỗ trong 8 dòng). Địa chỉ của bạn và hộp thư chung không thuộc DEC-621, nhưng bộ quét hôm nay cũng dừng khi gặp chúng. Cách nào cũng cần sửa một câu của văn bản đã duyệt (REQ-SRC-07, T-V049-01) trong một bản sửa đổi nhỏ có Gate 1. Nhật ký nạp thế nào? Khuyến nghị: che cả bốn địa chỉ. So với che hai: che cả bốn là một quy tắc đơn giản cho bộ quét (che mọi email), và người đọc không mất gì cần thiết, vì tên và vai trò vẫn còn; che hai giữ được nhiều văn bản gốc hơn, nhưng cần hai quy tắc (một danh sách người được giữ, và một ngoại lệ cho hộp thư chung), và mỗi địa chỉ mới phải có người xét.
+
+Options:
+
+- Che cả bốn địa chỉ (Recommended): Nạp một bản sao đã che 25 chỗ trong 20 dòng, kèm SHA-256 và commit của bản gốc, và danh sách các chỗ đã che. Lợi: giữ DEC-620 và DEC-621; một quy tắc đơn giản (che mọi email); bản gốc kiểm tra được trong kho mã. Hại: tệp không giống từng byte với bản gốc; địa chỉ của bạn và hộp thư chung cũng bị che, dù không cần.
+- Che hai địa chỉ người ngoài: Chỉ che 9 chỗ trong 8 dòng của người review trước đây và giám khảo thứ ba; địa chỉ của bạn và hộp thư chung giữ nguyên. Lợi: giữ DEC-621; tệp giữ nhiều văn bản gốc hơn. Hại: tệp vẫn không giống từng byte; văn bản phải cho phép bộ quét bỏ qua địa chỉ của thành viên và hộp thư chung; mọi thành viên dự án đọc được địa chỉ của bạn.
+- Ngoại lệ có ghi lại: Nạp nguyên bản, với một ngoại lệ ghi rõ cho đúng 20 dòng này. Lợi: tệp giống từng byte với bản gốc. Hại: trái DEC-621: email của hai người không phải thành viên nằm trong ứng dụng, mọi thành viên dự án (cả người thêm sau) đọc được; một ngoại lệ mở đường cho ngoại lệ khác.
+- Không nạp nhật ký: Chỉ nạp mục lục, mỗi tệp có SHA-256 và đường dẫn trong kho mã. Lợi: không địa chỉ nào vào ứng dụng. Hại: trái lựa chọn DEC-620 của bạn (tệp kèm chỉ mục); người đọc phải mở kho mã mới đọc được khoảng 540 quyết định và 5.000 dòng nhật ký.
+
+
+Answer: Che cả bốn địa chỉ (Recommended)
+
+### Question (Phạm vi): DEC-631
+
+Năm phán quyết Gate 1 cũ (DEC-082, DEC-088, DEC-090 của bản sửa đổi v0.5 đến v0.7, DEC-172 của v0.11, DEC-286 của v0.18) không ghi gói việc nào. Mỗi phán quyết được nạp phải gắn với một gói. Cách đọc đề xuất của chúng tôi: mỗi phán quyết áp cho mọi gói mà một phán quyết trước đã duyệt. Khi đó DEC-082, 088, 090 chạm 15 gói (GUI-01 đến GUI-04, PORT-01, SOURCE-01, GOD-01, ADAPT-01, AI-PORT-01, PLAN-02, PLAN-03, READY-01, SEC-01, EVID-01, QUAL-01); DEC-172 thêm PILOT-01 (16); DEC-286 thêm DIST-01, UI-01, STATE-01, OWNER-01 (20); tổng 81 mục duyệt. Lời văn không đều: DEC-172 và DEC-286 nói bản sửa đổi chi phối "mọi việc đã được phép"; DEC-082 và DEC-088 kể tên các phán quyết có việc tiếp tục; DEC-090 chỉ nói việc của PLAN-03 không đổi, nên cách đọc này yếu nhất ở DEC-090. Năm phán quyết này nạp thế nào? Khuyến nghị: theo cách đọc, vì nó khớp lời của DEC-172 và DEC-286 và giữ chuỗi duyệt của các gói đúng như đã xảy ra; DEC-090 ghi rõ là cách đọc.
+
+Options:
+
+- Theo cách đọc (Recommended): Mỗi phán quyết gắn với các gói đã kể, và hồ sơ ghi "cách đọc của chúng tôi", không phải lời của bạn. Lợi: mỗi gói thấy đủ bản sửa đổi đã chi phối nó; 13 chấp nhận Gate 2 (12 gói của DEC-207, và PLAN-02 của DEC-270) trỏ đúng bản v0.11. Hại: 81 mục duyệt dựa trên cách đọc, và ở DEC-090 cách đọc này yếu.
+- Không gắn gói: Năm phán quyết chỉ vào mục lục, không gắn gói nào. Lợi: không ghi gì bạn chưa nói. Hại: 13 chấp nhận Gate 2 trỏ tới bản sửa đổi cũ hơn DEC-172, như thể v0.11 chưa từng được duyệt cho các gói đó (dù không gói nào mất hết phán quyết duyệt).
+- Theo cách đọc, trừ DEC-090: DEC-082, 088, 172, 286 theo cách đọc; DEC-090 chỉ gắn với PLAN-03. Lợi: chỉ dùng cách đọc ở nơi lời văn đủ mạnh. Hại: 14 gói còn lại không thấy v0.7 trong chuỗi duyệt; thêm một quy tắc riêng cho một phán quyết.
+
+
+Answer: Theo cách đọc (Recommended)
+
+### Question (Báo cáo cũ): DEC-632
+
+Với một phán quyết cũ ở chế độ một người, báo cáo review nào được tính? Trong 53 phán quyết đó, hồ sơ có bốn trường hợp. (1) 3 phán quyết có báo cáo lưu trước khi bạn duyệt, trên đúng bản bạn duyệt. (2) 4 phán quyết có báo cáo lưu trước khi bạn duyệt, nhưng vòng review cuối đọc bản ngay trước khi sửa vài lỗi nhẹ do chính vòng đó tìm ra; sau vòng cuối chỉ có các sửa đó (chúng tôi đã so từng thay đổi). Hôm nay bộ nạp tính 1 trong 4 và đánh dấu thiếu 3 cái kia, dù chúng cùng một trường hợp. Lưu ý: "lỗi nhẹ" không có nghĩa là chỉ sửa câu chữ. Ở 3 trong 4 phán quyết này, các sửa cuối đổi nội dung của văn bản được duyệt; ví dụ ở DEC-360, một quy tắc của đặc tả (bản sao lưu nào làm mốc kiểm tra) được thay bằng quy tắc mới. Cái thứ tư đổi một dòng của bản kê giao hàng. (3) 3 phán quyết chỉ có bình luận review viết sau khi bạn duyệt; các review đó kiểm tra PR ghi phán quyết, không kiểm tra gói. (4) 43 phán quyết còn lại: 40 không có báo cáo nào, 3 không có review. Văn bản đã duyệt chỉ đòi báo cáo ghi đúng commit; nó không nói gì về thời điểm hay về bản ngay trước các sửa lỗi nhẹ. Câu trả lời "Nạp, đánh dấu thiếu" (DEC-622) vẫn giữ; câu hỏi này chỉ quyết phán quyết nào mang dấu. Đây là lựa chọn về ý nghĩa, nên bạn quyết. Với lựa chọn nào, câu sửa văn bản cũng đi chung bản sửa đổi nhỏ của câu "Email cũ" (đề xuất của chúng tôi). Với lựa chọn nào cũng có một bảng ngắn (phán quyết, file báo cáo, vòng, bản đã đọc, kết quả, quan hệ với bản đã duyệt): một người review đọc từng dòng, công cụ chứng minh file, bản và thời điểm. Khuyến nghị: lựa chọn đầu, vì với mỗi phán quyết nhãn nói đúng điều đã xảy ra, và bốn phán quyết cùng trường hợp được xử lý như nhau.
+
+Options:
+
+- Trước khi duyệt thì tính (Recommended): Báo cáo lưu trước khi duyệt được tính; khi nó đọc bản ngay trước các sửa lỗi nhẹ cuối, nhãn ghi đúng như vậy; báo cáo viết sau khi duyệt không tính. Kết quả: 43 phán quyết mang dấu thiếu báo cáo, 12 gói chỉ có phán quyết mang dấu. Lợi: nhãn đúng với từng trường hợp. Hại: các sửa cuối không ai review lại, và mức "nhẹ" là do chính vòng review đó đánh giá; nhãn không nói rõ khác biệt này, chỉ trang của phán quyết nói báo cáo đã đọc bản nào; văn bản thêm hai câu trong một bản sửa đổi nhỏ có Gate 1.
+- Chỉ đúng bản đã duyệt: Chỉ báo cáo lưu trước khi duyệt, trên đúng bản bạn duyệt, được tính. Kết quả: 47 mang dấu, 16 gói. Lợi: quy tắc đơn giản nhất; văn bản thêm một câu trong một bản sửa đổi nhỏ có Gate 1. Hại: 4 phán quyết có review thật trước khi duyệt vẫn mang dấu thiếu báo cáo, sai với điều đã xảy ra.
+- Tính tất cả, cả báo cáo sau: Mọi báo cáo được tính, cả bình luận viết sau khi duyệt. Kết quả: 40 mang dấu, 5 gói. Lợi: ít dấu nhất; gần chữ của văn bản hôm nay. Hại: 3 phán quyết mang nhãn review mà bạn chưa có lúc duyệt, và review đó không kiểm tra gói; văn bản vẫn thêm câu về bản ngay trước sửa lỗi nhẹ; bộ nạp phải nhận review sau phán quyết.
+
+
+Answer: Trước khi duyệt thì tính (Recommended)
