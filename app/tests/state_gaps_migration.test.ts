@@ -73,6 +73,8 @@ describe("migration 0269 on old rows", () => {
     expect(p).toEqual({ start: true, later: true });
   });
   it("a backup that holds the rows that are not recorded is restored with the same rows", async () => {
+    // the target has the newest schema, so the source gets the later migrations first, as an installation does
+    for (const f of readdirSync(DIR).filter((f) => f.endsWith(".sql") && f > FILE).sort()) await db.exec(readFileSync(join(DIR, f), "utf8"));
     const snap = (await one<{ s: Snapshot }>(db, `select export_snapshot() as s`)).s;
     const dir = testDir("state-gaps-");
     const e = buildExport(snap, { identity: "x", exportId: "20261127T000000000Z", startedAt: "2026-11-27T00:00:00.000Z" });
