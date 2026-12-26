@@ -12,13 +12,14 @@ export const SHELL_SCHEME = "cyberos-sdd";
 /** The challenge cookie set by /auth/shell/start: HttpOnly, SameSite=Lax, Secure but on localhost, 10 minutes. */
 export const SHELL_CHALLENGE_COOKIE = "cyberos-shell-challenge";
 export const SHELL_CHALLENGE_SECONDS = 10 * 60;
+/** The life of a hand-over code. shell_handover_issue sets the same time (tests/api/shell_handover.test.ts holds them equal). */
 export const SHELL_CODE_SECONDS = 60;
 export const SHELL_HANDOVER_STATES = ["open", "used", "lapsed"] as const;
 /** Every refusal of the exchange, by code; the sign-in screen shows the sentence (`?signin=shell-<code>`). */
 export const SHELL_EXCHANGE_REFUSALS = {
   unknown: "That sign-in code is not known here. Sign in again from the application.",
   used: "That sign-in code was already used. Sign in again from the application.",
-  lapsed: "That sign-in code lapsed after 60 seconds. Sign in again from the application.",
+  lapsed: `That sign-in code lapsed after ${SHELL_CODE_SECONDS} seconds. Sign in again from the application.`,
   verifier: "That sign-in code does not belong to this application. Sign in again from the application.",
   maintenance: "This installation is in maintenance and read-only. Sign in again from the application when it ends.",
   failed: "The session could not be started. Sign in again from the application.",
@@ -32,7 +33,7 @@ export type ShellRefusalCode = keyof typeof SHELL_REFUSAL_CODES;
 /** Every refusal of the confirmation page, by code (shown on the page with its code; `no-user-row` is the word for
  *  shell_handover_issue's core:user_row_missing). */
 export const SHELL_FINISH_REFUSALS = {
-  "not-started": { status: 400, title: "Sign-in not started here", text: "This sign-in was not started by the application, or it lapsed after 10 minutes. Start it again from the application." },
+  "not-started": { status: 400, title: "Sign-in not started here", text: `This sign-in was not started by the application, or it lapsed after ${SHELL_CHALLENGE_SECONDS / 60} minutes. Start it again from the application.` },
   "not-signed-in": { status: 401, title: "Not signed in", text: "Sign-in did not finish in this browser. Start it again from the application." },
   "cross-site": { status: 403, title: "Not confirmed", text: "This confirmation did not come from this installation's own page. Start the sign-in again from the application." },
   "no-user-row": { status: 409, title: "Not available", text: "Your account is not recorded on this installation yet. Sign in again from the application." },

@@ -173,7 +173,7 @@ describe("spec section 13 UI states, rendered (audit4-F024)", () => {
     expect(summary).toContain("9".repeat(64)); expect(summary).toMatch(/Complete: <strong>no<\/strong>/); expect(summary).toContain(EXPORT_WARNING);
     const p = await packagePage(pkg);
     expect(p).toContain("Each export is identified; external copies cannot be recalled.");   // T-UX01-06: the heading's rule as a sentence
-    expect(p).toContain(`task-bundle <details class="app-inline-block"><summary>fingerprint</summary><code title="${e.manifest_sha256}">`);
+    expect(p).toContain(`task bundle <details class="app-inline-block"><summary>fingerprint</summary><code title="${e.manifest_sha256}">`);
   });
 
   it("§13 target vs accepted vs deployed: three views shown separately, with a reconciliation prompt for an overlap", async () => {

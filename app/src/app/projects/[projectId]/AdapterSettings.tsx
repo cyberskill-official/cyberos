@@ -8,6 +8,7 @@ import { pageStateMoved } from "@/ui/outcomes";
 import { Panel, sha } from "@/ui/Panel";
 import { when } from "@/ui/ItemList";
 import { adapterWords } from "@/ui/terms";
+import { migrationStepText } from "@/ui/storedWords";
 type Probe = { compatible: boolean; declaredVersion: string; supportedRange: string; reasons: string[]; adapterVersion: string | null } | null;
 type Cfg = { adapter: string; enabled: boolean; generation: number; declared: { version?: string; commit?: string }; probe: Probe; adapter_version: string | null; by?: string; at?: string };
 type Migration = { id: string; adapter: string; step: string; from_version: string; to_version: string; report_sha256: string; report: { ok?: boolean; summary?: Record<string, number> }; by: string; at: string };
@@ -45,7 +46,7 @@ function Row({ projectId, c, isApprover, shipped, migrations }: { projectId: str
         {last?.step === "dry_run" && last.from_version === c.adapter_version && <button disabled={busy} onClick={() => void migrate("apply", last.to_version, last.report_sha256)}>Apply dry-run to {last.to_version}</button>}
         {lastApplied?.step === "applied" && lastApplied.to_version === c.adapter_version && <button disabled={busy} onClick={() => void migrate("rollback")}>Roll back to {lastApplied.from_version}</button>}
         {region}</div>}
-      {last && <div><small>Last migration step: {last.step} {last.from_version} → {last.to_version} by {last.by}{last.report?.summary ? ` — ${last.report.summary.revisions} revision(s), ${last.report.summary.changed_files} file change(s), ${last.report.summary.lost_ids} lost id(s), ${last.report.summary.dropped_fields} newly dropped field(s), ${last.report.summary.target_errors} error(s)` : ""}</small></div>}
+      {last && <div><small>Last migration step: {migrationStepText(last.step)} {last.from_version} → {last.to_version} by {last.by}{last.report?.summary ? ` — ${last.report.summary.revisions} revision(s), ${last.report.summary.changed_files} file change(s), ${last.report.summary.lost_ids} lost id(s), ${last.report.summary.dropped_fields} newly dropped field(s), ${last.report.summary.target_errors} error(s)` : ""}</small></div>}
     </li>
   );
 }

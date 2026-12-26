@@ -3,7 +3,8 @@
 // application code, merge or deploy, and it never parses toolkit output back into CyberOS (parseProposal is excluded initially).
 import { createHash } from "node:crypto";
 
-export type AdapterName = "speckit" | "openspec";
+import type { ToolkitAdapter as AdapterName } from "@/domain/valueSets";
+export type { AdapterName };
 export type ProjectedFile = { path: string; content: string; sha256: string; bytes: number };
 /** native stable id → projected id/location (e.g. AC-15 → SC-002 in specs/001-x/spec.md). */
 export type IdMapEntry = { native: string; kind: "criterion" | "task" | "policy" | "adr" | "specification" | "plan" | "capability" | "removed"; projected: string; file: string };

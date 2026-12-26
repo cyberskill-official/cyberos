@@ -5,8 +5,9 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { fromPostgres } from "./errors";
 import { requireUuid } from "./membership";
+import type { SubjectKind } from "./valueSets";
 
-export type SubjectKind = "revision" | "delivery";
+export type { SubjectKind };
 export const REVIEWER_KINDS = ["agent", "person"] as const;
 export const IDENTITY_MAX = 300;
 export const EXAMINED_MAX = 4000;

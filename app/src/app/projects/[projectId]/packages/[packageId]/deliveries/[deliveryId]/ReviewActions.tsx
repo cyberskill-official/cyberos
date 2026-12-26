@@ -11,6 +11,8 @@ import { ENDED_TEXT_KEPT, findingLabel, ruleName } from "@/ui/refusal";
 import { gateRules } from "@/domain/god";
 import { overrideProposed } from "../../revisions/[revisionId]/RevisionActions";
 import { PRIMARY } from "@/ui/primary";
+import { FINDING_SEVERITIES } from "@/domain/valueSets";
+import { findingStatusText, SEVERITY_TEXT } from "@/ui/storedWords";
 type Finding = { id: string; code: string; status: string };
 /** Per-version generated-scope context from delivery_view (AC-42, migrations 0026 and 0079). */
 export type GeneratedScopeContext = { coverage_version: string; generated_units: string[]; contracts: Array<{ id: string; name: string; version: number; contract_sha256: string }>;
@@ -89,13 +91,13 @@ export function ReviewActions({ deliveryId, submissionId, submissionSha, outputR
     <div className="app-divided">
       {/* assessing moved into each criterion's row (CriterionTable, T-UX01-07), with the attachments beside it */}
       {member && <p><strong>Finding</strong>{" "}
-        <select aria-label="Finding severity" value={severity} onChange={(e) => setSeverity(e.target.value)}><option value="blocking">blocking</option><option value="non_blocking">non-blocking</option></select>{" "}
+        <select aria-label="Finding severity" value={severity} onChange={(e) => setSeverity(e.target.value)}>{FINDING_SEVERITIES.map((x) => <option key={x} value={x}>{SEVERITY_TEXT[x]}</option>)}</select>{" "}
         <select aria-label="Finding criterion" value={fCriterion} onChange={(e) => setFCriterion(e.target.value)}><option value="">(no criterion)</option>{criteria.map((c) => <option key={c}>{c}</option>)}</select>{" "}
         <input aria-label="Finding" value={fText} onChange={(e) => setFText(e.target.value)} placeholder="what is wrong and what would resolve it" className="app-w-md" />{" "}
         <button disabled={busy || !fText.trim()} onClick={() => void run({ url: `/api/v1/submissions/${submissionId}/findings`, key: "finding-raise", body: { submissionSha256: submissionSha, severity, criterionId: fCriterion || null, text: fText } }, "Finding raised.", () => setFText(""))}>Raise the finding</button></p>}
       {findings.length > 0 && (
         <p><strong>Resolve / reopen</strong>{" "}
-          <select aria-label="Finding to resolve or reopen" value={finding} onChange={(e) => setFinding(e.target.value)}>{findings.map((f) => <option key={f.id} value={f.id}>{findingLabel(f.code)} ({f.status})</option>)}</select>{" "}
+          <select aria-label="Finding to resolve or reopen" value={finding} onChange={(e) => setFinding(e.target.value)}>{findings.map((f) => <option key={f.id} value={f.id}>{findingLabel(f.code)} ({findingStatusText(f.status)})</option>)}</select>{" "}
           <input aria-label="Resolution rationale" value={rText} onChange={(e) => setRText(e.target.value)} placeholder="rationale" className="app-w-sm" />{" "}
           <button disabled={busy || !rText.trim() || !current} onClick={() => void run({ url: `/api/v1/findings/${finding}/resolutions`, key: "finding-resolution", stateful: true, body: { status: current?.status === "open" ? "resolved" : "reopened", rationale: rText } }, "Recorded.", () => setRText(""))}>
             {current?.status === "open" ? "Resolve the finding" : "Reopen the finding"}</button></p>

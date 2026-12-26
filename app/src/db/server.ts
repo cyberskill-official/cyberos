@@ -10,7 +10,7 @@
 import { createServerClient, combineChunks, stringFromBase64URL } from "@supabase/ssr";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { cookies, headers } from "next/headers";
-import { isLocalhost, requestOriginFrom, runtimeEnv, supabaseOrigin } from "@/config/installation";
+import { isLocalhost, requestOriginFrom, serviceRoleKey, supabaseAnonKey, supabaseOrigin } from "@/config/installation";
 import { withChannel } from "./channel";
 import { requestHashFetch } from "./requestHash";
 
@@ -39,11 +39,10 @@ export function writeSessionCookies(sink: CookieSink, origin: string | URL, cs: 
 }
 
 const supabaseUrl = () => supabaseOrigin();   // read by name at request time and validated (installation.ts; pr361-review-lows L5)
-const anonKey = () => runtimeEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY")!;
 
 /** A server client over a cookie source and sink, every write through the shared options. */
 export function cookieClient(source: CookieSource, sink: CookieSink, origin: string | URL): SupabaseClient {
-  return createServerClient(supabaseUrl(), anonKey(), {
+  return createServerClient(supabaseUrl(), supabaseAnonKey(), {
     cookies: { getAll: () => source.getAll(), setAll: (cs: CookieToSet[]) => writeSessionCookies(sink, origin, cs) },
   });
 }
@@ -64,7 +63,7 @@ export async function sessionClient(): Promise<SupabaseClient> {
  *  reader's channel (withChannel; ADR-017 point 4). Each call also carries the hash of the write request that runs now, which
  *  replay compares (requestHashFetch; migration 0230). */
 export function transitionClient(): SupabaseClient {
-  return withChannel(createClient(supabaseUrl(), process.env.SUPABASE_SERVICE_ROLE_KEY!, {
+  return withChannel(createClient(supabaseUrl(), serviceRoleKey(), {
     auth: { persistSession: false, autoRefreshToken: false }, global: { fetch: requestHashFetch },
   }));
 }
@@ -119,8 +118,7 @@ export function authCookieName(): string {
 const enc = new TextEncoder();
 let keyPromise: Promise<CryptoKey> | null = null; let keySource = "";
 async function hmacKey(): Promise<CryptoKey> {
-  const secret = process.env.SUPABASE_SERVICE_ROLE_KEY ?? "";
-  if (!secret) throw new Error("SUPABASE_SERVICE_ROLE_KEY is not set (needed to sign the session last-use marker)");
+  const secret = serviceRoleKey();
   if (!keyPromise || keySource !== secret) {
     keySource = secret;
     keyPromise = (async () => {

@@ -15,7 +15,7 @@ const manifest = { kind: "task-bundle", project: { id: "p", name: "First project
 describe("export shows scope, completeness and missing objects (audit4-F060)", () => {
   it("lists kind, scope, completeness, each missing object and external-only reference, with the recall warning", () => {
     const html = renderToStaticMarkup(ExportSummary({ manifest, exportId: "e1" }));
-    expect(html).toContain("task-bundle");
+    expect(html).toContain("Exported task bundle"); expect(html).not.toContain("task-bundle");   // the word, not the stored value (state audit L-11)
     expect(html).toContain("revisionId: r1");
     expect(html).toMatch(/Complete: <strong>no<\/strong>/);
     expect(html).toContain("Attachments: 1 present, 1 missing");

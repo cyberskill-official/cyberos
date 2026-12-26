@@ -125,7 +125,7 @@ describe("connector_fail (REQ-AI-10: explicit, no silent fallback)", () => {
     await expect(rpc("connector_fail", [TOK2, job, "runtime_error", "", randomUUID()])).rejects.toThrow(/job not held/);
     await db.query(`update inference_jobs set lease_until = now() - interval '1 second' where id = $1`, [job]);
     await expect(rpc("connector_fail", [TOK, job, "runtime_error", "", randomUUID()])).rejects.toThrow(/lease or job expired/);
-    await db.query(`update inference_jobs set status = 'cancelled' where id = $1`, [job]);
+    await db.query(`update inference_jobs set status = 'cancelled', cancelled_at = now(), lease_until = null, claim_id = null where id = $1`, [job]);
   });
 });
 
@@ -145,7 +145,7 @@ describe("renew rechecks pairing and membership (REQ-AI-08)", () => {
   });
 
   it("a non-member's device gets the same ERR_STALE for an existing job as for a missing one on renew, result and fail (DEC-173, 0088)", async () => {
-    await db.query(`update inference_jobs set status = 'cancelled' where status in ('queued', 'claimed')`);   // the test above leaves one in flight
+    await db.query(`update inference_jobs set status = 'cancelled', cancelled_at = now(), lease_until = null, claim_id = null where status in ('queued', 'claimed')`);   // the test above leaves one in flight
     const job = await request();
     const c = await rpc("create_pairing_code", [U.outsider, randomUUID()]); const OUT = h("outsider-device"); await rpc("pair_device", [c.code, "outsider", OUT]);
     const existing = rpc("connector_renew", [OUT, job, randomUUID()]).catch((e: Error) => e.message);
@@ -158,6 +158,6 @@ describe("renew rechecks pairing and membership (REQ-AI-08)", () => {
       expect(e1).toMatch(/ERR_STALE: \[[^\]]+\] .*(?:Detail: |: )job not held by this device/);
       expect(e1).toBe(e2);   // connector_held_job: an existing job and a missing one answer alike (#335 review M1)
     }
-    await db.query(`update inference_jobs set status = 'cancelled' where id = $1`, [job]);
+    await db.query(`update inference_jobs set status = 'cancelled', cancelled_at = now(), lease_until = null, claim_id = null where id = $1`, [job]);
   });
 });

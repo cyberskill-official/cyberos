@@ -1504,6 +1504,8 @@ export const GOD_OUTSIDE_OPERATIONS = {
     "trace_label_names", "trace_revision", "verify_handoff",
     // the runner contract's reads and the API reader's write check (T-RUN01-01)
     "runners_view", "work_items_view", "work_item_view", "runner_write_check",
+    // My workstation: whether the person has an open pairing code
+    "has_open_pairing_code",
     // S's switch of remote MCP and one registered client (T-CH01-05)
     "remote_mcp_state", "mcp_client",
     // whether the caller of the tool list is a current agent account (T-CH01-05; ADR-017 point 7)

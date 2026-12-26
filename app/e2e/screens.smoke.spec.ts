@@ -59,3 +59,53 @@ test("screens every screen and tab: frame, trail, title, purpose, primary, secti
   await visit(page, "my-workstation", "/devices", true);   // the developer has no attested device: the next step not done
   expect(found).toEqual([]);
 });
+
+// The core's screens and one screen of a module that is off (state audit L-15): the approval inbox, the runners, the override record,
+// one statement of the risks and My account. The two settings that the walk changes go back at its end.
+test("screens of the core, and a screen of a module that is off", async ({ page, harness }) => {
+  test.setTimeout(180_000);
+  const project = await harness.project("Core screens project", ["developer"]);
+  const s = harness.id("approver"), rid = randomUUID;
+  const found: Array<{ screen: string; structure: string[]; wording: string[] }> = [];
+  const check = async (name: string, act: boolean, expected: string[] = []) => {
+    const structure = structureProblems(await pageStructure(page), act, { trail: false }).filter((x) => !expected.includes(x));
+    const wording = wordingProblems(await pageWording(page)).filter((x) => !expected.includes(x));
+    if (structure.length || wording.length) found.push({ screen: name, structure, wording });
+    await harness.shot(page, name);
+  };
+  const visit = async (name: string, address: string, title: string, act = false, expected: string[] = []) => {
+    await page.goto(address);
+    await expect(page.locator("h1")).toHaveText(title);
+    if (act) await expect(page.locator("[data-primary-action]:visible")).toHaveCount(1);
+    await check(name, act, expected);
+  };
+  const setSdd = (state: "on" | "off") => harness.rpc("set_module_state", { p_module: "sdd", p_state: state, p_actor: s, p_request_id: rid(), p_channel: "session" });
+  const granted = (await harness.rpc<{ status: string }>("grant_god", { p_user: s, p_actor: s, p_request_id: rid() })).status === "granted";
+  let act: { act_id: string } | null = null;
+  try {
+    const digest = await harness.rpc<{ subject_sha256: string }>("god_subject_digest", { p_kind: "projects", p_id: project, p_actor: s });
+    act = await harness.rpc<{ act_id: string }>("propose_god_act", { p_operation: "record_override", p_rule_codes: ["C-11"], p_subject_kind: "projects", p_subject_id: project,
+      p_subject_sha256: digest.subject_sha256, p_args: { p_rule: "C-11", p_subject_kind: "project", p_subject_id: project, p_subject_sha256: digest.subject_sha256,
+        p_rationale: "Synthetic state evidence." }, p_direction_token_sha256: null, p_session_id: null, p_actor: s, p_request_id: rid() });
+    await harness.signInAs("approver");
+    await visit("inbox", "/inbox", "Approval inbox");
+    await visit("runners", "/runners", "Runners");
+    await visit("god-record", "/god", "Override record");
+    await visit("god-act", `/god/acts/${act.act_id}`, "Statement of the risks", true);
+    await visit("my-account", "/account", "My account");
+    await setSdd("off");
+    await page.goto(`/projects/${project}`);
+    await expect(page.locator('[data-module-off="sdd"]')).toBeVisible();
+    // SDD is off: the frame has no link to My workstation, which is a part of SDD, and the statement is alone in place of the screen
+    // (REQ-MOD-04). The title is the name of the module, not a section heading (REQ-MOD-10, REQ-UI-05)
+    const noStation = "no frame with My work, My workstation and sign-out";
+    await expect(page.locator("[data-app-frame] a[href='/']")).toBeVisible();
+    await check("module-off", false, [noStation, "no sentence of purpose", 'heading with a parenthesis: "SDD (Spec-Driven Delivery)"']);
+    await visit("my-account-sdd-off", "/account", "My account", false, [noStation]);   // the person's own keys and notices stay removable here
+  } finally {
+    await setSdd("on");
+    if (act) await harness.rpc("cancel_god_act", { p_act: act.act_id, p_actor: s, p_request_id: rid() }).catch(() => undefined);
+    if (granted) await harness.rpc("revoke_god", { p_user: s, p_actor: s, p_request_id: rid() }).catch(() => undefined);
+  }
+  expect(found).toEqual([]);
+});

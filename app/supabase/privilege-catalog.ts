@@ -824,4 +824,6 @@ export const NO_CLIENT_ACCESS: readonly NoClientEntry[] = [
     reason: "whether a GOD act has the effect of an act of the rule (REQ-CH-06); called only by propose_god_act and god_act_stale_reason" },
   { kind: "function", object: "public.proof_person_refusal(uuid, uuid, uuid)", since: "0268",
     reason: "why the proof of a person does not count for a version in full separation (AC-61); called only by generation_proof_assessor_ok, proof_offered and delivery_view" },
+  { kind: "function", object: "public.has_open_pairing_code(uuid)", since: "0269",
+    reason: "whether the person has an open pairing code, for the page My workstation; the service role's, called with the signed-in person" },
 ];
