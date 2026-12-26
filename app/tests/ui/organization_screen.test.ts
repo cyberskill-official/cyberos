@@ -1,6 +1,6 @@
 // T-UX01-08 (plan §6 row 68; REQ-UI-04, AC-68 on this screen): Organization in four tabs — People (admission, the rule-override
 // right, the owner handover), Projects (create, approver and evidence reviewer), AI (profiles, attestations), Maintenance (recovery
-// mode, recovery import, seed load, owner recovery) — all in the markup, the others hidden; admitting the first person waiting is the
+// mode, updates, recovery import, remote MCP, owner recovery, and the seed load in expandable detail) — all in the markup, the others hidden; admitting the first person waiting is the
 // one primary action, none when nobody waits; /admin#admission still lands on admission (the People tab is the default).
 import { describe, it, expect, beforeAll, vi } from "vitest";
 import { createRequire } from "node:module";
@@ -47,6 +47,30 @@ describe("the Organization screen (PGlite)", () => {
     expect(html).toContain("One person waits for admission.");
     expect(primaries(html)).toEqual(["Admit this person"]);   // T-DAY01-09 (DEC-314, Q5)
     expect(html).toMatch(/aria-label="Admit pending@example\.test" class="cs-button" data-variant="primary" data-primary-action="true"/);
+  });
+
+  it("Maintenance has five sections, and the closed line of the seed load names its state (REQ-UI-03 (4))", async () => {
+    const tab = async () => (await page("maintenance")).split('aria-label="Maintenance tab"')[1].split('aria-label="Modules tab"')[0];
+    const line = (html: string) => /<details id="seed-load"([^>]*)><summary>([^<]*)<\/summary>/.exec(html)?.slice(1);
+    const html = await tab();
+    expect([...html.matchAll(/<h2>([^<]*)<\/h2>/g)].map((m) => m[1])).toEqual(["Recovery mode", "Updates", "Recovery import", "Remote MCP", "Owner recovery"]);
+    expect(line(html)).toEqual([' class="app-reveal"', "Seed load: not loaded"]);
+    const q = (sql: string, p: unknown[] = []) => state.db!.query(sql, p);
+    // a read that fails opens the detail
+    await q(`alter function bootstrap_load_view(uuid) rename to bootstrap_load_view_away`);
+    try {
+      const failed = await tab();
+      expect(line(failed)).toEqual([' class="app-reveal" open=""', "Seed load: state unavailable"]);
+      expect(failed).toContain("The state of the seed load is unavailable right now; try again shortly.");
+    } finally { await q(`alter function bootstrap_load_view_away(uuid) rename to bootstrap_load_view`); }
+    await q("begin");
+    try {
+      await q(`insert into bootstrap_loads (bundle_sha256, source_commit, project_id, loaded_by, result, request_id)
+        values (repeat('a', 64), repeat('b', 40), $1, $2, '{"rows": {"decisions": 3}}', $3)`, [state.project, U.stephen, randomUUID()]);
+      const loaded = await tab();
+      expect(line(loaded)).toEqual([' class="app-reveal"', "Seed load: loaded"]);
+      expect(loaded).toContain("3 decisions");
+    } finally { await q("rollback"); }
   });
 
   it("each other tab is the same address with its query value", async () => {
