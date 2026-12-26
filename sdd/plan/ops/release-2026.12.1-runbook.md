@@ -19,7 +19,7 @@ The plan of the release has the choices K1 to K13. This is their state on 2026-1
 | Choice | State | What this runbook does |
 |---|---|---|
 | K1: for whom is 2026.12.1 | DEC-673: CyberSkill's own and test installations. The first customer gets a later build with licence terms | No customer step is here. The archive keeps the placeholder notice |
-| K2: candidate 1 or the change of all document numbers first | DEC-674: candidate 1 in December, on the code as it is. The document numbers change after the first release | The change of numbers comes after the release in part C |
+| K2: candidate 1 or the change of all document numbers first | DEC-674: candidate 1 in December, on the code as it is. The document numbers change after the first release. DEC-679 opens this second part again: Stephen is asked if the numbers change before or after (`calver-timing-ask`) | Written for DEC-674 as it stands: the change of numbers comes after the release in part C |
 | K3: does SDD need a signed entitlement file | No change of the approved text: each module needs one (D-070). The real key exists before the first release | A step of part C, and steps 6 to 8 of part B |
 | K4: one Gate 2 verdict or one for each package | DEC-676: each package gets its own verdict when its evidence is ready | Step 14 of part C |
 | K5: which GOD changes are in the release | DEC-677: none. All four come in the next build, before the first customer build | A rule for the installations in part B |
@@ -321,7 +321,7 @@ Put the files in a new folder under `sdd/records/evidence/dist/`, with a `SHA256
 14. The Gate 2 verdict of each package, one by one (DEC-676). A verdict can come as soon as the evidence of that package is ready, also before step 11. Code that merges after a verdict makes its evidence old. So the tests of all packages run again on the frozen candidate before step 15. If a fault needs a change of the code, go back to step 7 and make a new candidate.
 15. The decision row that authorizes release 2026.12.1 for CyberSkill's own and test installations (C-15). It names the commit and the candidate.
 16. The release tag `sdd-v2026.12.1` and the approval of its signature.
-17. After the release: the repository becomes private (DEC-672), then the alert starts, and only then can the GOD grant to an AI come (DEC-675). The document numbers change with their own Gate 1 (DEC-674). The four GOD changes come in the next build (DEC-677).
+17. After the release: the repository becomes private (DEC-672), then the alert starts, and only then can the GOD grant to an AI come (DEC-675). The document numbers change with their own Gate 1 (DEC-674), if the answer to `calver-timing-ask` does not move this before the release. The four GOD changes come in the next build (DEC-677).
 
 **Pictures and browser tests come after the new interface.** An agent makes the pictures of the guides, the pictures for the evidence and the browser tests again on the new screens. Pictures and results of the old interface are not evidence for the frozen candidate. The walk with new persons, if K8 keeps it, also uses the new screens.
 
