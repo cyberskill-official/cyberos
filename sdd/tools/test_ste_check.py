@@ -61,7 +61,7 @@ class Compare(unittest.TestCase):
         self.differs("## 4.", "### 4.", "mark of the heading: missing ## ; added ### "); self.differs("## 4.", " ## 4.", "mark of the heading")
         self.assertEqual(faults("| Discard a proposal | S |", "| A discard of a proposal | S |"), []); self.assertEqual(faults("| Discard a proposal | S |", "|Discard a proposal | S |"), ["group 2 (Discard a proposal), start of the row: missing |; added | "])
         for a, b in (("ROSTER", "LIST"), ("CONST-adopt", "Const adopted")):
-            with self.subTest(a=a): self.assertIn(f"start of the row: missing | {a} |", faults(f"| {a} | S |", f"| {b} | S |")[0])
+            with self.subTest(a=a): self.assertIn(f"start of the row: missing | {a} |", faults(f"| {b} | S |", f"| {a} | S |")[0])
         for b in ("|72|", "| 72|", " | 72 |"):
             with self.subTest(b=b): self.differs("| 72 |", b, "start of the row: missing | 72 |; added " + b)
         self.differs("- A record", "* A record", "mark of the list item"); self.differs("- A record", "  - A record", "mark of the list item")
