@@ -43,7 +43,7 @@ GOVERNED = ["sdd", "docs", ".github", "AGENTS.md", "CLAUDE.md", "README.md"]
 # The gate split of 2026-10-19: the jobs gate must require, and the tool tests each Python job runs
 MANDATORY = ("governed-paths", "secret-preflight", "app-tests", "app", "records", "tool-tests", "tools-py310", "semgrep")
 MODULES = sorted(f"sdd/tools/test_{m}.py" for m in ("status", "review_evidence", "archive_evidence", "audit_exception", "kit", "release_notes", "release_names",
-                                                     "kit_install", "kit_release", "sdd_release", "governed_paths"))
+                                                     "kit_install", "kit_release", "sdd_release", "governed_paths", "org_alert"))
 STATUS = "sdd/tools/test_status.py"
 # CI speed (2026-12-06): each tool-test job runs its tests on four runners, two processes on each, from a matrix of four
 # parts (part, shard_a, tests_a, shard_b, tests_b); test_status.py is sliced between processes (SDD_TEST_SHARD,
@@ -1876,6 +1876,46 @@ class Watched(unittest.TestCase):
             text = (HERE / tool).read_text(encoding="utf-8")
             for literal in ("ADOPTED\"", "(APPROVED|ACCEPTED|REJECTED)\"", "main-schema:([0-9]{4}", "^authorized-packages:"):
                 self.assertNotIn(literal, text, f"{tool} declares a records form again; import it from records_grammar.py")
+
+
+def unrun_test_classes(sources, modules):
+    """The test classes that no process of the gate loads, as "file: class", [] when none. `sources` maps each tool test
+    file (its stem) to its text, and `modules` holds the stems that the gate names. A class runs when the gate names its
+    file, or when a file that the gate names imports the class by `from <file> import`."""
+    loaded = {}
+    for m in modules:
+        for node in ast.parse(sources[m]).body:
+            if isinstance(node, ast.ImportFrom) and node.level == 0: loaded.setdefault(node.module, set()).update(a.name for a in node.names)
+    out = []
+    for stem in sorted(set(sources) - set(modules)):
+        classes, found = [], set()
+        for n in ast.parse(sources[stem]).body:
+            if isinstance(n, ast.ClassDef) and (any(ast.unparse(b).endswith("TestCase") or ast.unparse(b) in found for b in n.bases)
+                                                or any(isinstance(f, ast.FunctionDef) and f.name.startswith("test") for f in n.body)):
+                classes.append(n); found.add(n.name)
+        names = loaded.get(stem, set())
+        if not classes: out.append(f"{stem}: no test class")
+        out += [f"{stem}: {c.name}" for c in classes if c.name not in names and not ("*" in names and not c.name.startswith("_"))]
+    return out
+
+
+class EveryToolTestRuns(unittest.TestCase):
+    """The gate names its tool test files one by one (MODULES), so a new file, or a new class of an imported file, could
+    run in no process (org-alert-gate-test: the 41 tests of test_org_alert.py did not run in CI)."""
+
+    def test_each_test_class_of_the_tools_runs_in_the_gate(self):
+        sources = {p.stem: p.read_text(encoding="utf-8") for p in HERE.rglob("test_*.py")}
+        self.assertEqual(unrun_test_classes(sources, [Path(m).stem for m in MODULES]), [])
+
+    def test_a_file_or_a_class_that_no_process_loads_is_named(self):
+        case = "import unittest\nclass A(unittest.TestCase): pass\nclass B(A):\n    pass\nclass Help: pass\n"
+        for gate, want in (("", ["test_x: A", "test_x: B"]), ("from test_x import A\n", ["test_x: B"]), ("from test_x import A, B\n", []),
+                           ("from test_x import *\n", []), ("import test_x\n", ["test_x: A", "test_x: B"])):
+            with self.subTest(gate=gate): self.assertEqual(unrun_test_classes({"test_x": case, "test_gate": gate}, ["test_gate"]), want)
+        self.assertEqual(unrun_test_classes({"test_x": "def test_a(): pass\n", "test_gate": ""}, ["test_gate"]), ["test_x: no test class"])
+        self.assertEqual(unrun_test_classes({"test_x": case}, ["test_x"]), [])
+        # `import *` takes no name that starts with "_"
+        self.assertEqual(unrun_test_classes({"test_x": case.replace("class B", "class _B"), "test_gate": "from test_x import *\n"}, ["test_gate"]), ["test_x: _B"])
 
 
 if __name__ == "__main__":

@@ -817,6 +817,18 @@ class Workflow(unittest.TestCase):
         for name, p in packages.items():
             self.assertRegex(p.get("integrity", ""), r"^sha512-[A-Za-z0-9+/]{86}==$", name)
             self.assertTrue(p.get("resolved", "").startswith("https://registry.npmjs.org/"), name)
+        # vercel-cli-newer: the overrides replace each version that has a critical or high advisory, in every folder of the lock file
+        number = lambda v: tuple(int(n) for n in v.split("-")[0].split("."))
+        overrides = json.loads((cli / "package.json").read_text(encoding="utf-8"))["overrides"]
+        self.assertEqual(overrides.pop("@vercel/sandbox"), {"undici": "^7.30.5"})   # it needs undici 7, so it does not get the 6 of the others
+        self.assertGreaterEqual(number(packages["node_modules/@vercel/sandbox/node_modules/undici"]["version"]), (7, 30, 5))
+        self.assertEqual(set(overrides), {"js-yaml", "minimatch@10", "path-to-regexp@6", "path-to-regexp@8", "smol-toml", "tar", "undici", "zod"})
+        for key, least in overrides.items():
+            name, _, major = key.partition("@")
+            found = [(path, p["version"]) for path, p in packages.items() if path.rsplit("node_modules/", 1)[-1] == name
+                     and (not major or p["version"].startswith(major + "."))]
+            self.assertTrue(found, key)   # an override that changes no package is not needed
+            for path, version in found: self.assertGreaterEqual(number(version), number(least.lstrip("^")), path)
         # the operator guide and the fake CLI of the installer tests name the same version, at each place
         guide = (root / "docs/guide/operator.md").read_text(encoding="utf-8")
         named = re.findall(r"vercel@([0-9.]+[0-9])|Vercel CLI at exactly version ([0-9.]+[0-9])|requires exactly version ([0-9.]+[0-9])", guide)
