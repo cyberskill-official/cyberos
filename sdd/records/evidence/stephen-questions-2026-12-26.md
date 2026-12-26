@@ -1,6 +1,6 @@
-# Messages and answers of Stephen of 2026-12-26 (evidence for DEC-597 to DEC-605)
+# Messages and answers of Stephen of 2026-12-26 (evidence for DEC-597 to DEC-619)
 
-This file gives Stephen's words exactly as he typed them in the chat of the coordinator session, and the text that he answered, and the questions of two AskUserQuestion calls with their options and his answers. Text is verbatim; nothing is translated or shortened.
+This file gives Stephen's words exactly as he typed them in the chat of the coordinator session, and the text that he answered, and the questions of six AskUserQuestion calls with their options and his answers. Text is verbatim; nothing is translated or shortened.
 
 ## Chat message, typed 00:30:22 +07 (17:30:22 UTC on 2026-12-25): DEC-597
 
@@ -118,3 +118,161 @@ Options:
 
 
 Answer: Giữ cả bốn
+
+## AskUserQuestion toolu_01Haee1NrHUny1aXy3qpxUAS: shown 01:54:55, answered 02:06:31 +07 (18:54:55 and 19:06:31 UTC on 2026-12-25)
+
+Four questions in one call, read from the coordinator session transcript. The questions and the options are the prepared question file word for word.
+
+### Question (Bắt đầu): DEC-606
+
+Bạn chọn đưa review các Gate của CyberOS vào ứng dụng từ Gate 2 tiếp theo (DEC-604). Nhưng văn bản tạo một vòng lặp: mọi Gate 2 còn lại của SDD chờ review trong ứng dụng, mà theo DEC-329 bản phát hành đầu tiên phải có SDD hoàn thiện, tức là đã qua các Gate 2 đó. Bản cài mới từ bản phát hành đầu tiên vì vậy không chứa được review của các Gate 2 này. Bản thật (production), bản thử (staging) và bản phát hành thử đều chờ việc cấp giấy phép (khóa thật) xong. Bạn muốn bắt đầu thế nào?
+
+Options:
+
+- Review trên PR đến khi có bản cài (Recommended): Review của AI vẫn là bình luận trên PR và file trong repo cho đến khi bản cài đầu tiên của dự án CyberOS chạy; từ đó mọi review vào ứng dụng. Lợi: các Gate 2 còn lại không phải chờ; không đổi quy tắc của bản phát hành đầu tiên. Hại: đổi thời điểm của lựa chọn "Chuyển vào ứng dụng ngay"; các Gate 2 của SDD có review nằm ngoài ứng dụng.
+- Giấy phép và bản thật trước: Làm xong việc cấp giấy phép (repo riêng, khóa thật, công cụ ký nhỏ nhất) và đẩy cập nhật lên production trước, rồi review bắt đầu ở đó. Lợi: review vào bản cài thật ngay từ Gate 2 kế tiếp sau đó. Hại: mọi Gate 2 còn lại chờ việc giấy phép và khoảng 150 lần đẩy cập nhật, mỗi lần bạn đồng ý, không quay lại được; lỗi chạm dữ liệu thật.
+- Bản phát hành thử: Cài bản phát hành thử đã đóng băng (thứ tự đã duyệt ở DEC-220 đặt nó trước các Gate 2 cuối) cho dự án CyberOS, với khóa thật, và review các Gate 2 cuối ở đó. Lợi: không đổi quyết định nào; bản cài giống bản khách nhận. Hại: chờ việc cấp giấy phép và bản phát hành thử đóng băng; theo cách chúng tôi hiểu, bản phát hành thử có cả EVOLVE hoàn thiện và đến sau vòng chỉnh giao diện, nên mọi Gate 2 còn lại của SDD cũng chờ EVOLVE.
+- Bản phát hành nhỏ trước: Một bản phát hành đầu tiên chỉ có những gì review cần, trước các Gate 2, cài cho dự án CyberOS. Lợi: review vào một bản cài giống bản khách nhận, không phải chờ EVOLVE. Hại: đổi DEC-329 (bản đầu có SDD và EVOLVE hoàn thiện); vẫn cần việc cấp giấy phép trước; phát hành phần chưa qua Gate 2.
+
+
+Answer: Review trên PR đến khi có bản cài (Recommended)
+
+### Question (Xác nhận máy): DEC-607
+
+Mỗi máy trạm chạy AI gửi một bản xác nhận: máy đó chạy chương trình AI nào, với cấu hình nào. Việc AI trên máy đó chỉ được tính khi bản xác nhận còn hiệu lực. Bạn (chủ tổ chức) thu hồi được bản xác nhận của mọi máy; chủ máy thu hồi được của máy mình. Sau khi thu hồi, máy đó phải xác nhận lại trước khi chạy AI tiếp. Quy tắc bạn chọn ngày 25/12 (DEC-592) chưa nói việc thu hồi này của bạn phải làm trong trình duyệt đã đăng nhập hay không, và hôm nay một thiết bị ghép của bạn làm được việc đó. Bạn chọn cách nào?
+
+Options:
+
+- Chỉ trong trình duyệt (Recommended): Bạn thu hồi bản xác nhận của máy khác chỉ trong trình duyệt đã đăng nhập, giống việc thu hồi thiết bị ghép và việc gỡ thành viên khỏi dự án. Chủ máy vẫn tự thu hồi của máy mình như hôm nay. Lợi: một thiết bị ghép bị lộ không làm ngừng AI trên máy của người khác; quy tắc giống các việc tương tự. Hại: khi có sự cố, bạn phải mở trình duyệt để thu hồi; thêm một việc xây nhỏ.
+- Mọi cách: Việc thu hồi vẫn làm được bằng mọi cách, cả bằng thiết bị ghép, vì nó chỉ lấy bớt quyền, giống việc dừng một máy chạy AI. Lợi: thu hồi nhanh khi có sự cố; không thêm việc xây. Hại: một thiết bị ghép bị lộ làm ngừng được AI trên mọi máy cho đến khi chúng xác nhận lại.
+
+
+Answer: Chỉ trong trình duyệt (Recommended)
+
+### Question (Dữ liệu): DEC-608
+
+Khi review chuyển vào ứng dụng (theo câu "Bắt đầu"), muốn review một Gate 2 trong ứng dụng, ứng dụng cần có gói việc, bản đã duyệt Gate 1 của nó, phiên bản giao hàng và bằng chứng. Văn bản đã duyệt để việc nạp toàn bộ hồ sơ cũ của CyberOS vào ứng dụng ra ngoài bản 1.0 (sau khi phát hành). Đưa dữ liệu nào vào?
+
+Options:
+
+- Chỉ phần review (Recommended): Chỉ đưa vào ứng dụng gói việc, bản duyệt, phiên bản giao hàng và review của Gate đó; hồ sơ trong repo vẫn là bản ghi chính của các Gate. Lợi: không đổi văn bản gốc (baseline). Hại: mỗi gói cần duyệt Gate 1 lại một lần trong ứng dụng cho nội dung bạn đã duyệt; một Gate nằm ở hai nơi.
+- Nạp toàn bộ hồ sơ ngay: Nạp toàn bộ quyết định, công việc và các lần duyệt cũ vào ứng dụng ngay. Lợi: một nơi duy nhất, trong ứng dụng. Hại: phải đổi văn bản gốc (baseline), thêm một bản sửa đổi và một việc xây trước Gate 2 tiếp theo; chậm nhất.
+
+
+Answer: Nạp toàn bộ hồ sơ ngay
+
+### Question (Ai làm): DEC-609
+
+Khi review chuyển vào ứng dụng, ở mỗi Gate có bốn bước: xuất gói cho người review độc lập (một AI, không có tài khoản), tải báo cáo review lên, ghi review vào ứng dụng, rồi ra phán quyết. Văn bản giao các bước này cho người duyệt, tức là bạn. Ai làm ba bước đầu?
+
+Options:
+
+- Bạn làm (Recommended): Bạn đăng nhập và làm cả bốn bước. Lợi: đúng quy tắc đã viết, không cần quyền GOD; phán quyết và review do người giữ, vì bằng chứng do chính các AI làm việc tạo ra thì yếu hơn. Hại: khoảng bốn bước của bạn ở mỗi Gate.
+- AI có GOD làm: Một AI giữ quyền GOD làm ba bước đầu thay bạn, bạn chỉ ra phán quyết. Lợi: một bước của bạn mỗi Gate. Hại: mỗi Gate có một việc dùng quyền GOD, ghi vào hồ sơ GOD; các AI làm ra sản phẩm cũng xử lý review của nó.
+
+
+Answer: Bạn làm (Recommended)
+
+## AskUserQuestion toolu_0118J4d1UGBvoR6tSMVZdWcX: shown 02:08:26, answered 02:11:34 +07 (19:08:26 and 19:11:34 UTC on 2026-12-25)
+
+Three questions in one call, read from the coordinator session transcript. The questions and the options are the prepared question file word for word.
+
+### Question (Gate 1 v0.47): DEC-610 and DEC-611
+
+Gate 1 cho bản sửa đổi v0.47 (gói tại commit ee239964196c9b465141d3072669200d7282fae1; review độc lập 0 lỗi nặng, 0 trung bình, 0 nhẹ). Bản này sửa những chỗ mà việc xây và các lần review tìm ra, cộng hai câu trả lời của bạn. (1) Khi một AI giữ GOD bỏ qua quy tắc thành viên để gửi yêu cầu AI, yêu cầu vẫn bị từ chối lúc gửi; lời cảnh báo trước khi duyệt nay nói điều đó. (2) Yêu cầu nghiệm thu cho một phiên bản giao hàng cũ hiện "cũ", và mỗi yêu cầu cũ ghi lý do; ứng dụng đã làm vậy, chỉ sửa văn bản. (3) Nút ghi bằng chứng chỉ mời người có bằng chứng được tính (câu hỏi riêng bên dưới). (4) Bộ công cụ từ chối danh sách văn bản đã duyệt có mục ghi tên hiến chương mà không trỏ tới file nào. (5) Ghi chú phát hành chỉ ghi mã số công việc và mục đã đóng (theo lựa chọn của bạn). (6) Khi bạn vừa là chủ tổ chức vừa là người duyệt dự án, việc thêm tài khoản AI và gỡ thành viên của bạn vẫn chỉ làm trong trình duyệt; một việc GOD có cùng tác dụng cũng phải theo quy tắc đó, bất kể nó chạy cách nào; việc thu hồi xác nhận máy theo câu trả lời "Xác nhận máy" của bạn. (7) Bản lưu trọn bộ dự án (lối ra của khách khi hết giấy phép) nay thiếu phần lớn hồ sơ và mọi tệp đính kèm dù ghi "đầy đủ"; bản sửa đổi thêm việc xây để nó chứa đủ hồ sơ và tệp, đánh dấu rõ những gì bỏ ra và vì sao, trước Gate 2 của ENT-01. (8) Hiến chương v0.20: C-37 ghi bốn chuẩn mực cho mỗi PR có code và quy tắc không còn lỗi nhẹ nào mở khi ra bản Gate 2; các quy tắc này đã áp dụng hôm nay, nay được ghi vào hiến chương. Bạn có duyệt và chấp nhận hiến chương v0.20 không?
+
+Options:
+
+- Duyệt, nhận v0.20 (Recommended): Duyệt gói và chấp nhận hiến chương v0.20. Lợi: văn bản khớp với ứng dụng và với các quy tắc đang áp dụng; bản lưu cho khách được sửa trước Gate 2 của ENT-01; các việc xây nhỏ bắt đầu được. Hại: thêm hai việc xây (T-V047-01 và T-ENT01-07) trước các Gate 2 liên quan.
+- Không duyệt: Giữ văn bản hiện nay. Lợi: không thêm việc xây. Hại: văn bản và ứng dụng tiếp tục khác nhau ở các điểm trên; bản lưu cho khách vẫn thiếu hồ sơ dù ghi đầy đủ; hiến chương không ghi bốn chuẩn mực.
+
+
+Answer: Duyệt, nhận v0.20 (Recommended)
+
+### Question (Bằng chứng): DEC-613
+
+Khi bằng chứng đã ghi không được tính (tách hẳn vai trò), ứng dụng mời người review bằng chứng ghi bằng chứng. Hiện ứng dụng mời cả người không ghi được bằng chứng có tính, ví dụ người đã nộp phiên bản đó. Người đó bấm, rồi Gate 2 vẫn từ chối mà họ không biết vì sao. Chúng tôi đề xuất chỉ mời người có bằng chứng được tính, và trang giao hàng nói cần một người review bằng chứng khác. Bạn chọn cách nào?
+
+Options:
+
+- Chỉ mời người tính được (Recommended): Lợi: không ai làm việc vô ích, và lý do hiện rõ. Hại: một việc xây nhỏ, và sửa ba câu của văn bản đã duyệt.
+- Giữ như cũ: Lợi: không thêm việc. Hại: người không ghi được bằng chứng có tính vẫn thấy nút, và Gate 2 từ chối sau đó.
+
+
+Answer: Chỉ mời người tính được (Recommended)
+
+### Question (Tên người): DEC-612
+
+Khi giấy phép hết hạn, bản lưu trọn bộ dự án là lối ra duy nhất của khách. Hôm nay bản lưu này thiếu phần lớn hồ sơ (bàn giao, bằng chứng, đánh giá, tệp đính kèm) dù ghi là "đầy đủ"; việc sửa đã có trong bản sửa đổi này. Còn một điểm văn bản chưa quyết: các hồ sơ chỉ ghi mã số của người làm việc, nên người đọc ngoài ứng dụng không biết ai đã quyết. Bản lưu có ghi tên người không?
+
+Options:
+
+- Ghi tên, không ghi email (Recommended): Lợi: người đọc biết ai đã làm và đã quyết; ít dữ liệu cá nhân đi theo mỗi bản sao. Hại: hai người trùng tên khó phân biệt.
+- Ghi tên và email công việc: Lợi: phân biệt được từng người. Hại: địa chỉ liên lạc đi theo mọi bản sao của bản lưu.
+- Chỉ mã số: Lợi: không có dữ liệu cá nhân trong bản lưu. Hại: người đọc ngoài ứng dụng không biết ai đã quyết.
+
+
+Answer: Ghi tên và email công việc
+
+## AskUserQuestion toolu_0116jZzJyQ9a9redUisRjDUQ: shown 02:42:37, answered 11:12:10 +07 (19:42:37 UTC on 2026-12-25 and 04:12:10 UTC on 2026-12-26)
+
+One question in one call, read from the coordinator session transcript. The question and the options are the prepared question file word for word.
+
+### Question (Hạn 30 ngày): DEC-614
+
+Mỗi máy chạy AI phải xác nhận lại ít nhất 30 ngày một lần (DEC-083): máy đó chạy chương trình AI nào, với cấu hình nào. Lần soát trạng thái ngày 26/12 (REC-AUDIT-007, M-2) thấy một lỗi: một việc dùng quyền GOD được phép bỏ qua giới hạn này, và ứng dụng trả lời rằng bản xác nhận có hạn dài hơn, nhưng thực tế nó vẫn hết hạn sau 30 ngày. Vậy câu trả lời sai, và người dùng quyền GOD tưởng mình đã làm được điều mà thực tế không xảy ra. Cả hai cách dưới đây đều sửa câu trả lời sai. Văn bản gốc (D-065, D-082) và hiến chương (C-32) nói một việc GOD bỏ qua được mọi quy tắc, trừ vài ngoại lệ có ghi tên (giấy phép, hồ sơ GOD, gửi ghi chú góp ý...). Bạn chọn cách nào?
+
+Options:
+
+- Không bao giờ bỏ qua (Recommended): Giới hạn 30 ngày thành một ngoại lệ mới mà quyền GOD không bỏ qua được, giống giấy phép. Ứng dụng từ chối việc GOD đó và nói rõ lý do. Lợi: mỗi máy chạy AI luôn được xác nhận lại ít nhất 30 ngày một lần, kể cả khi một tài khoản giữ quyền GOD bị lộ; câu trả lời và hạn thật luôn khớp. Hại: thêm một ngoại lệ cho quy tắc "GOD bỏ qua được mọi quy tắc" (D-065, D-082), nên phải đổi văn bản gốc (baseline v0.14) và hiến chương (C-32, bản v0.21), bạn chấp nhận cả hai cùng Gate 1 của v0.48; khi có sự cố, kể cả bạn cũng không kéo dài được hạn, mà phải cho máy xác nhận lại.
+- GOD kéo dài được: Việc GOD kéo dài hạn thật: ứng dụng lưu hạn mới, và mọi nơi tính hạn đều đọc hạn đó. Lợi: không đổi văn bản gốc; quy tắc "GOD bỏ qua được mọi quy tắc" giữ nguyên; khi có sự cố, một máy vẫn chạy AI tiếp mà không cần xác nhận lại. Hại: một máy có thể chạy AI lâu hơn 30 ngày mà không xác nhận lại; nếu tài khoản giữ quyền GOD bị lộ, kẻ xấu kéo dài được việc đó. Mỗi lần kéo dài vẫn ghi vào hồ sơ GOD, và việc đổi cấu hình vẫn làm bản xác nhận hết hiệu lực ngay.
+
+
+Answer: Không bao giờ bỏ qua (Recommended)
+
+## AskUserQuestion toolu_01SwuFt4VFyZ5wtDg4sHgjRZ: shown 12:08:06, answered 12:08:26 +07 (05:08:06 and 05:08:26 UTC)
+
+Two questions in one call, read from the coordinator session transcript. The questions and the options are the prepared question file (SHA-256 44b94144b6bb115d115cec8ab8eab4f964ba34bb4582b4a9b35d12cdecc34f30) word for word.
+
+### Question (Gate 1 v0.48): DEC-615, DEC-616 and DEC-617
+
+Gate 1 cho bản sửa đổi v0.48 (gói tại commit 4031acbdb7501c72f4f80645a3f17ac89e2d0eb8; review độc lập 0 lỗi nặng, 0 trung bình, 0 nhẹ). Bản này sửa những chỗ mà hai lần soát trạng thái tìm ra, cộng câu trả lời "Hạn 30 ngày" của bạn. (1) Không việc GOD nào kéo dài hạn 30 ngày của bản xác nhận máy chạy AI; ứng dụng thôi trả lời sai. (2) Mỗi Gate 2 lưu kết quả chạy bộ thử e2e cùng gói, để người review thấy được; quy tắc chạy e2e trên commit được đưa ra Gate 2 vẫn giữ. (3) Ứng dụng ghi lý do kết thúc của mỗi lần ghép máy. (4) Bản lưu trọn bộ ghi tên và email công việc của người (theo câu trả lời của bạn), và bỏ ra hai cột nhật ký có thể lộ khóa của thành viên, có ghi rõ. (5) Khi một việc GOD kết thúc việc nhận một người vào tổ chức, ứng dụng ghi quyết định đó như khi kết thúc bình thường, nên tab Người của màn hình Tổ chức hiện đúng nút "Nhận lại người này". (6) Yêu cầu duyệt một việc GOD mà hiện không ai duyệt được (ví dụ người giữ GOD đã đổi) hiện là "cũ" trong hộp việc và email, giống My work; người duyệt vẫn từ chối được và người gửi vẫn rút được, và khi đó yêu cầu không quay lại. (7) Thêm công cụ kiểm tra tiếng Anh đơn giản trước nhóm viết lại đầu tiên. (8) Sửa ba câu văn bản cho khớp với ứng dụng. Lưu ý (không phải điều kiện duyệt): bạn, chủ tổ chức của bản cài CyberOS, được nhận vào bằng một script chạy một lần (bootstrap-s.sql) không ghi nhật ký, nên nếu một việc GOD trước đây đã kết thúc việc nhận bạn thì ứng dụng không ghi bù quyết định đó. Cùng câu trả lời này: chấp nhận hiến chương v0.21 (C-32: năm ngoại lệ mà GOD không bỏ qua) và văn bản gốc v0.14 (SHA-256 32ed43ae94520b72ba3127f25d01c6ff3a4820fded7a39787f99e4b04284e219; chỉ thêm một câu vào D-082). Bạn có duyệt không?
+
+Options:
+
+- Duyệt, nhận v0.21 và v0.14 (Recommended): Duyệt gói, chấp nhận hiến chương v0.21 và văn bản gốc v0.14. Lợi: văn bản khớp với câu trả lời của bạn và với ứng dụng; các việc xây sửa lỗi bắt đầu được. Hại: thêm vài việc xây nhỏ trước các Gate 2 liên quan.
+- Không duyệt: Giữ văn bản hiện nay. Lợi: không thêm việc xây. Hại: ứng dụng vẫn trả lời sai về hạn 30 ngày, tab Người vẫn sai sau khi GOD kết thúc việc nhận một người, và hộp việc vẫn mời duyệt việc không ai duyệt được.
+
+
+Answer: Duyệt, nhận v0.21 và v0.14 (Recommended)
+
+### Question (Xuất dữ liệu): DEC-618
+
+Khi giấy phép một mô-đun hết hạn, bạn (chủ tổ chức) vẫn xuất được hồ sơ của mọi dự án, kể cả dự án bạn không phải thành viên (DEC-593). Quy tắc ngày 25/12 (DEC-592) buộc mọi việc của chủ tổ chức làm thay đổi người có quyền, bí mật, nơi gửi dữ liệu hoặc việc ứng dụng chạy phải làm trong trình duyệt đã đăng nhập. Theo cách đọc của chúng tôi, việc xuất chỉ đọc dữ liệu, nên quy tắc đó không nói rõ về nó. Hôm nay một thiết bị ghép của bạn (ví dụ công cụ dòng lệnh hoặc AI client đã ghép) cũng xuất được. Việc xuất này có phải chỉ làm trong trình duyệt không?
+
+Options:
+
+- Chỉ trong trình duyệt (Recommended): Lợi: một thiết bị ghép bị mất hoặc bị lộ không lấy được bản lưu của mọi dự án. Hại: bạn phải mở trình duyệt để xuất, và một công cụ không xuất thay bạn được; một việc xây nhỏ.
+- Mọi cách: Lợi: nhanh hơn, và công cụ xuất thay bạn được. Hại: một thiết bị ghép bị lộ lấy được dữ liệu của mọi dự án, kể cả dự án bạn không phải thành viên.
+
+
+Answer: Chỉ trong trình duyệt (Recommended)
+
+## Chat message, typed 12:14:06 +07 (05:14:06 UTC): DEC-619
+
+Stephen's message, the words and then the pasted read:
+
+tôi nghĩ vầy là ổn
+
+```
+gh api --paginate "orgs/cyberskill-official/installations?per_page=100" --jq '.installations[]|[.app_slug,.repository_selection,.suspended_at]|@tsv'
+vercel    all    
+        
+cloudflare-workers-and-pages    all    
+claude    all    
+cyberskill-commit-identity    selected    
+cs-team-portal-app    all    
+cyberskill-plugins-sync    selected    
+```
+
+The read before it and the coordinator's request between the reads are in sdd/records/evidence/ops/app-permissions-2026-12-26/reads.md.

@@ -1,10 +1,10 @@
-# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-605)
+# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-619)
 
 Tài liệu này viết lại các quyết định của dự án bằng ngôn ngữ kinh doanh, để bạn đọc và kiểm tra lại. Bản gốc có hiệu lực là sdd/records/decisions.md. Nếu hai bản khác nhau, bản gốc đúng. Bản này viết theo bản gốc ở commit ee23b8011, với DEC-512 đến DEC-525 thêm sau. Các DEC của các nhánh khác sẽ có số mới và có mục khi các nhánh đó được gộp. Mỗi DEC mới có một mục ở đây (DEC-515). Tài liệu này viết cho Stephen; "bạn" trong tài liệu là Stephen.
 
 Cách đọc: "Quy tắc" thay đổi cách người, agent hoặc sản phẩm hoạt động. "Bảo mật" là một quy tắc thay đổi rủi ro về bí mật, quyền hoặc tài khoản. "Ghi nhận" là kết quả review, phán quyết hoặc sự kiện, không có quy tắc mới. "Kỹ thuật nội bộ" không có ảnh hưởng mà người dùng thấy được. Bạn có thể bỏ qua hai loại sau.
 
-Số lượng: 386 quy tắc, 9 bảo mật, 166 ghi nhận, 44 kỹ thuật nội bộ. 262 mục còn hiệu lực, 216 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
+Số lượng: 394 quy tắc, 11 bảo mật, 170 ghi nhận, 44 kỹ thuật nội bộ. 271 mục còn hiệu lực, 221 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
 
 ## Nên xem lại trước (101 mục)
 
@@ -4308,7 +4308,7 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 
 ### DEC-601 - Thu hẹp quyền các ứng dụng bên ngoài trên GitHub
 - Loại: Bảo mật
-- Trạng thái: Còn hiệu lực
+- Trạng thái: Đã xong (việc một lần; kết quả: DEC-619)
 - Chuyện gì: Ba ứng dụng bên ngoài có quyền quản trị hoặc ghi bí mật, và khoảng mười hai ứng dụng có quyền sửa workflow, trên mọi repo của tổ chức.
 - Đã quyết: Ngày 26/12 lúc 01:11, bạn chọn "Thu hẹp mỗi app" (phương án được đề xuất). AI lập danh sách; bạn giới hạn mỗi ứng dụng vào các repo nó dùng và gỡ ứng dụng không dùng; AI đọc lại sau đó.
 - Rủi ro: vài bước của bạn trên GitHub; một ứng dụng bị thu hẹp quá có thể ngừng chạy ở repo nó cần.
@@ -4335,12 +4335,12 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 
 ### DEC-604 - Review các Gate của CyberOS đi qua ứng dụng
 - Loại: Quy tắc
-- Trạng thái: Còn hiệu lực (chờ câu hỏi Q0, rồi R2 và R3)
+- Trạng thái: Còn hiệu lực (thời điểm do DEC-606 sửa)
 - Chuyện gì: Review các Gate của chính CyberOS hiện nằm trên GitHub và trong các file review trong repo.
 - Đã quyết: Ngày 26/12 lúc 01:13, bạn chọn "Chuyển vào ứng dụng ngay" (không phải phương án được đề xuất). Từ Gate 2 tiếp theo, nội dung review đi qua các ô review của ứng dụng. Việc này cần một bản cài chạy thật cho dự án này trước. Kế hoạch và các câu hỏi cho bạn: sdd/plan/ops/review-in-app-plan-2026-12-26.md. Văn bản tạo một vòng lặp: mọi Gate 2 còn lại chờ review trong ứng dụng, mà bản phát hành đầu tiên lại chờ các Gate 2 đó (DEC-329); câu hỏi Q0 hỏi cách bắt đầu. Quy tắc PR trên GitHub giữ nguyên.
-- Rủi ro: mọi Gate 2 còn lại chờ bản cài và dữ liệu; SDD xong chậm hơn.
+- Rủi ro: trước DEC-606, mọi Gate 2 còn lại chờ bản cài và dữ liệu. Sau DEC-606, review chuyển vào ứng dụng khi bản cài đầu tiên của dự án CyberOS chạy, và các Gate 2 còn lại không chờ.
 - Nếu muốn đổi: Giữ GitHub và file trong repo. Lợi: không thêm việc. Hại: ứng dụng chưa được dùng thật cho review của chính nó.
-- Nên xem lại: khi trả lời Q0, R2 và R3
+- Nên xem lại: không (đã trả lời ở DEC-606 đến DEC-609)
 
 ### DEC-605 - Giữ bốn mục cũ
 - Loại: Ghi nhận
@@ -4349,4 +4349,130 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 - Đã quyết: Ngày 26/12 lúc 01:13, bạn chọn "Giữ cả bốn" (không phải phương án được đề xuất). Cả bốn mục vẫn mở.
 - Rủi ro: danh sách việc mở dài, và chúng có thể làm chậm Gate 2 cuối.
 - Nếu muốn đổi: Đóng 2 và 4, (3) sau. Lợi: danh sách ngắn hơn. Hại: nếu CI vẫn chậm, phải mở lại việc tăng tốc.
+- Nên xem lại: không
+
+### DEC-606 - Review trên PR đến khi có bản cài
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Văn bản tạo một vòng lặp: mọi Gate 2 còn lại chờ review trong ứng dụng, mà bản phát hành đầu tiên lại chờ các Gate 2 đó.
+- Đã quyết: Ngày 26/12 lúc 02:06, bạn chọn "Review trên PR đến khi có bản cài" (phương án được đề xuất). Review của AI vẫn là bình luận trên PR và file trong repo cho đến khi bản cài đầu tiên của dự án CyberOS chạy; từ đó mọi review vào ứng dụng. Các Gate 2 còn lại của SDD không chờ.
+- Rủi ro: các Gate 2 của SDD có review nằm ngoài ứng dụng.
+- Nếu muốn đổi: Làm xong việc cấp giấy phép và đẩy cập nhật lên production trước. Lợi: review vào bản cài thật sớm hơn. Hại: mọi Gate 2 còn lại chờ việc giấy phép và khoảng 150 lần đẩy cập nhật.
+- Nên xem lại: khi bản cài đầu tiên của dự án CyberOS chạy
+
+### DEC-607 - Thu hồi xác nhận máy chỉ trong trình duyệt
+- Loại: Bảo mật
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Bạn thu hồi được bản xác nhận của mọi máy chạy AI, và hôm nay một thiết bị ghép của bạn cũng làm được việc đó.
+- Đã quyết: Ngày 26/12 lúc 02:06, bạn chọn "Chỉ trong trình duyệt" (phương án được đề xuất). Bạn thu hồi bản xác nhận của máy khác chỉ trong trình duyệt đã đăng nhập. Chủ máy vẫn tự thu hồi của máy mình. Bản sửa đổi v0.47 đã viết như vậy; việc xây nhỏ đến sau Gate 1 của nó.
+- Rủi ro: khi có sự cố, bạn phải mở trình duyệt để thu hồi.
+- Nếu muốn đổi: Cho thu hồi bằng mọi cách. Lợi: thu hồi nhanh hơn. Hại: một thiết bị ghép bị lộ làm ngừng được AI trên mọi máy.
+- Nên xem lại: không
+
+### DEC-608 - Nạp toàn bộ hồ sơ cũ của CyberOS vào ứng dụng
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực (chờ bản sửa đổi riêng và Gate 1 của nó)
+- Chuyện gì: Để review một Gate trong ứng dụng, ứng dụng cần gói việc, bản đã duyệt, phiên bản giao hàng và bằng chứng. Văn bản đã duyệt để việc nạp toàn bộ hồ sơ cũ ra ngoài bản 1.0.
+- Đã quyết: Ngày 26/12 lúc 02:06, bạn chọn "Nạp toàn bộ hồ sơ ngay" (không phải phương án được đề xuất). Toàn bộ quyết định, công việc và các lần duyệt cũ, với người và thời điểm gốc, vào ứng dụng. Theo cách chúng tôi hiểu, việc nạp đến trước Gate đầu tiên được review trong ứng dụng, tức là ở bản cài đầu tiên của dự án CyberOS, và các Gate 2 còn lại của SDD không chờ. Bản cài của khách vẫn bắt đầu trống.
+- Rủi ro: cần đổi văn bản gốc (baseline), một bản sửa đổi và một việc xây trước bản cài đầu tiên của dự án CyberOS.
+- Nếu muốn đổi: Chỉ đưa phần review vào. Lợi: không đổi văn bản gốc. Hại: mỗi gói cần duyệt Gate 1 lại trong ứng dụng; một Gate nằm ở hai nơi.
+- Nên xem lại: khi duyệt Gate 1 của bản sửa đổi về việc nạp
+
+### DEC-609 - Bạn làm cả bốn bước của mỗi Gate trong ứng dụng
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Ở mỗi Gate trong ứng dụng có bốn bước: xuất gói cho người review độc lập, tải báo cáo lên, ghi review, rồi ra phán quyết.
+- Đã quyết: Ngày 26/12 lúc 02:06, bạn chọn "Bạn làm" (phương án được đề xuất). Bạn đăng nhập và làm cả bốn bước; không dùng quyền GOD cho việc này.
+- Rủi ro: khoảng bốn bước của bạn ở mỗi Gate.
+- Nếu muốn đổi: Một AI giữ quyền GOD làm ba bước đầu. Lợi: một bước của bạn mỗi Gate. Hại: các AI làm ra sản phẩm cũng xử lý review của nó.
+- Nên xem lại: không
+
+### DEC-610 - Gate 1 duyệt bản sửa đổi v0.47
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Bản sửa đổi v0.47 sửa những chỗ mà việc xây và các lần review tìm ra, cộng các câu trả lời của bạn (ghi chú phát hành chỉ ghi mã số, bốn chuẩn mực trong C-37).
+- Đã quyết: Ngày 26/12 lúc 02:11, bạn chọn "Duyệt, nhận v0.20" (phương án được đề xuất) cho gói tại commit ee2399641. Review độc lập: 0 lỗi nặng, 0 trung bình, 0 nhẹ. Hai câu trả lời trong cùng lần hỏi (bằng chứng, tên người) hoàn tất các chỗ văn bản trỏ tới, nên không cần Gate 1 thứ hai.
+- Rủi ro: không có rủi ro mới; các việc xây đến sau.
+- Nếu muốn đổi: Không duyệt. Lợi: không có. Hại: các lỗi văn bản đã tìm ra vẫn còn.
+- Nên xem lại: không
+
+### DEC-611 - Chấp nhận hiến chương v0.20
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Bốn chuẩn mực cho mỗi PR có code, và quy tắc không còn lỗi nhẹ nào mở khi ra bản Gate 2, đã áp dụng nhưng chưa nằm trong hiến chương.
+- Đã quyết: Ngày 26/12 lúc 02:11, bạn chấp nhận hiến chương v0.20 cùng Gate 1 của v0.47. C-37 ghi các quy tắc này. Có hiệu lực khi PR mang quyết định này được ghép.
+- Rủi ro: không có; các quy tắc này đã áp dụng.
+- Nếu muốn đổi: Giữ chúng ngoài hiến chương. Lợi: không có. Hại: hiến chương nói ít hơn quy tắc đang áp dụng.
+- Nên xem lại: không
+
+### DEC-612 - Bản lưu trọn bộ dự án ghi tên và email công việc
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Các hồ sơ trong bản lưu trọn bộ dự án chỉ ghi mã số của người làm việc, nên người đọc ngoài ứng dụng không biết ai đã quyết.
+- Đã quyết: Ngày 26/12 lúc 02:11, bạn chọn "Ghi tên và email công việc" (không phải phương án được đề xuất). Bản lưu ghi tên và email công việc của mỗi người trong hồ sơ. Đề xuất của chúng tôi cho việc xây (bản sửa đổi v0.48 ghi vào văn bản): một danh sách người, mỗi người một lần; hồ sơ vẫn ghi mã số; không có thông tin liên lạc khác; tài khoản AI không có email; người chưa có tên hiển thị chỉ có email; trước khi xuất, người xuất thấy một câu nói rằng file có tên và email công việc; chưa văn bản nào cho xóa một người, nên danh sách ghi tên và email lúc xuất. Ý kiến luật sư về dữ liệu cá nhân (mục brain-personal-data-law, R-41) có thể ảnh hưởng điểm này.
+- Rủi ro: địa chỉ liên lạc đi theo mọi bản sao của bản lưu.
+- Nếu muốn đổi: Chỉ ghi tên. Lợi: ít dữ liệu cá nhân hơn. Hại: hai người trùng tên khó phân biệt.
+- Nên xem lại: khi có ý kiến luật sư về dữ liệu cá nhân (brain-personal-data-law, R-41) hoặc văn bản về việc xóa dữ liệu của một người
+
+### DEC-613 - Chỉ mời người có bằng chứng được tính
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Khi bằng chứng đã ghi không được tính, ứng dụng mời cả người không ghi được bằng chứng có tính; họ bấm, rồi Gate 2 vẫn từ chối mà họ không biết vì sao.
+- Đã quyết: Ngày 26/12 lúc 02:11, bạn chọn "Chỉ mời người tính được" (phương án được đề xuất). Chỉ người review bằng chứng có bằng chứng được tính được mời; trang giao hàng nói cần một người review bằng chứng khác.
+- Rủi ro: không có rủi ro mới.
+- Nếu muốn đổi: Mời mọi người review bằng chứng. Lợi: không có. Hại: Gate 2 từ chối mà người đó không biết vì sao.
+- Nên xem lại: không
+
+### DEC-614 - Quyền GOD không bỏ qua giới hạn 30 ngày của máy chạy AI
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực (bản sửa đổi v0.48 được duyệt ở DEC-615; chờ việc xây)
+- Chuyện gì: Một việc dùng quyền GOD được phép bỏ qua giới hạn 30 ngày của bản xác nhận máy chạy AI, và ứng dụng trả lời rằng hạn dài hơn, nhưng thực tế bản xác nhận vẫn hết hạn sau 30 ngày.
+- Đã quyết: Ngày 26/12 lúc 11:12, bạn chọn "Không bao giờ bỏ qua" (phương án được đề xuất). Giới hạn 30 ngày thành một ngoại lệ mà quyền GOD không bỏ qua được, giống giấy phép. Văn bản gốc (baseline v0.14) và hiến chương (v0.21) đổi theo, và bạn chấp nhận cả hai cùng Gate 1 của v0.48.
+- Rủi ro: khi có sự cố, kể cả bạn cũng không kéo dài được hạn, mà phải cho máy xác nhận lại.
+- Nếu muốn đổi: Cho GOD kéo dài hạn thật. Lợi: không đổi văn bản gốc. Hại: một máy có thể chạy AI lâu hơn 30 ngày mà không xác nhận lại.
+- Nên xem lại: không
+
+### DEC-615 - Gate 1 duyệt bản sửa đổi v0.48
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Bản sửa đổi v0.48 sửa những chỗ mà hai lần soát trạng thái tìm ra (hạn 30 ngày của máy chạy AI, lý do kết thúc ghép máy, quyết định khi GOD kết thúc việc nhận một người, yêu cầu không ai duyệt được), cộng câu trả lời "Hạn 30 ngày" của bạn.
+- Đã quyết: Ngày 26/12 lúc 12:08, bạn chọn "Duyệt, nhận v0.21 và v0.14" (phương án được đề xuất) cho gói tại commit 4031acbdb. Review độc lập: 0 lỗi nặng, 0 trung bình, 0 nhẹ. Câu trả lời "Xuất dữ liệu" trong cùng lần hỏi hoàn tất chỗ văn bản trỏ tới, nên không cần Gate 1 thứ hai.
+- Rủi ro: không có rủi ro mới; các việc xây đến sau.
+- Nếu muốn đổi: Không duyệt. Lợi: không có. Hại: các lỗi văn bản đã tìm ra vẫn còn.
+- Nên xem lại: không
+
+### DEC-616 - Chấp nhận hiến chương v0.21
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Hiến chương v0.21 chỉ đổi một câu của C-32: hạn 30 ngày của bản xác nhận máy chạy AI là điều thứ năm nằm ngoài quyền GOD.
+- Đã quyết: Ngày 26/12 lúc 12:08, bạn chấp nhận hiến chương v0.21 cùng Gate 1 của v0.48. Có hiệu lực khi PR mang quyết định này được ghép.
+- Rủi ro: không có rủi ro mới ngoài DEC-614.
+- Nếu muốn đổi: Một hiến chương mới. Lợi: đổi đúng câu bạn muốn. Hại: thêm một lần chấp nhận.
+- Nên xem lại: không
+
+### DEC-617 - Chấp nhận baseline v0.14
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Baseline v0.14 thêm một câu vào D-082 của v0.13, không bỏ câu nào: không việc GOD nào kéo dài hạn 30 ngày của bản xác nhận máy chạy AI.
+- Đã quyết: Ngày 26/12 lúc 12:08, bạn chấp nhận baseline v0.14 theo SHA-256 32ed43ae.... Đây không phải Gate 1. Tag baseline-v0.14-accepted do bạn tạo sau khi PR được ghép.
+- Rủi ro: không có rủi ro mới ngoài DEC-614.
+- Nếu muốn đổi: Một baseline mới. Lợi: đổi đúng câu bạn muốn. Hại: thêm một lần chấp nhận.
+- Nên xem lại: không
+
+### DEC-618 - Xuất dữ liệu của dự án bạn không thuộc về chỉ làm trong trình duyệt
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Khi giấy phép một mô-đun hết hạn, bạn xuất được mọi dự án, kể cả dự án bạn không phải thành viên (DEC-593). Một thiết bị ghép của bạn (công cụ dòng lệnh hoặc AI client) cũng xuất được.
+- Đã quyết: Ngày 26/12 lúc 12:08, bạn chọn "Chỉ trong trình duyệt" (phương án được đề xuất). Việc xuất dự án bạn không thuộc về chỉ làm trong trình duyệt đã đăng nhập.
+- Rủi ro: bạn phải mở trình duyệt để xuất; một công cụ không xuất thay bạn được.
+- Nếu muốn đổi: Cho mọi cách. Lợi: nhanh hơn, công cụ xuất thay bạn được. Hại: một thiết bị ghép bị lộ lấy được dữ liệu của mọi dự án.
+- Nên xem lại: không
+
+### DEC-619 - Giữ các app GitHub như lần đọc 12:14
+- Loại: Bảo mật
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Theo DEC-601, mỗi app bên ngoài của tổ chức GitHub chỉ được ở các kho nó dùng, app không ai dùng thì gỡ. Bạn đã gỡ: từ 23 mục còn 7.
+- Đã quyết: Ngày 26/12 lúc 12:14, bạn dán lần đọc mới và nhắn "tôi nghĩ vầy là ổn". Còn lại: vercel, cloudflare-workers-and-pages, claude và cs-team-portal-app trên mọi kho; cyberskill-commit-identity và cyberskill-plugins-sync trên một số kho; một mục không có tên.
+- Rủi ro: bốn app trên mọi kho cũng tự có quyền trên mỗi kho mới. Mục không có tên chưa biết là app nào.
+- Nếu muốn đổi: Giới hạn vercel và claude vào các kho chọn sẵn, tạm ngưng cloudflare-workers-and-pages và cs-team-portal-app nếu không dùng. Lợi: một app bị lộ chạm được ít kho hơn. Hại: mỗi kho mới cần thêm app bằng tay.
 - Nên xem lại: không

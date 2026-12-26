@@ -1,0 +1,19 @@
+Step "once" of the staging run 0174 to 0239, 2026-12-26 (+07).
+
+Change from command.txt (sha256 eaca81d0078a3bd5221feca9223995060e6022e6eaf22836340a19c6928d77f5): only the npm ci part.
+- The line in command.txt: npm ci --registry https://cyberskill.jfrog.io/artifactory/api/npm/npm-virtual/
+- That line ran first and ended with E409. The JFrog server redirected each request to its page "reactivate-server". It installed nothing.
+- The line that ran: npm ci --registry https://registry.npmjs.org/ --userconfig /dev/null
+- Reason: Stephen's answer in the coordinator session, "tôi không muốn dùng jfrog nữa" (I do not want to use JFrog any more). The analyst records it as a decision.
+- --userconfig /dev/null keeps the npm token of the user out of the run.
+
+Result: npm ci exit 0.
+- package-lock.json has the pinned hash 4da9f9bbe56976c98339843db435ebc6f8bba241e19585c241c3c5fe1462d9e9 before and after.
+- 265 packages are installed. The version and the integrity value of each one are equal to the lock file.
+- npm did not run the install script of fsevents 2.3.3, because no allowScripts entry covers it.
+- npm reported 1 moderate advisory.
+
+guard.py and the other steps did not change.
+
+Correction, 2026-12-26 03:25 (+07): the lock file has no integrity value for 21 of the 265 installed packages, for example semver, sharp
+and typescript. For these 21 only the version was compared. The other 244 have the integrity value of the lock file.
