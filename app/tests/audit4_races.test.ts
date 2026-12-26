@@ -21,6 +21,7 @@ import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { randomUUID } from "node:crypto";
 import { open, seed, U, withSessions, type Db, type Session } from "./db";
 import { fromPostgres } from "@/domain/errors";
+import { teamFixtures } from "./team-fixtures";
 
 const REMOTE = !!process.env.STAGING_DATABASE_URL;
 type Json = Record<string, unknown>;
@@ -134,6 +135,33 @@ describe.skipIf(!REMOTE)("REC-AUDIT-004 races on real Postgres (staging)", () =>
     });
     const jobs = await db.query(`select 1 from inference_jobs where conversation_id = $1`, [c]);
     expect(jobs.rows.length).toBe(1);
+  });
+
+  // review of the third join, L-1 (0269): the time of the start of B's transaction is before the decision, and its record is after it. In
+  // each team case counted_proof compares the time of the record
+  for (const people of ["one", "two"] as const) it(`a proof that starts before Gate 2 and waits for it is recorded after the decision, so it does not count for the decided version (team case ${people})`, async () => {
+    const t = teamFixtures(() => db), A = await t.person(), B = people === "two" ? await t.person() : A;
+    const { project: p, pkg } = await t.project(A, B === A ? [] : [B]);
+    if (B !== A) await t.designate(p, B);
+    const rev = await t.revision(pkg, B);   // B contributed, so the approver decides alone
+    if (B === A) await t.independentReview(p, rev, A);
+    await t.approve(rev, A);
+    const run = await t.run(await t.generated(p, rev, A), rev, B);
+    const sub = await t.submit(pkg, rev, B, { runs: [run] });
+    await t.assess(sub, B);
+    if (B === A) await t.independentReview(p, sub, A, "Reviewer Bot 2.1", "delivery");
+    const scope = JSON.stringify({ applies: false, changed_units: ["app/src/hand.ts"], coverage_version: await rpc("coverage_inventory_version", [p]) });
+    await withSessions(db, 2, async ([a, b]) => {
+      await b.query("begin");
+      await b.query("select now()");   // the start of B's transaction
+      const r = await race(a, b, ["gate2_accept", [sub.id, sub.sha, A, randomUUID(), null, scope]], ["record_proof", [run, "pass", "checked", "[]", B, randomUUID()]]);
+      expect(r.a.status).toBe("accepted");
+      expect(r.b.ok).toBe(true);
+      await b.query("commit");
+    });
+    expect(await t.one(`select pf.created_at < d.decided_at as starts_before, pf.recorded_at > d.decided_at as recorded_after
+      from proofs pf, decisions d where pf.run_manifest_id = $1 and d.submission_id = $2 and d.gate = 2`, [run, sub.id])).toEqual({ starts_before: true, recorded_after: true });
+    expect(await t.counted(run, sub)).toBeNull();
   });
 
   it("F-099: two adds of one user at once leave one current membership", async () => {

@@ -32,6 +32,13 @@ beforeAll(async () => {
     values ($1, $2, 'expired', '{}', repeat('0', 64), $3, $3, $4, $5, $6, $7) returning id`, [project, conversation, OLD, randomUUID(), JSON.stringify(availability), randomUUID(), U.stephen])).id;
   id.lease = await job([]); id.entry = await job([{ at: LATER }]);
   id.retraction = (await one<{ id: string }>(db, `insert into assumptions (conversation_id, project_id, text, status, created_by) values ($1, $2, 'old', 'retracted', $3) returning id`, [conversation, project, U.stephen])).id;
+  // a proof of the earlier release: only its created_at has its time
+  const contract = (await one<{ id: string }>(db, `insert into generation_contracts (project_id, name, version, recipe_sha256, allowed_inputs, dependency_pins, profile_bounds, declared_network, deciding_checks, contract_sha256, frozen_at, created_by)
+    values ($1, 'gen', 1, repeat('1', 64), '[]', '{}', '{}', '[]', '[]', repeat('2', 64), now(), $2) returning id`, [project, U.stephen])).id;
+  id.run = (await one<{ id: string }>(db, `insert into run_manifests (project_id, contract_id, contract_sha256, source_hashes, task_scope, actual_inputs, toolchain, recipe_command, environment_ref, output_hashes, results, kind, request_id, created_by)
+    values ($1, $2, repeat('2', 64), '{}', '{}', '[]', '{}', 'make', 'env', '{}', '{}', 'repair', $3, $4) returning id`, [project, contract, randomUUID(), U.stephen])).id;
+  id.project = project;
+  id.proof = (await one<{ id: string }>(db, `insert into proofs (project_id, run_manifest_id, kind, verdict, assessed_by, created_at) values ($1, $2, 'regeneration', 'pass', $3, $4) returning id`, [project, id.run, U.stephen, OLD])).id;
   await db.exec(MIGRATION);
 }, 120_000);
 
@@ -56,6 +63,15 @@ describe("migration 0269 on old rows", () => {
     expect((await one<{ t: Date | null }>(db, `select retracted_at as t from assumptions where id = $1`, [id.retraction])).t).not.toBeNull();
     await db.query(`update assumptions set retracted_at = null where id = $1`, [id.retraction]);
   });
+  it("an old proof takes its created_at as the time of its record, the proofs stay immutable, and a new one takes the clock at the insert", async () => {
+    expect(await one(db, `select recorded_at = created_at as same, recorded_at = $2::timestamptz as old from proofs where id = $1`, [id.proof, OLD])).toEqual({ same: true, old: true });
+    await expect(db.query(`update proofs set recorded_at = now() where id = $1`, [id.proof])).rejects.toThrow(/core:record_immutable/);
+    await db.query("begin");
+    await db.query(`select now()`); await new Promise((r) => setTimeout(r, 5));
+    const p = await one(db, `insert into proofs (project_id, run_manifest_id, kind, verdict, assessed_by) values ($1, $2, 'regeneration', 'pass', $3) returning created_at = now() as start, recorded_at > created_at as later`, [id.project, id.run, U.stephen]);
+    await db.query("rollback");
+    expect(p).toEqual({ start: true, later: true });
+  });
   it("a backup that holds the rows that are not recorded is restored with the same rows", async () => {
     const snap = (await one<{ s: Snapshot }>(db, `select export_snapshot() as s`)).s;
     const dir = testDir("state-gaps-");
@@ -67,6 +83,7 @@ describe("migration 0269 on old rows", () => {
     await restoreExport({ identity: "0123456789abcdef", pendingDir: testDir("god-pending-"), source: dirSource(dir), db: target, log: () => {},
       manifestSha256: createHash("sha256").update(e.manifestBytes).digest("hex") });
     expect(await devices(target)).toEqual(EXPECTED());
+    expect(await one(target, `select recorded_at = $2::timestamptz as old from proofs where id = $1`, [id.proof, OLD])).toEqual({ old: true });
     expect(await one(target, `select status, retracted_at from assumptions where id = $1`, [id.retraction])).toEqual({ status: "retracted", retracted_at: null });
   });
 });
