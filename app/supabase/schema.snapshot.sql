@@ -3400,7 +3400,7 @@ begin
   else
     return null;
   end if;
-  update approval_requests q set state = request_state_after_act(q, 'granted'), closed_at = now()
+  update approval_requests q set state = request_state_after_act(q, 'granted'), closed_at = new.decided_at
    where q.kind = any(v_kinds) and q.state in ('pending', 'declined') and q.subject->>v_key = v_subject
      and q.subject_sha256 = new.subject_sha256;
   return null;
