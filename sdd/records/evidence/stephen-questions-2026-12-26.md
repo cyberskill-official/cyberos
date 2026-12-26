@@ -1,6 +1,6 @@
-# Messages and answers of Stephen of 2026-12-26 (evidence for DEC-597 to DEC-673)
+# Messages and answers of Stephen of 2026-12-26 (evidence for DEC-597 to DEC-675)
 
-This file gives Stephen's words exactly as he typed them in the chat of the coordinator session, and the text that he answered, and the questions of forty-nine AskUserQuestion calls with their options and his answers. Text is verbatim; nothing is translated or shortened.
+This file gives Stephen's words exactly as he typed them in the chat of the coordinator session, and the text that he answered, and the questions of fifty-two AskUserQuestion calls with their options and his answers. Text is verbatim; nothing is translated or shortened.
 
 ## Chat message, typed 00:30:22 +07 (17:30:22 UTC on 2026-12-25): DEC-597
 
@@ -1210,3 +1210,59 @@ Options:
 
 
 Answer: CyberSkill dùng trước (Recommended)
+
+## AskUserQuestion toolu_01EMYwb8vu9JX9MctQWhZzCX: shown 02:37:42, answered 02:41:21 +07 on 2026-12-27 (19:37:42 and 19:41:21 UTC on 2026-12-26)
+
+### Question (Câu 30b): DEC-674 (first call, replaced)
+
+Câu 30b. Có ra bản thử đầu tiên ngay trong tháng 12 để giữ tên 2026.12.1 không?
+Hiện nay: tên lấy theo tháng của bản thử đầu tiên chạy thành công (trước 07:00 ngày 1/1 giờ Việt Nam). Nhưng ngày 4/12 bạn chọn đổi số phiên bản của "Mọi thứ", cả tài liệu, sang dạng năm.tháng.số; việc đó có hạn trước bản thử đầu và chưa làm.
+Ví dụ: bản thử đầu ra ngày 5/1 thì bản chính tên là 2027.1.1.
+Lời 27/12 (tự viết) "bản đầu (2026.12.1) là SDD hoàn thiện" ủng hộ lựa chọn đầu.
+Khuyến nghị: lựa chọn đầu, vì nó giữ tên bạn muốn và cho quy trình phát hành mới chạy thật lần đầu; chỉ dời hạn đổi số tài liệu.
+
+Options:
+
+- Ra bản thử trong tháng 12 (Recommended): Bạn tạo nhãn bản thử 1 và duyệt bước ký; số của tài liệu đổi sau bản đầu. Lợi: tên 2026.12.1 giữ được cả khi bản chính xong trong tháng 1; lỗi của quy trình phát hành lộ ra sớm. Hại: bản thử chưa đủ, không ai được coi nó là bản chính; tài liệu trong bản đầu còn số cũ; dời hạn bạn chọn 4/12.
+- Đổi số tài liệu trước: Làm xong việc đổi mọi số phiên bản rồi mới ra bản thử. Lợi: đúng lựa chọn 4/12; mọi thứ cùng một dạng ngay từ bản đầu. Hại: thêm một bản sửa văn bản phải duyệt trước; nếu bản thử không kịp tháng 12 thì mất tên 2026.12.1.
+- Tên nào cũng được: Không ra bản thử sớm; bản đầu mang tên của tháng nó ra. Lợi: không cần làm gì vì cái tên; bản thử đầu đã gần đủ. Hại: có thể là 2027.1.1, khác tên bạn nêu; quy trình phát hành chỉ chạy thật lần đầu khi đã gần xong, lỗi lộ ra muộn.
+
+
+Answer: Đổi số tài liệu trước
+
+## AskUserQuestion toolu_01EBi4tcuD6NytcSSVfTa3U3: shown 02:42:25, answered 02:44:10 +07 on 2026-12-27 (19:42:25 and 19:44:10 UTC on 2026-12-26)
+
+### Question (Câu 30b): DEC-674
+
+Câu 30b. Có dựng bản thử đầu ngay trong tháng 12 để giữ tên 2026.12.1 không?
+Hiện nay: tên một bản lấy tháng dựng bản thử đầu (bạn chọn 4/12, theo khuyến nghị). Dựng sau 07:00 ngày 1/1 giờ Việt Nam thì công cụ từ chối tên 2026.12.1; bản đầu tên 2027.1.1. Cùng ngày bạn chọn đổi mọi số phiên bản, kể cả văn bản; agent (không phải bạn) xếp việc đó trước bản thử đầu; chưa làm.
+Ví dụ: dựng ngày 2/1 thì mất tên 2026.12.1.
+Lời ở Câu 29 (tự viết) "bản đầu (2026.12.1)" ủng hộ lựa chọn đầu và ba; lời 4/12 (qua lời chuyển) "[...] chuyển toàn bộ [...]" cùng hướng với lựa chọn hai và ba (cách đọc của chúng tôi).
+Khuyến nghị: lựa chọn đầu, vì nó giữ tên bạn nêu mà không đổi quy tắc (đề xuất của chúng tôi).
+
+Options:
+
+- Có, dựng trong tháng 12 (Recommended): Bạn tạo nhãn bản thử số 1 trên mã hiện có và duyệt bước ký trước 07:00 ngày 1/1; số văn bản đổi sau. Lợi: giữ tên 2026.12.1 dù bản đầu xong trong tháng 1; quy trình phát hành mới chạy thật lần đầu. Hại: lần chạy đó phải thành công, dựng lại sau 07:00 là mất tên; bản thử số 1 chưa bật được SDD; văn bản trong bản đầu giữ số cũ, khác lời 4/12.
+- Không, đổi số trước: Mọi số phiên bản đổi trước, qua một bản sửa đổi bạn duyệt, rồi mới dựng bản thử đầu. Lợi: một dạng số ở mọi nơi ngay từ bản đầu, đúng lời 4/12. Hại: bản thử đầu nhiều khả năng dựng trong tháng 1 (cách đọc của chúng tôi); bản đầu khi đó tên là 2027.1.1, khác tên bạn nêu ở Câu 29.
+- Ngoại lệ một lần cho tên: Một ngoại lệ một lần: bản đầu tên 2026.12.1 dù bản thử đầu dựng trong tháng 1; công cụ nhận tên đó. Lợi: không phải gấp trong tháng 12; số văn bản đổi trước, đúng lời 4/12. Hại: trái quy tắc tên theo tháng dựng bạn chọn 4/12; cần một bản sửa đổi và sửa công cụ; tên không còn cho biết tháng dựng.
+
+
+Answer: Có, dựng trong tháng 12 (Recommended)
+
+## AskUserQuestion toolu_01HJDSFqZmvSqJNG7d3DyhPk: shown 02:44:47, answered 02:45:40 +07 on 2026-12-27 (19:44:47 and 19:45:40 UTC on 2026-12-26)
+
+### Question (Câu 22d): DEC-675
+
+Câu 22d. Cảnh báo cần chạy ngay bây giờ, hay từ khi kho cyberos riêng tư?
+Hiện nay: cảnh báo (báo bạn khi cài đặt bảo vệ hoặc danh sách chủ tổ chức đổi) đã xây trong cyberos, nhưng chỉ chạy khi kho riêng tư, vì nó nêu tên người và kho của khách. Văn bản đã duyệt đòi nó chạy trước lần cấp GOD (quyền cao nhất) cho AI.
+Ví dụ: tuần này một cài đặt bảo vệ bị tắt; không gì báo bạn.
+Lời bạn ở Câu 22b (tự viết) "tôi vẫn muốn cảnh báo ngay trong cyberos" đọc được hai cách, nên chúng tôi hỏi lại.
+Khuyến nghị: lựa chọn đầu, vì không phải xây lại gì trước bản đầu (đề xuất của chúng tôi).
+
+Options:
+
+- Từ khi kho riêng tư (Recommended): Cảnh báo ở lại cyberos như đã xây, bắt đầu khi kho riêng tư (sau bản đầu); AI nhận GOD sau đó. Lợi: không xây thêm; cảnh báo đủ chi tiết. Hại: tới lúc đó không gì báo bạn; mọi lời duyệt và nghiệm thu của bản đầu vẫn do bạn tự làm.
+- Ngay bây giờ, bản rút gọn: Sửa công cụ để chạy ngay trong kho công khai, chỉ ghi loại và số thay đổi, không tên. Lợi: bạn được báo sớm; lần cấp GOD không phải chờ kho riêng tư. Hại: người ngoài thấy là có thay đổi; bạn tự tra chi tiết; thêm việc xây và sửa văn bản trong lúc gấp; lần cấp vẫn chờ các điều kiện khác.
+
+
+Answer: Từ khi kho riêng tư (Recommended)

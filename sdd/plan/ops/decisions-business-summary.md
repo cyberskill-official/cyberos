@@ -1,10 +1,10 @@
-# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-673)
+# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-675)
 
 Tài liệu này viết lại các quyết định của dự án bằng ngôn ngữ kinh doanh, để bạn đọc và kiểm tra lại. Bản gốc có hiệu lực là sdd/records/decisions.md. Nếu hai bản khác nhau, bản gốc đúng. Bản này viết theo bản gốc ở commit ee23b8011, với DEC-512 đến DEC-525 thêm sau. Các DEC của các nhánh khác sẽ có số mới và có mục khi các nhánh đó được gộp. Mỗi DEC mới có một mục ở đây (DEC-515). Tài liệu này viết cho Stephen; "bạn" trong tài liệu là Stephen.
 
 Cách đọc: "Quy tắc" thay đổi cách người, agent hoặc sản phẩm hoạt động. "Bảo mật" là một quy tắc thay đổi rủi ro về bí mật, quyền hoặc tài khoản. "Ghi nhận" là kết quả review, phán quyết hoặc sự kiện, không có quy tắc mới. "Kỹ thuật nội bộ" không có ảnh hưởng mà người dùng thấy được. Bạn có thể bỏ qua hai loại sau.
 
-Số lượng: 432 quy tắc, 18 bảo mật, 177 ghi nhận, 46 kỹ thuật nội bộ. 309 mục còn hiệu lực, 226 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
+Số lượng: 433 quy tắc, 19 bảo mật, 177 ghi nhận, 46 kỹ thuật nội bộ. 311 mục còn hiệu lực, 226 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
 
 ## Nên xem lại trước (102 mục)
 
@@ -4950,7 +4950,7 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 - Loại: Bảo mật
 - Trạng thái: Còn hiệu lực
 - Chuyện gì: Kho cyberos còn công khai (DEC-664); bản đã duyệt đòi cảnh báo tự động trước lần cấp GOD, và cảnh báo chỉ chạy khi kho riêng tư.
-- Đã quyết: Ngày 27/12 lúc 02:33, bạn viết ở ô "Other": sau khi phát hành SDD bạn sẽ chuyển kho thành riêng tư, nên bạn vẫn muốn cảnh báo ngay trong cyberos. Theo cách đọc của chúng tôi: cảnh báo giữ như đã xây, nên lần cấp GOD chờ tới khi kho riêng tư, sau bản SDD; câu này cũng trả lời Câu 22c. Việc kiểm 11 điểm và việc bạn chuyển kho còn mở.
+- Đã quyết: Ngày 27/12 lúc 02:33, bạn viết ở ô "Other": sau khi phát hành SDD bạn sẽ chuyển kho thành riêng tư, nên bạn vẫn muốn cảnh báo ngay trong cyberos. Cảnh báo giữ như đã xây (bạn xác nhận ở DEC-675), nên lần cấp GOD chờ tới khi kho riêng tư, sau bản SDD; câu này cũng trả lời Câu 22c. Việc kiểm 11 điểm và việc bạn chuyển kho còn mở.
 - Rủi ro: tới lúc đó lần cấp GOD cho AI chưa làm được, và người ngoài vẫn đọc được kho.
 - Nếu muốn đổi: Cảnh báo ở kho riêng nhỏ. Lợi: lần cấp không chờ. Hại: thêm một kho và một khóa đọc.
 - Nên xem lại: không
@@ -4959,7 +4959,25 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 - Loại: Quy tắc
 - Trạng thái: Còn hiệu lực
 - Chuyện gì: Bản 2026.12.1 chưa có điều khoản bản quyền, nên chưa cho khách quyền sử dụng; luật sư phải viết.
-- Đã quyết: Ngày 27/12 lúc 02:37, bạn chọn "CyberSkill dùng trước" (phương án được đề xuất). Bản 2026.12.1 dành cho bản cài của CyberSkill và bản cài thử; khách đầu nhận một bản sau, có điều khoản. Theo cách đọc của chúng tôi, việc người ngoài cài thử (DEC-220) dời sang bản cho khách.
+- Đã quyết: Ngày 27/12 lúc 02:37, bạn chọn "CyberSkill dùng trước" (phương án được đề xuất). Bản 2026.12.1 dành cho bản cài của CyberSkill và bản cài thử; khách đầu nhận một bản sau, có điều khoản. Theo cách đọc của chúng tôi, chỉ việc người ngoài cài thử (DEC-220) dời sang bản cho khách; các phần khác của DEC-220 không đổi.
 - Rủi ro: chưa khách nào dùng được bản 2026.12.1; người ngoài thử hướng dẫn cài muộn hơn.
 - Nếu muốn đổi: Cho khách đầu tiên. Lợi: một bản, một câu chuyện. Hại: chờ luật sư, một kênh giao riêng và một người ngoài cài thử.
+- Nên xem lại: không
+
+### DEC-674 - Bản thử 1 dựng trong tháng 12 trên mã hiện có; số văn bản đổi sau bản đầu
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Tên bản lấy tháng dựng bản thử đầu. Câu 30b hỏi hai lần: lần đầu (02:41, bạn chọn "Đổi số tài liệu trước") câu hỏi nói sai rằng bạn đã xếp việc đổi số trước bản thử đầu, và thiếu một lựa chọn; lần hai thay lần đầu.
+- Đã quyết: Ngày 27/12 lúc 02:44, bạn chọn "Có, dựng trong tháng 12" (phương án được đề xuất). Bạn tạo nhãn sdd-v2026.12.1-candidate.1 trên mã hiện có và duyệt bước ký trước 07:00 ngày 1/1 giờ Việt Nam. Đây là dòng quyết định trước khi tạo nhãn; bản thử không phải bản phát hành. Số văn bản đổi sau bản đầu; bản đầu giữ số cũ.
+- Rủi ro: lần chạy phải thành công, dựng lại sau 07:00 ngày 1/1 là mất tên 2026.12.1; bản thử 1 chưa bật được SDD; văn bản trong bản đầu giữ số cũ.
+- Nếu muốn đổi: Đổi số trước. Lợi: một dạng số ở mọi nơi ngay từ bản đầu. Hại: bản đầu nhiều khả năng tên 2027.1.1.
+- Nên xem lại: không
+
+### DEC-675 - Cảnh báo bắt đầu khi kho cyberos riêng tư
+- Loại: Bảo mật
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Câu 22b đọc được hai cách, nên Câu 22d hỏi lại.
+- Đã quyết: Ngày 27/12 lúc 02:45, bạn chọn "Từ khi kho riêng tư" (phương án được đề xuất). Cảnh báo ở lại cyberos như đã xây và bắt đầu khi kho riêng tư, sau bản đầu; AI nhận GOD sau đó. Tới lúc đó bạn tự duyệt và nghiệm thu mọi việc.
+- Rủi ro: tới lúc đó không gì báo bạn khi cài đặt bảo vệ hay danh sách chủ tổ chức đổi.
+- Nếu muốn đổi: Ngay bây giờ, bản rút gọn. Lợi: bạn được báo sớm; lần cấp GOD không chờ. Hại: người ngoài thấy là có thay đổi; phải sửa công cụ.
 - Nên xem lại: không
