@@ -54,8 +54,17 @@ class Compare(unittest.TestCase):
         self.differs("D-004, REQ-GATE-02", "REQ-GATE-02, D-004", "identifier: another order, C-10, D-004, REQ-GATE-02, ADR-016 point 3 became C-10, REQ-GATE-02, D-004")
 
     def test_a_plan_row_id(self):
-        self.differs("| 72 |", "| 73 |", "first cell of the row: missing 72; added 73")
-        self.differs("| GOD-05 |", "| The row |", "first cell of the row: missing GOD-05")
+        self.differs("| 72 |", "| 73 |", "first cell of the row: missing | 72 |; added | 73 |")
+        self.differs("| GOD-05 |", "| The row |", "first cell of the row: missing | GOD-05 |")
+
+    def test_the_marks_that_a_tool_reads(self):
+        self.differs("## 4.", "### 4.", "mark of the heading: missing ## ; added ### "); self.differs("## 4.", " ## 4.", "mark of the heading")
+        for b in ("|72|", "| 72|", " | 72 |"):
+            with self.subTest(b=b): self.differs("| 72 |", b, "first cell of the row: missing | 72 |; added " + b)
+        self.differs("- A record", "* A record", "mark of the list item"); self.differs("- A record", "  - A record", "mark of the list item")
+
+    def test_a_cell_is_compared_with_the_cell_at_its_place(self):
+        self.assertEqual(faults("| x | 5 | C-01 |", "| x | C-01 | 5 |"), ["group 2 (x), cell 2, identifier: missing C-01", "group 2 (x), cell 2, number: missing 01; added 5", "group 2 (x), cell 3, identifier: added C-01", "group 2 (x), cell 3, number: missing 5; added 01"])
 
     def test_the_cells_of_a_row(self):
         self.differs("in progress \\| waiting", "in progress | waiting", "count of cells: missing 3; added 4")
@@ -70,7 +79,7 @@ class Compare(unittest.TestCase):
     def test_a_number(self):
         self.differs("30 days", "31 days", "number: missing 30; added 31"); self.differs("three reviews", "reviews", "number: missing 3")
         self.differs("Prior", "Two times prior", "number: added 2")
-        self.assertEqual(faults("| 24a | v0.48, 1,500 and 12:30 |", "| 24a | v0.48, 1,500 and 12:31 |"), ["group 2 (24a), number: missing 12:31; added 12:30"])
+        self.assertEqual(faults("| 24a | v0.48, 1,500 and 12:30 |", "| 24a | v0.48, 1,500 and 12:31 |"), ["group 2 (24a), cell 2, number: missing 12:31; added 12:30"])
 
     def test_the_counts(self):
         self.differs("- A record of DEC-083 is kept.", "A record of DEC-083 is kept.", "the count of list items: 2 became 1")
@@ -110,20 +119,26 @@ class Section(unittest.TestCase):
 class Status(unittest.TestCase):
     def test_only_the_failure_that_waits_for_gate_1_is_expected(self):
         waits = "  FAIL: approved content EDITED since Gate 1 (4031acbd):\n"
-        self.assertEqual(sc.status_problems(1, "  1 failure(s)\n" + waits), []); self.assertEqual(sc.status_problems(0, "  0 failure(s)"), [])
-        self.assertEqual(sc.status_problems(1, waits + "  FAIL: PRG ids have a gap\n"), ["FAIL: PRG ids have a gap"]); self.assertEqual(len(sc.status_problems(1, "Traceback")), 1)
+        waits += "   M\ta.md\n   R090\tb.md\tc.md\n  \u2192 a NEW REVISION\n"; units = {"a.md", "b.md", "c.md"}
+        self.assertEqual(sc.status_problems(1, "  1 failure(s)\n" + waits, units), ([], ["a.md", "b.md", "c.md"])); self.assertEqual(sc.status_problems(0, "  0 failure(s)", units), ([], []))
+        self.assertEqual(sc.status_problems(1, waits + "  FAIL: PRG ids have a gap\n", units)[0], ["FAIL: PRG ids have a gap"]); self.assertEqual(len(sc.status_problems(1, "Traceback", units)[0]), 1)
+        bad, edited = sc.status_problems(1, waits, {"a.md"}); self.assertEqual(edited, ["a.md"]); self.assertEqual([b.split(": ")[1].split(". ")[0] for b in bad], ["b.md", "c.md"])
+        self.assertEqual(len(sc.status_problems(1, "  FAIL: approved content EDITED since Gate 1 (4031acbd):\n", units)[0]), 1)
         self.assertIn(sc.UNTIL_GATE1, (HERE / "status.py").read_text(encoding="utf-8")); self.assertIn('print("  FAIL:"', (HERE / "status.py").read_text(encoding="utf-8"))
 
 
 class Call(unittest.TestCase):
-    HEAD = "---\nid: X-1\nversion: v0.1\n---\n"
+    HEAD = "---\nid: X-1\nversion: v0.1\nderives_from: DEC-460, REQ-GOD-05\n---\n"
 
     def setUp(self):
         d = tempfile.TemporaryDirectory(); self.addCleanup(d.cleanup); self.root = Path(d.name)
         git = lambda *a: subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.test", "-c", "commit.gpgsign=false", *a], cwd=self.root, check=True, capture_output=True)
         git("init", "-q"); (self.root / "t.md").write_text(self.HEAD + OLD, encoding="utf-8"); git("add", "."); git("commit", "-qm", "t")
-        for p in (unittest.mock.patch.object(sc, "ROOT", self.root), unittest.mock.patch.object(sc, "runs", lambda: iter([("status.py --check", []), ("a test", self.failed)]))): p.start(); self.addCleanup(p.stop)
-        self.failed = []
+        for p in (unittest.mock.patch.object(sc, "ROOT", self.root), unittest.mock.patch.object(sc, "runs", self.runs)): p.start(); self.addCleanup(p.stop)
+        self.failed, self.edited = [], []
+
+    def runs(self, units):
+        self.units = units; return iter([("status.py --check", [], self.edited), ("a test", self.failed, [])])
 
     def call(self, new, *args, path="t.md", base="HEAD"):
         if new is not None: (self.root / "t.md").write_text(new, encoding="utf-8")
@@ -133,9 +148,10 @@ class Call(unittest.TestCase):
 
     def test_the_result_and_the_pairing_file(self):
         code, out = self.call(self.HEAD.replace("v0.1", "v0.2") + NEW)
-        self.assertEqual(code, 0, out); self.assertIn("NOTE: a new line of the frontmatter: version: v0.2", out); self.assertIn("ok: a test", out)
+        self.assertEqual(code, 0, out); self.assertIn("ok: a test", out)
         pairs = (self.root / "pairs.md").read_text(encoding="utf-8")
-        self.assertIn("The tool found no difference.", pairs)
+        self.assertIn("The tool found no difference.", pairs); self.assertIn(sc.NOT_SEEN, pairs)
+        self.assertIn("## frontmatter version (a new version changes it)\n\n| Old | New |\n|---|---|\n| version: v0.1 | version: v0.2 |", pairs)
         self.assertIn("C-10 (prose)\n\n| Old | New |\n|---|---|\n| **C-10.** Prior to Gate 1", pairs); self.assertIn(" | **C-10.** The revision is ready before Gate 1", pairs)
         self.assertIn("72 (row)\n\nNo change.\n\n| Old and new |\n|---|\n| \\| 72 \\| AC-08 \\| It is in progress \\| waiting \\| |", pairs)
         for text in (OLD, NEW): self.assertIn(sc.hashlib.sha256(text.encode()).hexdigest(), pairs)
@@ -151,6 +167,17 @@ class Call(unittest.TestCase):
         code, out = self.call(self.HEAD + OLD, "--compare-only"); self.assertEqual(code, 0); self.assertIn("the other checks did not run", out); self.assertNotIn("a test", out)
         code, out = self.call(self.HEAD.replace("version", "edition") + OLD, "--compare-only"); self.assertEqual(code, 1); self.assertIn("the keys of the frontmatter", out)
 
+    def test_an_identifier_of_the_frontmatter(self):
+        for a, b, said in (("X-1", "X-2", "frontmatter id, identifier: missing X-1; added X-2"), ("DEC-460", "DEC-461", "frontmatter derives_from, identifier: missing DEC-460; added DEC-461"),
+                           ("DEC-460, REQ-GOD-05", "DEC-460,\n  REQ-GOD-06", "frontmatter derives_from, identifier: missing REQ-GOD-05; added REQ-GOD-06")):
+            with self.subTest(b=b):
+                code, out = self.call(self.HEAD.replace(a, b) + OLD, "--compare-only"); self.assertEqual(code, 1); self.assertIn("FAIL: " + said, out)
+                self.assertIn(b.split("\n")[0], (self.root / "pairs.md").read_text(encoding="utf-8"))
+
+    def test_the_units_of_the_revision_wait_for_gate_1(self):
+        self.edited = ["t.md"]; code, out = self.call(self.HEAD + OLD, "--with", "u.md"); self.assertEqual(code, 0, out); self.assertEqual(self.units, {"t.md", "u.md"})
+        self.assertIn("waits for Gate 1: status.py --check\n    changed since Gate 1, as expected: t.md", out); self.assertNotIn("ok: status.py", out)
+
     def test_a_section_tells_of_a_change_outside_it(self):
         code, out = self.call(self.HEAD + OLD + "\n## 5. New\n5\n", "--section", "## 4.", "--compare-only"); self.assertEqual(code, 0, out); self.assertIn("NOTE: the file also changed outside this section.", out)
         code, out = self.call(self.HEAD + OLD, "--section", "## 4.", "--compare-only"); self.assertEqual(code, 0, out); self.assertNotIn("NOTE", out)
@@ -165,9 +192,9 @@ class Runs(unittest.TestCase):
     def test_each_command_runs_and_its_result_counts(self):
         seen = []
         def run(cmd, cwd=None, **kw): seen.append((cmd[-1], str(cwd))); return subprocess.CompletedProcess(cmd, 1 if "sdd_docs.py" in cmd[1] else 0, stdout="stale\n")
-        with unittest.mock.patch.object(sc.subprocess, "run", run): got = dict(sc.runs())
+        with unittest.mock.patch.object(sc.subprocess, "run", run): got = {n: b for n, b, _ in sc.runs({"t.md"})}
         self.assertEqual(got, {"status.py --check": [], "sdd_docs.py --check": ["it ended with 1", "stale"], **{n: [] for n, _, _ in sc.READERS}}); self.assertEqual(len(seen), 4)
-        with unittest.mock.patch.object(sc.subprocess, "run", unittest.mock.Mock(side_effect=OSError("no npx"))): self.assertTrue(all("no npx" in p[0] for _, p in sc.runs()))
+        with unittest.mock.patch.object(sc.subprocess, "run", unittest.mock.Mock(side_effect=OSError("no npx"))): self.assertTrue(all("no npx" in p[0] for _, p, _ in sc.runs(set())))
 
     def test_the_readers_exist_and_read_an_approved_file(self):
         paths = [p for p in sdd_config.CONFIG["approved"]["paths"]]
