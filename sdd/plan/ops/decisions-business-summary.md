@@ -1,10 +1,10 @@
-# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-632)
+# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-636)
 
 Tài liệu này viết lại các quyết định của dự án bằng ngôn ngữ kinh doanh, để bạn đọc và kiểm tra lại. Bản gốc có hiệu lực là sdd/records/decisions.md. Nếu hai bản khác nhau, bản gốc đúng. Bản này viết theo bản gốc ở commit ee23b8011, với DEC-512 đến DEC-525 thêm sau. Các DEC của các nhánh khác sẽ có số mới và có mục khi các nhánh đó được gộp. Mỗi DEC mới có một mục ở đây (DEC-515). Tài liệu này viết cho Stephen; "bạn" trong tài liệu là Stephen.
 
 Cách đọc: "Quy tắc" thay đổi cách người, agent hoặc sản phẩm hoạt động. "Bảo mật" là một quy tắc thay đổi rủi ro về bí mật, quyền hoặc tài khoản. "Ghi nhận" là kết quả review, phán quyết hoặc sự kiện, không có quy tắc mới. "Kỹ thuật nội bộ" không có ảnh hưởng mà người dùng thấy được. Bạn có thể bỏ qua hai loại sau.
 
-Số lượng: 403 quy tắc, 11 bảo mật, 174 ghi nhận, 44 kỹ thuật nội bộ. 280 mục còn hiệu lực, 225 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
+Số lượng: 406 quy tắc, 11 bảo mật, 175 ghi nhận, 44 kỹ thuật nội bộ. 283 mục còn hiệu lực, 226 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
 
 ## Nên xem lại trước (102 mục)
 
@@ -4593,4 +4593,40 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 - Đã quyết: Ngày 26/12 lúc 22:06, bạn chọn "Trước khi duyệt thì tính" (phương án được đề xuất). Báo cáo lưu trước khi duyệt được tính, cả khi vòng cuối đọc bản ngay trước các sửa lỗi nhẹ của chính vòng đó; trang của phán quyết ghi rõ bản đã đọc (lời của nhãn sẽ quyết trong bản sửa đổi nhỏ). Báo cáo viết sau khi duyệt không tính. Kết quả: 7 phán quyết có báo cáo, 43 mang dấu thiếu báo cáo, 3 mang dấu không có review. Câu trả lời của DEC-622 vẫn giữ.
 - Rủi ro: các sửa cuối không ai review lại; ở 3 trong 4 trường hợp chúng đổi nội dung văn bản được duyệt.
 - Nếu muốn đổi: Chỉ tính báo cáo trên đúng bản đã duyệt. Lợi: quy tắc đơn giản nhất. Hại: 4 phán quyết có review thật vẫn mang dấu thiếu.
+- Nên xem lại: không
+
+### DEC-633 - Rút hai câu trả lời của đợt GOD đầu; từ nay hỏi từng câu có đánh số
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Ngày 26/12 lúc 23:15 bạn trả lời hai câu của đợt GOD đầu, rồi lúc 23:36 bạn viết rằng mình chọn theo quán tính, chưa đọc kỹ.
+- Đã quyết: Hai câu trả lời đó bị rút, không thành quyết định. Từ nay câu hỏi về ý nghĩa được đánh số và hỏi từng câu cho đến hết; sau mỗi câu trả lời, các câu sau được tính lại; agent thêm câu khi cần để bạn không sót logic nào. Câu hỏi về giới hạn của ủy quyền vẫn mở; quy tắc của DEC-628 vẫn dùng, bạn chưa xác nhận.
+- Rủi ro: nhiều lần hỏi hơn, mỗi lần một câu.
+- Nếu muốn đổi: Hỏi theo đợt. Lợi: ít lần hỏi. Hại: dễ chọn theo quán tính.
+- Nên xem lại: không
+
+### DEC-634 - Lời ngày 13/12 là cấp quyền GOD
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Agent hiểu lời bạn ngày 13/12 (DEC-505) là giao việc; bạn chưa từng xác nhận cách hiểu đó.
+- Đã quyết: Ngày 26/12 lúc 23:38, bạn chọn "Cấp quyền GOD" (không phải phương án được đề xuất). Ý của bạn lúc đó là cấp quyền GOD. Câu trả lời này không tự cấp quyền: chưa AI nào giữ GOD cho tới dòng cấp quyền.
+- Rủi ro: không có rủi ro mới; cách đọc cũ trong DEC-505 được sửa.
+- Nếu muốn đổi: Giao việc. Lợi: agent không bao giờ gạt được quy tắc. Hại: trái với ý bạn lúc đó.
+- Nên xem lại: không
+
+### DEC-635 - Hướng đi: AI giữ GOD đủ như bản đã duyệt
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Câu hỏi là từ nay AI có giữ quyền GOD trong kho mã CyberOS không, và giữ tới đâu.
+- Đã quyết: Ngày 26/12 lúc 23:44, bạn viết ở ô "Other": "Cấp đủ như đã duyệt, vì trong quá trình làm việc agent đã phải qua quá trình BA (giãi thích ngữ cảnh và đặt câu hỏi, gợi ý lựa chọn kèm lợi hại, đưa ra khuyến nghị kèm lý do) với tôi rồi nên sau đó hoàn toàn có thể tự làm việc". Đây là hướng đi, chưa phải dòng cấp quyền: các bước của T-MERGE01-22 và dòng cấp quyền có mã god-grant làm trước; tới lúc đó không agent nào làm như người giữ GOD.
+- Rủi ro: khi được cấp, AI ghi được phán quyết và quyết định thay bạn; bạn đọc lại sau.
+- Nếu muốn đổi: Chỉ cấp để làm việc. Lợi: mọi quyết định vẫn là của bạn. Hại: nhiều việc chờ bạn hơn.
+- Nên xem lại: có
+
+### DEC-636 - Lựa chọn về ý nghĩa chưa qua bước BA thì hỏi bạn, việc khác vẫn chạy
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Bản đã duyệt cho người giữ GOD ghi quyết định thay bạn cả về điều chưa từng hỏi; bạn chọn cấp đủ vì AI đã qua bước BA với bạn.
+- Đã quyết: Ngày 27/12 lúc 00:07, bạn chọn "Hỏi, việc khác vẫn chạy" (phương án được đề xuất). Lựa chọn về ý nghĩa (đổi quy tắc, quyền của người dùng hay lời hứa với khách) mà bước BA chưa chốt thì người giữ GOD hỏi bạn; việc khác vẫn chạy. Điều bước BA đã chốt thì AI tự làm tới cùng. Văn bản GOD đã duyệt đổi trong một bản sửa đổi sau, có Gate 1.
+- Rủi ro: agent tự phân biệt việc nào là lựa chọn về ý nghĩa; khi phân vân thì hỏi.
+- Nếu muốn đổi: Tự quyết, báo lại. Lợi: không việc nào chờ. Hại: có lúc hệ thống chạy theo ý nghĩa bạn chưa duyệt.
 - Nên xem lại: không

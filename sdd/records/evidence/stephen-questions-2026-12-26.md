@@ -1,6 +1,6 @@
-# Messages and answers of Stephen of 2026-12-26 (evidence for DEC-597 to DEC-632)
+# Messages and answers of Stephen of 2026-12-26 (evidence for DEC-597 to DEC-636)
 
-This file gives Stephen's words exactly as he typed them in the chat of the coordinator session, and the text that he answered, and the questions of nine AskUserQuestion calls with their options and his answers. Text is verbatim; nothing is translated or shortened.
+This file gives Stephen's words exactly as he typed them in the chat of the coordinator session, and the text that he answered, and the questions of twelve AskUserQuestion calls with their options and his answers. Text is verbatim; nothing is translated or shortened.
 
 ## Chat message, typed 00:30:22 +07 (17:30:22 UTC on 2026-12-25): DEC-597
 
@@ -415,3 +415,84 @@ Options:
 
 
 Answer: Trước khi duyệt thì tính (Recommended)
+
+## Chat message, typed 23:36:06 +07 (16:36:06 UTC): DEC-633
+
+Stephen's message, relayed by the coordinator; the chat of the coordinator session has the same words:
+
+Bạn đã trả lời 2 câu: tôi vẫn chọn theo quán tính chưa đọc kỹ, hãy đánh số và hỏi từng câu cho đến khi hết (nếu câu nào bị ảnh hưởng bởi câu trước thì tính toán lại sau khi tôi trả lời xong), có thể thêm câu khác nếu cần thiết để đảm bảo tôi không sót bất kỳ logic nào
+
+## AskUserQuestion toolu_011HTXtrUQC45bLi4BTv3hKX: shown 23:36:44, answered 23:38:15 +07 (16:36:44 and 16:38:15 UTC)
+
+### Question (Câu 1): DEC-634
+
+Câu 1. Lời bạn viết ngày 13/12 là giao việc cho agent, hay là cấp quyền GOD cho agent?
+
+Lời đó là: "cho phép, bạn là agent của tôi có quyền GOD được uỷ quyền của tôi làm mọi thứ, không cần phải hỏi tôi có cho phép không".
+
+Hai cách hiểu khác nhau thế này:
+- Giao việc: agent làm việc thay bạn mà không hỏi "có được không", nhưng không có quyền gạt quy tắc.
+- Cấp GOD: agent là người giữ quyền cao nhất, gạt được quy tắc và có ghi lại, theo bộ quy tắc GOD đã duyệt.
+
+Hôm nay: agent đang hiểu là giao việc. Tệp cấu hình chỉ ghi bạn giữ GOD. Bạn chưa từng xác nhận cách hiểu này.
+
+Câu này chỉ hỏi ý của bạn lúc đó. Từ nay có nên cấp GOD cho AI hay không là một câu riêng, hỏi sau.
+
+Khuyến nghị: giao việc, vì bộ quy tắc hiện nay đòi một lần cấp GOD phải do chính bạn ghi vào tệp cấu hình, và bạn chưa làm việc đó.
+
+Options:
+
+- Giao việc (Recommended): Lợi: đúng với cách agent đang làm; quyền GOD vẫn chỉ ở bạn; câu sau sẽ hỏi việc giao này rộng tới đâu. Hại: nếu lúc đó bạn thật sự muốn cấp GOD thì ý đó chưa được thực hiện.
+- Cấp quyền GOD: Lợi: agent làm được cả việc gạt quy tắc, bạn ít phải làm tay nhất. Hại: theo quy tắc đã duyệt, agent giữ GOD còn được ra phán quyết và quyết định thay bạn; bạn vẫn phải tự ghi lần cấp vào tệp cấu hình; các câu sau về GOD phải tính lại.
+- Không còn đúng ý tôi: Lời đó không còn đại diện cho ý bạn hôm nay. Lợi: bắt đầu lại từ đầu, câu sau hỏi bạn muốn giao gì. Hại: cho tới khi bạn trả lời các câu sau, agent phải hỏi trước mọi thay đổi có hậu quả lớn, nên việc chậm lại.
+
+
+Answer: Cấp quyền GOD
+
+## AskUserQuestion toolu_01RFsDQTZiGTpVuVfwU2Q9mM: shown 23:38:41, answered 23:44:09 +07 (16:38:41 and 16:44:09 UTC)
+
+### Question (Câu 2): DEC-635
+
+Câu 2. Từ nay, bạn có muốn AI giữ quyền GOD trong kho mã CyberOS không?
+
+Câu 1 cho biết ý bạn ngày 13/12 là cấp GOD. Nhưng hôm nay chưa AI nào giữ GOD, vì chưa có dòng cấp quyền trong hồ sơ. Câu 1 không tự cấp quyền; câu này quyết hướng đi.
+
+Ví dụ: một gói việc làm xong và chờ nghiệm thu. Nếu AI giữ GOD như bản đã duyệt, AI ghi "nghiệm thu" thay bạn và bạn đọc lại sau. Nếu không, gói việc chờ bạn.
+
+Hai lời của bạn đang kéo về hai phía:
+- 12/12 (hồ sơ giữ bản dịch): tài khoản được cấp GOD có quyền tối cao ngang bạn, gồm cả phán quyết và quyết định.
+- 26/12, khi nói về rà soát văn bản: "không giao phó hoàn toàn việc quyết định cho bạn (AI, hay các agents khác)".
+
+Khuyến nghị: chỉ cấp để làm việc, vì cách này giữ được cả hai: AI làm thay bạn phần việc tay, còn quyết định vẫn là của bạn. Đây là cách đọc của mình, bạn có thể thấy khác.
+
+Options:
+
+- Chỉ để làm việc (Recommended): AI giữ GOD để đổi cài đặt GitHub và gộp mã, nhưng không ra phán quyết hay quyết định thay bạn. Lợi: bớt việc tay, quyết định vẫn của bạn. Hại: hẹp hơn lời bạn ngày 12/12; phải sửa văn bản và công cụ trước khi cấp; tài khoản AI vẫn có quyền rất lớn trên GitHub.
+- Cấp đủ như đã duyệt: AI quyết thay bạn cả phán quyết và quyết định; vẫn hỏi trước khi chi lớn, có mâu thuẫn logic, phát hành, đẩy dữ liệu chính, đổi chủ hoặc xoá không lấy lại được. Lợi: nhanh nhất, đúng lời 12/12 và Câu 1. Hại: bạn thường chỉ thấy khi việc đã xong; quyết định sai có thể đã được dùng.
+- Không cấp cho AI: Chỉ bạn giữ GOD; AI làm việc theo ủy quyền, phạm vi hỏi ở câu sau. Lợi: an toàn nhất, không AI nào có quyền chủ trên GitHub. Hại: bạn tự làm mọi thay đổi cài đặt và tự duyệt mọi thay đổi nguy hiểm; chậm nhất; khác lời 12/12 và Câu 1.
+
+
+Answer (written in "Other"): Cấp đủ như đã duyệt, vì trong quá trình làm việc agent đã phải qua quá trình BA (giãi thích ngữ cảnh và đặt câu hỏi, gợi ý lựa chọn kèm lợi hại, đưa ra khuyến nghị kèm lý do) với tôi rồi nên sau đó hoàn toàn có thể tự làm việc
+
+## AskUserQuestion toolu_01BKprhW1wyrSrHq7eqs6uCj: shown 23:44:33, answered 00:07:19 on 2026-12-27 +07 (16:44:33 and 17:07:19 UTC)
+
+### Question (Câu 3): DEC-636
+
+Câu 3 (câu thêm). Đang làm mà gặp một lựa chọn về ý nghĩa chưa được hỏi ở bước BA, AI giữ GOD phải hỏi bạn hay được tự quyết?
+
+Bạn chọn cấp đủ vì AI đã qua bước BA với bạn trước khi làm. Nhưng bản đã duyệt không đặt bước BA làm điều kiện: AI giữ GOD ghi được quyết định thay bạn kể cả về điều chưa từng hỏi.
+
+"Lựa chọn về ý nghĩa" là điều làm thay đổi quy tắc, quyền của người dùng hoặc lời hứa với khách, không phải cách viết mã.
+
+Ví dụ: bạn đã chốt "chủ dự án xuất được hồ sơ". Lúc xây mới nảy ra: người đã rời dự án có được xuất không? Chưa ai hỏi bạn điều này.
+
+Khuyến nghị: hỏi bạn, vì lý do bạn vừa nêu chỉ đúng với phần đã qua BA. Những gì BA đã chốt thì AI tự làm tới cùng.
+
+Options:
+
+- Hỏi, việc khác vẫn chạy (Recommended): AI làm một lượt BA ngắn cho điểm mới; chỉ phần dính tới nó chờ bạn. Lợi: mọi quyết định về ý nghĩa đều đã qua bạn. Hại: phần đó dừng khi bạn vắng; phải thêm điều kiện này vào văn bản đã duyệt.
+- Tự quyết, báo lại: AI chọn theo khuyến nghị của chính nó, ghi rõ "chưa hỏi Stephen", bạn xem và đổi sau. Lợi: không việc nào dừng. Hại: quyết định có thể sai ý bạn và đã được xây; đổi lại tốn công hơn.
+- Nhỏ tự quyết, lớn hỏi: AI tự quyết khi dễ đổi lại và không đụng quyền, tiền hay lời hứa với khách; còn lại thì hỏi. Lợi: bạn ít bị hỏi hơn. Hại: AI là bên phân loại nhỏ hay lớn, và có thể phân loại sai.
+
+
+Answer: Hỏi, việc khác vẫn chạy (Recommended)
