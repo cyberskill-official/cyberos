@@ -54,13 +54,24 @@ select state_gaps_patch('inference_job_view(uuid, uuid)', $a$  select count(*), 
 
 -- L-6: "newest" is read from a time, and the writer waits for a lock first. now() is the start of the transaction, so a writer that waited
 -- wrote an older time than the writer before it. clock_timestamp() is read at the insert, after the lock. installation_decisions has it
--- since DB1-5. profile_enablements is the same class: profile_catalog_view reads its newest row. proofs.created_at keeps now(). The newest
--- proof is read by proofs.seq, and counted_proof compares created_at with the times of the evidence reviewers, which come from now() too.
+-- since DB1-5. profile_enablements is the same class: profile_catalog_view reads its newest row. proofs.created_at keeps now(): the
+-- times of the approvers and of the evidence reviewers come from now() too, and counted_proof compares it with them. The newest proof is
+-- read by proofs.seq. The time of the record of a proof is in a column of its own, below.
 alter table provider_key_events alter column at set default clock_timestamp();
 alter table decisions alter column decided_at set default clock_timestamp();
 alter table profile_enablements alter column decided_at set default clock_timestamp();
 -- a request that a verdict closes takes the time of the record of the verdict (0257), so it reads that time
 select state_gaps_patch('approval_requests_close_by_decision()', 'closed_at = now()', 'closed_at = new.decided_at');
+-- a decided version counts only a proof that was recorded by the time of its decision (0220). record_proof waits for the coverage lock that
+-- gate2_accept holds. So a proof whose transaction starts before the decision can be recorded after it, and created_at does not show that.
+-- An old proof takes created_at, so an old decision counts the same proofs as before. The triggers are off only for that one update.
+alter table proofs add column recorded_at timestamptz;
+alter table proofs disable trigger user;
+update proofs set recorded_at = created_at;
+alter table proofs enable trigger user;
+alter table proofs alter column recorded_at set default clock_timestamp(), alter column recorded_at set not null;
+select state_gaps_patch('counted_proof(uuid, uuid)', 'pf.created_at <= v_decided', 'pf.recorded_at <= v_decided', 2);
+select state_gaps_patch('counted_proof(uuid, uuid)', 'x.created_at <= v_decided', 'x.recorded_at <= v_decided');
 -- the time that the answer gives is the time of the event
 select state_gaps_patch('save_provider_key(uuid, uuid, text, text, text, integer, uuid, uuid, text)', $a$ -- a replacement: the old row goes in the same transaction (ADR-010 point 1)
 $a$, $a$ -- a replacement: the old row goes in the same transaction (ADR-010 point 1)

@@ -2035,6 +2035,7 @@ CREATE TABLE public.proofs (
   assessed_by uuid NOT NULL,
   created_at timestamp with time zone DEFAULT now() NOT NULL,
   seq bigint DEFAULT nextval('proofs_seq_seq'::regclass) NOT NULL,
+  recorded_at timestamp with time zone DEFAULT clock_timestamp() NOT NULL,
   CONSTRAINT proofs_verdict_check CHECK ((verdict = ANY (ARRAY['pass'::text, 'fail'::text]))),
   CONSTRAINT proofs_assessed_by_fkey FOREIGN KEY (assessed_by) REFERENCES users(id),
   CONSTRAINT proofs_project_id_fkey FOREIGN KEY (project_id) REFERENCES projects(id),
@@ -5240,13 +5241,13 @@ begin
   if v_case = 'one' then              -- the approver's of its time (the run's creator included)
     select pf.id into v_id from proofs pf
      where pf.run_manifest_id = p_run and pf.project_id = s.project_id and pf.assessed_by = approver_at(pf.project_id, pf.created_at)
-       and (v_decided is null or pf.created_at <= v_decided)
+       and (v_decided is null or pf.recorded_at <= v_decided)
      order by pf.seq desc limit 1;
     return v_id;
   elsif v_case = 'two' then           -- the evidence reviewer's of its time, not the current approver while the version is undecided
     select pf.id, pf.assessed_by into v_id, v_by from proofs pf
      where pf.run_manifest_id = p_run and pf.project_id = s.project_id and pf.assessed_by = evidence_reviewer_at(pf.project_id, pf.created_at)
-       and (v_decided is null or pf.created_at <= v_decided)
+       and (v_decided is null or pf.recorded_at <= v_decided)
      order by pf.seq desc limit 1;
     if v_id is not null and not exists (select 1 from decisions d where d.submission_id = s.id and d.gate = 2)
        and is_current_approver(s.project_id, v_by) then return null; end if;
@@ -5254,7 +5255,7 @@ begin
   end if;
   -- full separation (0131, H-1 option A): generated_scope_proof's choice, the newest proof today's checks and the creator check accept
   select x.id into v_id from proofs x where x.run_manifest_id = p_run and generation_proof_assessor_ok(x.id, p_submission)
-    and (v_decided is null or x.created_at <= v_decided) order by x.seq desc limit 1;
+    and (v_decided is null or x.recorded_at <= v_decided) order by x.seq desc limit 1;
   return v_id;
 end $function$;
 GRANT EXECUTE ON FUNCTION public.counted_proof(p_run uuid, p_submission uuid) TO service_role;
