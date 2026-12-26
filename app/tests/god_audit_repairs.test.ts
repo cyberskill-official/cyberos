@@ -187,7 +187,7 @@ describe("L-5: one function gives the expiry of a pairing code (0269 has the fun
 describe("L-6: the tool text of the cancellation says who cancels what", () => {
   it("names a proposed act, its holder, its approver, and the two cases of the organization owner", () => {
     const t = MODULES.flatMap((m) => m.tools ?? []).find((x) => x.name === "god_act_cancel")!.summary;
-    expect(t).toBe("Cancels a proposed GOD act, for its holder or its approver, and for the organization owner only when its direction token is not valid or the holding of its holder changed.");
+    expect(t).toBe("Cancels a proposed GOD act: its holder, its approver, or the organization owner when its token or its holding is no longer valid.");
   });
 });
 

@@ -2,7 +2,8 @@
 // REQ-INB-02, REQ-INB-04; ADR-019 point 3; T-AGT01-02). It writes one append-only decline record and sets the request declined.
 // For a gate, acceptance or GOD act request it writes no verdict: the gate's own records stay as they are.
 // - 200 {status: declined, grant_id, request}. 200 {status: unchanged, request} for a request that is not pending, and for a
-//   stale request, which gets the stale mark.
+//   stale request, which gets the stale mark. A request in the state `agent:request_not_approvable_now` is the exception: it is
+//   declined as a pending one.
 // - This is an approval. The reader refuses any bearer 403 `channel:approval_needs_session` before this runs (REQ-CH-06).
 // - 404 for a person who is not a party to the request. 403 `agent:not_request_granter` for a party who is not that person, an
 //   agent account always.
