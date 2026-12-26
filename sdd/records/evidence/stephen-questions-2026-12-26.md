@@ -1,6 +1,6 @@
-# Messages and answers of Stephen of 2026-12-26 (evidence for DEC-597 to DEC-637)
+# Messages and answers of Stephen of 2026-12-26 (evidence for DEC-597 to DEC-639)
 
-This file gives Stephen's words exactly as he typed them in the chat of the coordinator session, and the text that he answered, and the questions of thirteen AskUserQuestion calls with their options and his answers. Text is verbatim; nothing is translated or shortened.
+This file gives Stephen's words exactly as he typed them in the chat of the coordinator session, and the text that he answered, and the questions of fifteen AskUserQuestion calls with their options and his answers. Text is verbatim; nothing is translated or shortened.
 
 ## Chat message, typed 00:30:22 +07 (17:30:22 UTC on 2026-12-25): DEC-597
 
@@ -515,3 +515,40 @@ Options:
 
 
 Answer: Có bản ghi đủ câu (Recommended)
+
+## AskUserQuestion toolu_01XFaKiHXM4Zhcvb1VCH8n4q: shown 00:12:16, answered 00:14:40 +07 on 2026-12-27 (17:12:16 and 17:14:40 UTC on 2026-12-26)
+
+### Question (Câu 5): DEC-638
+
+Câu 5. Trước khi AI giữ GOD ra Gate 1, review có phải so văn bản với từng câu trả lời BA của bạn không?
+Hiện nay: Gate 1 là lời duyệt điều sẽ xây. AI giữ GOD (quyền cao nhất, gạt mọi quy tắc) ra Gate 1 thay bạn khi một review độc lập báo 0 lỗi. Chưa quy tắc nào bắt review so với câu trả lời BA.
+Ví dụ: ở Gate 1 ngày 26/12, câu hỏi gửi bạn đọc được là việc GOD cũng chỉ làm trong trình duyệt; văn bản được duyệt nói việc GOD gạt quy tắc đó.
+Ở Câu 2 (tự viết), "Cấp đủ như đã duyệt [...]" ủng hộ lựa chọn thứ hai; lý do bạn nêu, "[...] đã phải qua quá trình BA [...]", ủng hộ lựa chọn đầu (cách đọc của chúng tôi).
+Khuyến nghị: lựa chọn đầu, vì BA là lý do bạn cho AI tự làm (đề xuất của chúng tôi).
+
+Options:
+
+- Có, so từng điểm (Recommended): Bài review ghi mỗi điểm của văn bản đến từ câu trả lời nào của bạn. Điểm không có câu trả lời, hoặc nói khác, được nêu ra và hỏi bạn trước Gate 1, như bạn chọn ở Câu 3. Lợi: văn bản lệch ý bạn bị thấy trước khi thành luật. Hại: mỗi bài review dài và tốn hơn; cần bản ghi BA; phải sửa văn bản đã duyệt.
+- Không, như đã duyệt: Bài review chỉ tìm lỗi; báo 0 lỗi là AI giữ GOD ra được Gate 1. Lợi: nhanh; không đổi gì trong văn bản đã duyệt. Hại: một văn bản nói khác câu trả lời của bạn vẫn qua được với 0 lỗi, và bạn chỉ thấy khi đọc lại sau.
+
+
+Answer: Có, so từng điểm (Recommended)
+
+## AskUserQuestion toolu_011DGt1HGbHgHDCjYWvcEugm: shown 00:15:02, answered 00:32:58 +07 on 2026-12-27 (17:15:02 and 17:32:58 UTC on 2026-12-26)
+
+### Question (Câu 6): DEC-639
+
+Câu 6. Các điểm dừng bạn chọn 28/11 có còn áp dụng cho AI giữ GOD không?
+Hiện nay: agent dừng, hỏi bạn ở bảy điểm: phán quyết Gate; đẩy cơ sở dữ liệu; chi tiền; phát hành; đổi văn bản đã duyệt hoặc hiến chương; lựa chọn chưa định; việc đã bị từ chối. Hướng dẫn cho agent nói chúng vẫn áp dụng cho AI giữ GOD (quyền cao nhất) tới khi có quyết định khác.
+Ví dụ: gói việc xong, review báo 0 lỗi. Theo bản đã duyệt AI ra phán quyết; theo điểm dừng AI hỏi bạn.
+Lựa chọn 28/11 ủng hộ lựa chọn thứ hai; lời ở Câu 2 (tự viết) "[...] hoàn toàn có thể tự làm việc" ủng hộ lựa chọn đầu hoặc thứ ba (cách đọc của chúng tôi).
+Khuyến nghị: lựa chọn đầu, vì nó bỏ đúng hai điểm BA đã che (đề xuất của chúng tôi).
+
+Options:
+
+- Bỏ hai điểm BA đã che (Recommended): Khi việc có bản ghi BA đủ câu: bỏ hai điểm (phán quyết Gate; đổi văn bản đã duyệt), đổi một: chi tiền chỉ dừng khi vượt 200 USD một tháng (chọn 12/12). Bốn điểm kia giữ, kể cả lựa chọn chưa định (Câu 3); ban hành hiến chương vẫn là của bạn. Lợi: đúng lý do bạn nêu ở Câu 2. Hại: việc chưa có bản ghi vẫn dừng ở hai điểm này; bạn đọc phán quyết sau.
+- Giữ cả bảy: AI giữ GOD vẫn dừng và hỏi bạn ở cả bảy điểm. Lợi: không đổi gì; mỗi phán quyết vẫn qua bạn. Hại: quyền ra phán quyết bạn cho ở Câu 2 chỉ còn trên giấy; việc chờ bạn ở mỗi Gate; theo cách đọc của chúng tôi, trái lời bạn ở Câu 2.
+- Bỏ cả bảy, còn sáu việc: Với AI giữ GOD chỉ còn sáu việc hỏi trước của bản đã duyệt (nêu ở phần sự việc). Lợi: một danh sách; ít câu hỏi nhất. Hại: mất điểm "việc đã bị từ chối", nên AI làm lại được việc mà bạn hoặc một công cụ đã từ chối; lựa chọn chưa định không còn là điểm dừng, trái lựa chọn của bạn ở Câu 3.
+
+
+Answer: Bỏ hai điểm BA đã che (Recommended)

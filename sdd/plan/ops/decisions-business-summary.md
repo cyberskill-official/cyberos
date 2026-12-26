@@ -1,10 +1,10 @@
-# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-637)
+# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-639)
 
 Tài liệu này viết lại các quyết định của dự án bằng ngôn ngữ kinh doanh, để bạn đọc và kiểm tra lại. Bản gốc có hiệu lực là sdd/records/decisions.md. Nếu hai bản khác nhau, bản gốc đúng. Bản này viết theo bản gốc ở commit ee23b8011, với DEC-512 đến DEC-525 thêm sau. Các DEC của các nhánh khác sẽ có số mới và có mục khi các nhánh đó được gộp. Mỗi DEC mới có một mục ở đây (DEC-515). Tài liệu này viết cho Stephen; "bạn" trong tài liệu là Stephen.
 
 Cách đọc: "Quy tắc" thay đổi cách người, agent hoặc sản phẩm hoạt động. "Bảo mật" là một quy tắc thay đổi rủi ro về bí mật, quyền hoặc tài khoản. "Ghi nhận" là kết quả review, phán quyết hoặc sự kiện, không có quy tắc mới. "Kỹ thuật nội bộ" không có ảnh hưởng mà người dùng thấy được. Bạn có thể bỏ qua hai loại sau.
 
-Số lượng: 407 quy tắc, 11 bảo mật, 175 ghi nhận, 44 kỹ thuật nội bộ. 284 mục còn hiệu lực, 226 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
+Số lượng: 409 quy tắc, 11 bảo mật, 175 ghi nhận, 44 kỹ thuật nội bộ. 286 mục còn hiệu lực, 226 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
 
 ## Nên xem lại trước (102 mục)
 
@@ -4638,4 +4638,22 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 - Đã quyết: Ngày 27/12 lúc 00:11, bạn chọn "Có bản ghi đủ câu" (phương án được đề xuất). BA của một việc xong khi hồ sơ có tệp ghi từng câu hỏi như bạn đã thấy, câu trả lời bằng lời bạn, và dòng "không còn câu mở". AI giữ GOD chỉ tự làm trong phần tệp đó nói tới. Điều này hẹp hơn "cấp đủ như đã duyệt" ở Câu 2; văn bản GOD đã duyệt đổi trong một bản sửa đổi sau, có Gate 1.
 - Rủi ro: thêm việc ghi; việc chưa có tệp thì chờ bạn.
 - Nếu muốn đổi: Bạn nói "đủ" là xong. Lợi: bạn tự đóng từng buổi. Hại: thêm một bước của bạn ở mỗi việc.
+- Nên xem lại: không
+
+### DEC-638 - Trước Gate 1 của AI giữ GOD, review so văn bản với từng câu trả lời BA
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: AI giữ GOD ra Gate 1 thay bạn khi review độc lập báo 0 lỗi; chưa quy tắc nào bắt review so văn bản với câu trả lời BA của bạn.
+- Đã quyết: Ngày 27/12 lúc 00:14, bạn chọn "Có, so từng điểm" (phương án được đề xuất). Bài review ghi mỗi điểm của văn bản đến từ câu trả lời nào của bạn; điểm không có câu trả lời, hoặc nói khác, được hỏi bạn trước Gate 1. Chỉ áp cho Gate 1. Văn bản đã duyệt đổi trong bản sửa đổi sau; chưa áp trước dòng cấp quyền.
+- Rủi ro: mỗi bài review dài và tốn hơn; cần bản ghi BA.
+- Nếu muốn đổi: Không, như đã duyệt. Lợi: nhanh. Hại: văn bản lệch ý bạn vẫn qua được với 0 lỗi.
+- Nên xem lại: không
+
+### DEC-639 - Với AI giữ GOD, bỏ hai điểm dừng mà bản ghi BA đã che
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Bảy điểm dừng bạn chọn ngày 28/11 vẫn áp cho AI giữ GOD; bản đã duyệt lại cho AI ra phán quyết.
+- Đã quyết: Ngày 27/12 lúc 00:32, bạn chọn "Bỏ hai điểm BA đã che" (phương án được đề xuất). Khi việc có bản ghi BA đủ câu: bỏ phán quyết Gate và đổi văn bản đã duyệt; chi tiền chỉ dừng khi vượt 200 USD một tháng. Bốn điểm kia giữ (đẩy cơ sở dữ liệu, phát hành, lựa chọn chưa định, việc đã bị từ chối); ban hành hiến chương vẫn là của bạn. Việc chưa có bản ghi vẫn dừng ở cả bảy. Văn bản đổi trong bản sửa đổi sau; chưa áp trước dòng cấp quyền.
+- Rủi ro: bạn đọc phán quyết sau khi AI đã ra.
+- Nếu muốn đổi: Giữ cả bảy. Lợi: mỗi phán quyết vẫn qua bạn. Hại: quyền bạn cho ở Câu 2 chỉ còn trên giấy.
 - Nên xem lại: không
