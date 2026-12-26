@@ -57,7 +57,8 @@ export const REQUEST_STATES = ["pending", "granted", "declined", "withdrawn", "s
 export type RequestState = (typeof REQUEST_STATES)[number];
 /** Why a request is stale (request_json's stale_code; request_stale_code in the database, tested equal). The gate of the request refuses
  *  the subject with the first two codes (god.ts GOD_SDD_CODES): a newer approved revision, or a later version of the delivery. The
- *  third code is each other reason: the subject changed, or its raiser can no longer raise it (AGENT_CODES). */
+ *  third code is each other reason: the subject changed, its raiser can no longer raise it (AGENT_CODES), or nobody can approve its GOD
+ *  act now (request_act_blocked). The last reason is not stored: the request is pending again when it ends. */
 export const STALE_CODES = ["sdd:revision_superseded", "sdd:version_superseded", "agent:request_stale"] as const;
 export type StaleCode = (typeof STALE_CODES)[number];
 export const REQUEST_OPEN_STATES = ["pending"] as const satisfies readonly RequestState[];

@@ -31,7 +31,7 @@ export const REQUEST_STATE_WORDS = {
 export const STALE_CODE_WORDS = {
   "sdd:revision_superseded": "A newer approved revision exists, so the gate refuses this subject.",
   "sdd:version_superseded": "A later version of this delivery exists, so the gate refuses this version.",
-  "agent:request_stale": "The subject changed after the request was raised, or its raiser can no longer raise it.",
+  "agent:request_stale": "The subject changed after the request was raised, its raiser can no longer raise it, or nobody can approve its override act now.",
 } as const satisfies Record<StaleCode, string>;
 
 export const kindWords = (k: string) => (REQUEST_KIND_WORDS as Record<string, string>)[k] ?? k;
