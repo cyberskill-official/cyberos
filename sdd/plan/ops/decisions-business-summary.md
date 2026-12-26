@@ -111,7 +111,7 @@ Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, n
 - DEC-535 - Thay đổi bảo mật: runner được sửa CI của cyberos ngay bây giờ
 - DEC-537 - Gate 2 của runner không cần chạy thử trên staging và chỉ cần đóng lỗi nhỏ của runner
 - DEC-577 - Cảnh báo tổ chức đặt đầy đủ trong cyberos
-- DEC-628 - Soát toàn bộ văn bản trước khi viết lại theo ASD-STE100, và mọi lựa chọn về ý nghĩa do bạn quyết
+- DEC-628 - Soát toàn bộ văn bản khi viết lại theo ASD-STE100, và mọi lựa chọn về ý nghĩa do bạn quyết
 
 ## Tất cả quyết định, theo thứ tự
 
@@ -4550,7 +4550,7 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 - Nếu muốn đổi: Người review cũ vào một bảng riêng. Lợi: không có dòng người mới trong bảng người. Hại: việc xây lớn hơn.
 - Nên xem lại: không
 
-### DEC-628 - Soát toàn bộ văn bản trước khi viết lại theo ASD-STE100, và mọi lựa chọn về ý nghĩa do bạn quyết
+### DEC-628 - Soát toàn bộ văn bản khi viết lại theo ASD-STE100, và mọi lựa chọn về ý nghĩa do bạn quyết
 - Loại: Quy tắc
 - Trạng thái: Còn hiệu lực
 - Chuyện gì: Khi viết lại theo ASD-STE100, agent (model fable, mức cao) soát toàn bộ tài liệu, quy luật, hiến chương, quy tắc và quyết định, để tìm chỗ phi logic và chỗ có thể gộp. Mỗi phát hiện thành một câu hỏi cho bạn, có ngữ cảnh, các lựa chọn với lợi và hại, và khuyến nghị kèm lý do.
