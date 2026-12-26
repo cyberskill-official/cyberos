@@ -4525,7 +4525,7 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 ### DEC-625 - Chấp nhận hiến chương v0.22
 - Loại: Ghi nhận
 - Trạng thái: Đã xong (việc một lần)
-- Chuyện gì: Hiến chương v0.22 sửa một câu của C-32 và thêm một câu: hồ sơ của CyberOS vào ứng dụng trước Gate đầu tiên được review ở đó, và mỗi phán quyết một người được nạp mang nhãn, không phải quyền GOD.
+- Chuyện gì: Hiến chương v0.22 sửa một câu của C-32 và thêm một câu: hồ sơ của CyberOS vào ứng dụng trước Gate đầu tiên được review ở đó, và mỗi phán quyết một người được nạp mang nhãn; việc nạp không ghi ngoại lệ GOD (override) nào.
 - Đã quyết: Ngày 26/12 lúc 13:56, bạn chấp nhận hiến chương v0.22 cùng Gate 1 của v0.49. Có hiệu lực khi PR mang quyết định này được ghép.
 - Rủi ro: không có rủi ro mới ngoài DEC-624.
 - Nếu muốn đổi: Một hiến chương mới. Lợi: đổi đúng câu bạn muốn. Hại: thêm một lần chấp nhận.
@@ -4535,7 +4535,7 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 - Loại: Ghi nhận
 - Trạng thái: Đã xong (việc một lần)
 - Chuyện gì: Baseline v0.15 thêm năm câu vào v0.14, không bỏ câu nào: riêng bản cài CyberOS nạp hồ sơ cũ của chính nó một lần, khách hàng vẫn bắt đầu trống, và AC-19 cho phép một phán quyết cũ thiếu một phần được nạp như đã duyệt, có dấu ghi phần thiếu.
-- Đã quyết: Ngày 26/12 lúc 13:56, bạn chấp nhận baseline v0.15 (SHA-256 4d17a6ba...). Đây không phải Gate 1. Tag baseline-v0.15-accepted do bạn tạo sau khi PR được ghép.
+- Đã quyết: Ngày 26/12 lúc 13:56, bạn chấp nhận baseline v0.15 trong gói 244e7c4e9 (SHA-256 4d17a6ba..., câu hỏi không ghi số này; một câu hỏi ngắn ghi đủ số này sẽ hỏi bạn trước khi PR C được ghép). Đây không phải Gate 1. Tag baseline-v0.15-accepted do bạn tạo sau khi PR được ghép.
 - Rủi ro: các file ở lại kho mã đọc được khi kho còn công khai; một phán quyết có dấu không đủ theo quy tắc hôm nay.
 - Nếu muốn đổi: Một baseline mới. Lợi: đổi đúng câu bạn muốn. Hại: thêm một lần chấp nhận, và việc nạp chờ.
 - Nên xem lại: không
