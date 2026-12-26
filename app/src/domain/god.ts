@@ -454,7 +454,7 @@ export type GodSettableCode = keyof typeof GOD_SETTABLE_CODES;
  *  (REQ-INB-03; T-AGT01-02): grant_request is no declared operation. agent:runner_owner_act is not a status form: four declared
  *  operations raise it, and no GOD act sets it aside, so an act that runs one of them for an agent account that has a runner fails
  *  with it (D-083, ADR-019 point 4; T-GOD03-10). Each has its sentence for the answer. god_never_set_aside()
- *  declares these and GOD_NEVER_SET_ASIDE once in the database (tests/god_declaration.test.ts). */
+ *  declares these, GOD_NEVER_SET_ASIDE and ATTESTATION_NEVER_SET_ASIDE once in the database (tests/god_declaration.test.ts). */
 export const GOD_STATUS_NEVER_CODES = {
   "core:handover_used": "This sign-in handover was already used.",
   "core:handover_expired": "This sign-in handover expired.",
@@ -472,6 +472,13 @@ export const GOD_STATUS_NEVER_CODES = {
   "agent:runner_owner_act": AGENT_CODES.runner_owner_act,
 } as const;
 export type GodStatusNeverCode = keyof typeof GOD_STATUS_NEVER_CODES;
+
+/** The 30-day limit of a workstation confirmation (DEC-083) is a term of the product, not a rule that a GOD act sets aside (revision
+ *  v0.48; constitution v0.21, C-32). record_attestation raises it in the error form. god_never_set_aside() lists it, and its sentence is
+ *  here because god_rule_texts() has only the rule codes (migration 0274). */
+export const ATTESTATION_NEVER_SET_ASIDE = {
+  "sdd:attestation_too_long": "This is refused because a workstation confirmation is valid for at most 30 days. Give an earlier expiry.",
+} as const;
 /** The causes of god:not_owner that status-form refusals answer as `cause` (who is or becomes S; DEC-403; T-GOD02-04c). Each has
  *  its sentence and who clears it. They are also in GOD_CODES.not_owner.also. first_owner's `closed` is the first-owner step's
  *  cause, declared there. Under revision v0.29 (DEC-427, DEC-507; T-GOD03-01) a GOD act that names god:not_owner sets aside each
@@ -621,7 +628,6 @@ export const GOD_SDD_CODES = {
   object_tombstoned: "This is refused because the stored file was tombstoned in this project. Upload a new file.",
   device_revoked: "This is refused because the workstation was revoked. Pair it again.",
   statement_not_affirmed: "This is refused because a workstation confirmation affirms each of its statements. Affirm every statement.",
-  attestation_too_long: "This is refused because a workstation confirmation is valid for at most 30 days. Give an earlier expiry.",
   assurance_below_required: "This is refused because the result's assurance is below what this job needs. Run the job on a workstation that meets it.",
   attestation_lapsed: "This is refused because the workstation's confirmation lapsed. Confirm the workstation again.",
   adapter_not_enabled: "This is refused because this toolkit export is not enabled for the project. Ask the approver to enable it.",
@@ -779,13 +785,15 @@ export function godRuleCodes(): Readonly<Record<string, RuleText>> {
   return ruleCodes;
 }
 export const isGodRuleCode = (c: unknown): c is string => typeof c === "string" && Object.hasOwn(godRuleCodes(), c);
-/** The sentence of a qualified code the declarations hold: a rule code, a not-a-rule code or a status-form code on the never list
+/** The sentence of a qualified code the declarations hold: a rule code, a not-a-rule code, a status-form code on the never list
+ *  or the limit of a workstation confirmation
  *  (errors.ts, the routes). null for any other text, so an undeclared code sets no reason (T-GOD02-04c; audit C-3). */
 export function declaredCodeSentence(c: unknown): string | null {
   if (typeof c !== "string") return null;
   if (isGodRuleCode(c)) return godRuleCodes()[c].sentence;
   if (Object.hasOwn(GOD_NOT_A_RULE_CODES, c)) return GOD_NOT_A_RULE_CODES[c as GodNotARuleCode];
   if (Object.hasOwn(GOD_STATUS_NEVER_CODES, c)) return GOD_STATUS_NEVER_CODES[c as GodStatusNeverCode];
+  if (Object.hasOwn(ATTESTATION_NEVER_SET_ASIDE, c)) return ATTESTATION_NEVER_SET_ASIDE[c as keyof typeof ATTESTATION_NEVER_SET_ASIDE];
   return null;
 }
 /** The answer to a status-form refusal (`{status: "refused", reason, cause?}`), as the raised form is answered (_lib.ts,

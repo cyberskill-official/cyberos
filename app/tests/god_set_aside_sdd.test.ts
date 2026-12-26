@@ -8,7 +8,7 @@ import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { open, seed, withRollback, U, type Db } from "./db";
-import { GOD_CORE_CODES, GOD_NEVER_SET_ASIDE, GOD_NOT_A_RULE_CODES, GOD_NOT_OWNER_CAUSES, GOD_OPERATIONS, GOD_SDD_CODES,
+import { ATTESTATION_NEVER_SET_ASIDE, GOD_CORE_CODES, GOD_NEVER_SET_ASIDE, GOD_NOT_A_RULE_CODES, GOD_NOT_OWNER_CAUSES, GOD_OPERATIONS, GOD_SDD_CODES,
   GOD_STATUS_NEVER_CODES, GOD_CODES, GOD_SEND_READS_AGAIN, GOD_UNDO_RECORDED, GOD_UNDO_SEND_REFUSES, declaredCodeSentence, godRuleCodes, statusRefusalAnswer } from "@/domain/god";
 import { INFERENCE_ANSWERS, INFERENCE_REFUSAL_CODES, inferenceHttpStatus } from "@/domain/inference";
 import { APPROVAL_FUNCTIONS } from "@/domain/channels";
@@ -56,7 +56,8 @@ async function refusedAlwaysStatus(code: string, kind: string, id: string, call:
   await run(async () => { expect(await call()).toMatchObject(refused); }, [["C-26"], kind, id]);
 }
 // every rule code a GOD act names and every code never set aside: an act naming them all sets aside every settable rule
-const every = () => [...Object.keys(godRuleCodes()), ...GOD_NEVER_SET_ASIDE, ...Object.keys(GOD_STATUS_NEVER_CODES), ...ENTITLEMENT_NEVER_SET_ASIDE];
+const NEVER_CODES = [...Object.keys(GOD_STATUS_NEVER_CODES), ...Object.keys(ATTESTATION_NEVER_SET_ASIDE), ...ENTITLEMENT_NEVER_SET_ASIDE];
+const every = () => [...Object.keys(godRuleCodes()), ...GOD_NEVER_SET_ASIDE, ...NEVER_CODES];
 const status = async (sql: string, params: unknown[]) => (await one<{ r: Record<string, unknown> }>(sql, params)).r;
 const device = async (user: string) => (await one<{ id: string }>(
   `insert into devices (user_id, name, token_hash) values ($1, 'fixture', $2) returning id`, [user, randomUUID().replace(/-/g, "").padEnd(64, "0")])).id;
@@ -92,9 +93,9 @@ describe("the declarations: SDD's codes, the status-form codes and the never lis
       for (const c of Object.keys(GOD_NOT_A_RULE_CODES)) expect((await one<{ y: boolean }>(`select god_set_aside($1, 'users', $2::text) as y`, [c, U.demo])).y, c).toBe(false);
     }, [every().concat(Object.keys(GOD_NOT_A_RULE_CODES)), "users", U.demo]);
   });
-  it("the never list is declared once: god_never_set_aside() holds the god: codes, the status-form codes and the entitlement's (T-ENT01-01); god_set_aside answers no for each", async () => {
+  it("the never list is declared once: god_never_set_aside() holds the god: codes, the status-form codes, the limit of a workstation confirmation (0274) and the entitlement's (T-ENT01-01); god_set_aside answers no for each", async () => {
     const rows = (await q<{ code: string }>(`select code from god_never_set_aside()`)).map((r) => r.code);
-    expect(rows.sort()).toEqual([...GOD_NEVER_SET_ASIDE, ...Object.keys(GOD_STATUS_NEVER_CODES), ...ENTITLEMENT_NEVER_SET_ASIDE].sort());
+    expect(rows.sort()).toEqual([...GOD_NEVER_SET_ASIDE, ...NEVER_CODES].sort());
     await run(async () => {
       for (const c of rows) expect((await one<{ y: boolean }>(`select god_set_aside($1, 'users', $2::text) as y`, [c, U.demo])).y, c).toBe(false);
       expect((await one<{ y: boolean }>(`select god_set_aside('sdd:not_approver', 'users', $1::text) as y`, [U.demo])).y).toBe(true);

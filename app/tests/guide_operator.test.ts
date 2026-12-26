@@ -13,7 +13,7 @@ import { FIELDS } from "../installer/config.mjs";
 import { RELEASE_VARIABLE } from "../installer/deploy.mjs";
 import { NODE_MAJOR_MIN, TOOLS } from "../installer/preflight.mjs";
 import { configuredKeks } from "@/domain/keys";
-import { GOD_NEVER_SET_ASIDE } from "@/domain/god";
+import { ATTESTATION_NEVER_SET_ASIDE, GOD_NEVER_SET_ASIDE } from "@/domain/god";
 import { RETAIN_DAILY, RETAIN_HALF_HOURLY } from "@/domain/export";
 
 const APP = join(__dirname, "..");
@@ -567,7 +567,8 @@ describe("the lock-out recovery, the restore after an override act, and develope
     for (const s of ["it loses each change that people made after the export", "The restored database does not hold the entries that came after the export", "can hold the override right again", "a credential that somebody revoked after the export is valid again"]) expect(s16, s).toContain(s);
   });
   it("developer mode: what stays outside an override act, and each risk with its way back", () => {
-    for (const s of ["An override act cannot change or delete an entry of the override record.", "No act skips the statement of the risks and its approval.", "it does not cancel a pending owner recovery", "it does not send an improvement note", "An act with a secret value in its inputs is refused."]) expect(dev, s).toContain(s);
+    for (const s of ["An override act cannot change or delete an entry of the override record.", "No act skips the statement of the risks and its approval.", "it does not cancel a pending owner recovery", "it does not send an improvement note", "it does not make a workstation confirmation valid for more than 30 days", "An act with a secret value in its inputs is refused."]) expect(dev, s).toContain(s);
+    expect(ATTESTATION_NEVER_SET_ASIDE).toHaveProperty(["sdd:attestation_too_long"]);
     for (const c of ["god:god_record_append_only", "god:statement_not_approved", "god:recovery_cancel_not_owner", "god:secret_in_input"]) expect(GOD_NEVER_SET_ASIDE).toContain(c);
     for (const s of ["**You can be locked out.**", "**A part of the audit trail can go.**", "**Records can break.**", "**A restore loses data.**", "**An agent can act when nobody is present.**", "**A holder can act for you.**"]) expect(dev, s).toContain(s);
     // the kinds of row that are the audit trail outside the override record

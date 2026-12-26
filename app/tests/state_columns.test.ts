@@ -1,4 +1,4 @@
-// State audit L-7 and L-9 (migration 0269; DEC-248 clause 3): a state and the columns that belong to it agree, and the database refuses
+// State audit L-7, L-8 and L-9 (migrations 0269 and 0274; DEC-248 clause 3): a state and the columns that belong to it agree, and the database refuses
 // each row where they do not. Each constraint is read from the migrated database and put on an empty copy of its table, so a case names
 // only the columns that the constraint reads.
 import { describe, it, expect, beforeAll } from "vitest";
@@ -29,9 +29,13 @@ const CASES: Array<{ table: string; name: string; good: Row[]; bad: Row[] }> = [
     bad: [{ state: "done" }, { state: "stopped" }, { state: "working", closed_by: ID }] },
   { table: "device_attestations", name: "device_attestations_revoked", good: [{ revoked_at: null }, { revoked_at: NOW, revoked_by: ID }], bad: [{ revoked_at: NOW }, { revoked_by: ID }] },
   { table: "devices", name: "devices_revoked", good: [{ revoked_at: null }, { revoked_at: NOW, revoked_by: ID }, { revoked_at: NOW }], bad: [{ revoked_by: ID }] },
+  { table: "pairing_authorizations", name: "pairing_authorizations_ended", good: [{ used_at: null }, { used_at: NOW }, { used_at: NOW, end_cause: "refused" }], bad: [{ end_cause: "refused" }] },   // 0274: an old end has no cause
+  { table: "pairing_authorizations", name: "pairing_authorizations_redeemed", good: [{ credential_id: null }, { end_cause: "redeemed", credential_id: ID }, { end_cause: "refused" }],
+    bad: [{ end_cause: "redeemed" }, { credential_id: ID }, { end_cause: "refused", credential_id: ID }] },
+  { table: "pairing_codes", name: "pairing_codes_ended", good: [{ used_at: null }, { used_at: NOW }, { used_at: NOW, end_cause: "redeemed" }], bad: [{ end_cause: "redeemed" }] },
 ];
 
-describe("a state and its columns agree in the database (state audit L-7, L-9)", () => {
+describe("a state and its columns agree in the database (state audit L-7, L-8, L-9)", () => {
   it.each(CASES)("$name", async ({ table, name, good, bad }) => {
     const c = (await db.query<{ d: string; v: boolean }>(`select pg_get_constraintdef(oid) as d, convalidated as v from pg_constraint where conrelid = $1::regclass and conname = $2`, [table, name])).rows;
     expect(c).toHaveLength(1);
