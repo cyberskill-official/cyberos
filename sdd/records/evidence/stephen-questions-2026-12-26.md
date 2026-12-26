@@ -1,6 +1,6 @@
-# Messages and answers of Stephen of 2026-12-26 (evidence for DEC-597 to DEC-671)
+# Messages and answers of Stephen of 2026-12-26 (evidence for DEC-597 to DEC-679)
 
-This file gives Stephen's words exactly as he typed them in the chat of the coordinator session, and the text that he answered, and the questions of forty-seven AskUserQuestion calls with their options and his answers. Text is verbatim; nothing is translated or shortened.
+This file gives Stephen's words exactly as he typed them in the chat of the coordinator session, and the text that he answered, and the questions of fifty-six AskUserQuestion calls with their options and his answers. Text is verbatim; nothing is translated or shortened.
 
 ## Chat message, typed 00:30:22 +07 (17:30:22 UTC on 2026-12-25): DEC-597
 
@@ -1171,3 +1171,173 @@ Options:
 
 
 Answer: Tôi đã đổi ý định, bản đầu (2026.12.1) là SDD hoàn thiện, tôi muốn gấp rút hoàn thiện trong vòng 1-2 ngày nữa, sau đó module CHAT và EVOLVE được xây song song tiếp
+
+## AskUserQuestion toolu_01Tq74fEaLrfmcqC9tGuTXmG: shown 02:25:25, answered 02:33:12 +07 on 2026-12-27 (19:25:25 and 19:33:12 UTC on 2026-12-26)
+
+### Question (Câu 22b): DEC-672
+
+Câu 22b. Kho cyberos còn công khai: lần cấp GOD cho AI có chờ kho riêng tư không?
+Hiện nay: bản đã duyệt đòi một cảnh báo tự động trước lần cấp GOD (quyền cao nhất): nó báo bạn khi cài đặt bảo vệ hoặc danh sách chủ của tổ chức GitHub đổi. Nó chỉ chạy khi kho cyberos riêng tư, vì nó nêu tên người và kho của khách. Ở Câu 22 bạn chưa chuyển kho.
+Ví dụ: sau lần cấp, một AI bị dẫn sai thêm một chủ tổ chức mới; không gì báo bạn.
+Lời 25/12 (tự viết) "lưu vào cyberos đầy đủ [...]" ủng hộ lựa chọn thứ hai và thứ ba; Câu 1 (cấp GOD) cùng hướng với lựa chọn đầu (cách đọc của chúng tôi).
+Khuyến nghị: lựa chọn đầu, vì lần cấp không chờ mà cảnh báo vẫn chạy (đề xuất của chúng tôi); đổi lựa chọn 25/12.
+
+Options:
+
+- Cảnh báo ở kho riêng nhỏ (Recommended): Một kho riêng tư nhỏ chỉ chạy cảnh báo; lần cấp GOD không chờ kho cyberos. Lợi: cảnh báo chạy đủ chi tiết trước lần cấp; cyberos giữ công khai. Hại: ngày 25/12 bạn đã không chọn cách này; thêm một kho và một khóa đọc; khoảng 240 phút chạy mỗi tháng, có thể nằm trong phần miễn phí (chưa đọc được gói GitHub của tổ chức); phải sửa văn bản đã duyệt.
+- Lần cấp chờ kho riêng tư: Giữ bản đã duyệt: cấp GOD chỉ sau khi cyberos riêng tư. Lợi: không sửa gì; đúng lời 25/12. Hại: lần cấp bạn chọn ở Câu 1 lùi tới một lúc chưa có mốc (Câu 22c); tới đó bạn vẫn tự làm mọi lời duyệt và nghiệm thu.
+- Cấp mà không có cảnh báo: Bỏ điều kiện này; cảnh báo bắt đầu khi cyberos riêng tư. Lợi: lần cấp sớm nhất; không thêm kho. Hại: sau lần cấp, cài đặt bảo vệ hoặc danh sách chủ đổi mà không gì báo bạn; bạn chỉ thấy khi tự mở cài đặt; điều chặn AI ở Câu 20 và 21 mất lời báo; phải sửa văn bản đã duyệt.
+- Cảnh báo tối thiểu ở cyberos: Cảnh báo chạy ngay trong kho công khai, chỉ ghi loại và số thay đổi, không tên (lựa chọn kia của ngày 25/12). Lợi: không thêm kho; lần cấp không chờ. Hại: người ngoài thấy có thay đổi; bạn tự tra chi tiết; phải xây lại công cụ, vì nay nó không chạy ở kho công khai.
+
+
+Answer: sau khi release SDD tôi sẽ chuyển repo thành riêng tư, nên tôi vẫn muốn cảnh báo ngay trong cyberos
+
+## AskUserQuestion toolu_01DgtNpmu9HcZ1jgBYAPn6g9: shown 02:34:45, answered 02:37:07 +07 on 2026-12-27 (19:34:45 and 19:37:07 UTC on 2026-12-26)
+
+### Question (Câu 30): DEC-673
+
+Câu 30. Bản 2026.12.1 dành cho ai?
+Hiện nay: bạn muốn SDD hoàn thiện trong 1-2 ngày. Bản này chưa có điều khoản bản quyền, nên chưa cho khách quyền sử dụng; luật sư phải viết, AI không được viết.
+Ví dụ: SDD chạy tốt, nhưng khách chưa được phép dùng vì chưa có điều khoản.
+Lời 27/12 (tự viết) "các tính năng dự định bán cũng chưa xây" cùng hướng với lựa chọn đầu (cách đọc của chúng tôi). Lựa chọn 3/11 đòi một người ngoài cài thử trước khi coi là xong; lựa chọn đầu dời việc đó sang bản cho khách.
+Khuyến nghị: lựa chọn đầu, vì khi đó chỉ sản phẩm và việc kiểm chứng quyết định tốc độ.
+
+Options:
+
+- CyberSkill dùng trước (Recommended): 2026.12.1 cho bản cài của CyberSkill và bản cài thử; khách đầu nhận một bản sau, có điều khoản. Lợi: không chờ luật sư hay người ngoài; CHAT và EVOLVE bắt đầu sớm hơn. Hại: chưa khách nào dùng được bản mang tên 2026.12.1; người ngoài thử hướng dẫn cài muộn hơn.
+- Cho khách đầu tiên: 2026.12.1 chỉ ra khi khách cài và dùng được. Lợi: một bản, một câu chuyện; đúng lựa chọn 3/11. Hại: chờ luật sư, một kênh giao riêng và một người ngoài cài thử; AI không rút ngắn được các việc này; CHAT và EVOLVE cũng chờ theo.
+- CyberSkill trước, thư dùng thử: Như lựa chọn đầu, thêm một thư cho phép dùng thử ngắn, do luật sư kiểm, cho một khách bạn nêu tên. Lợi: có phản hồi của khách thật sớm hơn. Hại: thêm một văn bản pháp lý phải khớp với thông báo trong bản cài; vẫn chờ luật sư cho phần khách.
+
+
+Answer: CyberSkill dùng trước (Recommended)
+
+## AskUserQuestion toolu_01EMYwb8vu9JX9MctQWhZzCX: shown 02:37:42, answered 02:41:21 +07 on 2026-12-27 (19:37:42 and 19:41:21 UTC on 2026-12-26)
+
+### Question (Câu 30b): DEC-674 (first call, replaced)
+
+Câu 30b. Có ra bản thử đầu tiên ngay trong tháng 12 để giữ tên 2026.12.1 không?
+Hiện nay: tên lấy theo tháng của bản thử đầu tiên chạy thành công (trước 07:00 ngày 1/1 giờ Việt Nam). Nhưng ngày 4/12 bạn chọn đổi số phiên bản của "Mọi thứ", cả tài liệu, sang dạng năm.tháng.số; việc đó có hạn trước bản thử đầu và chưa làm.
+Ví dụ: bản thử đầu ra ngày 5/1 thì bản chính tên là 2027.1.1.
+Lời 27/12 (tự viết) "bản đầu (2026.12.1) là SDD hoàn thiện" ủng hộ lựa chọn đầu.
+Khuyến nghị: lựa chọn đầu, vì nó giữ tên bạn muốn và cho quy trình phát hành mới chạy thật lần đầu; chỉ dời hạn đổi số tài liệu.
+
+Options:
+
+- Ra bản thử trong tháng 12 (Recommended): Bạn tạo nhãn bản thử 1 và duyệt bước ký; số của tài liệu đổi sau bản đầu. Lợi: tên 2026.12.1 giữ được cả khi bản chính xong trong tháng 1; lỗi của quy trình phát hành lộ ra sớm. Hại: bản thử chưa đủ, không ai được coi nó là bản chính; tài liệu trong bản đầu còn số cũ; dời hạn bạn chọn 4/12.
+- Đổi số tài liệu trước: Làm xong việc đổi mọi số phiên bản rồi mới ra bản thử. Lợi: đúng lựa chọn 4/12; mọi thứ cùng một dạng ngay từ bản đầu. Hại: thêm một bản sửa văn bản phải duyệt trước; nếu bản thử không kịp tháng 12 thì mất tên 2026.12.1.
+- Tên nào cũng được: Không ra bản thử sớm; bản đầu mang tên của tháng nó ra. Lợi: không cần làm gì vì cái tên; bản thử đầu đã gần đủ. Hại: có thể là 2027.1.1, khác tên bạn nêu; quy trình phát hành chỉ chạy thật lần đầu khi đã gần xong, lỗi lộ ra muộn.
+
+
+Answer: Đổi số tài liệu trước
+
+## AskUserQuestion toolu_01EBi4tcuD6NytcSSVfTa3U3: shown 02:42:25, answered 02:44:10 +07 on 2026-12-27 (19:42:25 and 19:44:10 UTC on 2026-12-26)
+
+### Question (Câu 30b): DEC-674
+
+Câu 30b. Có dựng bản thử đầu ngay trong tháng 12 để giữ tên 2026.12.1 không?
+Hiện nay: tên một bản lấy tháng dựng bản thử đầu (bạn chọn 4/12, theo khuyến nghị). Dựng sau 07:00 ngày 1/1 giờ Việt Nam thì công cụ từ chối tên 2026.12.1; bản đầu tên 2027.1.1. Cùng ngày bạn chọn đổi mọi số phiên bản, kể cả văn bản; agent (không phải bạn) xếp việc đó trước bản thử đầu; chưa làm.
+Ví dụ: dựng ngày 2/1 thì mất tên 2026.12.1.
+Lời ở Câu 29 (tự viết) "bản đầu (2026.12.1)" ủng hộ lựa chọn đầu và ba; lời 4/12 (qua lời chuyển) "[...] chuyển toàn bộ [...]" cùng hướng với lựa chọn hai và ba (cách đọc của chúng tôi).
+Khuyến nghị: lựa chọn đầu, vì nó giữ tên bạn nêu mà không đổi quy tắc (đề xuất của chúng tôi).
+
+Options:
+
+- Có, dựng trong tháng 12 (Recommended): Bạn tạo nhãn bản thử số 1 trên mã hiện có và duyệt bước ký trước 07:00 ngày 1/1; số văn bản đổi sau. Lợi: giữ tên 2026.12.1 dù bản đầu xong trong tháng 1; quy trình phát hành mới chạy thật lần đầu. Hại: lần chạy đó phải thành công, dựng lại sau 07:00 là mất tên; bản thử số 1 chưa bật được SDD; văn bản trong bản đầu giữ số cũ, khác lời 4/12.
+- Không, đổi số trước: Mọi số phiên bản đổi trước, qua một bản sửa đổi bạn duyệt, rồi mới dựng bản thử đầu. Lợi: một dạng số ở mọi nơi ngay từ bản đầu, đúng lời 4/12. Hại: bản thử đầu nhiều khả năng dựng trong tháng 1 (cách đọc của chúng tôi); bản đầu khi đó tên là 2027.1.1, khác tên bạn nêu ở Câu 29.
+- Ngoại lệ một lần cho tên: Một ngoại lệ một lần: bản đầu tên 2026.12.1 dù bản thử đầu dựng trong tháng 1; công cụ nhận tên đó. Lợi: không phải gấp trong tháng 12; số văn bản đổi trước, đúng lời 4/12. Hại: trái quy tắc tên theo tháng dựng bạn chọn 4/12; cần một bản sửa đổi và sửa công cụ; tên không còn cho biết tháng dựng.
+
+
+Answer: Có, dựng trong tháng 12 (Recommended)
+
+## AskUserQuestion toolu_01HJDSFqZmvSqJNG7d3DyhPk: shown 02:44:47, answered 02:45:40 +07 on 2026-12-27 (19:44:47 and 19:45:40 UTC on 2026-12-26)
+
+### Question (Câu 22d): DEC-675
+
+Câu 22d. Cảnh báo cần chạy ngay bây giờ, hay từ khi kho cyberos riêng tư?
+Hiện nay: cảnh báo (báo bạn khi cài đặt bảo vệ hoặc danh sách chủ tổ chức đổi) đã xây trong cyberos, nhưng chỉ chạy khi kho riêng tư, vì nó nêu tên người và kho của khách. Văn bản đã duyệt đòi nó chạy trước lần cấp GOD (quyền cao nhất) cho AI.
+Ví dụ: tuần này một cài đặt bảo vệ bị tắt; không gì báo bạn.
+Lời bạn ở Câu 22b (tự viết) "tôi vẫn muốn cảnh báo ngay trong cyberos" đọc được hai cách, nên chúng tôi hỏi lại.
+Khuyến nghị: lựa chọn đầu, vì không phải xây lại gì trước bản đầu (đề xuất của chúng tôi).
+
+Options:
+
+- Từ khi kho riêng tư (Recommended): Cảnh báo ở lại cyberos như đã xây, bắt đầu khi kho riêng tư (sau bản đầu); AI nhận GOD sau đó. Lợi: không xây thêm; cảnh báo đủ chi tiết. Hại: tới lúc đó không gì báo bạn; mọi lời duyệt và nghiệm thu của bản đầu vẫn do bạn tự làm.
+- Ngay bây giờ, bản rút gọn: Sửa công cụ để chạy ngay trong kho công khai, chỉ ghi loại và số thay đổi, không tên. Lợi: bạn được báo sớm; lần cấp GOD không phải chờ kho riêng tư. Hại: người ngoài thấy là có thay đổi; bạn tự tra chi tiết; thêm việc xây và sửa văn bản trong lúc gấp; lần cấp vẫn chờ các điều kiện khác.
+
+
+Answer: Từ khi kho riêng tư (Recommended)
+
+## AskUserQuestion toolu_01Uqc62rZkVR3Jp47NLeF6e9: shown 02:50:01, answered 03:12:34 +07 on 2026-12-27 (19:50:01 and 20:12:34 UTC on 2026-12-26)
+
+### Question (Câu 30c): DEC-676
+
+Câu 30c. Các gói còn lại của bản đầu nhận một lời nghiệm thu chung, hay mỗi gói một lời?
+Hiện nay: 15 gói đã duyệt, chưa nghiệm thu (đếm 27/12); phần lớn thuộc bản đầu. Ngày 9/12 bạn chọn (qua lời chuyển): gói nào xong thì hỏi Gate 2 (lời nghiệm thu) của nó ngay, không chờ gói khác. Tới sau bản đầu, mỗi lời nghiệm thu là của bạn (Câu 22b, 22d). Mã gộp sau một lời làm mã sẽ phát hành khác mã đã nghiệm thu.
+Ví dụ: bạn nghiệm thu gói thứ ba; gói thứ tư gộp thêm mã; phép thử của gói thứ ba phải chạy lại.
+Lựa chọn 9/12 ủng hộ lựa chọn đầu.
+Khuyến nghị: lựa chọn đầu, vì đó là lựa chọn 9/12 của bạn về đúng điểm này (cách đọc của chúng tôi).
+
+Options:
+
+- Mỗi gói một lời (Recommended): Giữ lựa chọn 9/12: gói nào đủ bằng chứng thì hỏi ngay. Lợi: mỗi lần đọc ngắn; gói yếu không chặn gói khác. Hại: tới 15 lời nghiệm thu; mã gộp sau một lời làm bằng chứng của nó cũ đi, nên các phép thử chạy lại trên bản thử đã chốt (cách đọc của chúng tôi).
+- Một lời cho mọi gói: Một lời nghiệm thu trên bản thử đã chốt, kèm một bảng: từng gói, tiêu chí, phép thử, kết quả. Lợi: bằng chứng thu một lần, trên đúng mã sẽ phát hành; ngày 3/11 và 13/11 bạn đã nghiệm thu nhiều gói bằng một lời. Hại: trái lựa chọn 9/12; một gói yếu chặn tất cả; bạn đọc nhiều trong một lần.
+
+
+Answer: Mỗi gói một lời (Recommended)
+
+## AskUserQuestion toolu_017THJDsWkmJwZJ8fwRdFAZZ: shown 03:14:11, answered 03:15:38 +07 on 2026-12-27 (20:14:11 and 20:15:38 UTC on 2026-12-26)
+
+### Question (Câu 30d): DEC-677
+
+Câu 30d. Các thay đổi về GOD bạn chọn ở Câu 14 tới 17 có vào bản đầu không?
+Hiện nay: ở Câu 14 tới 17 bạn chọn bốn thay đổi về GOD (quyền cao nhất) ở sản phẩm: việc tự động không xóa hẳn, không đổi quyền truy cập khi chưa ai duyệt; AI không gạt "chỉ trình duyệt"; chủ mới xác nhận quyền sau bàn giao; một danh sách đóng. Chưa xây; mỗi cái cần bản sửa đổi và mã; danh sách đóng chờ Câu 52 tới 53e. Bản đầu chỉ tới bản cài của CyberSkill và bản cài thử (Câu 30); ở đó chỉ bạn cấp GOD.
+Ví dụ: bạn cấp GOD cho một việc tự động ở bản đầu; nó xóa hẳn dữ liệu mà không ai duyệt.
+Bạn chưa nói gì về điểm này.
+Khuyến nghị: lựa chọn đầu, vì ở bản đầu rủi ro chỉ có khi bạn tự cấp (đề xuất của chúng tôi).
+
+Options:
+
+- Cả bốn ở bản kế tiếp (Recommended): Bản đầu giữ quy tắc GOD hiện nay; cả bốn thay đổi xong trước bản cho khách đầu. Lợi: bản đầu ngắn nhất; nó chỉ tới bản cài của CyberSkill và bản cài thử (Câu 30). Hại: tới bản kế tiếp, bạn không cấp GOD cho việc tự động hay AI ở các bản cài đó; nếu cấp, chúng xóa hẳn và đổi quyền truy cập được mà không ai duyệt.
+- Hai điểm nguy hiểm trước: Câu 14 và 15 vào bản đầu; Câu 16 và danh sách đóng (Câu 17) vào bản kế tiếp. Lợi: phần nguy hiểm đóng trước bản cài đầu tiên; bản đầu không chờ các câu hỏi về danh sách đóng. Hại: hai bản sửa đổi; quy tắc GOD đổi lần nữa ở bản sau; bản đầu muộn hơn lựa chọn đầu.
+- Cả bốn trước bản đầu: Cả bốn thay đổi vào bản đầu. Lợi: một bộ quy tắc GOD ngay từ bản đầu. Hại: bản đầu chờ từng câu hỏi về danh sách đóng, rồi lời duyệt của bạn, rồi mã; muộn nhất trong ba lựa chọn.
+
+
+Answer: Cả bốn ở bản kế tiếp (Recommended)
+
+## AskUserQuestion toolu_01JRo6vgvsyq6i4JZRKbygrS: shown 03:16:08, answered 03:19:19 +07 on 2026-12-27 (20:16:08 and 20:19:19 UTC on 2026-12-26)
+
+### Question (Câu 30e): DEC-678
+
+Câu 30e. Bao nhiêu phần của đợt sửa giao diện vào bản đầu?
+Hiện nay: ngày 30/11 bạn chọn một đợt sửa giao diện trên mọi màn hình trước khi chốt bản thử; lần soát nêu 17 thay đổi ở 16 màn hình. Một thay đổi đã làm; đợt sửa chưa bắt đầu (theo hồ sơ). Bản nháp được viết bằng cách gõ JSON (một dạng mã) vào một ô; nút tạo gói bấm được cả khi bản nháp trống.
+Ví dụ: một người mới phải gõ JSON để viết bản nháp đầu tiên.
+Lời 30/11 (tự viết) "[...] cần rà soát toàn bộ giao diện [...]" ủng hộ lựa chọn thứ hai; lời ở Câu 29 (tự viết) "gấp rút" cùng hướng với lựa chọn đầu (cách đọc của chúng tôi).
+Khuyến nghị: lựa chọn đầu, vì nó gỡ điểm chặn việc chính mà không chờ 16 màn hình (đề xuất của chúng tôi).
+
+Options:
+
+- Chỉ điểm chặn việc chính (Recommended): Bản đầu có một biểu mẫu thường thay ô JSON, và nút tạo gói chỉ bấm được khi bản nháp có nội dung. Phần còn lại của đợt sửa vào bản kế tiếp. Lợi: người không rành kỹ thuật làm được việc chính; bản đầu không chờ 16 màn hình. Hại: trái lời 19/11 và 30/11: bố cục rối và nhiều chữ giải thích vẫn còn ở bản đầu.
+- Cả đợt, như đã chọn: Mọi thay đổi của lần soát vào bản đầu. Lợi: đúng lời 30/11; ấn tượng đầu tốt hơn. Hại: nhiều màn hình đổi; vài thay đổi cần bạn duyệt văn bản trước; mọi ảnh chụp và phép thử trên trình duyệt chạy lại; bản đầu muộn hơn nhiều.
+- Không sửa gì ở bản đầu: Cả đợt sửa vào bản kế tiếp. Lợi: ngắn nhất. Hại: người dùng phải gõ JSON để viết bản nháp; khó gọi đó là "SDD hoàn thiện" (cách đọc của chúng tôi); trái lời 19/11 và 30/11.
+
+
+Answer: tôi dự định sẽ revise lại toàn bộ UI/UX của nền tảng vì hiện tại vẫn rất khó sử dụng
+
+## AskUserQuestion toolu_01QpuqtySM6hnxBwpRz4v4jz: shown 03:21:04, answered 03:23:00 +07 on 2026-12-27 (20:21:04 and 20:23:00 UTC on 2026-12-26)
+
+### Question (Câu 30m): DEC-679
+
+Câu 30m. Bạn muốn làm lại toàn bộ giao diện trước hay sau bản đầu 2026.12.1?
+Hiện nay: ở Câu 30e bạn viết sẽ làm lại toàn bộ giao diện vì "hiện tại vẫn rất khó sử dụng", nhưng chưa nói lúc nào. Bản đầu chỉ tới bản cài của CyberSkill và bản cài thử (Câu 30). Muốn viết bản nháp, người dùng còn phải gõ JSON (một dạng mã).
+Ví dụ: làm lại trước bản đầu thì đội CyberSkill chờ, nhưng chỉ phải học một giao diện.
+Lời ở Câu 29 (tự viết) "gấp rút hoàn thiện trong vòng 1-2 ngày" cùng hướng với lựa chọn đầu và ba; lời ở Câu 30e cùng hướng với lựa chọn hai (cách đọc của chúng tôi).
+Khuyến nghị: lựa chọn đầu, vì làm lại toàn bộ không vừa 1-2 ngày, và khách chưa thấy bản đầu (đề xuất của chúng tôi).
+
+Options:
+
+- Ngay sau bản đầu (Recommended): Bản đầu chỉ thay ô JSON bằng biểu mẫu thường và sửa nút tạo gói. Làm lại toàn bộ ngay sau đó, xong trước bản cho khách đầu. Lợi: bản đầu sớm; bạn góp ý từ việc dùng thật. Hại: đội CyberSkill dùng giao diện khó một thời gian; biểu mẫu có thể phải làm lại; màn hình CHAT và EVOLVE nên chờ thiết kế mới.
+- Trước bản đầu: Bản đầu ra với giao diện mới. Lợi: "SDD hoàn thiện" dễ dùng ngay từ bản đầu; ảnh chụp và phép thử giao diện chỉ làm lại một lần. Hại: không kịp 1-2 ngày; cần bạn chọn hướng thiết kế trước, rồi sửa mọi màn hình; CHAT và EVOLVE bắt đầu muộn hơn.
+- Sau bản đầu, không sửa gì trước: Bản đầu giữ nguyên giao diện hiện nay; làm lại toàn bộ sau đó. Lợi: ngắn nhất; không làm việc sẽ bị thay. Hại: đội CyberSkill phải gõ JSON để viết bản nháp cho tới khi có giao diện mới; khó gọi đó là "SDD hoàn thiện" (cách đọc của chúng tôi).
+
+
+Answer: Trước bản đầu
