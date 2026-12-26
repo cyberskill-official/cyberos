@@ -138,8 +138,8 @@ describe.skipIf(!REMOTE)("REC-AUDIT-004 races on real Postgres (staging)", () =>
     expect(jobs.rows.length).toBe(1);
   });
 
-  // review of the third join, L-1 (0269): the time of the start of B's transaction is before the decision, and its record is after it. In
-  // each team case counted_proof compares the time of the record
+  // review of the third join, L-1 (0269): the time of the start of B's transaction is before the decision, and its record is after it.
+  // counted_proof has one comparison for each team case. Cases one and two are run here; full separation has the same comparison
   for (const people of ["one", "two"] as const) it(`a proof that starts before Gate 2 and waits for it is recorded after the decision, so it does not count for the decided version (team case ${people})`, async () => {
     const A = await t.person(), B = people === "two" ? await t.person() : A;
     const { project: p, pkg } = await t.project(A, B === A ? [] : [B]);
