@@ -994,9 +994,10 @@ describe("the schema scan (DEC-385 S1 and S3; T-GOD02-04a)", () => {
       "discard_proposal#1": "proposals",
       "export_archive_response#1": "exports",
       "export_archive_response#2": "exports",
-      "export_archive_response#3": "exports",   // T-ENT01-07: an archive of 1.1.0 that no longer matches its manifest
+      "export_archive_reader#1": "exports",   // T-ENT01-07: no such archive
       "export_archive_page#1": "exports",   // T-ENT01-07: the shape of the part number
-      "export_archive_page#2": "exports",   // T-ENT01-07: no such part
+      "export_archive_page#2": "exports",   // T-ENT01-07: a file that no longer matches the manifest
+      "export_archive_page#3": "exports",   // T-ENT01-07: no such part
       "export_bundle_response#1": "exports",
       "export_bundle_response#2": "exports",
       "export_project_archive#1": "projects",
@@ -1211,7 +1212,7 @@ describe("the schema scan (DEC-385 S1 and S3; T-GOD02-04a)", () => {
       "install_entitlement#1": "entitlement_files", "set_entitlement_fetch#1": "entitlement_fetch_switches",   // T-ENT01-01, -03
       "set_update_check#1": "update_check_switches", "record_update_check#1": "update_check_state",   // T-ENT01-04
       "owner_lock#1": "org_admins", "approve_god_act#2": "org_admins",   // T-OWNER01-03
-      "request_decide#1": "approval_requests", "request_decide#2": "approval_requests", "withdraw_request#1": "approval_requests",
+      "record_archive_saved#1": "exports", "request_decide#1": "approval_requests", "request_decide#2": "approval_requests", "withdraw_request#1": "approval_requests",
     };
     expect(notARuleOwnerProblems(snapshot, ABOUT)).toEqual([]);
     expect(Object.keys(ABOUT)).toContain("create_project#1");

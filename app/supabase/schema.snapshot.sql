@@ -2760,7 +2760,7 @@ CREATE SEQUENCE public.proofs_seq_seq AS bigint START 1 INCREMENT 1 MINVALUE 1 M
 CREATE SEQUENCE public.update_check_switches_seq_seq AS bigint START 1 INCREMENT 1 MINVALUE 1 MAXVALUE 9223372036854775807 OWNED BY update_check_switches.seq;
 
 -- ==============================================================================================================
--- Functions (574 names, 588 signatures): final definitions after all migrations
+-- Functions (578 names, 592 signatures): final definitions after all migrations
 -- ==============================================================================================================
 
 -- acceptance_blockers
@@ -3662,32 +3662,37 @@ $function$;
 GRANT EXECUTE ON FUNCTION public.attestation_statements(p_runtime text) TO service_role;
 
 -- authorize_object_access
-CREATE OR REPLACE FUNCTION public.authorize_object_access(p_sha text, p_project uuid, p_actor uuid)
+CREATE OR REPLACE FUNCTION public.authorize_object_access(p_sha text, p_project uuid, p_actor uuid, p_channel text DEFAULT 'session'::text)
  RETURNS jsonb
  LANGUAGE plpgsql
  SECURITY DEFINER
  SET search_path TO 'public'
 AS $function$
-declare v_path text; v_mime text; v_size bigint; v_ended boolean; v_member boolean; v_owner boolean;
+declare v_path text; v_mime text; v_size bigint; v_ended boolean; v_member boolean; v_named boolean; v_owner boolean;
 begin
   perform owner_lock();   -- it now reads who the owner is, so the owner lock comes first (ADR-015 point 2); a read is not refused in maintenance
+  if final_export_needs_session(p_project, p_actor, p_channel) then
+    insert into object_access_log (sha256, project_id, actor_id, allowed, reason) values (p_sha, p_project, p_actor, false, 'the export after the end of the entitlement, not in the browser');
+    return jsonb_build_object('allowed', false, 'reason', 'channel:approval_needs_session');
+  end if;
   v_ended := owner_export_after_end(p_actor);
   v_member := is_current_member(p_project, p_actor) and not v_ended;
-  -- after the end of the entitlement: only a file that is in an archive of this project that this owner exported (REQ-ENT-05).
-  -- An owner who is a member has no more than that
-  v_owner := v_ended and exists (
+  -- the file is present in an archive of this project that this person exported
+  v_named := exists (
     select 1 from exports e where e.project_id = p_project and e.kind = 'project-archive' and e.created_by = p_actor
        and e.manifest -> 'attachments' @> jsonb_build_array(jsonb_build_object('sha256', p_sha, 'present', true)));
+  -- after the end of the entitlement the owner reads only such a file (REQ-ENT-05). An owner who is a member has no more than that
+  v_owner := v_ended and v_named;
   if not v_member and not v_owner and not god_set_aside('C-06-membership', 'projects', p_project) then
     insert into object_access_log (sha256, project_id, actor_id, allowed, reason) values (p_sha, p_project, p_actor, false,
       case when v_ended then 'no export of the organization owner names the file' else 'not a current member' end);
     return jsonb_build_object('allowed', false, 'reason', 'C-06-membership');
   end if;
-  -- the report of an independent review of the project is read too when its binding ended: the archive has it (T-ENT01-07)
+  -- an ended binding ends the access. The one exception: the report of an independent review, for the person whose own export has it
   select o.storage_path, o.mime, o.size_bytes into v_path, v_mime, v_size
     from objects o
     where o.sha256 = p_sha and (exists (select 1 from object_bindings b where b.sha256 = o.sha256 and b.project_id = p_project and b.tombstoned_at is null)
-                                or exists (select 1 from independent_reviews ir where ir.report_sha256 = o.sha256 and ir.project_id = p_project));
+                                or v_named and exists (select 1 from independent_reviews ir where ir.report_sha256 = o.sha256 and ir.project_id = p_project));
   if not found then
     insert into object_access_log (sha256, project_id, actor_id, allowed, reason) values (p_sha, p_project, p_actor, false, 'no live binding in project');
     return jsonb_build_object('allowed', false, 'reason', 'sdd:record_missing');
@@ -3696,7 +3701,7 @@ begin
     case when v_member then 'current member' when v_owner then 'the organization owner, for an export after the end of the entitlement' else 'C-06-membership set aside by a GOD act' end);
   return jsonb_build_object('allowed', true, 'storage_path', v_path, 'mime', v_mime, 'size_bytes', v_size, 'expires_in_seconds', 60);
 end $function$;
-GRANT EXECUTE ON FUNCTION public.authorize_object_access(p_sha text, p_project uuid, p_actor uuid) TO service_role;
+GRANT EXECUTE ON FUNCTION public.authorize_object_access(p_sha text, p_project uuid, p_actor uuid, p_channel text) TO service_role;
 
 -- bind_attachment
 CREATE OR REPLACE FUNCTION public.bind_attachment(p_upload uuid, p_verified_size bigint, p_verified_sha256 text, p_actor uuid, p_request_id uuid)
@@ -6505,41 +6510,85 @@ end $function$;
 GRANT EXECUTE ON FUNCTION public.expire_jobs() TO service_role;
 
 -- export_archive_page
-CREATE OR REPLACE FUNCTION public.export_archive_page(p_export uuid, p_actor uuid, p_from integer)
+CREATE OR REPLACE FUNCTION public.export_archive_page(p_export uuid, p_actor uuid, p_from integer, p_channel text DEFAULT 'session'::text)
  RETURNS jsonb
  LANGUAGE plpgsql
  STABLE SECURITY DEFINER
  SET search_path TO 'public'
+ SET "TimeZone" TO 'UTC'
 AS $function$
-declare r jsonb := export_archive_response(p_export, p_actor);   -- its checks: the current approver, or the owner after the end
-        c_part constant integer := 500000; c_page constant bigint := 3000000; v_parts jsonb; v_last integer; v_total integer;
+declare c_part constant integer := 500000; c_page constant integer := 3000000; e exports; r jsonb; v_files jsonb; v_shas jsonb; v_order text[];
+        n integer; g integer; t text; v_part text; v_size integer; v_total integer := 0; v_paths text[] := '{}'; v_texts text[] := '{}'; v_next integer;
 begin
+  select * into e from exports where id = p_export;
+  if final_export_needs_session(e.project_id, p_actor, p_channel) then
+    raise exception 'ERR_FORBIDDEN: [channel:approval_needs_session] An approval is given only in the person''s signed-in browser session, never with a credential. Detail: After the end of the entitlement, the export of a project that you are not a member of runs only in the browser.' using errcode = 'P0001';
+  end if;
+  -- after the end only the owner reads an archive (REQ-ENT-05)
+  if not owner_export_after_end(p_actor) then perform entitlement_refuse(k.module) from module_record_kinds k where k.record_kind = 'exports'; end if;
+  -- the holder of a GOD act that made this export reads it too, while that person or agent holds GOD
+  if not (is_current_god(p_actor, p_channel) and exists (select 1 from god_acts a where a.operation = 'export_project_archive' and a.state = 'applied'
+                                                 and a.holder = p_actor and a.run_request_id = e.request_id)) then
+    perform export_archive_reader(p_export, p_actor);
+  end if;
   if p_from is null or p_from < 0 then
     raise exception 'ERR_UNPROCESSABLE: [sdd:input_shape] An input is not of the shape the operation takes: a page starts at part 0 or later' using errcode = 'P0001';
   end if;
-  with f as (
-    -- the count of one- and two-person verdicts is the first line of the manifest (REQ-TEAM-06), which a jsonb value does not keep
-    select 0 as ord, 'manifest.json' as path, case when r -> 'manifest' ? 'team_size_verdicts'
-             then '{' || E'\n    "team_size_verdicts": ' || (r #> '{manifest,team_size_verdicts}')::text || ',' || substr(jsonb_pretty((r -> 'manifest') - 'team_size_verdicts'), 2)
-             else jsonb_pretty(r -> 'manifest') end || E'\n' as t
-    union all select 1, key, jsonb_pretty(value) || E'\n' from jsonb_each(r -> 'files')
-    union all select 2, 'history.ndjson', (select coalesce(string_agg(x::text, E'\n' order by n) || E'\n', '') from jsonb_array_elements(r -> 'history') with ordinality h(x, n))
-  ), parts as (
-    select (row_number() over (order by f.ord, f.path collate "C", g.n) - 1)::int as i, f.path, substr(f.t, g.n * c_part + 1, c_part) as s
-      from f, generate_series(0, greatest((length(f.t) - 1) / c_part, 0)) g(n)
-  ), page as (
-    select p.*, sum(octet_length(to_json(p.s)::text) + 200) over (order by p.i) as total from parts p where p.i >= p_from
-  )
-  select coalesce(jsonb_agg(jsonb_build_object('path', path, 'text', s) order by i) filter (where total <= c_page or i = p_from), '[]'::jsonb),
-         max(i) filter (where total <= c_page or i = p_from), (select count(*) from parts)
-    into v_parts, v_last, v_total from page;
-  if v_last is null then
+  if e.manifest ->> 'schemaVersion' = '1.1.0' then
+    select files || '{}'::jsonb into v_files from export_files where export_id = e.id;
+    select jsonb_object_agg(x ->> 'path', x ->> 'sha256') into v_shas from jsonb_array_elements(e.manifest -> 'records' || jsonb_build_array(e.manifest -> 'persons')) x;
+  else   -- an archive of 1.0.0 is built and checked as before
+    r := export_archive_response(p_export, p_actor); v_files := (r -> 'files') || jsonb_build_object('history.ndjson', r -> 'history'); v_shas := '{}';
+  end if;
+  v_order := array['manifest.json'] || array(select k from (select jsonb_object_keys(v_shas) as k union select jsonb_object_keys(v_files)) q
+                                              where k <> 'history.ndjson' order by k collate "C") || array['history.ndjson'];
+  n := p_from / 1000; g := p_from % 1000;
+  while v_next is null and n < cardinality(v_order) loop
+    if n = 0 then
+      -- the count of one- and two-person verdicts is the first line of the manifest (REQ-TEAM-06), which a jsonb value does not keep
+      t := case when e.manifest ? 'team_size_verdicts'
+             then '{' || E'\n    "team_size_verdicts": ' || (e.manifest -> 'team_size_verdicts')::text || ',' || substr(jsonb_pretty(e.manifest - 'team_size_verdicts'), 2)
+             else jsonb_pretty(e.manifest) end || E'\n';
+    elsif not v_files ? v_order[n + 1] or (v_shas ? v_order[n + 1] and canonical_sha256(v_files -> v_order[n + 1]) is distinct from v_shas ->> v_order[n + 1]) then
+      raise exception 'ERR_CONFLICT: [sdd:invariant] This would break an internal invariant of the records, which no act changes: export % no longer matches its manifest (%)', p_export, v_order[n + 1] using errcode = 'P0001';
+    elsif n = cardinality(v_order) - 1 then
+      select coalesce(string_agg(x::text, E'\n' order by o) || E'\n', '') into t from jsonb_array_elements(v_files -> 'history.ndjson') with ordinality h(x, o);
+    else
+      t := jsonb_pretty(v_files -> v_order[n + 1]) || E'\n';
+    end if;
+    exit when g > 0 and g * c_part >= length(t);   -- no such part
+    loop
+      v_part := substr(t, g * c_part + 1, c_part); v_size := octet_length(to_json(v_part)::text) + 200;
+      if v_total > 0 and v_total + v_size > c_page then v_next := n * 1000 + g; exit; end if;
+      v_paths := v_paths || v_order[n + 1]; v_texts := v_texts || v_part; v_total := v_total + v_size; g := g + 1;
+      exit when g * c_part >= length(t);
+    end loop;
+    if v_next is null then n := n + 1; g := 0; end if;
+  end loop;
+  if v_total = 0 then
     raise exception 'ERR_NOT_FOUND: [sdd:record_missing] The record named does not exist.' using errcode = 'P0002';
   end if;
-  return jsonb_build_object('status', 'exported', 'export_id', p_export, 'manifest_sha256', r ->> 'manifest_sha256', 'parts', v_parts,
-                            'next', case when v_last + 1 < v_total then v_last + 1 end, 'total_parts', v_total);
+  return jsonb_build_object('status', 'exported', 'export_id', p_export, 'manifest_sha256', e.manifest_sha256, 'next', v_next,
+                            'parts', (select jsonb_agg(jsonb_build_object('path', x.p, 'text', x.t) order by x.o) from unnest(v_paths, v_texts) with ordinality x(p, t, o)));
 end $function$;
-GRANT EXECUTE ON FUNCTION public.export_archive_page(p_export uuid, p_actor uuid, p_from integer) TO service_role;
+GRANT EXECUTE ON FUNCTION public.export_archive_page(p_export uuid, p_actor uuid, p_from integer, p_channel text) TO service_role;
+
+-- export_archive_reader
+CREATE OR REPLACE FUNCTION public.export_archive_reader(p_export uuid, p_actor uuid)
+ RETURNS void
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare e exports;
+begin
+  select * into e from exports where id = p_export and kind = 'project-archive';
+  if not found then raise exception 'ERR_NOT_FOUND: [sdd:record_missing] The record named does not exist.' using errcode = 'P0002'; end if;
+  if not is_current_approver(e.project_id, p_actor) and not owner_export_after_end(p_actor) then
+    if not god_set_aside_record('sdd:not_approver', 'exports', e.id) then raise exception 'ERR_FORBIDDEN: [sdd:not_approver] This is refused because only the project''s designated approver does this. Ask the approver, or ask the organization owner to appoint a new approver. Detail: complete archive is exported only by the current approver (U-04)' using errcode = 'P0001'; end if;
+  end if;
+end $function$;
+-- no EXECUTE beyond the owner: FUNCTION public.export_archive_reader(p_export uuid, p_actor uuid)
 
 -- export_archive_response
 CREATE OR REPLACE FUNCTION public.export_archive_response(p_export uuid, p_actor uuid)
@@ -6552,10 +6601,7 @@ AS $function$
 declare e exports; v_history jsonb; v_files jsonb := '{}'::jsonb; v_kept jsonb; r jsonb; v_id uuid; v_body jsonb;
 begin
   select * into e from exports where id = p_export and kind = 'project-archive';
-  if not found then raise exception 'ERR_NOT_FOUND: [sdd:record_missing] The record named does not exist.' using errcode = 'P0002'; end if;
-  if not is_current_approver(e.project_id, p_actor) and not owner_export_after_end(p_actor) then
-    if not god_set_aside_record('sdd:not_approver', 'exports', e.id) then raise exception 'ERR_FORBIDDEN: [sdd:not_approver] This is refused because only the project''s designated approver does this. Ask the approver, or ask the organization owner to appoint a new approver. Detail: complete archive is exported only by the current approver (U-04)' using errcode = 'P0001'; end if;
-  end if;
+  perform export_archive_reader(p_export, p_actor);
   if e.manifest ->> 'schemaVersion' = '1.1.0' then
     select files into v_kept from export_files where export_id = e.id;
     select x into r from jsonb_array_elements(e.manifest -> 'records' || jsonb_build_array(e.manifest -> 'persons')) x
@@ -6662,14 +6708,16 @@ CREATE OR REPLACE FUNCTION public.export_project_archive(p_project uuid, p_actor
  SET "TimeZone" TO 'UTC'
 AS $function$
 declare v_resp jsonb; v_digest text; v_pname text; v_id uuid := gen_random_uuid(); v_manifest jsonb; c jsonb;
+        v_brief boolean := coalesce(current_setting('cyberos.archive_brief', true), '') = 'yes'; v_absent jsonb := nullif(current_setting('cyberos.archive_absent', true), '')::jsonb;
 begin
   perform maintenance_guard();
-  v_resp := replay(p_request_id, 'export_project_archive', p_actor); if v_resp is not null then return export_archive_response((v_resp ->> 'export_id')::uuid, p_actor); end if;
+  v_resp := replay(p_request_id, 'export_project_archive', p_actor); 
+  if v_resp is not null then return case when v_brief then v_resp else export_archive_response((v_resp ->> 'export_id')::uuid, p_actor) end; end if;
   select name into v_pname from projects where id = p_project;
   if not found then raise exception 'ERR_NOT_FOUND: [sdd:record_missing] The record named does not exist.' using errcode = 'P0002'; end if;
   if not is_current_member(p_project, p_actor) and not owner_export_after_end(p_actor) then if not god_set_aside('C-06-membership', 'projects', p_project) then raise exception 'ERR_NOT_FOUND: [C-06-membership] This needs an admitted member of the project.' using errcode = 'P0002'; end if; end if;   -- no existence probe (DEC-160)
   if not is_current_approver(p_project, p_actor) and not owner_export_after_end(p_actor) then if not god_set_aside('sdd:not_approver', 'projects', p_project) then raise exception 'ERR_FORBIDDEN: [sdd:not_approver] This is refused because only the project''s designated approver does this. Ask the approver, or ask the organization owner to appoint a new approver. Detail: complete archive is exported only by the current approver (U-04)' using errcode = 'P0001'; end if; end if;
-  c := project_archive_content(p_project, p_actor, array(select jsonb_array_elements_text(coalesce(nullif(current_setting('cyberos.archive_absent', true), '')::jsonb, '[]'::jsonb))));
+  c := project_archive_content(p_project, p_actor, case when v_absent is not null then array(select jsonb_array_elements_text(v_absent)) end);
   v_manifest := jsonb_build_object(
     'team_size_verdicts', jsonb_build_object('one', c -> 'one', 'two', c -> 'two'),   -- 0127 (REQ-TEAM-06, REQ-EXP-03)
     'schemaVersion', '1.1.0', 'kind', 'project-archive',
@@ -6677,7 +6725,7 @@ begin
     'export', jsonb_build_object('id', v_id, 'instance', 'cyberos-sdd', 'actor', p_actor, 'at', now(), 'scope', jsonb_build_object('project_id', p_project, 'complete', true)),
     'records', c -> 'records', 'attachments', c -> 'attachments', 'history', 'history.ndjson', 'trace', 'trace.json',
     'persons', jsonb_build_object('path', 'persons.json', 'sha256', canonical_sha256(c -> 'persons'), 'count', jsonb_array_length(c -> 'persons')),
-    'excluded', project_archive_excluded((c ->> 'unused_uploads')::bigint),
+    'excluded', project_archive_excluded((c ->> 'unused_uploads')::bigint, v_absent is not null),
     'completeness', jsonb_build_object('complete', jsonb_array_length(c -> 'missing') = 0, 'missing', c -> 'missing', 'externalOnly', '[]'::jsonb),
     'extensions', '{}'::jsonb, 'note', 'External copies cannot be recalled. Imported assertions remain claims and grant no permissions (REQ-EXP-04).');
   -- the trigger keep_archive_files stores nothing for 1.1.0: the files of the one read above are stored here, with the history and the persons
@@ -6686,22 +6734,28 @@ begin
     returning manifest_sha256 into v_digest;   -- 0149: the digest the trigger stored
   insert into export_files (export_id, files)
     values (v_id, (c -> 'files') || jsonb_build_object('history.ndjson', c -> 'history', 'persons.json', c -> 'persons'));
-  perform log_and_return(p_request_id, 'export_project_archive', p_actor, jsonb_build_object('status', 'exported', 'export_id', v_id, 'manifest_sha256', v_digest));
+  v_resp := log_and_return(p_request_id, 'export_project_archive', p_actor, jsonb_build_object('status', 'exported', 'export_id', v_id, 'manifest_sha256', v_digest));
+  if v_brief then return v_resp; end if;
   return export_archive_response(v_id, p_actor);                                    -- built from the stored rows, as a retry is (F-033)
 end $function$;
 -- no EXECUTE beyond the owner: FUNCTION public.export_project_archive(p_project uuid, p_actor uuid, p_request_id uuid)
-CREATE OR REPLACE FUNCTION public.export_project_archive(p_project uuid, p_actor uuid, p_request_id uuid, p_god_anchor jsonb, p_absent text[] DEFAULT NULL::text[])
+CREATE OR REPLACE FUNCTION public.export_project_archive(p_project uuid, p_actor uuid, p_request_id uuid, p_god_anchor jsonb, p_absent text[] DEFAULT NULL::text[], p_brief boolean DEFAULT false, p_channel text DEFAULT 'session'::text)
  RETURNS jsonb
  LANGUAGE plpgsql
  SECURITY DEFINER
  SET search_path TO 'public'
 AS $function$
 begin
+  perform maintenance_guard();   -- the locks first (ADR-015 point 2): the rule reads who the owner is
+  if final_export_needs_session(p_project, p_actor, p_channel) then
+    raise exception 'ERR_FORBIDDEN: [channel:approval_needs_session] An approval is given only in the person''s signed-in browser session, never with a credential. Detail: After the end of the entitlement, the export of a project that you are not a member of runs only in the browser.' using errcode = 'P0001';
+  end if;
   perform set_config('cyberos.god_anchor', coalesce(p_god_anchor, '{"source": "none"}'::jsonb)::text, true);
-  perform set_config('cyberos.archive_absent', coalesce(to_jsonb(p_absent), '[]'::jsonb)::text, true);
+  perform set_config('cyberos.archive_absent', coalesce(to_jsonb(p_absent)::text, ''), true);
+  perform set_config('cyberos.archive_brief', case when p_brief then 'yes' else '' end, true);
   return export_project_archive(p_project, p_actor, p_request_id);
 end $function$;
-GRANT EXECUTE ON FUNCTION public.export_project_archive(p_project uuid, p_actor uuid, p_request_id uuid, p_god_anchor jsonb, p_absent text[]) TO service_role;
+GRANT EXECUTE ON FUNCTION public.export_project_archive(p_project uuid, p_actor uuid, p_request_id uuid, p_god_anchor jsonb, p_absent text[], p_brief boolean, p_channel text) TO service_role;
 
 -- export_review_bundle
 CREATE OR REPLACE FUNCTION public.export_review_bundle(p_kind text, p_subject uuid, p_actor uuid, p_request_id uuid)
@@ -6954,6 +7008,17 @@ begin
   return v_resp;
 end $function$;
 -- no EXECUTE beyond the owner: FUNCTION public.fail_held_job(p_job uuid, p_failure jsonb, p_actor uuid, p_op text, p_request_id uuid)
+
+-- final_export_needs_session
+CREATE OR REPLACE FUNCTION public.final_export_needs_session(p_project uuid, p_actor uuid, p_channel text DEFAULT 'session'::text)
+ RETURNS boolean
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  select p_channel is distinct from 'session' and owner_export_after_end(p_actor) and not is_current_member(p_project, p_actor);
+$function$;
+GRANT EXECUTE ON FUNCTION public.final_export_needs_session(p_project uuid, p_actor uuid, p_channel text) TO service_role;
 
 -- finding_resolver_refusals
 CREATE OR REPLACE FUNCTION public.finding_resolver_refusals(p_project uuid, p_raiser uuid, p_actor uuid)
@@ -9052,6 +9117,7 @@ AS $function$
   values
     ('create_generation_contract', '{"p_revision":"package_revisions"}'::jsonb, '{}'::jsonb),
     ('create_inference_request', '{"p_profile":"profiles"}'::jsonb, '{}'::jsonb),
+    ('export_project_archive', '{}'::jsonb, '{"p_god_anchor":null,"p_absent":null,"p_brief":true}'::jsonb),
     ('export_review_bundle_delivery', '{}'::jsonb, '{"p_kind":"delivery"}'::jsonb),
     ('export_review_bundle_revision', '{}'::jsonb, '{"p_kind":"revision"}'::jsonb),
     ('queue_inference', '{"p_profile":"profiles"}'::jsonb, '{}'::jsonb),
@@ -10627,7 +10693,7 @@ declare
   v_missing jsonb; r jsonb; k text; v jsonb; v_body jsonb; v_here text; v_status text; v_actor text; v_seq integer := 0;
   v_claims jsonb[] := '{}'; v_rid uuid; v_at timestamptz;
   v_ord bigint; v_dup bigint;   -- the place of an item in its list, and the place of the first repeated item (review 2 L-1)
-  v_new boolean; v_rows jsonb := '{}'; v_lines jsonb := '{}';   -- 1.1.0 (0267)
+  v_new boolean; v_rows jsonb := '{}'; v_lines jsonb := '{}'; v_ours jsonb;   -- 1.1.0 (0267)
   v_log record; v_prior record; v_import uuid := gen_random_uuid(); v_complete boolean;
   v_actors jsonb := '{}'::jsonb;   -- archive actor id -> mapped user id (json null when unmapped)
   n_rec jsonb := jsonb_build_object('held', 0, 'differs', 0, 'claim', 0, 'claimed_before', 0, 'missing', 0);
@@ -10886,14 +10952,13 @@ begin
       raise exception 'ERR_CONFLICT: [sdd:invariant] This would break an internal invariant of the records, which no act changes: event % is listed twice in the history (duplicate event)', v_rid using errcode = 'P0001';
     end if;
     v_seq := v_seq + 1;
+    if v_ours is null then select coalesce(jsonb_object_agg(q, 1), '{}'::jsonb) into v_ours from project_archive_requests(p_project) q; end if;
     select operation, actor_id, project_id into v_log from request_log where request_id = v_rid;
     -- finding 5: an event that this installation logged for another project, or for no project (an organization request), is
-    -- refused. The log names the project of the request. The export reads its history from the project's draft versions and
-    -- decisions, so these rows also prove the project. A GOD act can delete a draft and its draft_versions row (review 1a H-1).
+    -- refused. The log names the project of the request. A record that a request made also proves the project
+    -- (project_archive_requests, the list of the export). A GOD act can delete a draft and its draft_versions row (review 1a H-1).
     -- The log row stays, so the event of a deleted draft is still present.
-    if found and v_log.project_id is distinct from p_project
-       and not (exists (select 1 from draft_versions where request_id = v_rid and project_id = p_project)
-                or exists (select 1 from decisions where request_id = v_rid and project_id = p_project)) then
+    if found and not v_ours ? v_rid::text then
       raise exception 'ERR_UNPROCESSABLE: [sdd:input_shape] An input is not of the shape the operation takes: event % is a request of this installation outside this project', v_rid using errcode = 'P0001';
     end if;
     if found then
@@ -13096,9 +13161,7 @@ AS $function$
     select l.created_at as at, 1 as ord, l.request_id::text as id,
            jsonb_build_object('kind', 'request', 'at', l.created_at, 'operation', l.operation, 'actor_id', l.actor_id, 'request_id', l.request_id) as line
       from request_log l
-     where l.project_id = p_project
-        or l.request_id in (select d.request_id from draft_versions d where d.project_id = p_project)
-        or l.request_id in (select d.request_id from decisions d where d.project_id = p_project)
+     where l.request_id in (select project_archive_requests(p_project))
     union all
     select a.created_at, 2, a.id::text, jsonb_build_object('kind', 'object_access', 'at', a.created_at) || (to_jsonb(a) - 'created_at' - 'project_id')
       from object_access_log a where a.project_id = p_project
@@ -13108,10 +13171,15 @@ AS $function$
            jsonb_build_object('kind', 'god_entry', 'at', g.occurred_at) || (god_entry_view_json(g, c.root, c.subject_kind, c.subject_id) - array['approver', 'holder', 'granter'])
       from god_record g left join god_entry_chain() c on c.seq = g.seq
      where g.seq in (select x.seq from god_entry_groups() x where p_project = any(x.projects))
+  ), who as (
+    -- the columns that name a person: each column with a foreign key to an account, in the catalog of the database, so a new one counts too.
+    -- A text that a person typed, or the content of a record, names nobody here
+    select c.relname::text as t, k.attname::text as col from pg_constraint f join pg_class c on c.oid = f.conrelid join pg_attribute k on k.attrelid = f.conrelid and k.attnum = f.conkey[1]
+     where f.contype = 'f' and c.relnamespace = 'public'::regnamespace and f.confrelid in ('public.users'::regclass, 'public.service_identities'::regclass)
   ), ids as (
-    select distinct m[1]::uuid as id
-      from (select body::text as t from r union all select row_fields::text from r where row_fields is not null union all select line::text from h union all select p_actor::text) s,
-           regexp_matches(s.t, '([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})', 'g') m
+    select try_uuid(coalesce(r.row_fields, r.body) ->> w.col) as id from r join who w on w.t = split_part(r.path, '/', 2)
+    union select try_uuid(h.line #>> k.at) from h, (values ('{actor_id}'::text[]), ('{approver_id}'), ('{holder_id}'), ('{granter_id}'), ('{carried,row,actor_id}')) k(at)
+    union select p_actor
   ), p as (
     -- the display name and the work email of each account that a record names (DEC-612), and of nobody else. An account with no display
     -- name has an empty name. The address of an account of an AI or a service is a placeholder, so it is left out
@@ -13120,7 +13188,7 @@ AS $function$
              else jsonb_build_object('id', u.id, 'name', coalesce(u.display_name, ''), 'kind', u.kind, 'email', u.email) end as person
       from users u join ids on ids.id = u.id
   ), a as (
-    select b.sha256, o.size_bytes, o.mime, o.sha256 is not null and not (b.sha256 = any(coalesce(p_absent, '{}'))) as present
+    select b.sha256, o.size_bytes, o.mime, p_absent is not null and o.sha256 is not null and not (b.sha256 = any(p_absent)) as present
       from (select b.sha256 from object_bindings b where b.project_id = p_project and b.tombstoned_at is null
             union select ir.report_sha256 from independent_reviews ir where ir.project_id = p_project) b
       left join objects o on o.sha256 = b.sha256
@@ -13140,7 +13208,7 @@ $function$;
 -- no EXECUTE beyond the owner: FUNCTION public.project_archive_content(p_project uuid, p_actor uuid, p_absent text[])
 
 -- project_archive_excluded
-CREATE OR REPLACE FUNCTION public.project_archive_excluded(p_unused_uploads bigint)
+CREATE OR REPLACE FUNCTION public.project_archive_excluded(p_unused_uploads bigint, p_store_asked boolean)
  RETURNS jsonb
  LANGUAGE sql
  IMMUTABLE SECURITY DEFINER
@@ -13150,12 +13218,20 @@ AS $function$
     jsonb_build_object('what', 'object_uploads', 'part', 'uploads that no record uses', 'count', p_unused_uploads, 'reason', 'A file that no record uses is not evidence.'),
     jsonb_build_object('what', 'inference_jobs', 'part', 'key_id, key_owner', 'reason', 'They name the AI key of a member, which stays with the member.'),
     jsonb_build_object('what', 'request_log', 'part', 'response, args_sha256', 'reason', 'The stored answer of a request repeats the records and can name the AI key of a member.'),
+    jsonb_build_object('what', 'request_log', 'part', 'requests that name no record of the project', 'reason', 'They are requests of the organization.'),
     jsonb_build_object('what', 'export_files', 'reason', 'The kept files of earlier exports repeat the records of this archive.'),
+    jsonb_build_object('what', 'exports', 'part', 'the manifest of an earlier archive', 'reason', 'It repeats the list of the records. Its SHA-256 is in the record of the export.'),
+    jsonb_build_object('what', 'trace.json', 'reason', 'The application makes the trace from these records. The export of a task bundle has it.'),
+    jsonb_build_object('what', 'god_acts', 'reason', 'The history has the entry of each GOD act that was done. An act that was not done changed no record.'),
+    jsonb_build_object('what', 'journal', 'reason', 'It is one chain for the decisions of all projects. The decisions of this project are records.'),
+    jsonb_build_object('what', 'allowance_reservations, runner_allowances, runner_spend, runner_spend_refused', 'reason', 'The spending limits and the spending of the runners belong to the organization.'),
     jsonb_build_object('what', 'AI keys and other secrets', 'reason', 'No export has a secret.'),
     jsonb_build_object('what', 'the entitlement and the settings of the organization', 'reason', 'They belong to no project.'),
     jsonb_build_object('what', 'improvement_notes', 'reason', 'An improvement note is not a record of the project.'))
+    || case when p_store_asked then '[]'::jsonb
+            else jsonb_build_array(jsonb_build_object('what', 'the content of the attached files', 'reason', 'The export of a GOD act does not read the file storage.')) end
 $function$;
--- no EXECUTE beyond the owner: FUNCTION public.project_archive_excluded(p_unused_uploads bigint)
+-- no EXECUTE beyond the owner: FUNCTION public.project_archive_excluded(p_unused_uploads bigint, p_store_asked boolean)
 
 -- project_archive_new_types
 CREATE OR REPLACE FUNCTION public.project_archive_new_types()
@@ -13178,6 +13254,25 @@ AS $function$
   select 'records/' || p_type || case when p_type in ('package_revision', 'decision', 'review', 'independent_review', 'draft_version') then 's' else '' end || '/' || p_id || '.json'
 $function$;
 -- no EXECUTE beyond the owner: FUNCTION public.project_archive_path(p_type text, p_id text)
+
+-- project_archive_requests
+CREATE OR REPLACE FUNCTION public.project_archive_requests(p_project uuid)
+ RETURNS SETOF uuid
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  with r as materialized (
+    select x.record_type, x.record_id, coalesce(x.row_fields, x.body) ->> 'request_id' as request_id from project_archive_rows(p_project) x
+     where x.record_type not in ('recovery_claims', 'project_profiles')   -- a claim is text of another copy; a profile belongs to the organization
+  ), named as materialized (select record_id as id from r), asked as materialized (select request_id as id from r where request_id is not null)
+  select l.request_id from request_log l
+   where l.project_id = p_project
+      or l.request_id::text in (select id from asked)
+      or (l.project_id is null and exists (select 1 from jsonb_path_query(l.response, 'strict $.**') v
+                                            where jsonb_typeof(v) = 'string' and v #>> '{}' in (select id from named)))
+$function$;
+-- no EXECUTE beyond the owner: FUNCTION public.project_archive_requests(p_project uuid)
 
 -- project_archive_rows
 CREATE OR REPLACE FUNCTION public.project_archive_rows(p_project uuid)
@@ -13210,7 +13305,7 @@ AS $function$
   union all select 'drafts', t.id::text, null, to_jsonb(t), null from drafts t where t.project_id = p_project
   union all select 'evidence_items', t.id::text, null, to_jsonb(t), null from evidence_items t where t.project_id = p_project
   union all select 'evidence_reviewer_designations', t.id::text, null, to_jsonb(t), null from evidence_reviewer_designations t where t.project_id = p_project
-  union all select 'exports', t.id::text, null, to_jsonb(t), null from exports t where t.project_id = p_project
+  union all select 'exports', t.id::text, null, case when t.kind = 'project-archive' then to_jsonb(t) - 'manifest' else to_jsonb(t) end, null from exports t where t.project_id = p_project
   union all select 'finding_resolutions', t.id::text, null, to_jsonb(t), null from finding_resolutions t where t.project_id = p_project
   union all select 'findings', t.id::text, null, to_jsonb(t), null from findings t where t.project_id = p_project
   union all select 'generation_contracts', t.id::text, null, to_jsonb(t), null from generation_contracts t where t.project_id = p_project
@@ -13438,9 +13533,13 @@ begin
   end if;
   if not owner_export_after_end(p_actor) then return jsonb_build_object('open', false, 'projects', '[]'::jsonb); end if;
   return jsonb_build_object('open', true, 'projects', (
-    select coalesce(jsonb_agg(jsonb_build_object('project_id', p.id, 'name', p.name,
-             'last_exported_at', (select max(e.created_at) from exports e where e.project_id = p.id and e.kind = 'project-archive' and e.created_by = p_actor))
-             order by lower(p.name), p.id), '[]'::jsonb) from projects p));
+    with saved as (select response ->> 'export_id' as export_id, min(created_at) as at from request_log
+                    where operation = 'record_archive_saved' and actor_id = p_actor group by 1),
+         mine as (select e.project_id, max(s.at) as saved_at, (array_agg(case when s.at is null then e.created_at end order by e.created_at desc))[1] as started_at
+                    from exports e left join saved s on s.export_id = e.id::text
+                   where e.kind = 'project-archive' and e.created_by = p_actor group by e.project_id)
+    select coalesce(jsonb_agg(jsonb_build_object('project_id', p.id, 'name', p.name, 'last_saved_at', m.saved_at, 'started_at', m.started_at)
+             order by lower(p.name), p.id), '[]'::jsonb) from projects p left join mine m on m.project_id = p.id));
 end $function$;
 GRANT EXECUTE ON FUNCTION public.projects_for_final_export(p_actor uuid) TO service_role;
 
@@ -14231,6 +14330,26 @@ begin
     'capability_id', p_capability, 'version', v_version, 'state_sha256', st->>'state_sha256', 'accepted_submission_id', p_accepted_submission));
 end $function$;
 GRANT EXECUTE ON FUNCTION public.reconcile_capability(p_project uuid, p_capability text, p_state_sha256 text, p_accepted_submission uuid, p_rationale text, p_actor uuid, p_request_id uuid) TO service_role;
+
+-- record_archive_saved
+CREATE OR REPLACE FUNCTION public.record_archive_saved(p_export uuid, p_actor uuid, p_request_id uuid, p_channel text DEFAULT 'session'::text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare v_resp jsonb; e exports;
+begin
+  perform maintenance_guard();
+  select * into e from exports where id = p_export and kind = 'project-archive' and created_by = p_actor;
+  if not found then raise exception 'ERR_NOT_FOUND: [sdd:record_missing] The record named does not exist.' using errcode = 'P0002'; end if;
+  if final_export_needs_session(e.project_id, p_actor, p_channel) then
+    raise exception 'ERR_FORBIDDEN: [channel:approval_needs_session] An approval is given only in the person''s signed-in browser session, never with a credential. Detail: After the end of the entitlement, the export of a project that you are not a member of runs only in the browser.' using errcode = 'P0001';
+  end if;
+  v_resp := replay(p_request_id, 'record_archive_saved', p_actor); if v_resp is not null then return v_resp; end if;
+  return log_and_return(p_request_id, 'record_archive_saved', p_actor, jsonb_build_object('status', 'recorded', 'export_id', e.id, 'project_id', e.project_id));
+end $function$;
+GRANT EXECUTE ON FUNCTION public.record_archive_saved(p_export uuid, p_actor uuid, p_request_id uuid, p_channel text) TO service_role;
 
 -- record_assessment
 CREATE OR REPLACE FUNCTION public.record_assessment(p_submission uuid, p_submission_sha256 text, p_criterion text, p_verdict text, p_rationale text, p_actor uuid, p_request_id uuid)

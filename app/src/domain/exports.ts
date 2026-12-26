@@ -18,13 +18,17 @@ export const exportTaskBundle = (db: SupabaseClient, a: { revisionId: string; ta
 export const exportReviewBundle = (db: SupabaseClient, a: { subjectKind: "revision" | "delivery"; subjectId: string; actorId: string; requestId: string }) =>
   call<{ status: "exported"; export_id: string; manifest: Manifest; manifest_sha256: string; files: Record<string, unknown> }>(db, "export_review_bundle", { p_kind: a.subjectKind, p_subject: a.subjectId, p_actor: a.actorId, p_request_id: a.requestId });
 /** The complete archive; `godAnchor` is the GOD record's anchor read outside the database (src/ops/godRecord.ts godAnchor), which the
- *  database checks the record against and records in the manifest (`god_record`; migration 0149, REQ-GOD-07). */
-export const exportProjectArchive = (db: SupabaseClient, a: { projectId: string; actorId: string; requestId: string; godAnchor?: unknown; absent?: string[] }) =>
-  call<{ status: "exported"; export_id: string; manifest: Manifest; manifest_sha256: string; files: Record<string, unknown>; history: unknown[] }>(db, "export_project_archive", { p_project: a.projectId, p_actor: a.actorId, p_request_id: a.requestId, p_god_anchor: a.godAnchor ?? null, p_absent: a.absent ?? [] });
+ *  database checks the record against and records in the manifest (`god_record`; migration 0149, REQ-GOD-07). `absent`: the files that the
+ *  store has lost; without it no file is called present. `brief`: the answer has the id and the digest only (archivePage gives the rest). */
+export const exportProjectArchive = (db: SupabaseClient, a: { projectId: string; actorId: string; requestId: string; godAnchor?: unknown; absent?: string[]; brief?: boolean }) =>
+  call<{ status: "exported"; export_id: string; manifest: Manifest; manifest_sha256: string; files: Record<string, unknown>; history: unknown[] }>(db, "export_project_archive", { p_project: a.projectId, p_actor: a.actorId, p_request_id: a.requestId, p_god_anchor: a.godAnchor ?? null, p_absent: a.absent ?? null, p_brief: a.brief ?? false });
 /** One page of a stored archive (T-ENT01-07): the text of its files in parts, below the size limit of one answer. The database checks the
  *  right again for each page. `next` is null on the last page. */
 export const archivePage = (db: SupabaseClient, a: { exportId: string; actorId: string; from: number }) =>
-  call<{ status: "exported"; export_id: string; manifest_sha256: string; parts: Array<{ path: string; text: string }>; next: number | null; total_parts: number }>(db, "export_archive_page", { p_export: a.exportId, p_actor: a.actorId, p_from: a.from });
+  call<{ status: "exported"; export_id: string; manifest_sha256: string; parts: Array<{ path: string; text: string }>; next: number | null }>(db, "export_archive_page", { p_export: a.exportId, p_actor: a.actorId, p_from: a.from });
+/** The browser saved the file of an archive that this person exported (T-ENT01-07). The list of the Modules tab shows this time. */
+export const recordArchiveSaved = (db: SupabaseClient, a: { exportId: string; actorId: string; requestId: string }) =>
+  call<{ status: "recorded"; export_id: string; project_id: string }>(db, "record_archive_saved", { p_export: a.exportId, p_actor: a.actorId, p_request_id: a.requestId });
 /** The SHA-256 of each attached file of the project whose bytes the store does not have any more. A store that gives no answer is a
  *  refusal: the archive must not say that a file is gone when nobody looked. */
 export async function absentObjects(db: SupabaseClient, projectId: string, actorId: string): Promise<string[]> {

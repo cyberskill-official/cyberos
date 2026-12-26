@@ -25,7 +25,7 @@ const URL_ = "http://test.local/api/v1/exports";
 const post = (who: string, kind: string, scope: object, requestId = randomUUID()) => { as(who); return res(Exports.POST(req("POST", { kind, scope, requestId }, URL_))); };
 const archive = (who: string, projectId: string, requestId: ReturnType<typeof randomUUID> = randomUUID()) => post(who, "project-archive", { projectId }, requestId);
 const exportsOf = (p: string) => q<{ id: string; created_by: string; kind: string }>(`select id, created_by, kind from exports where project_id = $1 order by created_at`, [p]);
-const list = async (who: string) => (await q<{ r: { open: boolean; projects: Array<{ project_id: string; name: string; last_exported_at: string | null }> } }>(`select projects_for_final_export($1) as r`, [who]))[0].r;
+const list = async (who: string) => (await q<{ r: { open: boolean; projects: Array<{ project_id: string; name: string; last_saved_at: string | null; started_at: string | null }> } }>(`select projects_for_final_export($1) as r`, [who]))[0].r;
 const panel = async () => { as(U.stephen); const h = renderToStaticMarkup(await AdminPage({ searchParams: Promise.resolve({ tab: "modules" }) })); return h.split('aria-label="Modules tab"')[1] ?? ""; };
 const message = (p: Promise<unknown>) => p.then(() => "not refused", (e: Error) => e.message);
 
@@ -74,7 +74,7 @@ describe("while SDD is not entitled", () => {
   it("the Modules tab lists each project with an export button, and says which ones the owner exported", async () => {
     const l = await list(U.stephen);
     expect(l.open).toBe(true);
-    expect(l.projects.map((p) => [p.project_id, p.name, p.last_exported_at])).toEqual([[state.project, "First project", null], [other, "Other project", null]]);
+    expect(l.projects.map((p) => [p.project_id, p.name, p.last_saved_at, p.started_at])).toEqual([[state.project, "First project", null, null], [other, "Other project", null, null]]);
     const html = await panel();
     expect(html).toContain("<h2>Export your projects</h2>");
     for (const n of ["First project", "Other project"]) expect(html).toContain(`aria-label="Export this project: ${n}"`);
@@ -92,9 +92,9 @@ describe("while SDD is not entitled", () => {
     expect(rows).toHaveLength(before + 1);
     expect(rows.at(-1)).toEqual({ id: made.export_id, created_by: U.stephen, kind: "project-archive" });
     expect(await q(`select operation, actor_id from request_log where request_id = $1`, [first])).toEqual([{ operation: "export_project_archive", actor_id: U.stephen }]);
-    expect((await list(U.stephen)).projects.find((p) => p.project_id === other)!.last_exported_at).not.toBeNull();
+    expect((await list(U.stephen)).projects.find((p) => p.project_id === other)).toMatchObject({ last_saved_at: null, started_at: expect.any(String) });
     const html = await panel();
-    expect(html.match(/last exported by you/g)).toHaveLength(1); expect(html.match(/not exported by you yet/g)).toHaveLength(1);
+    expect(html.match(/an export started [^<]*, but no saved file is recorded for it/g)).toHaveLength(1); expect(html.match(/not exported by you yet/g)).toHaveLength(1);
   });
   it("the same request again gets the first answer and stores no second export", async () => {
     const n = (await exportsOf(other)).length;

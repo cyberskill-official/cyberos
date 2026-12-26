@@ -1,6 +1,9 @@
 // POST /api/v1/exports {kind, scope:{revisionId, taskIds?} | {projectId} | {revisionId} or {submissionId}, requestId} (architecture §3).
 // task-bundle: any member, approved revision only · project-archive: current approver only (404 a non-member, as for an unknown project, DEC-160; 403 a member, U-04).
 // While the module is not entitled, the organization owner exports the project-archive of each project, member or not (REQ-ENT-05, DEC-593; T-ENT01-06).
+// For a project that the owner is not a member of, the POST, the GET of the pages and POST /api/v1/objects/:sha/access need the browser session:
+// any other channel gets 403 `channel:approval_needs_session` (DEC-618; T-V048-01 item J). The database decides it.
+// {kind: "project-archive", saved: exportId, requestId} records that the browser saved the file of an export of this person (T-ENT01-07).
 // review-bundle (DEC-314, Q7; REQ-TEAM-05): the exact revision or delivery version, current approver of a one-person package only.
 // The response is the identified export: manifest + files, readable with generic tools; a download header is set. The complete archive can
 // be larger than one answer (4.5 MB), so its response is the first page, and GET ?exportId=&from= gives the next ones (T-ENT01-07). Every manifest
@@ -11,7 +14,7 @@
 import { NextResponse } from "next/server";
 import { transitionClient } from "@/db/server";
 import { DomainError } from "@/domain/errors";
-import { absentObjects, archivePage, exportProjectArchive, exportReviewBundle, exportTaskBundle, requireKind } from "@/domain/exports";
+import { absentObjects, archivePage, exportProjectArchive, exportReviewBundle, exportTaskBundle, recordArchiveSaved, requireKind } from "@/domain/exports";
 import { requireUuid } from "@/domain/membership";
 import { supabaseOrigin } from "@/config/installation";
 import { mirrorConfigured, vercelBlobExportStore } from "@/db/mirrorStores";
@@ -21,6 +24,7 @@ export const POST = (req: Request) => handle(req, async () => {
   const actorId = await actor(); const b = await json(req); const kind = requireKind(b.kind);
   const scope = (b.scope ?? {}) as Record<string, unknown>; const requestId = requireUuid(b.requestId, "requestId");
   if (kind === "project-archive") {
+    if (b.saved !== undefined) return NextResponse.json(await recordArchiveSaved(transitionClient(), { exportId: requireUuid(b.saved, "saved"), actorId, requestId }), { headers: { "cache-control": "no-store" } });
     const page = await projectArchive(requireUuid(scope.projectId, "scope.projectId"), actorId, requestId);
     return NextResponse.json(page, { status: 201, headers: { "cache-control": "no-store" } });
   }
@@ -45,8 +49,7 @@ async function projectArchive(projectId: string, actorId: string, requestId: str
   await requireArchiveRight(db, { projectId, actorId });
   const configured = mirrorConfigured();
   const godAnchorRead = await godAnchor(db, configured ? vercelBlobExportStore() : null, configured ? installationIdentity(supabaseOrigin()) : null, { cached: true });
-  const made = await exportProjectArchive(db, { projectId, actorId, requestId, godAnchor: godAnchorRead, absent: await absentObjects(db, projectId, actorId) });
-  // shortcut: the database gives the whole archive here and then its first page; upgrade when a project makes this slow (give the page only)
+  const made = await exportProjectArchive(db, { projectId, actorId, requestId, godAnchor: godAnchorRead, absent: await absentObjects(db, projectId, actorId), brief: true });
   return archivePage(db, { exportId: made.export_id, actorId, from: 0 });
 }
 /** The review bundle's subject: exactly one of scope.revisionId (a revision in any status) and scope.submissionId (a delivery version). */

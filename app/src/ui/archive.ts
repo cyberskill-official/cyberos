@@ -12,7 +12,7 @@ export const ARCHIVE_HAS = "The archive has all the records of the project, for 
 export const ARCHIVE_LACKS = "It does not have uploads that no record uses, AI keys and other secrets, the settings of the organization, or improvement notes. Its manifest lists each part that it does not have, with the reason.";
 export const ARCHIVE_PERSONS = "The file holds the names and the work emails of the people in its records.";
 
-export type ArchivePage = { status: "exported"; export_id: string; manifest_sha256: string; parts: Array<{ path: string; text: string }>; next: number | null; total_parts: number };
+export type ArchivePage = { status: "exported"; export_id: string; manifest_sha256: string; parts: Array<{ path: string; text: string }>; next: number | null };
 export type SavedArchive = { ok: true; id: string; manifest: ExportManifest } | { ok: false; refused: ApiResult } | { ok: false; lost: string };
 
 /** Tries a read again two times when no full answer came, or when the service failed (noAnswer). A refusal is final. */

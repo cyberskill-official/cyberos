@@ -95,8 +95,17 @@ export const SESSION_ONLY_GOD_FUNCTIONS = ["grant_god", "revoke_god", "correct_g
  *  two-argument is_current_god with it, so a paired credential is never a GOD holding (`paired_not_god`). */
 export const ACTOR_GOD_FUNCTIONS = ["delivery_view", "god_entries_for_project", "god_record_view", "god_subject_digest", "package_view",
   "project_view", "propose_god_act", "revision_view",
+  // T-ENT01-07: the holder of the GOD act that made an archive reads its pages
+  "export_archive_page",
   // T-GOD03-10 (D-083): a current GOD holder reads the requests that S grants and decides on member keys for S
   "request_view", "requests_view", "set_member_keys"] as const;
+/** The export of the organization owner after the end of the entitlement (T-V048-01 item J; DEC-618; REQ-ENT-05, REQ-CH-06). For a
+ *  project that the owner is not a member of, the export, its pages, its attached files and the record of its saved file need the
+ *  browser session. Members use the same routes from a paired device, so the routes have no approval mark: the database decides for
+ *  each call, by the one function final_export_needs_session. */
+export const FINAL_EXPORT_FUNCTIONS = ["final_export_needs_session", "export_project_archive", "authorize_object_access", "record_archive_saved"] as const;
+/** The refusal of that rule, as the database writes it. */
+export const finalExportRefusal = () => `${channelRefusal("approval_needs_session")} Detail: After the end of the entitlement, the export of a project that you are not a member of runs only in the browser.`;
 /** Every database function that takes `p_channel` (ADR-017 point 2). tests/channels_declaration.test.ts checks this list
  *  against the schema.
  *
@@ -119,7 +128,7 @@ export const ACTOR_GOD_FUNCTIONS = ["delivery_view", "god_entries_for_project", 
  *  Some functions ask is_current_god about another person: the subject of an act, the holder of an act, or a listed person.
  *  They pass the channel `session`, because they read that person's holding as it is. The connector's identity claim passes
  *  `agent`, because only the credential of an agent or a service identity reaches it. */
-export const CHANNEL_FUNCTIONS = [...APPROVAL_FUNCTIONS, ...ACTOR_GOD_FUNCTIONS] as const;
+export const CHANNEL_FUNCTIONS = [...APPROVAL_FUNCTIONS, ...ACTOR_GOD_FUNCTIONS, ...FINAL_EXPORT_FUNCTIONS] as const;
 export const takesChannel = (fn: string): boolean => (CHANNEL_FUNCTIONS as readonly string[]).includes(fn);
 
 /** The parameters of the pairing flows that are never logged (REQ-CH-08): the reader removes them from what it logs. */

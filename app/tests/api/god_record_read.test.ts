@@ -215,10 +215,10 @@ describe.skipIf(REMOTE)("every export's manifest records the GOD record (REQ-GOD
   });
   it("the archive is the service role's only with the anchor: the three-argument function is no role's (review round 1, L4)", async () => {
     const can = async (role: string, fn: string) => (await state.db!.query<{ ok: boolean }>(`select has_function_privilege($1, $2, 'EXECUTE') as ok`, [role, fn])).rows[0].ok;
-    expect(await can("service_role", "public.export_project_archive(uuid, uuid, uuid, jsonb, text[])")).toBe(true);
+    expect(await can("service_role", "public.export_project_archive(uuid, uuid, uuid, jsonb, text[], boolean, text)")).toBe(true);
     for (const role of ["anon", "authenticated", "service_role"]) {
       expect(await can(role, "public.export_project_archive(uuid, uuid, uuid)"), role).toBe(false);
-      if (role !== "service_role") expect(await can(role, "public.export_project_archive(uuid, uuid, uuid, jsonb, text[])"), role).toBe(false);
+      if (role !== "service_role") expect(await can(role, "public.export_project_archive(uuid, uuid, uuid, jsonb, text[], boolean, text)"), role).toBe(false);
     }
   });
   it("an archive whose anchor is past the record's head reports the break; the anchor is checked as given", async () => {

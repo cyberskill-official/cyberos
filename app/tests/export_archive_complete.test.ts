@@ -25,7 +25,7 @@ const post = (who: string, projectId: string, requestId = rid()) => { as(who); r
 const page = (who: string | null, exportId: string, from: string | number = 0) => { as(who); return res(Exports.GET(new Request(`http://test.local/api/v1/exports?exportId=${exportId}&from=${from}`))); };
 const access = (who: string, s: string, projectId: string) => { as(who); return res(accessPost(req("POST", { projectId }), ctx({ sha: s }))); };
 
-let A: string, M: string, S2: string, project: string, other: string, B: string, pkg: string, report: string, first: Json, firstRequest: ReturnType<typeof rid>;
+let A: string, M: string, S2: string, project: string, other: string, B: string, pkg: string, report: string, first: Json, own: string[], firstRequest: ReturnType<typeof rid>;
 const BYTES = new TextEncoder().encode("the report of the reviewer"), BOUND = sha(BYTES), GONE = "c".repeat(64), UNUSED = "d".repeat(64), OF_OTHER = "e".repeat(64);
 const bind = async (s: string, p: string, by: string) => {
   await q(`insert into objects (sha256, size_bytes, mime, storage_path, created_by) values ($1, $2, 'text/plain', $3, $4)`, [s, BYTES.length, `p/${s}`, by]);
@@ -34,6 +34,8 @@ const bind = async (s: string, p: string, by: string) => {
 beforeAll(async () => {
   state.db = await openLocal(); ({ project: state.project } = await seed(state.db));
   A = await t.person("Ann Lee"); M = await t.person("Max Member"); B = await t.person("Bea Other"); S2 = await t.person("Nobody Here");
+  const logged = async () => (await q<{ id: string }>(`select request_id as id from request_log`)).map((r) => r.id);
+  const before = new Set(await logged());
   ({ project, pkg } = await t.project(A));
   const rev = await t.revision(pkg, A);
   report = (await t.one<{ r: string }>(`select report_sha256 as r from independent_reviews where id = $1`, [await t.independentReview(project, rev, A)])).r;
@@ -43,6 +45,8 @@ beforeAll(async () => {
   await q(`insert into memberships (project_id, user_id, created_by) values ($1, $2, $3)`, [project, M, U.stephen]);
   await bind(BOUND, project, A); await bind(GONE, project, A); state.blobs.set(`evidence/p/${BOUND}`, BYTES);
   await q(`insert into object_uploads (project_id, sha256, size_bytes, mime, storage_path, status, request_id, created_by) values ($1, $2, 10, 'text/plain', 'x', 'staged', $3, $4)`, [project, UNUSED, rid(), A]);
+  await t.generated(project, rev, A);
+  own = (await logged()).filter((id) => !before.has(id));   // each request of the project: nothing else ran in this time
   ({ project: other } = await t.project(B)); await bind(OF_OTHER, other, B); state.blobs.set(`evidence/p/${OF_OTHER}`, BYTES);
   firstRequest = rid(); first = (await whole(post(A, project, firstRequest))).body;
 }, 180_000);
@@ -99,6 +103,17 @@ describe("each table of the schema: in the archive, or left out on purpose (C-06
     });
   }, 120_000);
 
+  it("each table that reaches a project through another record is in the archive, or the manifest names it as left out", async () => {
+    // the foreign keys are followed from each table with a project, so a new table of a child record fails here
+    const keys = await q<{ t: string; to: string }>(`select conrelid::regclass::text as t, confrelid::regclass::text as to from pg_constraint where contype = 'f' and connamespace = 'public'::regnamespace`);
+    const reached = new Set(cols.filter((c) => c.c === "project_id").map((c) => c.t)), scoped = [...reached];
+    for (let n = 0; n !== reached.size;) { n = reached.size; for (const k of keys) if (reached.has(k.to)) reached.add(k.t); }
+    for (const c of cols) if (/_project$|^decision_id$/.test(c.c)) reached.add(c.t);
+    const out = (await t.one<{ r: Json[] }>(`select project_archive_excluded(0, true) as r`)).r.flatMap((x) => (x.what as string).split(", "));
+    const written = new Set([...(content.records as Json[]).map((r) => (r.path as string).split("/")[1])]);
+    expect([...reached].filter((x) => !scoped.includes(x) && !written.has(x) && !out.includes(x)).sort()).toEqual([]);
+    for (const x of ["god_acts", "journal", "runner_spend", "runner_spend_refused", "runner_allowances", "allowance_reservations", "export_files", "trace.json"]) expect(out, x).toContain(x);
+  });
   it("a table with a project_id that is neither written nor excluded fails here: each text of each of its columns is in the archive", () => {
     const scoped = new Set(cols.filter((c) => c.c === "project_id").map((c) => c.t));
     expect(scoped.size).toBeGreaterThan(50);
@@ -180,16 +195,44 @@ describe("the archive of a real project (AC-23, AC-ENT-01)", () => {
       expect(JSON.stringify(c)).not.toContain("placeholder.bot");
     });
   });
-  it("the history has each request and each read of a file of the project, in the order of time", async () => {
+  it("an id that a person typed names nobody: a stranger's id in a title or in the content puts no person in the archive", async () => {
+    await withRollback(state.db!, async () => {
+      const draft = (await t.rpc("create_draft", [project, `ask ${S2} about it`, A, rid()])).draft_id;
+      await q(`set local session_replication_role = 'replica'`);
+      await q(`insert into draft_versions (draft_id, project_id, kind, version, base_version, content, content_sha256, created_by, request_id) values ($1, $2, 'accepted', 1, 0, $3, $4, $5, $6)`, [draft, project, JSON.stringify({ created_by: S2, text: S2 }), "0".repeat(64), A, rid()]);
+      await q(`set local session_replication_role = 'origin'`);
+      const c = (await t.one<{ r: Json }>(`select project_archive_content($1, $2, '{}') as r`, [project, A])).r;
+      expect(JSON.stringify(c.files)).toContain(S2); expect(c.persons.map((p: Json) => p.id)).not.toContain(S2);
+    });
+  });
+  it("an earlier archive is a record with its SHA-256 and without its manifest, so an archive does not grow with each export", async () => {
+    await withRollback(state.db!, async () => {
+      const f = (await t.rpc("export_project_archive", [project, A, rid()])).files as Json, row = f[`records/exports/${first.export_id}.json`];
+      expect(row).toMatchObject({ kind: "project-archive", manifest_sha256: first.manifest_sha256 }); expect(row).not.toHaveProperty("manifest");
+    });
+  });
+  it("the history has each request of the project, also one whose answer names only a record, no request of another project, and each read of a file, in the order of time", async () => {
     const kinds = new Set(first.history.map((h: Json) => h.kind));
     expect(kinds.has("request")).toBe(true);
-    const logged = (await q<{ id: string }>(`select request_id as id from request_log where project_id = $1 and request_id <> $2`, [project, firstRequest])).map((r) => r.id);
     const lines = first.history.filter((h: Json) => h.kind === "request").map((h: Json) => h.request_id);
+    expect(own.length).toBeGreaterThan(12); expect(own.filter((id) => !lines.includes(id))).toEqual([]);
+    const operations = new Set(first.history.map((h: Json) => h.operation));
+    for (const x of ["declare_contribution", "record_independent_review", "create_generation_contract"]) expect([...operations], x).toContain(x);
+    const others = (await q<{ id: string }>(`select request_id as id from request_log where project_id = any($1)`, [[other, state.project]])).map((r) => r.id);
+    expect(others.length).toBeGreaterThan(0); expect(lines.filter((id: string) => others.includes(id))).toEqual([]);
+    const logged = (await q<{ id: string }>(`select request_id as id from request_log where project_id = $1 and request_id <> $2`, [project, firstRequest])).map((r) => r.id);
     expect(logged.length).toBeGreaterThan(5); expect(lines).toEqual(expect.arrayContaining(logged));
     const times = first.history.map((h: Json) => Date.parse(h.at)); expect(times).toEqual([...times].sort((x, y) => x - y));
     await access(A, BOUND, project);
     const again = (await whole(post(A, project))).body;
     expect(again.history.filter((h: Json) => h.kind === "object_access")).toEqual([expect.objectContaining({ sha256: BOUND, actor_id: A, allowed: true })]);
+  });
+  it("a request that the log gives to another project stays out, also when its answer names a record of this project", async () => {
+    await withRollback(state.db!, async () => {
+      const id = rid(); await q(`insert into request_log (request_id, operation, actor_id, response, project_id) values ($1, 'other_operation', $2, $3, $4)`, [id, B, JSON.stringify({ seen: [pkg] }), other]);
+      const c = (await t.one<{ r: Json }>(`select project_archive_content($1, $2, '{}') as r`, [project, A])).r;
+      expect(c.history.map((h: Json) => h.request_id)).not.toContain(id);
+    });
   });
   it("the same request again gets the first answer, also when the records changed after it", async () => {
     await q(`update users set display_name = 'Ann New' where id = $1`, [A]);
@@ -237,10 +280,17 @@ describe("the pages (the 4.5 MB limit of one answer)", () => {
     expect((await page(A, randomUUID())).status).toBe(404);
     for (const from of ["-1", "x", "1.5", ""]) expect((await page(A, first.export_id, from)).status, from).toBe(422);
   });
+  it("a stored file that no longer matches its fingerprint is refused, on the page that holds it", async () => {
+    await withRollback(state.db!, async () => {
+      const path = first.manifest.records[0].path; await q(`alter table export_files disable trigger user`);
+      await q(`update export_files set files = jsonb_set(files, array[$2::text], '{"changed": true}') where export_id = $1`, [first.export_id, path]);
+      expect(await page(A, first.export_id)).toMatchObject({ status: 409, body: { message: expect.stringContaining("no longer matches its manifest") } });
+    });
+  });
   it("no role of a signed-in person runs the functions of the archive, and the application runs only the ones that check the person", async () => {
-    for (const fn of ["project_archive_rows(uuid)", "project_archive_content(uuid, uuid, text[])"]) expect((await t.one<{ ok: boolean }>(`select has_function_privilege('service_role', $1, 'EXECUTE') as ok`, [`public.${fn}`])).ok, fn).toBe(false);
+    for (const fn of ["project_archive_rows(uuid)", "project_archive_content(uuid, uuid, text[])", "project_archive_requests(uuid)", "export_archive_reader(uuid, uuid)"]) expect((await t.one<{ ok: boolean }>(`select has_function_privilege('service_role', $1, 'EXECUTE') as ok`, [`public.${fn}`])).ok, fn).toBe(false);
     for (const [who, n] of [[A, 4], [M, 0], [B, 0], [U.stephen, 0]] as const) expect(await t.rpc("archive_object_paths", [project, who]), who).toHaveLength(n);
-    for (const fn of ["project_archive_rows(uuid)", "project_archive_content(uuid, uuid, text[])", "archive_object_paths(uuid, uuid)", "export_archive_page(uuid, uuid, integer)", "export_project_archive(uuid, uuid, uuid, jsonb, text[])"])
+    for (const fn of ["project_archive_rows(uuid)", "project_archive_content(uuid, uuid, text[])", "archive_object_paths(uuid, uuid)", "export_archive_page(uuid, uuid, integer, text)", "final_export_needs_session(uuid, uuid, text)", "record_archive_saved(uuid, uuid, uuid, text)", "export_project_archive(uuid, uuid, uuid, jsonb, text[], boolean, text)"])
       for (const role of ["anon", "authenticated"]) expect((await t.one<{ ok: boolean }>(`select has_function_privilege($1, $2, 'EXECUTE') as ok`, [role, `public.${fn}`])).ok, `${role} ${fn}`).toBe(false);
   });
 });
@@ -254,6 +304,8 @@ describe("the files of an archive after the end of the entitlement (REQ-ENT-05, 
       const made = (await whole(post(U.stephen, project))).body;
       expect(made.manifest.attachments.find((a: Json) => a.sha256 === BOUND).present).toBe(true);
       expect((await access(U.stephen, BOUND, project)).body.url).toContain(BOUND);
+      expect((await page(U.stephen, made.export_id)).status).toBe(200);
+      await q(`savepoint refused`); expect((await page(A, first.export_id)).body.reason).toBe("entitlement:entitlement_missing"); await q(`rollback to savepoint refused`);
       expect((await access(U.stephen, OF_OTHER, other)).status).toBe(404);  // no archive of that project
       expect((await access(U.stephen, OF_OTHER, project)).status).toBe(404); expect((await access(U.stephen, BOUND, other)).status).toBe(404);
       expect((await access(U.stephen, GONE, project)).status).toBe(404);    // not present in the archive
@@ -272,13 +324,55 @@ describe("the files of an archive after the end of the entitlement (REQ-ENT-05, 
       expect((await access(U.stephen, OF_OTHER, other)).status).toBe(404);
     });
   });
-  it("a member reads the report of an independent review also when its binding ended, and still no file of another project", async () => {
+  it("an ended binding ends the access; only the person whose own export has the report of an independent review still reads it", async () => {
     await withRollback(state.db!, async () => {
       await q(`set local session_replication_role = 'replica'`);
       await q(`update object_bindings set tombstoned_at = now() where sha256 = $1`, [report]);
       await q(`set local session_replication_role = 'origin'`);
-      expect((await access(A, report, project)).status).toBe(200);
+      const at = `evidence/${(await t.one<{ p: string }>(`select storage_path as p from objects where sha256 = $1`, [report])).p}`; state.blobs.set(at, BYTES);
+      expect((await access(A, report, project)).status).toBe(404); expect((await access(M, report, project)).status).toBe(404);
+      const made = (await whole(post(A, project))).body; state.blobs.delete(at);
+      expect(made.manifest.attachments.find((a: Json) => a.sha256 === report).present).toBe(true);
+      expect((await access(A, report, project)).status).toBe(200); expect((await access(M, report, project)).status).toBe(404);
       expect((await access(A, OF_OTHER, project)).status).toBe(404); expect((await access(B, report, other)).status).toBe(404);
+    });
+  });
+});
+
+describe("the export of a GOD act (REQ-GOD-11, C-32)", () => {
+  /** An applying act of `holder` on the project, as approve_god_act makes it, and the answer of its operation. */
+  const runAct = async (holder: string) => {
+    const act = randomUUID();
+    await q(`select set_config('cyberos.core_write', 'restore', true)`);
+    await q(`insert into god_acts (id, holder, holder_ref, operation, rule_codes, subject_kind, subject_id, subject_sha256, statement, statement_sha256, state, applying_txid, approved_by, args, request_id)
+      values ($1, $2, 'owner:fixture', 'export_project_archive', '{C-06-membership,sdd:not_approver}', 'projects', $3, $4, 's', encode(sha256('s'::bytea), 'hex'), 'applying', txid_current(), $2, '{"p_god_anchor": null}', $5)`, [act, holder, project, "0".repeat(64), rid()]);
+    await q(`select set_config('cyberos.core_write', '', true)`); await q(`select set_config('cyberos.god_act', $1, true)`, [act]);
+    const r = (await t.one<{ r: Json }>(`select god_run_operation(a) as r from god_acts a where a.id = $1`, [act])).r;
+    await q(`select set_config('cyberos.god_act', '', true)`);
+    await q(`set local session_replication_role = 'replica'`); await q(`alter table god_acts disable trigger user`);
+    await q(`update god_acts set state = 'applied', decided_at = now(), used_at = null where id = $1`, [act]);
+    await q(`set local session_replication_role = 'origin'`); return r;
+  };
+  it("the answer has the id and the digest only; the holder reads the pages, nobody else does, and no file is called present when nobody asked the store", async () => {
+    await withRollback(state.db!, async () => {
+      const r = await runAct(U.stephen);
+      expect(Object.keys(r).sort()).toEqual(["export_id", "manifest_sha256", "status"]);
+      const one = await page(U.stephen, r.export_id); expect(one.status).toBe(200);
+      const m = JSON.parse(one.body.parts[0].text) as Json;
+      expect(m.attachments.length).toBeGreaterThan(2); expect(m.attachments.filter((a: Json) => a.present)).toEqual([]);
+      expect(m.completeness).toMatchObject({ complete: false, missing: expect.arrayContaining([BOUND, GONE]) });
+      expect(m.excluded.map((x: Json) => x.what)).toContain("the content of the attached files");
+      for (const [who, id] of [[U.stephen, first.export_id], [M, r.export_id]]) {   // the export of another person, and another person
+        await q(`savepoint refused`); expect((await page(who, id)).status).toBe(403); await q(`rollback to savepoint refused`);
+      }
+    });
+  });
+  it("a holder whose GOD ended reads the pages no more", async () => {
+    await withRollback(state.db!, async () => {
+      const r = await runAct(U.stephen);
+      await q(`set local session_replication_role = 'replica'`); await q(`update god_acts set holder = $1 where run_request_id = (select request_id from exports where id = $2)`, [M, r.export_id]);
+      await q(`set local session_replication_role = 'origin'`);
+      expect((await page(M, r.export_id)).status).toBe(403);   // the act names M, and M holds no GOD
     });
   });
 });

@@ -58,7 +58,7 @@ describe("the guide to the export after the end of the entitlement (T-ENT01-06)"
   it("names the panel and the button as the screen has them, and says who exports what", () => {
     expect(part).toContain('"Export your projects"'); expect(src("admin/page.tsx")).toContain('<Panel title="Export your projects">');
     expect(part).toContain('"Export this project"'); expect(src("admin/ExportAfterEnd.tsx")).toContain(">Export this project</button>");
-    for (const s of ["also a project that you are not a member of", "each export is recorded with you and the time", "The export opens nothing else", "Only you can do this."]) expect(part).toContain(s);
+    for (const s of ["also a project that you are not a member of", "Each export is recorded with you and the time", "works only in the browser where you are signed in", "The export opens nothing else", "Only you can do this."]) expect(part).toContain(s);
   });
   it("says what the archive has and what it does not have, in the words of the screen", () => {
     const approver = readFileSync(join(root, "docs", "guide", "approver.md"), "utf8").split("**The complete project archive")[1]?.split("\n")[0] ?? "";

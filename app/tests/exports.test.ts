@@ -84,7 +84,7 @@ describe("AC-23 archive and explicit missing objects; U-04 boundaries", () => {
   });
   it("complete archive: current approver only (member refused), retains revisions, decisions, reviews and draft versions with hashes, plus history", async () => {
     await expect(rpc("export_project_archive", [project, U.demo, randomUUID()])).rejects.toThrow(/current approver/);
-    const e = await rpc("export_project_archive", [project, U.stephen, randomUUID()]);
+    const e = await rpc("export_project_archive", [project, U.stephen, randomUUID(), JSON.stringify({ source: "none" }), []]);
     const types = e.manifest.records.map((r: any) => r.type);
     expect(types).toEqual(expect.arrayContaining(["package_revision", "decision"]));
     expect(e.manifest.records.find((r: any) => r.type === "decision").version).toBe(rev.content_sha256);

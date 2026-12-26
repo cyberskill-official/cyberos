@@ -100,7 +100,7 @@ describe("channels.ts declares the channels and the credential (ADR-017 points 1
     }
     const raised = [...snapshot.matchAll(/\[channel:([a-z_]+)\] ((?:[^'%]|'')*)'/g)];
     expect(raised.length).toBeGreaterThan(0);
-    for (const m of raised) expect(`[channel:${m[1]}] ${m[2].replaceAll("''", "'")}`, m[0]).toBe(channelRefusal(m[1] as keyof typeof CHANNEL_CODES));
+    for (const m of raised) expect(`[channel:${m[1]}] ${m[2].replaceAll("''", "'").replace(/ Detail: .*$/, "")}`, m[0]).toBe(channelRefusal(m[1] as keyof typeof CHANNEL_CODES));
     for (const code of CHANNEL_RULE_CODES) expect(routines.find((r) => r.fn === "god_rule_texts")!.body).toContain(`'channel:${code}'`);
   });
 });
