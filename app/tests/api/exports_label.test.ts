@@ -4,7 +4,7 @@
 // and marked missing, and each decision record its label; the trace route and the bundle's trace.json carry the count first, each
 // verdict's label and the independent reviews; the zip writes the count first in manifest.json. Verdicts with no label are not counted.
 import { describe, it, expect, beforeAll, vi } from "vitest";
-import { boot, as, req, res, state, serverMock } from "./_harness";
+import { boot, as, req, res, state, serverMock, whole } from "./_harness";
 import { teamFixtures, rid } from "../team-fixtures";
 import { U } from "../db";
 vi.mock("@/db/server", () => serverMock());
@@ -16,7 +16,10 @@ const t = teamFixtures(() => state.db!);
 let A: string; let project: string; let rev: { id: string; sha: string }; let sub: { id: string; sha: string };
 let irRev: string; let irSub: string;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the export route's JSON body; the tests read its documented fields
-const post = async (body: unknown): Promise<any> => { const r = await res(exportsPost(req("POST", body))); expect(r.status).toBe(201); return r.body; };
+const post = async (body: { kind: string } & Record<string, unknown>): Promise<any> => {
+  const r = await res(exportsPost(req("POST", body))); expect(r.status).toBe(201);
+  return (body.kind === "project-archive" ? await whole(r) : r).body;
+};
 const sha = async (v: unknown) => (await t.one<{ s: string }>(`select canonical_sha256($1::jsonb) as s`, [JSON.stringify(v)])).s;
 const first = (text: string) => Object.keys(JSON.parse(text))[0];
 

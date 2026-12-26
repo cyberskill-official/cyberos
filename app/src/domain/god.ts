@@ -850,7 +850,7 @@ type GodOperation = {
    *  guards check): named in the act's operation_input with its content digest, and computed again at approval (DEC-385 S2). */
   reads?: Readonly<Record<string, string>>;
   /** Arguments the operation always passes, which the act's own arguments never name (a per-kind operation of one function). */
-  fixed?: Readonly<Record<string, string>>;
+  fixed?: Readonly<Record<string, string | boolean | null>>;
 };
 /** The operations a GOD act may run (REQ-GOD-05): each a protected operation of the application, run inside the act's transaction.
  *  Every function granted to service_role that a route calls is declared here or outside (GOD_OUTSIDE_OPERATIONS), never both,
@@ -948,7 +948,9 @@ export const GOD_OPERATIONS = {
     undo: "The record changes in place: the organization owner's admit act admits the person again, but it gives back none of what ended with the admission; the GOD record keeps the fingerprint of what was there before." },
   export_project_archive: { fn: "export_project_archive", subjectKind: "projects", idArg: "p_project", change: "none",
     effect: "Exports the complete archive of the project named as the subject.",
-    undo: "It cannot be undone: the archive made leaves the database with whoever receives it, and its export is recorded." },
+    undo: "It cannot be undone: the archive made leaves the database with whoever receives it, and its export is recorded.",
+    // T-ENT01-07: the act answers the id and the digest only, and claims no anchor and no check of the file store
+    fixed: {p_god_anchor: null, p_absent: null, p_brief: true} },
   export_review_bundle_delivery: { fn: "export_review_bundle", subjectKind: "submissions", idArg: "p_subject", change: "none",
     effect: "Exports the review bundle of the delivered version named as the subject.",
     undo: "It cannot be undone: the bundle made leaves the database with whoever receives it, and its export is recorded.",
@@ -1502,6 +1504,8 @@ export const GOD_JOB_ROUTE_NAME = "a scheduled job";
  *  - the reads, the preview and the send of the module-improvement notes (T-NOTE01-01). No GOD act sends a note
  *    (REQ-GOD-05, REQ-CH-06; revision v0.43, DEC-578). The trigger improvement_notes_send_fixed also refuses a GOD act that marks a
  *    note as sent.
+ *  - the parts of the complete archive (T-ENT01-07). export_project_archive is the operation. The others read for the
+ *    same people, decide the channel, and record that the file was saved.
  *  tests/god_declaration.test.ts fails on a called function that is in neither GOD_OPERATIONS nor this list (with keys.ts
  *  KEY_FUNCTIONS_WITHOUT_ACTOR). It also fails on a function in both. */
 export const GOD_OUTSIDE_OPERATIONS = {
@@ -1544,6 +1548,9 @@ export const GOD_OUTSIDE_OPERATIONS = {
     "entitlement_notice", "entitlement_fetch_state", "set_entitlement_fetch",
     // the export after the end (T-ENT01-06; REQ-ENT-05): the decision, and the list of the Modules tab
     "owner_export_after_end", "projects_for_final_export"],
+  // the parts of the complete archive (T-ENT01-07): its next pages, the paths of its files for the check of the store, the channel rule of
+  // the owner's export after the end (DEC-618), and the record of a saved file
+  archive: ["archive_object_paths", "export_archive_page", "final_export_needs_session", "record_archive_saved"],
 } as const satisfies Record<string, readonly string[]>;
 
 /** The declared exceptions to god_set_aside, by function. tests/god_declaration.test.ts lists them.

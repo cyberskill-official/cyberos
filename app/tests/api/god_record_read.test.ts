@@ -10,7 +10,7 @@
 // one, which sets the anchor, is the service role's (L4). Security-sensitive (access rules): reviewed at high effort.
 import { describe, it, expect, beforeAll, vi } from "vitest";
 import { randomUUID } from "node:crypto";
-import { boot, as, ctx, res, state, serverMock } from "./_harness";
+import { boot, as, ctx, res, state, serverMock, whole } from "./_harness";
 import { GOD_RISK_TEXT } from "@/domain/god";
 import { U } from "../db";
 vi.mock("@/db/server", () => serverMock());
@@ -221,7 +221,7 @@ describe.skipIf(REMOTE)("the GOD record export (REQ-GOD-07, REQ-GOD-08)", () => 
 describe.skipIf(REMOTE)("every export's manifest records the GOD record (REQ-GOD-07)", () => {
   it("the complete project archive records the check against the anchor (none without the Blob token); its stored manifest's digest is its own", async () => {
     as(U.stephen);
-    const r = await res(exportsRoute(post("/api/v1/exports", { kind: "project-archive", scope: { projectId: state.project }, requestId: randomUUID() })));
+    const r = await whole(res(exportsRoute(post("/api/v1/exports", { kind: "project-archive", scope: { projectId: state.project }, requestId: randomUUID() }))));
     expect(r.status).toBe(201);
     const stored = (await state.db!.query<{ manifest: Record<string, unknown>; manifest_sha256: string }>(`select manifest, manifest_sha256 from exports where id = $1`, [r.body.export_id])).rows[0];
     const head = (await state.db!.query<{ seq: string; entry_sha256: string }>(`select seq, entry_sha256 from god_record_head()`)).rows[0];
@@ -232,10 +232,10 @@ describe.skipIf(REMOTE)("every export's manifest records the GOD record (REQ-GOD
   });
   it("the archive is the service role's only with the anchor: the three-argument function is no role's (review round 1, L4)", async () => {
     const can = async (role: string, fn: string) => (await state.db!.query<{ ok: boolean }>(`select has_function_privilege($1, $2, 'EXECUTE') as ok`, [role, fn])).rows[0].ok;
-    expect(await can("service_role", "public.export_project_archive(uuid, uuid, uuid, jsonb)")).toBe(true);
+    expect(await can("service_role", "public.export_project_archive(uuid, uuid, uuid, jsonb, text[], boolean, text)")).toBe(true);
     for (const role of ["anon", "authenticated", "service_role"]) {
       expect(await can(role, "public.export_project_archive(uuid, uuid, uuid)"), role).toBe(false);
-      if (role !== "service_role") expect(await can(role, "public.export_project_archive(uuid, uuid, uuid, jsonb)"), role).toBe(false);
+      if (role !== "service_role") expect(await can(role, "public.export_project_archive(uuid, uuid, uuid, jsonb, text[], boolean, text)"), role).toBe(false);
     }
   });
   it("an archive whose anchor is past the record's head reports the break; the anchor is checked as given", async () => {

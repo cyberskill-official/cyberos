@@ -4,7 +4,7 @@
 // recorded_by) — and the count `team_size_verdicts` passes through unchanged. An independent review this installation does not hold
 // is a claim, and is claimed before on a later import with the same content.
 import { describe, it, expect, beforeAll, vi } from "vitest";
-import { boot, as, req, res, state, serverMock } from "./api/_harness";
+import { boot, as, req, res, state, serverMock, whole } from "./api/_harness";
 import { teamFixtures, rid } from "./team-fixtures";
 import { U } from "./db";
 vi.mock("@/db/server", () => serverMock());
@@ -32,7 +32,7 @@ beforeAll(async () => {
   irs.push(await t.independentReview(project, sub, A, "Reviewer Bot 3.0", "delivery"));
   await t.accept(sub, A);
   as(A);
-  exported = (await res(exportsPost(req("POST", { kind: "project-archive", scope: { projectId: project }, requestId: rid() })))).body;
+  exported = (await whole(res(exportsPost(req("POST", { kind: "project-archive", scope: { projectId: project }, requestId: rid() }))))).body;
 });
 
 describe("the recovery import of a one-person project's archive (AC-TEAM-04)", () => {

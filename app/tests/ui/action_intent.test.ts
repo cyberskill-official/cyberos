@@ -86,6 +86,7 @@ const ALLOWED: Record<string, RegExp[]> = {
   "app/projects/[projectId]/packages/[packageId]/deliveries/new/SubmitForm.tsx": [/: fetch \(s\.data\.upload_url, \{ method: "PUT"/],
   "ui/IndependentReviewForm.tsx": [/: fetch \(s\.data\.upload_url, \{ method: "PUT"/],
   "ui/api.ts": [/: fetch \(url, \{ method, headers/],
+  "ui/archive.ts": [/: api \(`\/api\/v1\/objects\/\$\{a\.sha256\}\/access`, \{ projectId \}\)/],   // the link of a file: a read that is a POST, with no request id
   // the sign-out form is a fallback for a browser without the script; with the script, onSubmit stops it and sends the POST
   // through the hook (T-STATE02-02 review round 3, L-1)
   "ui/SignOut.tsx": [/: form <form method="post"/],

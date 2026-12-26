@@ -576,6 +576,10 @@ async function base64Of(f: File): Promise<string> {
   return btoa(s);
 }
 
+/** The loss report of an import in words (REQ-EXP-04; T-ENT01-07): each type of record that it did not restore, with the count. An archive
+ *  of 1.0.0 has none. */
+export const notRestored = (list?: Array<{ type: string; count: number }>) =>
+  list?.length ? ` Not restored: ${list.map((x) => `${x.type.replaceAll("_", " ")} (${x.count})`).join(", ")}.` : "";
 /** S's trusted recovery import of one project archive into its own project (T-PORT01-03; REQ-EXP-04, AC-23): the zip exactly as
  *  the project archive downloads, the origin when this installation did not record the export, and an identity map, one
  *  "archive-actor-id email" pair per line. The server checks everything again and stores what the archive asserts as claims. */
@@ -603,7 +607,7 @@ export function RecoveryImportForm({ projects, users }: { projects: Array<{ proj
       // copy of the archive (review L-5).
       const body = { projectId, archive, identityMap, origin: origin.trim() || null };
       await run({ url: "/api/v1/admin/recovery-imports", key: "recovery-import", body },
-        `Archive imported into ${name} as claims only; they grant no permission, role, approval or verdict.`);
+        (r) => `Archive imported into ${name} as claims only; they grant no permission, role, approval or verdict.${notRestored(r.data?.not_restored)}`);
     });
   };
   return (

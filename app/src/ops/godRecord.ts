@@ -12,6 +12,7 @@
 // the record's integrity, on purpose, tested equal).
 // The readers: the organization owner and every current holder read the whole record; a project's members read its entries.
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { finalExportRefusal } from "@/domain/channels";
 import { DomainError, fromPostgres } from "@/domain/errors";
 import { GOD_RECORD_SELECT, NO_IDENTITY, breakText, checkRecord, databaseInput, godCheckInput, listBackups, recordRows, warningText, type AnchorStore, type CheckInput,
   type CheckResult, type RecordRow, type RetainOptions, type StoredBackup } from "../../installer/god-anchor.mjs";
@@ -113,7 +114,10 @@ export async function godAnchor(db: SupabaseClient, store: AnchorStore | null, i
  *  the module is not entitled, the organization owner passes for each project (T-ENT01-06; REQ-ENT-05, DEC-593); the database decides. */
 export async function requireArchiveRight(db: SupabaseClient, a: { projectId: string; actorId: string }): Promise<void> {
   if (await call<boolean>(db, "is_current_approver", { p_project: a.projectId, p_user: a.actorId })) return;   // a current member too
-  if ((await call<boolean>(db, "owner_export_after_end", { p_user: a.actorId })) === true) return;
+  if ((await call<boolean>(db, "owner_export_after_end", { p_user: a.actorId })) === true) {
+    if (await call<boolean>(db, "final_export_needs_session", { p_project: a.projectId, p_actor: a.actorId })) throw new DomainError("FORBIDDEN", finalExportRefusal());
+    return;
+  }
   if (!(await call<boolean>(db, "is_current_member", { p_project: a.projectId, p_user: a.actorId }))) throw new DomainError("NOT_FOUND");
   throw new DomainError("FORBIDDEN", "complete archive is exported only by the current approver (U-04)");
 }

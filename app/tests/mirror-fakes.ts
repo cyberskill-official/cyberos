@@ -85,7 +85,11 @@ export function plainRead(db: Db, opt: { cap?: number } = {}) {
 export function rpcClient(db: Db, opt: { cap?: number } = {}): SupabaseClient {
   return { from: plainRead(db, opt), rpc: async (fn: string, args: Record<string, unknown>) => {
     const keys = Object.keys(args);
-    const vals = keys.map((k) => { const v = args[k]; return v !== null && typeof v === "object" ? JSON.stringify(v) : v; });
+    // a parameter of an array type gets the array, as PostgREST does; any other object is JSON (tests/api/_harness.ts does the same)
+    const arrays = keys.some((k) => Array.isArray(args[k])) ? new Set((await db.query<{ n: string }>(
+      `select a.n from pg_proc p, unnest(p.proargnames[1:p.pronargs], p.proargtypes::oid[]) a(n, t) join pg_type ty on ty.oid = a.t
+        where p.proname = $1 and p.pronamespace = 'public'::regnamespace and ty.typcategory = 'A'`, [fn])).rows.map((x) => x.n)) : new Set<string>();
+    const vals = keys.map((k) => { const v = args[k]; return arrays.has(k) ? v : v !== null && typeof v === "object" ? JSON.stringify(v) : v; });
     try { return { data: (await db.query<{ r: unknown }>(`select ${fn}(${keys.map((k, i) => `${k} => $${i + 1}`).join(", ")}) as r`, vals)).rows[0]?.r ?? null, error: null }; }
     catch (e) { return { data: null, error: { message: (e as Error).message } }; }
   } } as unknown as SupabaseClient;

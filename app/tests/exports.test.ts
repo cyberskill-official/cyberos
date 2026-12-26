@@ -84,16 +84,19 @@ describe("AC-23 archive and explicit missing objects; U-04 boundaries", () => {
   });
   it("complete archive: current approver only (member refused), retains revisions, decisions, reviews and draft versions with hashes, plus history", async () => {
     await expect(rpc("export_project_archive", [project, U.demo, randomUUID()])).rejects.toThrow(/current approver/);
-    const e = await rpc("export_project_archive", [project, U.stephen, randomUUID()]);
+    const e = await rpc("export_project_archive", [project, U.stephen, randomUUID(), JSON.stringify({ source: "none" }), []]);
     const types = e.manifest.records.map((r: any) => r.type);
     expect(types).toEqual(expect.arrayContaining(["package_revision", "decision"]));
     expect(e.manifest.records.find((r: any) => r.type === "decision").version).toBe(rev.content_sha256);
-    // REC-AUDIT-005 H10: the archive carries no attachment bytes, so every live binding is listed as not present and the archive
-    // is not complete (REQ-EXP-02 "or mark them missing explicitly"). The unbound MISSING sha is not a project object.
-    expect(e.manifest.attachments).toEqual([expect.objectContaining({ sha256: PRESENT, present: false })]);
-    expect(e.manifest.completeness).toMatchObject({ complete: false, missing: [PRESENT] });
+    // the archive has the bytes of each bound file (T-ENT01-07; REQ-EXP-02). The unbound MISSING sha is not a project object. A file that
+    // the store does not have any more is named to the export and is missing explicitly
+    expect(e.manifest.attachments).toEqual([expect.objectContaining({ sha256: PRESENT, present: true })]);
+    expect(e.manifest.completeness).toMatchObject({ complete: true, missing: [] });
+    const gone = await rpc("export_project_archive", [project, U.stephen, randomUUID(), null, [PRESENT]]);
+    expect(gone.manifest.attachments).toEqual([expect.objectContaining({ sha256: PRESENT, present: false })]);
+    expect(gone.manifest.completeness).toMatchObject({ complete: false, missing: [PRESENT] });
     expect(e.history.some((h: any) => h.operation === "gate1_approve")).toBe(true);
-    expect(e.manifest.schemaVersion).toBe("1.0.0");
+    expect(e.manifest.schemaVersion).toBe("1.1.0");
   });
   // REC-AUDIT-004 F-029. The archive states that imported assertions remain claims (REQ-EXP-04), and a forged archive whose hashes
   // verify gives its claimed approver nothing. The one function that takes an archive in is the trusted recovery import

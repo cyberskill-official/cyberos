@@ -3,7 +3,7 @@
 // import_project_archive. A changed byte in the zip is refused before anything is read; the claims grant nothing.
 import { describe, it, expect, beforeAll, vi } from "vitest";
 import { randomUUID } from "node:crypto";
-import { boot, as, req, res, state, serverMock } from "./_harness";
+import { boot, as, req, res, state, serverMock, whole } from "./_harness";
 import { U } from "../db";
 vi.mock("@/db/server", () => serverMock());
 import { POST as exportsPost } from "@/app/api/v1/exports/route";
@@ -27,7 +27,7 @@ beforeAll(async () => {
   await q("mark_ready", [r.revision_id, r.content_sha256, U.demo, rid()]);
   await q("gate1_approve", [r.revision_id, r.content_sha256, U.stephen, rid(), null]);
   as(U.stephen);
-  exported = (await res(exportsPost(req("POST", { kind: "project-archive", scope: { projectId: state.project }, requestId: rid() })))).body;
+  exported = (await whole(res(exportsPost(req("POST", { kind: "project-archive", scope: { projectId: state.project }, requestId: rid() }))))).body;
   archiveZip = zip(zipEntries(exported));
 });
 
@@ -35,7 +35,7 @@ describe("reading the archive zip", () => {
   it("the downloaded zip reads back to the export's JSON form: manifest, record files, history", () => {
     const a = readArchive(archiveZip);
     expect(a.manifest).toEqual(exported.manifest); expect(a.files).toEqual(exported.files); expect(a.history).toEqual(exported.history);
-    expect(Object.keys(a.files).length).toBe(exported.manifest.records.length);
+    expect(Object.keys(a.files).length).toBe(exported.manifest.records.length + 1);   // and persons.json
   });
   it("object bytes are hashed by the server, not taken from the archive's word", () => {
     const path = `objects/${"0".repeat(64)}`;

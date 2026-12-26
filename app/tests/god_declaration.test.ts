@@ -1021,6 +1021,10 @@ describe("the schema scan (DEC-385 S1 and S3; T-GOD02-04a)", () => {
       "discard_proposal#1": "proposals",
       "export_archive_response#1": "exports",
       "export_archive_response#2": "exports",
+      "export_archive_reader#1": "exports",   // T-ENT01-07: no such archive
+      "export_archive_page#1": "exports",   // T-ENT01-07: the shape of the part number
+      "export_archive_page#2": "exports",   // T-ENT01-07: a file that no longer matches the manifest
+      "export_archive_page#3": "exports",   // T-ENT01-07: no such part
       "export_bundle_response#1": "exports",
       "export_bundle_response#2": "exports",
       "export_project_archive#1": "projects",
@@ -1081,6 +1085,8 @@ describe("the schema scan (DEC-385 S1 and S3; T-GOD02-04a)", () => {
       "import_project_archive#39": "recovery_imports",   // 0212 (pr363-review-lows)
       "import_project_archive#40": "recovery_imports",   // 0212 (pr363-review-lows)
       "import_project_archive#41": "recovery_imports",   // 0212 (review 1a L-1 of batch D2)
+      "import_project_archive#42": "recovery_imports",   // T-ENT01-07: the list of persons
+      "import_project_archive#43": "recovery_imports",   // T-ENT01-07: the kind of a history line
       "job_held#1": "inference_jobs",
       "job_held#2": "inference_jobs",
       "job_held#3": "inference_jobs",
@@ -1237,7 +1243,7 @@ describe("the schema scan (DEC-385 S1 and S3; T-GOD02-04a)", () => {
       "owner_lock#1": "org_admins", "approve_god_act#2": "org_admins",   // T-OWNER01-03
       ...Object.fromEntries(["edit_note#1", "edit_note#2", "edit_note#3", "improvement_notes_send_fixed#1", "note_content_lines#1", "note_preview_guard#1", "note_preview_guard#2", "note_shape_check#1", "note_shape_check#2", "notes_view#1", "send_notes#1", "send_notes#2", "send_notes#3",
         "send_notes#4", "send_notes#5", "send_notes#6", "send_notes#7"].map((r) => [r, "improvement_notes"])), "record_object_lines#1": "object_line_digests",   // T-NOTE01-01
-      "request_decide#1": "approval_requests", "request_decide#2": "approval_requests", "withdraw_request#1": "approval_requests",
+      "record_archive_saved#1": "exports", "request_decide#1": "approval_requests", "request_decide#2": "approval_requests", "withdraw_request#1": "approval_requests",
     };
     expect(notARuleOwnerProblems(snapshot, ABOUT)).toEqual([]);
     expect(Object.keys(ABOUT)).toContain("create_project#1");

@@ -25,4 +25,5 @@ export const ADDED_SINCE = [
   "POST /api/v1/runners", "POST /api/v1/runners/:param/stop", "POST /api/v1/runners/:param/stop/clearance",   // T-RUN01-02 (REQ-RUN-03, REQ-RUN-04, REQ-RUN-07)
   "POST /api/v1/work-items", "POST /api/v1/work-items/:param/stop",   // T-RUN01-02 (REQ-RUN-07)
   "GET /api/v1/notes/preview", "POST /api/v1/notes", "POST /api/v1/notes/send", "PUT /api/v1/notes/:param",   // T-NOTE01-01 (REQ-NOTE-01, REQ-NOTE-02)
+  "GET /api/v1/exports", "FETCH GET {url}",   // T-ENT01-07 (REQ-EXP-02): the next pages of a complete archive, and each attached file by its short link
 ];

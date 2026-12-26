@@ -61,7 +61,7 @@ const outcomes = (i: RecoveryImport): string => OUTCOMES.flatMap(([group, names]
   return said.length ? [`${group}: ${said.join(", ")}`] : [];
 }).join("; ") || "nothing kept, held or missing";
 /** The export after the end (projects_for_final_export, migration 0265; T-ENT01-06). */
-type FinalExport = { open: boolean; projects: Array<{ project_id: string; name: string; last_exported_at: string | null }> };
+type FinalExport = { open: boolean; projects: Array<{ project_id: string; name: string; last_saved_at: string | null; started_at: string | null }> };
 /** The Entitlement panel's read (entitlement_view, migration 0175; T-ENT01-03): every value is the server's. A module's own state and
  *  reason come from moduleStatesNow. */
 type EntitlementView = { file: { serial: number; modules: string[]; not_after: string; issued_at: string; key_current: boolean; installed_at: string; source: string } | null;
@@ -360,7 +360,7 @@ export default async function AdminPage(props?: AdminProps) {
           : fe.data.open ? <Panel title="Export your projects">
             <p>The entitlement does not cover the projects now, so their screens are closed. You can still export each project, also a project that you are not a member of. Each export is recorded with you and the time. It opens nothing else of the project.</p>
             {fe.data.projects.length === 0 ? <p>There is no project to export.</p>
-              : <ExportAfterEnd projects={fe.data.projects.map((p) => ({ project_id: p.project_id, name: p.name, last: p.last_exported_at ? when(p.last_exported_at) : null }))} />}
+              : <ExportAfterEnd projects={fe.data.projects.map((p) => ({ project_id: p.project_id, name: p.name, saved: p.last_saved_at ? when(p.last_saved_at) : null, started: p.started_at ? when(p.started_at) : null }))} />}
           </Panel> : null}
         <Panel title="Entitlement">
           {!ent ? <p>The entitlement is unavailable right now; try again shortly.</p> : <>

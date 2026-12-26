@@ -10,6 +10,8 @@ export type ExportManifest = {
   kind: string; project?: { id: string; name: string }; export?: { scope?: unknown };
   attachments: Array<{ sha256: string; present: boolean }>;
   completeness: { complete: boolean; missing: string[]; externalOnly: string[] };
+  /** The complete project archive only (1.1.0): the people of persons.json, and each part that is not in the file, with the reason. */
+  persons?: { count: number }; excluded?: Array<{ what: string; part?: string; reason: string }>;
 };
 
 // a key with no value (null, an empty string or an empty list, for example task_ids of a bundle of all tasks) is left out, so the
@@ -29,6 +31,8 @@ export function ExportSummary({ manifest: m, exportId }: { manifest: ExportManif
       <p>Complete: <strong>{m.completeness.complete ? "yes" : "no"}</strong>. Attachments: {present} present, {absent} missing.</p>
       {m.completeness.missing.length === 0 ? <p>Missing objects: none.</p>
         : <details><summary>Missing objects: {m.completeness.missing.length} (listed in the manifest, bytes not included)</summary><ul>{m.completeness.missing.map((x) => <li key={x}><code>{x}</code></li>)}</ul></details>}
+      {m.persons && <p>People named in persons.json: {m.persons.count}.</p>}
+      {m.excluded && m.excluded.length > 0 && <details><summary>Not in the file: {m.excluded.length} parts, each with the reason</summary><ul>{m.excluded.map((x) => <li key={x.what}>{x.what.replaceAll("_", " ")}{x.part ? ` (${x.part.replaceAll("_", " ")})` : ""}. {x.reason}</li>)}</ul></details>}
       {m.completeness.externalOnly.length > 0 && <><p>Held only outside this system:</p><ul>{m.completeness.externalOnly.map((x) => <li key={x}><code>{x}</code></li>)}</ul></>}
       <p><small>{EXPORT_WARNING}</small></p>
     </div>

@@ -104,8 +104,11 @@ describe("cadence (plan §6 row DAY-04, on a fake clock)", () => {
       expect(mail).toContain("Subject: 3 waiting for you in Example Organization");
       expect(mail).toContain("2 items wait for you in Example Organization.");
       expect(mail).toContain("1 notice about your entitlement waits for you in Example Organization. Open the Modules tab: https://sdd.example.test/admin?tab=modules");
-      expect(mail).not.toMatch(/902|evolve|not_after/i);
-      expect(mail).not.toContain(end(29).slice(0, 10));   // no end, module or serial
+      // no end, module or serial. Only the subject and the text are read: a random Message-ID can hold "902"
+      expect(mail).toMatch(/^Subject: 3 waiting for you in Example Organization\r?$/m);
+      const text = mail.slice(mail.search(/\r?\n\r?\n/)); expect(text).toContain("You can turn these emails off");
+      expect(text).not.toMatch(/902|evolve|not_after/i);
+      expect(text).not.toContain(end(29).slice(0, 10));
       // the notice goes one time: no email for it in the next runs
       w.set("12:30:12"); expect((await w.run()).sent).toBe(0);
       // a new file takes the notice away: the count goes down and nothing is sent

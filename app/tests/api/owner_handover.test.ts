@@ -164,7 +164,7 @@ async function functions(): Promise<Fn[]> {
 }
 /** The functions that write with no owner lock, because they read no owner (manifest of revision v0.37, R4, point 7), and
  *  export_snapshot, which writes nothing: its dynamic SQL is a read, so it takes only the maintenance half. */
-const NO_OWNER_LOCK = ["authorize_object_access", "connector_held_job", "export_snapshot", "own_upload", "resolve_paired_credential", "staged_attachment"];
+const NO_OWNER_LOCK = ["connector_held_job", "export_snapshot", "own_upload", "resolve_paired_credential", "staged_attachment"];
 
 /** The functions that make a check with no lock before their first lock, each with the codes that it refuses there (tasks T-OWNER01-03,
  *  revisions v0.38 and v0.39). This is the whole list. An answer with nothing to change has no code. approve_god_act also refuses a
