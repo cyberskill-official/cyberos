@@ -1,10 +1,10 @@
-# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-650)
+# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-657)
 
 Tài liệu này viết lại các quyết định của dự án bằng ngôn ngữ kinh doanh, để bạn đọc và kiểm tra lại. Bản gốc có hiệu lực là sdd/records/decisions.md. Nếu hai bản khác nhau, bản gốc đúng. Bản này viết theo bản gốc ở commit ee23b8011, với DEC-512 đến DEC-525 thêm sau. Các DEC của các nhánh khác sẽ có số mới và có mục khi các nhánh đó được gộp. Mỗi DEC mới có một mục ở đây (DEC-515). Tài liệu này viết cho Stephen; "bạn" trong tài liệu là Stephen.
 
 Cách đọc: "Quy tắc" thay đổi cách người, agent hoặc sản phẩm hoạt động. "Bảo mật" là một quy tắc thay đổi rủi ro về bí mật, quyền hoặc tài khoản. "Ghi nhận" là kết quả review, phán quyết hoặc sự kiện, không có quy tắc mới. "Kỹ thuật nội bộ" không có ảnh hưởng mà người dùng thấy được. Bạn có thể bỏ qua hai loại sau.
 
-Số lượng: 419 quy tắc, 11 bảo mật, 175 ghi nhận, 45 kỹ thuật nội bộ. 297 mục còn hiệu lực, 226 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
+Số lượng: 425 quy tắc, 12 bảo mật, 175 ghi nhận, 45 kỹ thuật nội bộ. 296 mục còn hiệu lực, 226 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
 
 ## Nên xem lại trước (102 mục)
 
@@ -4372,7 +4372,7 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 
 ### DEC-608 - Nạp toàn bộ hồ sơ cũ của CyberOS vào ứng dụng
 - Loại: Quy tắc
-- Trạng thái: Còn hiệu lực (chờ bản sửa đổi riêng và Gate 1 của nó)
+- Trạng thái: Đã thay bằng DEC-657
 - Chuyện gì: Để review một Gate trong ứng dụng, ứng dụng cần gói việc, bản đã duyệt, phiên bản giao hàng và bằng chứng. Văn bản đã duyệt để việc nạp toàn bộ hồ sơ cũ ra ngoài bản 1.0.
 - Đã quyết: Ngày 26/12 lúc 02:06, bạn chọn "Nạp toàn bộ hồ sơ ngay" (không phải phương án được đề xuất). Toàn bộ quyết định, công việc và các lần duyệt cũ, với người và thời điểm gốc, vào ứng dụng. Theo cách chúng tôi hiểu, việc nạp đến trước Gate đầu tiên được review trong ứng dụng, tức là ở bản cài đầu tiên của dự án CyberOS, và các Gate 2 còn lại của SDD không chờ. Bản cài của khách vẫn bắt đầu trống.
 - Rủi ro: cần đổi văn bản gốc (baseline), một bản sửa đổi và một việc xây trước bản cài đầu tiên của dự án CyberOS.
@@ -4480,7 +4480,7 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 
 ### DEC-620 - Sổ quyết định và nhật ký nạp thành tệp kèm chỉ mục
 - Loại: Quy tắc
-- Trạng thái: Còn hiệu lực
+- Trạng thái: Đã thay bằng DEC-657 (theo cách đọc của chúng tôi)
 - Chuyện gì: Khi nạp hồ sơ cũ của CyberOS (DEC-608), khoảng 540 quyết định và khoảng 5.000 dòng nhật ký không có chỗ sẵn trong ứng dụng.
 - Đã quyết: Ngày 26/12 lúc 12:38, bạn chọn "Tệp kèm chỉ mục" (phương án được đề xuất). Hai sổ nạp nguyên văn (địa chỉ email bị che: DEC-630) thành tệp đính kèm, cộng một chỉ mục nhỏ: mỗi mục có mã số, người làm, thời điểm gốc và chỗ trong tệp. Chỉ các file bằng chứng mà một phán quyết được nạp trỏ tới mới vào, sau khi quét bí mật và địa chỉ riêng.
 - Rủi ro: các file ở lại kho mã ai cũng mở được khi kho còn công khai.
@@ -4489,7 +4489,7 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 
 ### DEC-621 - Người review cũ ghi là người trong hồ sơ cũ
 - Loại: Quy tắc
-- Trạng thái: Còn hiệu lực
+- Trạng thái: Đã thay bằng DEC-657 (theo cách đọc của chúng tôi)
 - Chuyện gì: Khoảng 26 phán quyết đầu có review của một người không còn là thành viên; bộ nạp chỉ ghi người đã được nhận vào bản cài.
 - Đã quyết: Ngày 26/12 lúc 12:38, bạn chọn "Người trong hồ sơ cũ" (phương án được đề xuất): chỉ có tên như trong hồ sơ, không đăng nhập, không quyền, không email; chỉ bộ nạp nhận người này làm người review cũ.
 - Rủi ro: một loại người mới; mỗi chỗ kiểm tra đăng nhập và thành viên phải được thử với loại này.
@@ -4498,7 +4498,7 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 
 ### DEC-622 - Phán quyết cũ thiếu phần nạp như đã duyệt, có đánh dấu
 - Loại: Quy tắc
-- Trạng thái: Còn hiệu lực
+- Trạng thái: Đã thay bằng DEC-657 (theo cách đọc của chúng tôi)
 - Chuyện gì: 47 phán quyết Gate 1 một người không lưu file báo cáo review độc lập; 19 gói chỉ có phán quyết loại này.
 - Đã quyết: Ngày 26/12 lúc 12:38, bạn chọn "Nạp, đánh dấu thiếu" (phương án được đề xuất). Phán quyết nạp như đã duyệt, với dấu ghi rõ phần thiếu. AC-19 đổi trong văn bản gốc v0.15, chỉ cho lần nạp của CyberOS; bạn chấp nhận cùng Gate 1 của v0.49.
 - Rủi ro: ứng dụng có phán quyết không đủ theo quy tắc hôm nay, chỉ phân biệt bằng dấu.
@@ -4507,7 +4507,7 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 
 ### DEC-623 - Lần nạp sai lấy lại bằng khôi phục hoặc cài lại
 - Loại: Quy tắc
-- Trạng thái: Còn hiệu lực
+- Trạng thái: Đã thay bằng DEC-657 (theo cách đọc của chúng tôi)
 - Chuyện gì: Bộ nạp chạy một lần và hồ sơ không xóa được; một lần nạp sai cần một cách lấy lại.
 - Đã quyết: Ngày 26/12 lúc 12:38, bạn chọn "Khôi phục hoặc cài lại" (phương án được đề xuất): trước việc đầu tiên sau lần nạp, khôi phục bản sao lưu làm ngay trước lần nạp hoặc cài lại bản trống, rồi nạp lại; sau đó chỉ sửa bằng quyết định mới.
 - Rủi ro: cần bản sao lưu đúng lúc; khôi phục làm mất mọi việc làm sau bản sao lưu.
@@ -4570,7 +4570,7 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 
 ### DEC-630 - Nhật ký nạp với mọi địa chỉ email bị che
 - Loại: Quy tắc
-- Trạng thái: Còn hiệu lực
+- Trạng thái: Đã thay bằng DEC-657 (theo cách đọc của chúng tôi)
 - Chuyện gì: Nhật ký quyết định và nhật ký tiến độ có 25 chỗ ghi 4 địa chỉ email (của bạn, của người review trước đây, của giám khảo thứ ba, và hộp thư chung). Ba điều đã duyệt không cùng đúng được: bộ quét dừng khi gặp địa chỉ, nhật ký vào nguyên từng byte, và không lưu email của người không phải thành viên.
 - Đã quyết: Ngày 26/12 lúc 22:06, bạn chọn "Che cả bốn địa chỉ" (phương án được đề xuất). Nhật ký vào ứng dụng là bản sao đã che mọi email, kèm SHA-256 và commit của bản gốc và danh sách chỗ đã che; điều này đổi việc nạp nguyên văn của DEC-620 cho các địa chỉ. Báo cáo và file bằng chứng vẫn giữ nguyên từng byte, như REQ-SRC-07 đã ghi. Văn bản đổi trong một bản sửa đổi nhỏ có Gate 1.
 - Rủi ro: nhật ký trong ứng dụng không giống từng byte với bản gốc; ai cần địa chỉ phải mở kho mã.
@@ -4579,7 +4579,7 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 
 ### DEC-631 - Năm phán quyết không ghi gói nạp theo cách đọc
 - Loại: Quy tắc
-- Trạng thái: Còn hiệu lực
+- Trạng thái: Đã thay bằng DEC-657 (theo cách đọc của chúng tôi)
 - Chuyện gì: Năm phán quyết Gate 1 cũ (DEC-082, 088, 090, 172, 286) không ghi gói việc nào, mà mỗi phán quyết nạp phải gắn với gói.
 - Đã quyết: Ngày 26/12 lúc 22:06, bạn chọn "Theo cách đọc" (phương án được đề xuất): mỗi phán quyết áp cho mọi gói mà một phán quyết trước đã duyệt, tổng 81 mục duyệt. Cách đọc là của agent; bạn chọn phương án đó. Mỗi phán quyết nạp ghi rõ rằng dòng gốc không ghi gói và các gói là cách đọc của chúng tôi.
 - Rủi ro: 81 mục duyệt dựa trên cách đọc; ở DEC-090 cách đọc này yếu.
@@ -4588,7 +4588,7 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 
 ### DEC-632 - Báo cáo review lưu trước khi duyệt thì được tính
 - Loại: Quy tắc
-- Trạng thái: Còn hiệu lực
+- Trạng thái: Đã thay bằng DEC-657 (theo cách đọc của chúng tôi)
 - Chuyện gì: Với 53 phán quyết cũ ở chế độ một người, cần một nguyên tắc: báo cáo review nào được tính.
 - Đã quyết: Ngày 26/12 lúc 22:06, bạn chọn "Trước khi duyệt thì tính" (phương án được đề xuất). Báo cáo lưu trước khi duyệt được tính, cả khi vòng cuối đọc bản ngay trước các sửa lỗi nhẹ của chính vòng đó; trang của phán quyết ghi rõ bản đã đọc (lời của nhãn sẽ quyết trong bản sửa đổi nhỏ). Báo cáo viết sau khi duyệt không tính. Kết quả: 7 phán quyết có báo cáo, 43 mang dấu thiếu báo cáo, 3 mang dấu không có review. Câu trả lời của DEC-622 vẫn giữ.
 - Rủi ro: các sửa cuối không ai review lại; ở 3 trong 4 trường hợp chúng đổi nội dung văn bản được duyệt.
@@ -4752,7 +4752,70 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 - Loại: Quy tắc
 - Trạng thái: Còn hiệu lực
 - Chuyện gì: Câu 18 hỏi nên viết lại văn bản theo ASD-STE100 trước hay sau khi bạn trả lời các câu hỏi về nghĩa.
-- Đã quyết: Ngày 27/12 lúc 01:09, bạn viết ở ô "Other": lựa chọn 4 ("Gộp vào một lần") phù hợp nhất. Vậy sửa nghĩa, gộp quy tắc và viết lại trong một gói cho mỗi nhóm; bỏ quy tắc "chỉ đổi chữ" và công cụ kiểm tra của nó, như lựa chọn đó nói. Ngoài ra, sau khi trả lời tất cả các câu hỏi, bạn muốn xóa toàn bộ lịch sử trước đây và chỉ giữ bản chuẩn duy nhất hiện tại, vì chưa phát hành phiên bản đầu tiên. Đây là hướng đi, phạm vi còn mở: Câu 18b hỏi "lịch sử" gồm những gì. Hiện chưa xóa gì; chỉ xóa khi mọi câu hỏi đã có câu trả lời (cách đọc của chúng tôi: và khi bản chuẩn đã được duyệt và bạn xác nhận chính việc xóa).
+- Đã quyết: Ngày 27/12 lúc 01:09, bạn viết ở ô "Other": lựa chọn 4 ("Gộp vào một lần") phù hợp nhất. Vậy sửa nghĩa, gộp quy tắc và viết lại trong một gói cho mỗi nhóm; bỏ quy tắc "chỉ đổi chữ" và công cụ kiểm tra của nó, như lựa chọn đó nói. Ngoài ra, sau khi trả lời tất cả các câu hỏi, bạn muốn xóa toàn bộ lịch sử trước đây và chỉ giữ bản chuẩn duy nhất hiện tại, vì chưa phát hành phiên bản đầu tiên. Đây là hướng đi, phạm vi còn mở: Câu 18b hỏi "lịch sử" gồm những gì. Hiện chưa xóa gì; chỉ xóa khi mọi câu hỏi đã có câu trả lời (cách đọc của chúng tôi: và khi bản chuẩn đã được duyệt; theo DEC-651, trước khi xóa thật bạn nhận danh sách cụ thể và được hỏi lại).
 - Rủi ro: xóa lịch sử thì không còn dấu vết vì sao một quy tắc có mặt.
 - Nếu muốn đổi: Giữ lịch sử. Lợi: còn dấu vết mọi quyết định. Hại: sau này sửa lại phải quét mọi lần đổi ý.
+- Nên xem lại: không
+
+### DEC-651 - Xóa hồ sơ cũ khỏi kho mã, giữ git
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Câu 18b hỏi lịch sử cũ bị xóa tới mức nào: hồ sơ (647 quyết định, hơn 4.200 dòng tiến độ, gần 4.800 tệp) và git (hơn 7.000 commit).
+- Đã quyết: Ngày 27/12 lúc 01:15, bạn chọn "Xoá hồ sơ, giữ git" (phương án được đề xuất). Kho mã chỉ còn bản chuẩn; agent không đọc lịch sử git để tìm quy tắc. Trước khi xóa thật, bạn nhận danh sách cụ thể và được hỏi lại. Hiện chưa xóa gì. Phải đổi quy tắc giữ hồ sơ trong hiến chương và sửa công cụ đang đọc hồ sơ cũ.
+- Rủi ro: hồ sơ cũ vẫn nằm trong git, ai đọc được kho thì xem được
+- Nếu muốn đổi: Kho mới, kho cũ khóa lại. Lợi: kho đang dùng sạch hoàn toàn. Hại: phải dựng lại cài đặt, khóa và kiểm tra GitHub.
+- Nên xem lại: không
+
+### DEC-652 - Khóa truy cập của AI sống tối đa 366 ngày, thu GOD thì thu khóa ngay
+- Loại: Bảo mật
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: AI vào GitHub bằng khóa truy cập do bạn tạo; văn bản cũ cho khóa hết ở buổi rà soát tháng.
+- Đã quyết: Ngày 27/12 lúc 01:21, bạn viết ở ô "Other": khóa tạo với thời hạn tối đa 366 ngày; nhắc trước khi hết 2 tuần, 1 tuần, 3 ngày, 1 ngày và khi đã hết; khi GOD bị thu thì khóa cũng bị thu ngay (tự động hoặc là bước bắt buộc trước khi thu). Theo cách đọc của chúng tôi: quyền ngưng ngay, còn việc thu chỉ xong khi mọi khóa đã bị thu.
+- Rủi ro: khóa bị lộ sống tới khi hết hạn hoặc bị thu
+- Nếu muốn đổi: Hạn cố định 90 ngày. Lợi: khóa bị lộ tự chết sớm hơn. Hại: bạn tạo khóa mới khoảng bốn lần mỗi năm.
+- Nên xem lại: không
+
+### DEC-653 - Buổi rà soát tháng đọc lại các lần cấp GOD, không làm hết quyền
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Lần cấp GOD không còn hết hạn (DEC-643); câu hỏi là buổi rà soát tháng còn làm gì với nó.
+- Đã quyết: Ngày 27/12 lúc 01:24, bạn chọn "Đọc lại, không hết quyền" (phương án được đề xuất). Buổi rà soát liệt kê lần cấp và các dòng AI ghi thay bạn; bạn ghi một dòng "đã đọc". Quá một tháng chưa đọc thì công cụ cảnh báo ở mỗi phiên; không quyền nào dừng. Hiến chương và công cụ đổi trong bản sửa đổi sau.
+- Rủi ro: cảnh báo không dừng được gì; việc đọc là của bạn mỗi tháng
+- Nếu muốn đổi: Chưa đọc thì AI tạm dừng. Lợi: việc đọc lại được máy giữ. Hại: gần với việc hết hạn mà bạn không muốn.
+- Nên xem lại: không
+
+### DEC-654 - Ở sản phẩm, AI giữ GOD không gạt được quy tắc "chỉ làm trong trình duyệt"
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Việc của chủ đổi quyền truy cập hoặc bí mật chỉ làm trong trình duyệt; theo văn bản, việc GOD gạt được quy tắc này.
+- Đã quyết: Ngày 27/12 lúc 01:27, bạn chọn "AI không gạt được" (phương án được đề xuất). AI hay việc tự động giữ GOD không gạt được quy tắc này; người giữ GOD vẫn gạt được, có lời báo rủi ro. Theo cách đọc của chúng tôi, điều này đổi một phần lời bạn ngày 2/12 và 7/12 và lựa chọn ngày 13/12 và 25/12. Cần sửa văn bản và mã.
+- Rủi ro: các việc này chờ một người
+- Nếu muốn đổi: Đúng như văn bản. Lợi: không sửa gì. Hại: một lần duyệt nhầm đủ để AI khóa người hay thêm tài khoản.
+- Nên xem lại: không
+
+### DEC-655 - Ở sản phẩm, chủ mới xác nhận từng quyền GOD sau bàn giao
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Sau khi chủ bàn giao vai trò, mọi quyền GOD còn giữ tới khi chủ mới thu; hồ sơ vẫn ghi người duyệt cũ.
+- Đã quyết: Ngày 27/12 lúc 01:32, bạn chọn "Chủ mới xác nhận quyền" (phương án được đề xuất). Bàn giao giữ mọi quyền; ở lần đăng nhập đầu, chủ mới xác nhận hoặc thu từng quyền, và quyền được xác nhận ghi chủ mới là người duyệt. Cần xây thêm.
+- Rủi ro: trước khi chủ mới xác nhận, quyền cũ vẫn chạy với người duyệt cũ
+- Nếu muốn đổi: Giữ như hiện nay. Lợi: không phải xây. Hại: chủ mới có thể không biết một AI đang giữ GOD.
+- Nên xem lại: không
+
+### DEC-656 - Giới hạn của GOD nằm trong một danh sách đóng
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Các giới hạn của GOD nằm rải ở nhiều văn bản; hiến chương đếm 7, cộng lại hơn 10.
+- Đã quyết: Ngày 27/12 lúc 01:33, bạn chọn "Một danh sách đóng" (phương án được đề xuất). GOD gạt được mọi quy tắc, trừ các dòng của một danh sách duy nhất. Agent gộp danh sách; dòng nào là lời bạn thì nêu như sự việc, các dòng khác hỏi bạn từng câu.
+- Rủi ro: bạn quyết lại các dòng không phải lời bạn
+- Nếu muốn đổi: Bỏ giới hạn không bắt buộc. Lợi: quy tắc một câu. Hại: người giữ GOD, kể cả AI, sửa được hồ sơ GOD.
+- Nên xem lại: không
+
+### DEC-657 - Không nạp hồ sơ cũ của CyberOS vào ứng dụng
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Ngày 26/12 bạn chọn nạp toàn bộ hồ sơ cũ vào bản cài của CyberSkill (DEC-608); ở Câu 18 và 18b bạn chọn xóa hồ sơ cũ khỏi kho mã.
+- Đã quyết: Ngày 27/12 lúc 01:50, bạn chọn "Không nạp hồ sơ cũ" (phương án được đề xuất). Bản cài của CyberSkill bắt đầu từ bản chuẩn. Bản sửa đổi v0.50 được hủy, không hỏi Gate 1; việc T-V049-01 không gộp vào nhánh chính; các nhánh vẫn giữ, không xóa gì. Hiến chương (C-30, C-32) đổi sau và bạn ban hành lại.
+- Rủi ro: ứng dụng không trả lời được "ai đã duyệt gì, khi nào" trước lần cắt
+- Nếu muốn đổi: Chỉ nạp lời nghiệm thu. Lợi: ứng dụng cho thấy việc nào đã được nghiệm thu thật. Hại: vẫn là lịch sử trong ứng dụng.
 - Nên xem lại: không

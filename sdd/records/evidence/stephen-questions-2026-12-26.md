@@ -1,6 +1,6 @@
-# Messages and answers of Stephen of 2026-12-26 (evidence for DEC-597 to DEC-650)
+# Messages and answers of Stephen of 2026-12-26 (evidence for DEC-597 to DEC-657)
 
-This file gives Stephen's words exactly as he typed them in the chat of the coordinator session, and the text that he answered, and the questions of twenty-six AskUserQuestion calls with their options and his answers. Text is verbatim; nothing is translated or shortened.
+This file gives Stephen's words exactly as he typed them in the chat of the coordinator session, and the text that he answered, and the questions of thirty-three AskUserQuestion calls with their options and his answers. Text is verbatim; nothing is translated or shortened.
 
 ## Chat message, typed 00:30:22 +07 (17:30:22 UTC on 2026-12-25): DEC-597
 
@@ -769,3 +769,142 @@ Options:
 
 
 Answer: tôi nghĩ lựa chọn 4 phù hợp nhất, vì sau khi tôi đã trả lời tất cả các câu hỏi từ bạn, tôi muốn xoá toàn bộ lịch sử trước đây, chỉ giữ lại bản chuẩn/duy nhất hiện tại, để tránh việc sau này sửa lại phải quét tất cả những lần thay đổi ý định, và vì hiện tại vẫn chưa phát hành phiên bản đầu tiên
+
+## AskUserQuestion toolu_01GaysAun1Pe3WJWvM3HnFMV: shown 01:10:26, answered 01:15:49 +07 on 2026-12-27 (18:10:26 and 18:15:49 UTC on 2026-12-26)
+
+### Question (Câu 18b): DEC-651
+
+Câu 18b (câu thêm). Khi làm lại bản chuẩn duy nhất, lịch sử cũ bị xoá tới mức nào?
+
+Hiện nay lịch sử nằm ở hai nơi:
+- Hồ sơ: 647 quyết định, hơn 4.200 dòng tiến độ, gần 4.800 tệp.
+- Git (lịch sử của từng lần sửa mã): hơn 7.000 commit từ 28/4.
+
+Ví dụ: tháng sau một agent cần biết "ai được thu GOD". Bản chuẩn trả lời ngay ở cả ba cách. Khác nhau là khi cần biết "vì sao dòng mã này như vậy" thì còn chỗ tra hay không.
+
+Câu này chỉ chọn mức. Trước khi xoá thật, mình sẽ đưa danh sách cụ thể và hỏi bạn một lần nữa.
+
+Khuyến nghị: lựa chọn đầu, vì nó đạt đúng mục đích bạn nêu (sau này không phải quét các lần đổi ý) mà vẫn lấy lại được nếu xoá nhầm.
+
+Options:
+
+- Xoá hồ sơ, giữ git (Recommended): Kho mã chỉ còn bản chuẩn; agent được dặn không đọc lịch sử git để tìm quy tắc. Lợi: gọn, dễ làm nhất, lấy lại được. Hại: hồ sơ cũ vẫn nằm trong git, ai đọc được kho thì xem được; phải đổi quy tắc giữ hồ sơ trong hiến chương và sửa công cụ đang đọc hồ sơ cũ.
+- Kho mới, kho cũ khoá lại: Mở kho mới với một commit đầu chứa bản chuẩn và mã; kho cũ chuyển riêng tư, chỉ đọc. Lợi: kho đang dùng sạch hoàn toàn; vẫn còn chỗ tra. Hại: phải dựng lại cài đặt, khoá và kiểm tra GitHub; mất liên kết tới PR cũ; muốn biết lý do một dòng mã phải sang kho khác.
+- Xoá hết, không giữ bản nào: Như kho mới, nhưng kho cũ cũng bị xoá. Lợi: đúng nhất với chữ "xoá toàn bộ"; không còn gì để quét. Hại: không lấy lại được; mất bằng chứng ai đã duyệt và ai viết mã, thứ khách hoặc nhà đầu tư có thể hỏi; bản chưa chuyển sang bản chuẩn thì mất luôn.
+
+
+Answer: Xoá hồ sơ, giữ git (Recommended)
+
+## AskUserQuestion toolu_01F2PsrG7sAKGxUDyG7LDqTN: shown 01:16:13, answered 01:21:42 +07 on 2026-12-27 (18:16:13 and 18:21:42 UTC on 2026-12-26)
+
+### Question (Câu 11b): DEC-652
+
+Câu 11b. Khóa truy cập của AI trên GitHub có hết hạn định kỳ không?
+Hiện nay: AI vào GitHub bằng khóa truy cập (token) do bạn tạo. Mỗi khóa hết hạn chậm nhất ở buổi rà soát tháng (bạn chọn 12 hoặc 13/12, theo khuyến nghị, qua lời chuyển), để lần cấp GOD (quyền cao nhất) không gia hạn cũng hết ở đó.
+Ví dụ: khóa hết hạn lúc bạn vắng; AI vẫn giữ GOD nhưng không làm được gì trên GitHub.
+Lời ở Câu 10 (tự viết) "Tôi muốn cấp là cấp [...]" bỏ lý do này và nói về quyền, không về khóa: cùng hướng với lựa chọn thứ ba (cách đọc của chúng tôi). Bạn chưa nói gì về điểm này.
+Khuyến nghị: lựa chọn đầu, vì khóa bị lộ là rủi ro riêng của khóa (đề xuất của chúng tôi); bạn vẫn tạo khóa vài lần mỗi năm.
+
+Options:
+
+- Hạn cố định 90 ngày (Recommended): Mỗi khóa sống tối đa 90 ngày; công cụ báo bạn 14 ngày trước khi hết. Khóa hết không làm quyền GOD hết. Lợi: khóa bị lộ tự chết sau tối đa 90 ngày (nay khoảng một tháng); không dựa vào buổi rà soát. Hại: bạn tạo khóa mới khoảng bốn lần mỗi năm; trễ thì AI dừng trên GitHub tới khi có khóa mới; phải xây lời báo và sửa văn bản đã duyệt.
+- Hết ở rà soát hằng tháng: Giữ như văn bản đã duyệt: khóa hết chậm nhất ở buổi rà soát kế tiếp. Lợi: không sửa phần này; khóa bị lộ sống tối đa khoảng một tháng. Hại: bạn tạo khóa mới mỗi tháng; việc làm lại hằng tháng mà bạn hỏi ở Câu 10 quay lại qua khóa; tháng 12 chưa có buổi rà soát nào.
+- Không có hạn: Khóa sống tới khi bạn thu. Lợi: đúng trọn "cấp là cấp"; AI không bao giờ dừng vì khóa. Hại: theo tài liệu GitHub, mặc định khóa loại này phải hết trong 366 ngày, nên phải đổi cài đặt tổ chức nếu GitHub cho; khóa bị lộ cho kẻ lấy được quyền của AI trên GitHub tới khi có người phát hiện; đảo lựa chọn ngày 12 hoặc 13/12.
+
+
+Answer: Khoá truy cập tạo với thời hạn tối đa 366 ngày, nhắc trước khi hết 2 tuần, 1 tuần, 3 ngày, 1 ngày và khi đã hết, khi GOD bịrevoke thì khoá cũng phải bịrevoke ngay (tự động hoặc đưa vào một yêu cầu bắt buộc trước khi revoke)
+
+## AskUserQuestion toolu_01DFsSuE3GLyVvETrbuDzgZu: shown 01:21:56, answered 01:24:02 +07 on 2026-12-27 (18:21:56 and 18:24:02 UTC on 2026-12-26)
+
+### Question (Câu 11c): DEC-653
+
+Câu 11c. Lần cấp GOD không còn hết hạn: buổi rà soát hằng tháng còn làm gì với nó?
+Hiện nay: theo hiến chương (bộ quy tắc gốc), buổi rà soát của bạn liệt kê mỗi lần cấp GOD (quyền cao nhất) và mỗi dòng AI ghi thay bạn. Câu 10 bỏ việc lần cấp hết ở buổi đó. Theo văn bản, công cụ cũng in các dòng đó ở đầu mỗi phiên. Tháng 12 chưa có buổi nào.
+Ví dụ: AI ghi 40 phán quyết thay bạn trong ba tháng; không có buổi nào, không gì dừng lại.
+Lời ở Câu 10 (tự viết) "[...] vì sao GOD phải hết hạn và cấp lại hàng tháng? [...]" ủng hộ hai lựa chọn đầu (cách đọc của chúng tôi).
+Khuyến nghị: lựa chọn đầu, vì đọc lại sau là cách bạn thấy AI đã quyết gì thay mình (đề xuất của chúng tôi); bạn có việc mỗi tháng.
+
+Options:
+
+- Đọc lại, không hết quyền (Recommended): Buổi rà soát vẫn liệt kê lần cấp và các dòng AI ghi thay bạn; bạn ghi một dòng "đã đọc". Quá một tháng chưa đọc thì công cụ cảnh báo ở mỗi phiên; không quyền nào dừng. Lợi: có một điểm bạn xác nhận đã đọc; đúng Câu 10. Hại: cảnh báo không dừng được gì; việc đọc là của bạn mỗi tháng; phải xây cảnh báo và sửa hiến chương.
+- Bỏ khỏi buổi rà soát: Buổi rà soát không còn nói tới GOD; danh sách in ở đầu mỗi phiên là đủ. Lợi: không thêm việc hằng tháng nào cho bạn. Hại: danh sách dài dần từ lúc cấp và không bao giờ được đóng; không hồ sơ nào cho biết bạn đã đọc tới đâu; phải sửa hiến chương.
+- Chưa đọc thì AI tạm dừng: Quá 45 ngày chưa có dòng "đã đọc", AI ngừng làm thay bạn tới khi bạn đọc; lần cấp vẫn còn, không cần cấp lại. Lợi: việc đọc lại được máy giữ. Hại: gần với việc hết hạn mà bạn không muốn ở Câu 10; bạn vắng lâu thì việc dừng; phải xây thêm.
+
+
+Answer: Đọc lại, không hết quyền (Recommended)
+
+## AskUserQuestion toolu_013s5P54Z83nFtsHMxpTN7aF: shown 01:24:22, answered 01:27:50 +07 on 2026-12-27 (18:24:22 and 18:27:50 UTC on 2026-12-26)
+
+### Question (Câu 15): DEC-654
+
+Câu 15. Việc GOD có gạt được quy tắc "chỉ làm trong trình duyệt" không?
+Hiện nay: từ 25/12 (bạn chọn, theo khuyến nghị), việc của chủ đổi quyền truy cập hoặc bí mật chỉ làm trong trình duyệt, ví dụ gỡ một người, đổi khóa một AI. Theo văn bản, việc GOD (quyền cao nhất) gạt được nó. Phán quyết thay chủ (Câu 7, 12) không thuộc câu này.
+Ví dụ: AI không thu được GOD của chủ (Câu 13), nhưng nếu một người duyệt nhầm, nó khóa được chủ.
+Lời 2/12 (tự viết) "[...] không cần có hạn chế cho quyền GOD", lời 7/12 và lựa chọn 25/12 ủng hộ lựa chọn thứ ba; Câu 13 ủng hộ lựa chọn đầu (cách đọc của chúng tôi).
+Khuyến nghị: lựa chọn đầu, vì nếu không, Câu 13 đi vòng được (đề xuất của chúng tôi); trái lời 2/12.
+
+Options:
+
+- AI không gạt được (Recommended): AI hay việc tự động giữ GOD không gạt được quy tắc này; người giữ GOD vẫn gạt được, có lời báo rủi ro. Phán quyết thay chủ vẫn như Câu 7 và 12. Lợi: một lần duyệt nhầm không cho AI thêm tài khoản hay khóa người; Câu 13 không đi vòng được. Hại: trái lời 2/12 và 7/12, và các lựa chọn 13/12 và 25/12; các việc này chờ một người; phải sửa văn bản và mã.
+- Không ai gạt được: Không việc GOD nào, của người hay AI, gạt được quy tắc này; phán quyết thay chủ vẫn như Câu 7 và Câu 12. Lợi: bảo vệ mạnh nhất; đúng với một cách đọc câu chúng tôi viết ở Gate 1 ngày 26/12. Hại: đảo lựa chọn 13/12 (bỏ các giới hạn thêm sau) và lời 7/12; khi chủ không đăng nhập được, không ai làm thay được các việc này; phải sửa văn bản và mã.
+- Đúng như văn bản: Việc GOD gạt được quy tắc này, cho người và cho AI. Lợi: không sửa gì; khớp lời bạn 2/12 và 7/12, và các lựa chọn 13/12 và 25/12. Hại: một lần duyệt nhầm đủ để AI khóa người hay thêm tài khoản; lệnh cấm ở Câu 13 đi vòng được, nên sẽ có thêm một câu hỏi về các đường vòng đó.
+
+
+Answer: AI không gạt được (Recommended)
+
+## AskUserQuestion toolu_01NiZMEe3mjFyfxcGoMG3wnd: shown 01:28:13, answered 01:32:15 +07 on 2026-12-27 (18:28:13 and 18:32:15 UTC on 2026-12-26)
+
+### Question (Câu 16): DEC-655
+
+Câu 16. Ở sản phẩm, khi chủ bàn giao vai trò, các quyền GOD đang có thì sao?
+Hiện nay: sau bàn giao, chủ cũ (bạn chọn 12/11 "A: stays until revoked", theo khuyến nghị), người, AI và việc tự động giữ GOD (quyền cao nhất) giữ quyền tới khi chủ mới thu. Hồ sơ ghi người duyệt là người đã duyệt lúc cấp.
+Ví dụ: chủ cũ nghỉ việc; việc chạy theo lịch vẫn sửa dữ liệu dưới tên người đó; chủ mới khó biết.
+Lựa chọn 12/11 ủng hộ lựa chọn thứ ba. Lời ở Câu 10 (tự viết) "Tôi muốn cấp là cấp [...]", về kho mã, cùng hướng với lựa chọn đầu và thứ ba (cách đọc của chúng tôi).
+Khuyến nghị: lựa chọn đầu, vì không quyền nào tự hết, và chủ mới biết mình duyệt quyền nào (đề xuất của chúng tôi); phải xây thêm.
+
+Options:
+
+- Chủ mới xác nhận quyền (Recommended): Bàn giao giữ mọi quyền. Ở lần đăng nhập đầu, chủ mới thấy danh sách và xác nhận hoặc thu từng quyền; quyền được xác nhận ghi chủ mới là người duyệt. Lợi: không việc nào dừng; quyền chỉ hết khi bị thu; chủ mới biết ai giữ GOD. Hại: thêm một màn hình, xây nhiều hơn; trước khi chủ mới xác nhận, quyền cũ vẫn chạy với người duyệt cũ.
+- Dừng việc tự động: Người và tài khoản AI giữ GOD vẫn giữ; quyền GOD của việc tự động kết thúc lúc bàn giao, chủ mới cấp lại nếu muốn. Lợi: không việc nào tự chạy với người duyệt đã rời đi. Hại: một quyền tự hết rồi phải cấp lại, điều bạn không muốn cho kho mã ở Câu 10; việc tự động dừng tới khi cấp lại; phải xây thêm; hẹp hơn lựa chọn 12/11.
+- Giữ như hiện nay: Không đổi gì trong sản phẩm. Lợi: không phải xây; đúng lựa chọn 12/11 của bạn. Hại: hồ sơ có thể ghi người duyệt là một người đã rời đi; chủ mới có thể không biết một AI hay việc tự động đang giữ GOD.
+
+
+Answer: Chủ mới xác nhận quyền (Recommended)
+
+## AskUserQuestion toolu_01APrxeFUmWg2rqCis9CDcuU: shown 01:32:36, answered 01:33:53 +07 on 2026-12-27 (18:32:36 and 18:33:53 UTC on 2026-12-26)
+
+### Question (Câu 17): DEC-656
+
+Câu 17. Ở sản phẩm và kho mã, giới hạn của GOD có nên nằm trong một danh sách đóng không?
+Hiện nay: GOD là quyền cao nhất, gạt được mọi quy tắc. Bạn đã giữ hoặc thêm giới hạn: hồ sơ GOD không sửa được (lời bạn 7/12, qua lời chuyển); AI giữ GOD không cấp hay thu GOD (Câu 13). Hiến chương đếm 7; cộng lại hơn 10.
+Ví dụ: bản viết lại chép câu "GOD không có hạn chế nào khác", là câu không đúng.
+Lời 2/12 (tự viết) "[...] không cần có hạn chế cho quyền GOD" và lời 7/12 (qua lời chuyển) "[...] không bị ràng buộc gì" ủng hộ lựa chọn thứ hai; Câu 13 và 14 ủng hộ lựa chọn đầu (cách đọc của chúng tôi).
+Khuyến nghị: lựa chọn đầu, vì mỗi giới hạn đến từ một rủi ro bạn đã cân nhắc (đề xuất của chúng tôi).
+
+Options:
+
+- Một danh sách đóng (Recommended): Quy tắc là: GOD gạt được mọi quy tắc, trừ các dòng của một danh sách duy nhất. Chúng tôi gộp danh sách; dòng nào là lời bạn thì nêu như sự việc, các dòng khác hỏi bạn từng câu. Lợi: một nơi nói thật GOD không làm được gì; khách đọc được trọn rủi ro. Hại: bạn quyết lại các dòng không phải lời bạn; câu "không ràng buộc gì" không còn đúng nguyên văn.
+- Bỏ giới hạn không bắt buộc: Chỉ giữ những gì là sự thật kỹ thuật (ví dụ khóa mã hóa nằm ngoài cơ sở dữ liệu); bỏ các giới hạn còn lại. Lợi: quy tắc một câu, đúng lời bạn 2/12 và 7/12. Hại: người giữ GOD, kể cả AI, sửa được hồ sơ GOD và hủy được thủ tục khôi phục chủ; đảo nhiều lựa chọn của bạn, có cả Câu 13, Câu 14, Câu 15 và câu bằng lời bạn về hồ sơ GOD.
+- Giữ như hiện nay: Các giới hạn vẫn nằm rải ở nhiều văn bản. Lợi: không phải làm gì. Hại: không ai nói được từ một văn bản rằng GOD không làm được gì; lần thêm giới hạn kế tiếp lại nằm ở một nơi mới.
+
+
+Answer: Một danh sách đóng (Recommended)
+
+## AskUserQuestion toolu_012Fw2bqGUsg5menheUbJCcx: shown 01:35:01, answered 01:50:08 +07 on 2026-12-27 (18:35:01 and 18:50:08 UTC on 2026-12-26)
+
+### Question (Câu 18c): DEC-657
+
+Câu 18c. Hồ sơ cũ của CyberOS có còn được nạp vào ứng dụng không?
+Hiện nay: ngày 26/12 bạn chọn nạp toàn bộ hồ sơ cũ (quyết định, việc, lời duyệt) vào bản cài của CyberSkill. Phần này đã duyệt. Ở Câu 18 và 18b bạn chọn xóa hồ sơ cũ khỏi kho mã. Hai điều này ngược nhau (cách đọc của chúng tôi).
+Ví dụ: nếu vẫn nạp, ứng dụng hiện hơn 630 quyết định cũ, nhiều dòng đã bị thay.
+Lựa chọn 26/12 (không phải khuyến nghị) ủng hộ lựa chọn thứ ba; lời ở Câu 18 (tự viết) "[...] chỉ giữ lại bản chuẩn/duy nhất hiện tại [...]" ủng hộ lựa chọn đầu (cách đọc của chúng tôi).
+Khuyến nghị: lựa chọn đầu, vì lời ở Câu 18 mới hơn và có lý do (cách đọc của chúng tôi); phần đã xây cho việc nạp bị bỏ.
+
+Options:
+
+- Không nạp hồ sơ cũ (Recommended): Bản cài của CyberSkill bắt đầu từ bản chuẩn (trạng thái gói việc, lỗi còn mở, bảng quyền). Bản sửa đổi đang chờ được hủy. Lợi: ứng dụng chỉ chứa điều đang có hiệu lực. Hại: bỏ phần đã xây cho việc nạp; đảo lựa chọn 26/12; phải sửa hiến chương (bộ quy tắc gốc) và bạn ban hành lại; ứng dụng không trả lời được "ai đã duyệt gì, khi nào" trước lần cắt.
+- Chỉ nạp lời nghiệm thu: Chỉ nạp 14 lời nghiệm thu đã có, với người và giờ gốc; không nạp sổ quyết định và nhật ký. Lợi: ứng dụng cho thấy việc nào đã được nghiệm thu thật. Hại: vẫn là lịch sử trong ứng dụng; phải sửa phần đã xây và bản sửa đổi đang chờ.
+- Nạp đủ như đã chọn: Giữ lựa chọn 26/12: hồ sơ cũ rời kho mã nhưng sống trong ứng dụng, lấy từ lịch sử git. Lợi: không mất gì; phần đã xây được dùng. Hại: ngược lời bạn ở Câu 18, lịch sử chỉ đổi chỗ; agent và người dùng ứng dụng vẫn đọc phải quy tắc cũ.
+
+
+Answer: Không nạp hồ sơ cũ (Recommended)
