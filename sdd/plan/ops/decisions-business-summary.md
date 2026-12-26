@@ -1,10 +1,10 @@
-# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-614)
+# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-618)
 
 Tài liệu này viết lại các quyết định của dự án bằng ngôn ngữ kinh doanh, để bạn đọc và kiểm tra lại. Bản gốc có hiệu lực là sdd/records/decisions.md. Nếu hai bản khác nhau, bản gốc đúng. Bản này viết theo bản gốc ở commit ee23b8011, với DEC-512 đến DEC-525 thêm sau. Các DEC của các nhánh khác sẽ có số mới và có mục khi các nhánh đó được gộp. Mỗi DEC mới có một mục ở đây (DEC-515). Tài liệu này viết cho Stephen; "bạn" trong tài liệu là Stephen.
 
 Cách đọc: "Quy tắc" thay đổi cách người, agent hoặc sản phẩm hoạt động. "Bảo mật" là một quy tắc thay đổi rủi ro về bí mật, quyền hoặc tài khoản. "Ghi nhận" là kết quả review, phán quyết hoặc sự kiện, không có quy tắc mới. "Kỹ thuật nội bộ" không có ảnh hưởng mà người dùng thấy được. Bạn có thể bỏ qua hai loại sau.
 
-Số lượng: 393 quy tắc, 10 bảo mật, 167 ghi nhận, 44 kỹ thuật nội bộ. 270 mục còn hiệu lực, 217 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
+Số lượng: 394 quy tắc, 10 bảo mật, 170 ghi nhận, 44 kỹ thuật nội bộ. 271 mục còn hiệu lực, 220 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
 
 ## Nên xem lại trước (101 mục)
 
@@ -4430,4 +4430,40 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 - Đã quyết: Ngày 26/12 lúc 11:12, bạn chọn "Không bao giờ bỏ qua" (phương án được đề xuất). Giới hạn 30 ngày thành một ngoại lệ mà quyền GOD không bỏ qua được, giống giấy phép. Văn bản gốc (baseline v0.14) và hiến chương (v0.21) đổi theo, và bạn chấp nhận cả hai cùng Gate 1 của v0.48.
 - Rủi ro: khi có sự cố, kể cả bạn cũng không kéo dài được hạn, mà phải cho máy xác nhận lại.
 - Nếu muốn đổi: Cho GOD kéo dài hạn thật. Lợi: không đổi văn bản gốc. Hại: một máy có thể chạy AI lâu hơn 30 ngày mà không xác nhận lại.
+- Nên xem lại: không
+
+### DEC-615 - Gate 1 duyệt bản sửa đổi v0.48
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Bản sửa đổi v0.48 sửa những chỗ mà hai lần soát trạng thái tìm ra (hạn 30 ngày của máy chạy AI, lý do kết thúc ghép máy, quyết định khi GOD kết thúc việc nhận một người, yêu cầu không ai duyệt được), cộng câu trả lời "Hạn 30 ngày" của bạn.
+- Đã quyết: Ngày 26/12 lúc 12:08, bạn chọn "Duyệt, nhận v0.21 và v0.14" (phương án được đề xuất) cho gói tại commit 4031acbdb. Review độc lập: 0 lỗi nặng, 0 trung bình, 0 nhẹ. Câu trả lời "Xuất dữ liệu" trong cùng lần hỏi hoàn tất chỗ văn bản trỏ tới, nên không cần Gate 1 thứ hai.
+- Rủi ro: không có rủi ro mới; các việc xây đến sau.
+- Nếu muốn đổi: Không duyệt. Lợi: không có. Hại: các lỗi văn bản đã tìm ra vẫn còn.
+- Nên xem lại: không
+
+### DEC-616 - Chấp nhận hiến chương v0.21
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Hiến chương v0.21 chỉ đổi một câu của C-32: hạn 30 ngày của bản xác nhận máy chạy AI là điều thứ năm nằm ngoài quyền GOD.
+- Đã quyết: Ngày 26/12 lúc 12:08, bạn chấp nhận hiến chương v0.21 cùng Gate 1 của v0.48. Có hiệu lực khi PR mang quyết định này được ghép.
+- Rủi ro: không có rủi ro mới ngoài DEC-614.
+- Nếu muốn đổi: Một hiến chương mới. Lợi: đổi đúng câu bạn muốn. Hại: thêm một lần chấp nhận.
+- Nên xem lại: không
+
+### DEC-617 - Chấp nhận baseline v0.14
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Baseline v0.14 thêm một câu vào D-082 của v0.13, không bỏ câu nào: không việc GOD nào kéo dài hạn 30 ngày của bản xác nhận máy chạy AI.
+- Đã quyết: Ngày 26/12 lúc 12:08, bạn chấp nhận baseline v0.14 theo SHA-256 32ed43ae.... Đây không phải Gate 1. Tag baseline-v0.14-accepted do bạn tạo sau khi PR được ghép.
+- Rủi ro: không có rủi ro mới ngoài DEC-614.
+- Nếu muốn đổi: Một baseline mới. Lợi: đổi đúng câu bạn muốn. Hại: thêm một lần chấp nhận.
+- Nên xem lại: không
+
+### DEC-618 - Xuất dữ liệu của dự án bạn không thuộc về chỉ làm trong trình duyệt
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Khi giấy phép một mô-đun hết hạn, bạn xuất được mọi dự án, kể cả dự án bạn không phải thành viên (DEC-593). Một thiết bị ghép của bạn (công cụ dòng lệnh hoặc AI client) cũng xuất được.
+- Đã quyết: Ngày 26/12 lúc 12:08, bạn chọn "Chỉ trong trình duyệt" (phương án được đề xuất). Việc xuất dự án bạn không thuộc về chỉ làm trong trình duyệt đã đăng nhập.
+- Rủi ro: bạn phải mở trình duyệt để xuất; một công cụ không xuất thay bạn được.
+- Nếu muốn đổi: Cho mọi cách. Lợi: nhanh hơn, công cụ xuất thay bạn được. Hại: một thiết bị ghép bị lộ lấy được dữ liệu của mọi dự án.
 - Nên xem lại: không

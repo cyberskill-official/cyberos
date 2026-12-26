@@ -1,6 +1,6 @@
-# Messages and answers of Stephen of 2026-12-26 (evidence for DEC-597 to DEC-614)
+# Messages and answers of Stephen of 2026-12-26 (evidence for DEC-597 to DEC-618)
 
-This file gives Stephen's words exactly as he typed them in the chat of the coordinator session, and the text that he answered, and the questions of five AskUserQuestion calls with their options and his answers. Text is verbatim; nothing is translated or shortened.
+This file gives Stephen's words exactly as he typed them in the chat of the coordinator session, and the text that he answered, and the questions of six AskUserQuestion calls with their options and his answers. Text is verbatim; nothing is translated or shortened.
 
 ## Chat message, typed 00:30:22 +07 (17:30:22 UTC on 2026-12-25): DEC-597
 
@@ -229,3 +229,31 @@ Options:
 
 
 Answer: Không bao giờ bỏ qua (Recommended)
+
+## AskUserQuestion toolu_01SwuFt4VFyZ5wtDg4sHgjRZ: shown 12:08:06, answered 12:08:26 +07 (05:08:06 and 05:08:26 UTC)
+
+Two questions in one call, read from the coordinator session transcript. The questions and the options are the prepared question file (SHA-256 44b94144b6bb115d115cec8ab8eab4f964ba34bb4582b4a9b35d12cdecc34f30) word for word.
+
+### Question (Gate 1 v0.48): DEC-615, DEC-616 and DEC-617
+
+Gate 1 cho bản sửa đổi v0.48 (gói tại commit 4031acbdb7501c72f4f80645a3f17ac89e2d0eb8; review độc lập 0 lỗi nặng, 0 trung bình, 0 nhẹ). Bản này sửa những chỗ mà hai lần soát trạng thái tìm ra, cộng câu trả lời "Hạn 30 ngày" của bạn. (1) Không việc GOD nào kéo dài hạn 30 ngày của bản xác nhận máy chạy AI; ứng dụng thôi trả lời sai. (2) Mỗi Gate 2 lưu kết quả chạy bộ thử e2e cùng gói, để người review thấy được; quy tắc chạy e2e trên commit được đưa ra Gate 2 vẫn giữ. (3) Ứng dụng ghi lý do kết thúc của mỗi lần ghép máy. (4) Bản lưu trọn bộ ghi tên và email công việc của người (theo câu trả lời của bạn), và bỏ ra hai cột nhật ký có thể lộ khóa của thành viên, có ghi rõ. (5) Khi một việc GOD kết thúc việc nhận một người vào tổ chức, ứng dụng ghi quyết định đó như khi kết thúc bình thường, nên tab Người của màn hình Tổ chức hiện đúng nút "Nhận lại người này". (6) Yêu cầu duyệt một việc GOD mà hiện không ai duyệt được (ví dụ người giữ GOD đã đổi) hiện là "cũ" trong hộp việc và email, giống My work; người duyệt vẫn từ chối được và người gửi vẫn rút được, và khi đó yêu cầu không quay lại. (7) Thêm công cụ kiểm tra tiếng Anh đơn giản trước nhóm viết lại đầu tiên. (8) Sửa ba câu văn bản cho khớp với ứng dụng. Lưu ý (không phải điều kiện duyệt): bạn, chủ tổ chức của bản cài CyberOS, được nhận vào bằng một script chạy một lần (bootstrap-s.sql) không ghi nhật ký, nên nếu một việc GOD trước đây đã kết thúc việc nhận bạn thì ứng dụng không ghi bù quyết định đó. Cùng câu trả lời này: chấp nhận hiến chương v0.21 (C-32: năm ngoại lệ mà GOD không bỏ qua) và văn bản gốc v0.14 (SHA-256 32ed43ae94520b72ba3127f25d01c6ff3a4820fded7a39787f99e4b04284e219; chỉ thêm một câu vào D-082). Bạn có duyệt không?
+
+Options:
+
+- Duyệt, nhận v0.21 và v0.14 (Recommended): Duyệt gói, chấp nhận hiến chương v0.21 và văn bản gốc v0.14. Lợi: văn bản khớp với câu trả lời của bạn và với ứng dụng; các việc xây sửa lỗi bắt đầu được. Hại: thêm vài việc xây nhỏ trước các Gate 2 liên quan.
+- Không duyệt: Giữ văn bản hiện nay. Lợi: không thêm việc xây. Hại: ứng dụng vẫn trả lời sai về hạn 30 ngày, tab Người vẫn sai sau khi GOD kết thúc việc nhận một người, và hộp việc vẫn mời duyệt việc không ai duyệt được.
+
+
+Answer: Duyệt, nhận v0.21 và v0.14 (Recommended)
+
+### Question (Xuất dữ liệu): DEC-618
+
+Khi giấy phép một mô-đun hết hạn, bạn (chủ tổ chức) vẫn xuất được hồ sơ của mọi dự án, kể cả dự án bạn không phải thành viên (DEC-593). Quy tắc ngày 25/12 (DEC-592) buộc mọi việc của chủ tổ chức làm thay đổi người có quyền, bí mật, nơi gửi dữ liệu hoặc việc ứng dụng chạy phải làm trong trình duyệt đã đăng nhập. Theo cách đọc của chúng tôi, việc xuất chỉ đọc dữ liệu, nên quy tắc đó không nói rõ về nó. Hôm nay một thiết bị ghép của bạn (ví dụ công cụ dòng lệnh hoặc AI client đã ghép) cũng xuất được. Việc xuất này có phải chỉ làm trong trình duyệt không?
+
+Options:
+
+- Chỉ trong trình duyệt (Recommended): Lợi: một thiết bị ghép bị mất hoặc bị lộ không lấy được bản lưu của mọi dự án. Hại: bạn phải mở trình duyệt để xuất, và một công cụ không xuất thay bạn được; một việc xây nhỏ.
+- Mọi cách: Lợi: nhanh hơn, và công cụ xuất thay bạn được. Hại: một thiết bị ghép bị lộ lấy được dữ liệu của mọi dự án, kể cả dự án bạn không phải thành viên.
+
+
+Answer: Chỉ trong trình duyệt (Recommended)

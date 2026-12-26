@@ -1,7 +1,7 @@
 ---
 id: BASELINE-SDD-001
 version: 0.14
-status: draft - the readable list of the v0.14 deltas; not accepted. The merged text docs/product/baseline-v0.14.md is built by sdd/records/evidence/baseline/v014-merge-2026-12-26/merge_v014.py from the accepted v0.13 subject and this file.
+status: accepted with the merged text (DEC-617, subject sha256 32ed43ae94520b72ba3127f25d01c6ff3a4820fded7a39787f99e4b04284e219, 483842 bytes); the readable list of the v0.14 deltas. The merged text docs/product/baseline-v0.14.md is built by sdd/records/evidence/baseline/v014-merge-2026-12-26/merge_v014.py from the accepted v0.13 subject and this file.
 derives_from: v0.13 accepted subject sha256 30a4c5656bde3779393d0b47cccc44e6363df9cd4d3a54f9c81944d4b6b5c98a (docs/product/baseline-v0.13.md, DEC-596)
 revision_scope: D-082 (the 30-day limit of a workstation attestation stays outside a GOD act; DEC-614)
 open_item: none
