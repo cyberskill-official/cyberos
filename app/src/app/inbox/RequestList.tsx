@@ -81,6 +81,8 @@ export function RequestList({ requests, list, states }: { requests: ApprovalRequ
         const act = isActKind(r.kind) ? actScreen(r) : null;
         const hidden = actHidden(r);
         const waiting = r.state === "pending";
+        // the request takes a decline and a withdrawal: it waits, or it is stale only while nobody can approve its act
+        const waitsForAct = r.stale_code === "agent:request_not_approvable_now"; const open = waiting || waitsForAct;
         // each control names its request for a screen reader: the kind line is its description (WCAG 2.4.6)
         const about = { "aria-describedby": `request-${list}-${r.id}` };
         return (
@@ -99,15 +101,15 @@ export function RequestList({ requests, list, states }: { requests: ApprovalRequ
                 (x) => doneWords(x, `Granted. ${r.if_granted}`), { refreshAfter: requestStateMoved })}>Grant this request</button></>}
             {list === "inbox" && waiting && ownersOwn(r) && <p>The organization owner raised this request, so you cannot grant it for the owner. Only the owner withdraws it.</p>}
             {list === "inbox" && waiting && r.as_holder && !ownersOwn(r) && <p>You act for the organization owner here. You grant this request for the owner. For a gate request, you record the owner&apos;s verdict on its own screen. The record names the owner and you. Only the owner declines the request.</p>}
-            {list === "inbox" && waiting && !r.as_holder && <>{" "}
+            {list === "inbox" && open && !r.as_holder && <>{" "}
               <button disabled={busy} {...about} onClick={() => void run({ url: `/api/v1/requests/${r.id}/decline`, body: {} },
                 (x) => doneWords(x, `Declined. ${r.if_declined}`), { refreshAfter: requestStateMoved })}>Decline this request</button></>}
-            {list === "raised" && waiting && <>{" "}
+            {list === "raised" && open && <>{" "}
               <button disabled={busy} {...about} onClick={() => void run({ url: `/api/v1/requests/${r.id}/withdrawal`, body: {} },
                 (x) => doneWords(x, "The request is withdrawn."))}>Withdraw this request</button></>}
             {list === "raised" && nobodyGrants(r) && <p>{nobodyGrants(r)}</p>}
             {declinedBefore(r) && <p>{declinedBefore(r)}</p>}
-            {r.state === "stale" && <p>{r.stale_code && <>{STALE_CODE_WORDS[r.stale_code]} (<code>{r.stale_code}</code>) </>}Nobody can grant a stale request. The raiser raises a new request for the subject as it is now.</p>}
+            {r.state === "stale" && <p>{r.stale_code && <>{STALE_CODE_WORDS[r.stale_code]} (<code>{r.stale_code}</code>) </>}{!waitsForAct && "Nobody can grant a stale request. The raiser raises a new request for the subject as it is now."}</p>}
           </li>);
       })}</ul>
       {region}

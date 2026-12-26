@@ -2858,7 +2858,7 @@ CREATE SEQUENCE public.proofs_seq_seq AS bigint START 1 INCREMENT 1 MINVALUE 1 M
 CREATE SEQUENCE public.update_check_switches_seq_seq AS bigint START 1 INCREMENT 1 MINVALUE 1 MAXVALUE 9223372036854775807 OWNED BY update_check_switches.seq;
 
 -- ==============================================================================================================
--- Functions (653 names, 667 signatures): final definitions after all migrations
+-- Functions (654 names, 668 signatures): final definitions after all migrations
 -- ==============================================================================================================
 
 -- acceptance_blockers
@@ -9461,6 +9461,8 @@ AS $function$
     ('sdd:holding_revoked'),   -- T-GOD03-11: a fact, not a rule
     -- T-AGT01-02: a stale request is never granted (REQ-INB-03)
     ('agent:request_stale'),
+    -- 0273: a request whose GOD act nobody can approve now is not granted, also not by a GOD act (REQ-INB-03)
+    ('agent:request_not_approvable_now'),
     -- T-GOD03-10 (D-083, ADR-019 point 4): an agent account that has a runner does none of the acts of S, also not by a GOD act
     ('agent:runner_owner_act'),
     -- T-ENT01-01 (0175): the entitlement is the entitlement issuer's licence term, not a rule of the installation (REQ-ENT-04)
@@ -16991,7 +16993,7 @@ CREATE OR REPLACE FUNCTION public.request_decide(p_request uuid, p_decision text
  SECURITY DEFINER
  SET search_path TO 'public'
 AS $function$
-declare v_resp jsonb; r approval_requests; v_state text; v_grant uuid; v_owner uuid; v_grant_owner uuid; v_person uuid;
+declare v_resp jsonb; r approval_requests; v_grant uuid; v_owner uuid; v_grant_owner uuid; v_person uuid;
 begin
   perform maintenance_guard();
   v_resp := replay(p_request_id, p_op, p_actor); if v_resp is not null then return v_resp; end if;
@@ -17035,12 +17037,9 @@ begin
   if p_decision = 'granted' and r.kind in ('gate1', 'gate2', 'acceptance', 'god_act') then
     raise exception 'ERR_UNPROCESSABLE: [core:input_shape] An input is not of the shape the operation takes: a request of this kind is granted by its own act, on its own screen' using errcode = 'P0001';
   end if;
-  v_state := request_state(r);
-  if v_state = 'stale' then
+  if not request_takes_answer(r) then
     -- The subject changed. Commit the stale mark, then answer: a grant is refused (REQ-INB-03), a decline changes nothing more.
-    if request_invalid(r) or request_superseded_code(r) is not null then   -- 0273: no mark for request_act_blocked, which can end
-      update approval_requests set state = 'stale', closed_at = now() where id = p_request returning * into r;
-    end if;
+    update approval_requests set state = 'stale', closed_at = now() where id = p_request returning * into r;
     if p_decision = 'granted' then
       return log_and_return(p_request_id, p_op, p_actor, jsonb_build_object('status', 'refused', 'reason', 'agent:request_stale', 'request', request_json(r)));
     end if;
@@ -17225,7 +17224,8 @@ CREATE OR REPLACE FUNCTION public.request_stale_code(r approval_requests)
  SET search_path TO 'public'
 AS $function$
   select case when request_state(r) = 'stale'
-              then coalesce(case when not request_invalid(r) then request_superseded_code(r) end, 'agent:request_stale') end
+              then case when request_takes_answer(r) then 'agent:request_not_approvable_now'
+                        else coalesce(case when not request_invalid(r) then request_superseded_code(r) end, 'agent:request_stale') end end
 $function$;
 -- no EXECUTE beyond the owner: FUNCTION public.request_stale_code(r approval_requests)
 
@@ -17236,7 +17236,7 @@ CREATE OR REPLACE FUNCTION public.request_state(r approval_requests)
  STABLE SECURITY DEFINER
  SET search_path TO 'public'
 AS $function$
-  select case when r.state = 'pending' and (request_invalid(r) or request_superseded_code(r) is not null or request_act_blocked(r)) then 'stale' else r.state end
+  select case when r.state = 'pending' and (not request_takes_answer(r) or request_act_blocked(r)) then 'stale' else r.state end
 $function$;
 -- no EXECUTE beyond the owner: FUNCTION public.request_state(r approval_requests)
 
@@ -17287,6 +17287,17 @@ AS $function$
                when r.kind in ('gate2', 'acceptance') then gate_superseded_codes(2, try_uuid(r.subject->>'submission')) end)[1]
 $function$;
 -- no EXECUTE beyond the owner: FUNCTION public.request_superseded_code(r approval_requests)
+
+-- request_takes_answer
+CREATE OR REPLACE FUNCTION public.request_takes_answer(r approval_requests)
+ RETURNS boolean
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  select r.state = 'pending' and not request_invalid(r) and request_superseded_code(r) is null
+$function$;
+-- no EXECUTE beyond the owner: FUNCTION public.request_takes_answer(r approval_requests)
 
 -- request_view
 CREATE OR REPLACE FUNCTION public.request_view(p_request uuid, p_actor uuid, p_channel text DEFAULT 'session'::text)
@@ -20716,8 +20727,8 @@ begin
   if (p_actor is null or r.raised_by <> p_actor) and not god_set_aside('agent:not_request_party', 'approval_requests', p_request) then
     raise exception 'ERR_NOT_FOUND: [agent:not_request_party] This is refused because only the person who raised the request and the person the rule names see it.' using errcode = 'P0002';
   end if;
-  if request_state(r) <> 'pending' then   -- the derived state (DEC-248 clause 2): a stale request is recorded stale, not withdrawn
-    if r.state = 'pending' and (request_invalid(r) or request_superseded_code(r) is not null) then update approval_requests set state = 'stale', closed_at = now() where id = p_request returning * into r; end if;
+  if not request_takes_answer(r) then   -- the derived state (DEC-248 clause 2): a stale request is recorded stale, not withdrawn
+    if r.state = 'pending' then update approval_requests set state = 'stale', closed_at = now() where id = p_request returning * into r; end if;
     return log_and_return(p_request_id, 'withdraw_request', p_actor, jsonb_build_object('status', 'unchanged', 'request', request_json(r)));
   end if;
   update approval_requests set state = 'withdrawn', closed_at = now() where id = p_request returning * into r;

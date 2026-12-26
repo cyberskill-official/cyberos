@@ -87,11 +87,20 @@ describe("the inbox: each request with its subject and both outcomes (REQ-INB-01
     expect(item(html, "db_push")).toContain("Nobody can grant a stale request");
     expect(item(html, "spending")).toContain("Granted");
   });
+  it("a request that waits for its override act keeps its decline and its withdrawal, and says that it waits again (REQ-INB-03)", () => {
+    const r = request("god_act", "stale", { stale_code: "agent:request_not_approvable_now", closed_at: null });
+    const inbox = render([r]); const raised = render([r], "raised");
+    expect(inbox).toContain("Decline this request"); expect(inbox).not.toContain("Withdraw this request"); expect(inbox).not.toContain("Open the act"); expect(inbox).not.toContain("Grant this request");
+    expect(raised).toContain("Withdraw this request"); expect(raised).not.toContain("Decline this request");
+    for (const h of [inbox, raised]) { expect(h).toContain(`${STALE_CODE_WORDS["agent:request_not_approvable_now"]} (<code>agent:request_not_approvable_now</code>)`); expect(h).not.toContain("The raiser raises a new request"); }
+    expect(render([{ ...r, as_holder: true }])).not.toContain("Decline this request");
+    for (const list of ["inbox", "raised"] as const) expect(render([request("god_act", "stale")], list)).not.toMatch(/Decline this request|Withdraw this request/);
+  });
   it("a stale request names its reason with the code, in each list (T-AGT01-05)", () => {
     for (const list of ["inbox", "raised"] as const) for (const code of STALE_CODES) {
       const html = item(render([request("gate2", "stale", { stale_code: code, closed_at: null })], list), "gate2");
       expect(html).toContain(STALE_CODE_WORDS[code]); expect(html).toContain(`<code>${code}</code>`);
-      expect(html).toContain("The raiser raises a new request");
+      expect(html.includes("The raiser raises a new request")).toBe(code !== "agent:request_not_approvable_now");   // that request can wait again
     }
     expect(render([request("gate2")])).not.toContain("The raiser raises a new request");
   });

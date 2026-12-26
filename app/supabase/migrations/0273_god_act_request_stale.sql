@@ -5,8 +5,11 @@
 -- My work and the act's own guard ask god_act_approval_state. The inbox and the waiting count of the email asked only request_state,
 -- which did not. request_state now asks the same function, for the act's approver, through request_act_blocked().
 -- The state is derived at each read and no mark is stored, because it can end: a token is valid again after a change of the answerable
--- person. So a decline or a withdrawal of such a request changes nothing. Each other cause of a stale request is still stored then.
--- Rollback: this part is forward-only. To undo it, a later part patches the bodies back and drops the new function.
+-- person. So the request still takes an answer: its decline and the raiser's withdrawal are recorded as for a pending request, by the same
+-- persons, and the request does not come back after one of them. request_takes_answer() says so for both. The state has its own reason,
+-- agent:request_not_approvable_now, which no GOD act sets aside, so the screens and the runner tell it from the causes that stay. A request
+-- that is stale for another cause too gives the code of that cause and takes no answer, as before.
+-- Rollback: this part is forward-only. To undo it, a later part patches the bodies back and drops the two new functions.
 
 -- the approver of the proposed act cannot approve it now, for a cause that is not the approver's own admission. An act that is not proposed is
 -- in the state not_proposed
@@ -28,13 +31,24 @@ begin
 end $$;
 revoke all on function v0273_patch(text, text, text) from public, anon, authenticated, service_role;
 
-select v0273_patch('request_state(approval_requests)', 'request_superseded_code(r) is not null)', 'request_superseded_code(r) is not null or request_act_blocked(r))');
-select v0273_patch('request_decide(uuid, text, uuid, uuid, text)',
-  $a$    update approval_requests set state = 'stale', closed_at = now() where id = p_request returning * into r;$a$,
-  $a$    if request_invalid(r) or request_superseded_code(r) is not null then   -- 0273: no mark for request_act_blocked, which can end
-      update approval_requests set state = 'stale', closed_at = now() where id = p_request returning * into r;
-    end if;$a$);
-select v0273_patch('withdraw_request(uuid, uuid, uuid)', $a$    if r.state = 'pending' then update$a$,
-  $a$    if r.state = 'pending' and (request_invalid(r) or request_superseded_code(r) is not null) then update$a$);   -- 0273: as in request_decide
+-- the request is pending, and no cause that stays has made it stale: it can be declined or withdrawn, also while request_act_blocked
+create function request_takes_answer(r approval_requests) returns boolean
+language sql stable security definer set search_path = public as $$
+  select r.state = 'pending' and not request_invalid(r) and request_superseded_code(r) is null
+$$;
+revoke all on function request_takes_answer(approval_requests) from public, anon, authenticated, service_role;
+
+select v0273_patch('request_state(approval_requests)', '(request_invalid(r) or request_superseded_code(r) is not null)', '(not request_takes_answer(r) or request_act_blocked(r))');
+-- a grant of a god_act request is refused before this line, so only a decline comes here in the blocked state
+select v0273_patch('request_decide(uuid, text, uuid, uuid, text)', $a$  v_state := request_state(r);
+  if v_state = 'stale' then$a$, $a$  if not request_takes_answer(r) then$a$);
+select v0273_patch('request_decide(uuid, text, uuid, uuid, text)', 'r approval_requests; v_state text; v_grant uuid;', 'r approval_requests; v_grant uuid;');
+select v0273_patch('withdraw_request(uuid, uuid, uuid)', $a$  if request_state(r) <> 'pending' then   -- the derived state$a$, $a$  if not request_takes_answer(r) then   -- the derived state$a$);
+select v0273_patch('request_stale_code(approval_requests)', $a$then coalesce(case when not request_invalid(r) then request_superseded_code(r) end, 'agent:request_stale') end$a$,
+  $a$then case when request_takes_answer(r) then 'agent:request_not_approvable_now'
+                        else coalesce(case when not request_invalid(r) then request_superseded_code(r) end, 'agent:request_stale') end end$a$);
+select v0273_patch('god_never_set_aside()', $a$    ('agent:request_stale'),$a$, $a$    ('agent:request_stale'),
+    -- 0273: a request whose GOD act nobody can approve now is not granted, also not by a GOD act (REQ-INB-03)
+    ('agent:request_not_approvable_now'),$a$);
 
 drop function v0273_patch(text, text, text);

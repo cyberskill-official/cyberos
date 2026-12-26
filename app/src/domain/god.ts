@@ -465,6 +465,8 @@ export const GOD_STATUS_NEVER_CODES = {
   "sdd:holding_revoked": "The GOD holding under which this AI request was queued was taken back.",
   // T-AGT01-02 (REQ-INB-03): nobody grants a stale request, also not by a GOD act. grant_request answers it in status form
   "agent:request_stale": AGENT_CODES.request_stale,
+  // the reason of a request whose GOD act nobody can approve now (REQ-INB-03): no function answers a grant with it, and no act sets it aside
+  "agent:request_not_approvable_now": AGENT_CODES.request_not_approvable_now,
   // T-GOD03-10 (D-083; ADR-019 point 4): an agent account that has a runner does none of the acts of S, also not by a GOD act. It is
   // raised in the error form by the four functions of those acts, so a GOD act that runs one of them fails with it
   "agent:runner_owner_act": AGENT_CODES.runner_owner_act,
@@ -766,9 +768,9 @@ export function godRuleCodes(): Readonly<Record<string, RuleText>> {
     // and create_direction_token a used act that the call names (revision v0.30, R7)
     ...CHANNEL_RULE_CODES.map((c) => [`channel:${c}`, { sentence: CHANNEL_CODES[c].sentence, undo: GOD_UNDO_RECORDED }] as const),
     // the agent codes (ADR-019 point 6; T-AGT01-02): ordinary rule codes, written in god_rule_texts() by 0166, and agent_unattended
-    // and request_own_grant by 0167 (revision v0.27.4). request_stale and runner_owner_act are never set aside (GOD_STATUS_NEVER_CODES;
+    // and request_own_grant by 0167 (revision v0.27.4). request_stale, request_not_approvable_now and runner_owner_act are never set aside (GOD_STATUS_NEVER_CODES;
     // REQ-INB-03, D-083)
-    ...(Object.keys(AGENT_CODES) as AgentCode[]).filter((c) => c !== "request_stale" && c !== "runner_owner_act")
+    ...(Object.keys(AGENT_CODES) as AgentCode[]).filter((c) => c !== "request_stale" && c !== "request_not_approvable_now" && c !== "runner_owner_act")
       .map((c) => [`agent:${c}`, { sentence: AGENT_CODES[c], undo: GOD_UNDO_RECORDED }] as const),
     // the god: codes a GOD act sets aside (revision v0.29, DEC-427; T-GOD03-01), with the sentence of GOD_CODES
     ...(Object.keys(GOD_SETTABLE_CODES) as GodSettableCode[])
