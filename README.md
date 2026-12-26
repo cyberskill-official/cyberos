@@ -14,7 +14,7 @@ CyberOS is CyberSkill's new internal working platform, rebuilt from scratch. SDD
 - Gate 2 verdicts: DEC-207 accept `3a378eed`; DEC-231 accept `fc74ddd0`; DEC-241 accept `b4aa472d`; DEC-258 accept `996f2a5f`; DEC-267 accept `16e41358`; DEC-270 accept `02ccd185`; DEC-277 accept `02ccd185`; DEC-279 accept `02ccd185`; DEC-298 accept `560d987c`; DEC-338 accept `ec2f1fea`; DEC-339 accept `ec2f1fea`; DEC-344 accept `d47504bd`; DEC-356 accept `fe2e0c3f`; DEC-539 accept `ec4423f2`.
 - Implementation: `app/` with 239 migrations (latest `0239_inbox_and_identity_state.sql`).
 - Main Supabase project schema: `0088_connector_renew_held_first` (PRG-1221); pushes only with Stephen's per-push authorization — see the standing register.
-- CI: `.github/workflows/kit-release.yml`, `.github/workflows/review-evidence-rerun.yml`, `.github/workflows/review-evidence.yml`, `.github/workflows/sdd-gate.yml`, `.github/workflows/sdd-release.yml`.
+- CI: `.github/workflows/kit-release.yml`, `.github/workflows/org-alert.yml`, `.github/workflows/review-evidence-rerun.yml`, `.github/workflows/review-evidence.yml`, `.github/workflows/sdd-gate.yml`, `.github/workflows/sdd-release.yml`.
 - Live view: `python3 sdd/tools/status.py`; what is in force: `sdd/records/standing.md`.
 <!-- END GENERATED STATUS -->
 
