@@ -29,7 +29,7 @@ const { DirectionTokenList } = await import("@/ui/DirectionTokens");
 const { RevokeCredential } = await import("@/app/connect/ConnectActions");
 const { INPUT_CODES, pageStateMoved } = await import("@/ui/outcomes");
 const { SERVICE_CODES } = await import("@/domain/errors");
-const { GOD_CODES, GOD_NOT_A_RULE_CODES, GOD_STATUS_NEVER_CODES, godRuleCodes } = await import("@/domain/god");
+const { ATTESTATION_NEVER_SET_ASIDE, GOD_CODES, GOD_NOT_A_RULE_CODES, GOD_STATUS_NEVER_CODES, godRuleCodes } = await import("@/domain/god");
 const { CHANNEL_CODES } = await import("@/domain/channels");
 const { AGENT_CODES } = await import("@/domain/agents");
 const { ENTITLEMENT_CODE, ENTITLEMENT_INSTALL_CODES } = await import("@/domain/entitlement");
@@ -202,7 +202,7 @@ const STATE_CODES = [
 ];
 describe("the rule (pageStateMoved)", () => {
   it("each code that the declarations hold is on exactly one side, so a new code cannot be forgotten", () => {
-    const declared = [...Object.keys(godRuleCodes()), ...Object.keys(GOD_NOT_A_RULE_CODES), ...Object.keys(GOD_STATUS_NEVER_CODES), ...Object.keys(GOD_CODES).map((c) => `god:${c}`),
+    const declared = [...Object.keys(godRuleCodes()), ...Object.keys(GOD_NOT_A_RULE_CODES), ...Object.keys(GOD_STATUS_NEVER_CODES), ...Object.keys(ATTESTATION_NEVER_SET_ASIDE), ...Object.keys(GOD_CODES).map((c) => `god:${c}`),
       ...Object.keys(CHANNEL_CODES).map((c) => `channel:${c}`), ...Object.keys(AGENT_CODES).map((c) => `agent:${c}`), `entitlement:${ENTITLEMENT_CODE}`, ...Object.keys(ENTITLEMENT_INSTALL_CODES).map((c) => `entitlement:${c}`)];
     expect([...INPUT_CODES, ...STATE_CODES].sort()).toEqual([...new Set(declared)].sort());   // equal lists: no code is missing, and none is on both sides
     for (const reason of STATE_CODES) expect(pageStateMoved({ status: 422, data: { reason } }), reason).toBe(true);

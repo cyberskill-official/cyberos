@@ -105,7 +105,7 @@ When a new file comes before the end, nothing changes for anyone. When it comes 
 
 **What it means.** The override right turns the rules of the product off for one act at a time. A holder, a person or an agent, can do almost everything that the product can do, also what the rules refuse to you. That is what "developer mode" means: use it to repair or to test, and not for the daily work. The product warns before an act, and it records the act. It does not stop the act because the act is dangerous.
 
-**What stays.** An override act cannot change or delete an entry of the override record. No act skips the statement of the risks and its approval. An override act does not change the entitlement, it does not cancel a pending owner recovery, and it does not send an improvement note. An act with a secret value in its inputs is refused.
+**What stays.** An override act cannot change or delete an entry of the override record. No act skips the statement of the risks and its approval. An override act does not change the entitlement, it does not cancel a pending owner recovery, it does not send an improvement note, and it does not make a workstation confirmation valid for more than 30 days. An act with a secret value in its inputs is refused.
 
 **The risks (baseline R-78).** Read them before you grant the right:
 

@@ -94,7 +94,7 @@ describe("the lock order of end_admission and of the calls it meets (DEC-421, DE
     const at = places(body("end_admission"), [USERS_ROW, /v_ends := end_admission_rights\(p_user, /]);   // T-GOD02-12: one function ends the rights
     expect(increasing(at), JSON.stringify(at)).toBe(true);
     const ends = places(body("end_admission_rights"), [/update paired_credentials set revoked_at = now\(\), revoked_by = p_actor where user_id = p_user and revoked_at is null;/,
-      /update pairing_authorizations set used_at = now\(\) where user_id = p_user and used_at is null and expires_at > now\(\);/]);
+      /update pairing_authorizations set used_at = now\(\), end_cause = 'admission_ended' where user_id = p_user and used_at is null and expires_at > now\(\);/]);
     expect(increasing(ends), JSON.stringify(ends)).toBe(true);
   });
   it.each([

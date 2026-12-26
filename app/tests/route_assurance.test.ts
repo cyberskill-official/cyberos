@@ -30,8 +30,8 @@ const cleanup = (job: string) => rpc("connector_fail", [TOK, job, "assurance_unm
 // These tests move a row's dates to simulate time passing, so that one statement runs with the guard off, as the owner, in one
 // transaction (as a backfilling migration does, 0049).
 const backdate = async (sql: string, params: unknown[]) => {
-  await db.exec("begin; alter table device_attestations disable trigger device_attestations_guard");
-  try { await db.query(sql, params); await db.exec("alter table device_attestations enable trigger device_attestations_guard; commit"); }
+  await db.exec("begin; alter table device_attestations disable trigger device_attestations_guard, disable trigger device_attestations_limit");
+  try { await db.query(sql, params); await db.exec("alter table device_attestations enable trigger device_attestations_guard, enable trigger device_attestations_limit; commit"); }
   catch (e) { await db.exec("rollback"); throw e; }
 };
 
