@@ -817,6 +817,7 @@ class Workflow(unittest.TestCase):
         number = lambda v: tuple(int(n) for n in v.split("-")[0].split("."))
         overrides = json.loads((cli / "package.json").read_text(encoding="utf-8"))["overrides"]
         self.assertEqual(overrides.pop("@vercel/sandbox"), {"undici": "^7.30.5"})   # it needs undici 7, so it does not get the 6 of the others
+        self.assertGreaterEqual(number(packages["node_modules/@vercel/sandbox/node_modules/undici"]["version"]), (7, 30, 5))
         self.assertEqual(set(overrides), {"js-yaml", "minimatch@10", "path-to-regexp@6", "path-to-regexp@8", "smol-toml", "tar", "undici", "zod"})
         for key, least in overrides.items():
             name, _, major = key.partition("@")

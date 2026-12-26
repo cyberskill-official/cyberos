@@ -59,8 +59,8 @@ For a new version of the CLI, or a change of an override, do these steps in the 
 
 1. Use Node 22 with its own npm, as the release does. A lock file that a newer npm made can fail in `npm ci` there.
 2. Make the lock file without the overrides, and run `npm audit` on it. Remove each override that the new version does not need.
-3. Make the lock file with the overrides. Run `npm ci --ignore-scripts` on it, and then `npm audit` again. No critical or high advisory can stay, except one in code that the release build does not run. Write the proof of that in the records.
-4. On Linux, build the application three times from the same commit: two times without the overrides and one time with them. Use the commands of the `build` job.
+3. Put the old lock file back, and add the new version and the overrides to it with `npm install --package-lock-only --ignore-scripts --before=<a date two weeks ago>`. Then each new version is at least two weeks old. A package that has no override keeps its version: put its old entry back if npm changes it. Run `npm ci --ignore-scripts` on it, and then `npm audit` again. No critical or high advisory can stay, except one in code that the release build does not run. Write the proof of that in the records. `npm audit` does not see the copies inside the files of the CLI. Find them by their names in `node_modules/vercel/dist` and `node_modules/@vercel/*/dist`, and write in the records which of them the release build runs.
+4. On Linux, build the application three times from the same commit, and write its id in the records: two times without the overrides and one time with them. Use the commands of the `build` job.
 5. Compare the three folders `.vercel/output`. Read each `.func` link through to its files, and compare JSON without the order of its keys. Put the same text in place of the build id.
 6. The build with the overrides can differ from a build without them only in the values that also differ between those two. These are the random keys, the times and the trace ids. Any other difference stops the change.
 7. Run `python3 -m unittest sdd/tools/test_sdd_release.py`, and add the results to the records.
