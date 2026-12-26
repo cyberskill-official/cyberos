@@ -287,4 +287,5 @@ def main(argv=None, root=None, now=None):
 
 
 if __name__ == "__main__":
+    sdd_config.show_each_letter()
     sys.exit(main())

@@ -17,6 +17,7 @@ Standard library only, Python 3.10+ (sdd.toml is read with tomllib where present
   - decisions.md / progress.md are append-only Markdown tables (decisions rows have 5 cells, progress rows 6);
     a literal '|' inside a cell is written '\|'
   - gate verdict rows carry tokens:  gate:1 verdict:approve subject:<40-hex commit>  [scope:SDD-XXX-nn,...]
+                                     (every scope: token after the subject counts)
   - open items carry tokens:         pending:<ID>   resolves:<ID>   (same exact ID to close; processed in order,
                                      so an item can be re-opened)
   - task status rows carry:          task:<T-ID> in the subject cell; the status cell is the task's status
@@ -72,6 +73,7 @@ import sdd_docs  # generated status blocks (RW-ENF-06)
 import sdd_config  # sdd/sdd.toml (KIT-01): project values required, kit layout defaults only
 import records_grammar  # the row tokens every records tool reads (REC-AUDIT-005 class 5)
 import archive_evidence  # stored test reports and their manifest (T-EVID01-02)
+sdd_config.show_each_letter()
 
 ROOT = sdd_config.ROOT
 CFG = sdd_config.CONFIG
@@ -228,10 +230,9 @@ if CHECK_NOW_SET := os.environ.get("SDD_CHECK_NOW", ""):
              " nothing else: unset it to use the clock")
 if REPLAY_UNIT: NOW = CHECK_NOW   # review round 28, L1: a replayed push reads no wall clock
 
-# The kit's off setting (plan §23, REQ-KITOFF-02, REQ-KITOFF-04) is read as committed on the base branch. kit_ref()
-# picks the ref. A replayed push comes first: it reads HEAD, the commit that it replays. SDD_KIT_REF comes next, and the
-# gate sets it. Next comes the remote base branch of a pull-request run.
-# Next, a run in CI reads HEAD, because a push run checks what it pushed. A local run is a run where GITHUB_ACTIONS is
+# The kit's off setting (plan §23, REQ-KITOFF-02, REQ-KITOFF-04) is read as committed on the base branch. A replayed push
+# reads HEAD, the commit that it replays. For any other run, kit.default_ref() selects the ref, through
+# review_evidence.kit_ref(), so `kit.py state` reads the same one (audit KO-3). A local run is a run where GITHUB_ACTIONS is
 # not "true". It reads origin/<implementation.branch> when that ref resolves, as the gate does. Thus an off line that
 # is committed only on the branch does not pass the local check (REC-AUDIT-006 TOOL-2). The names of
 # implementation.branch_aliases come after implementation.branch, in their order: the first ref that resolves is read.
@@ -278,20 +279,9 @@ if CI_EVENT == "pull_request" and not REPLAY_UNIT:
              f" {default_ or '(none)'}. The working branch has the names {' and '.join(listed_)}. A pull request goes only"
              " into the default branch. The kit state is not read (C-32 v0.11)")
 import review_evidence
-def kit_ref():
-    if REPLAY_UNIT: return "HEAD", None   # a replayed push reads the kit state of the commit it replays, as a push run does
-    if os.environ.get("SDD_KIT_REF"): return os.environ["SDD_KIT_REF"], None
-    if os.environ.get("GITHUB_BASE_REF"): return f"origin/{os.environ['GITHUB_BASE_REF']}", None
-    names = sdd_config.working_branches(CFG["implementation"])
-    if os.environ.get("GITHUB_ACTIONS") == "true": return "HEAD", None   # a push run checks what it pushed
-    if not names: return "HEAD", "kit state read at HEAD: implementation.branch is not set"
-    for name in names:
-        remote = f"refs/remotes/origin/{name}"
-        if git("rev-parse", "--verify", "-q", remote + "^{commit}"): return remote, f"kit state read at {remote}"
-    return "HEAD", (f"kit state read at HEAD: {' and '.join(f'refs/remotes/origin/{n}' for n in names)} do"
-                    f"{'es' if len(names) == 1 else ''} not resolve here. The gate reads the base branch. To read it here,"
-                    f" run {' or '.join(f'git fetch origin {n}' for n in names)}, for the name that origin holds")
-KIT_REF, kit_ref_note = kit_ref() if not BASE_REFUSED else ("HEAD", None)
+# a replayed push reads the kit state of the commit it replays, as a push run does
+KIT_REF, kit_ref_note = (("HEAD", None) if BASE_REFUSED or REPLAY_UNIT
+                         else review_evidence.kit_ref(sdd_config.working_branches(CFG["implementation"]), ROOT))
 if kit_ref_note: print(kit_ref_note)
 KIT_OFF_SINCE, kit_notes = review_evidence.kit_state(KIT_REF, ROOT) if not BASE_REFUSED else (None, [])
 for n_ in kit_notes: print(n_)
@@ -445,9 +435,8 @@ for i, g, v, sha, t, _ in verdicts: print(f"  {i} Gate {g} {v} → {sha[:8]} ({t
 approved = [sha for i, g, v, sha, t, _ in verdicts if g == "1" and v in GATE1_APPROVED and sha != "?"]
 authorized = {}  # package id -> source
 for i, g, v, sha, t, line in verdicts:
-    m = re.search(r"scope:([A-Za-z0-9,_-]+)", line)
-    if m and g == "1" and v in GATE1_APPROVED:
-        for p in m.group(1).split(","): authorized.setdefault(p.strip(), i)
+    if g == "1" and v in GATE1_APPROVED:
+        for p in records_grammar.gate_scopes(line): authorized.setdefault(p, i)   # one function with sdd_docs.py
 
 # 5. Approved subject vs working tree (all approved paths, not a hard-coded file list)
 h("Approved subject vs working tree")
@@ -2482,7 +2471,8 @@ def names_checks(line):
     placeholder such as checks:x or checks:tbd does not (review 6130228167 lows)"""
     return any(re.search(r"\d", m.group(1)) and re.search(r"[A-Za-z]", m.group(1))
                for m in re.finditer(r"checks:(?!" + FIELD_TOKENS + r")([^|]*?)(?=" + FIELD_TOKENS + r"|\||$)", line))
-ends_after = lambda n: next((num(j) for j, c_, l_ in prg if mark(c_) == "end" and num(j) > n), None)
+SESSION_ENDS = [num(j) for j, c_, l_ in prg if mark(c_) == "end"]   # in the order of the rows, read one time for all completion rows
+ends_after = lambda n: next((x for x in SESSION_ENDS if x > n), None)
 complete_tasks = {}
 # The four status words AGENTS.md declares for a task row's status cell; a qualifier may follow the word. Every completion rule
 # below keys on the prefix "reported complete", so a row under any other word ("done", "Reported complete") would skip them all

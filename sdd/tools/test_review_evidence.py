@@ -499,7 +499,7 @@ class KitOff(unittest.TestCase):
             "gate": ({".github/workflows/sdd-gate.yml": "x\n"}, [".github/workflows/sdd-gate.yml"]),
             "review workflow deleted": ({".github/workflows/review-evidence.yml": None}, [".github/workflows/review-evidence.yml"]),
             "update workflow": ({".github/workflows/kit-update.yml": "x\n"}, [".github/workflows/kit-update.yml"]),
-            # every workflow file, not only the three the kit writes (kit-off-workflow-gap, T-MERGE01-03)
+            # every workflow file, not only the four the kit writes (kit-off-workflow-gap, T-MERGE01-03)
             "rerun workflow": ({".github/workflows/review-evidence-rerun.yml": "x\n"}, [".github/workflows/review-evidence-rerun.yml"]),
             "new workflow": ({".github/workflows/extra.yaml": "x\n"}, [".github/workflows/extra.yaml"]),
             "nested workflow file": ({".github/workflows/sub/x.yml": "x\n"}, [".github/workflows/sub/x.yml"]),
@@ -529,6 +529,13 @@ class KitOff(unittest.TestCase):
                 self.assertTrue(only(base, base + "off = true   # off\n"))
                 self.assertFalse(only(base + "off = true\n", base.replace('"x"', '"y"')))
                 self.assertFalse(only(base, base + "# a comment\n"))
+                # audit KO-4: a revert of the turn-off gives back a file with no final newline
+                for end in ("\n", "\r\n"):
+                    lf = base.replace("\n", end); bare = lf[:-len(end)]
+                    self.assertTrue(only(lf + "off = true" + end, bare)); self.assertTrue(only(bare, lf + "off = true" + end))
+                    self.assertFalse(only(lf, bare)); self.assertFalse(only(bare, lf))   # the off setting does not change
+                    self.assertFalse(only(lf + "off = true" + end, bare[:-1]))
+                    self.assertFalse(only(lf + "off = true" + end, lf + end + end))
                 self.assertFalse(only(base, None))
                 self.assertFalse(only(base, base + "off = [\n"))   # unreadable
                 # [project] off is no [kit] setting
@@ -1001,6 +1008,11 @@ class KitOff(unittest.TestCase):
         def check(extra=None):
             return subprocess.run([sys.executable, "-B", str(status), "--check"], env={**env, **(extra or {})},
                                   capture_output=True, text=True, timeout=300)
+        def kit_state():   # kit.py state gives the answer of status.py in the same clone (audit KO-3)
+            r = subprocess.run([sys.executable, "-B", str(status.with_name("kit.py")), "state", "--root", str(self.root)],
+                               env=env, capture_output=True, text=True, timeout=120)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            return r.stdout.strip(), r.stderr
         on_main = self.git("rev-parse", "main")   # the base before the kit is turned off
         merge = self.turn_off()   # main holds the merge that turned the kit off
         self.git("checkout", "-q", "main")
@@ -1008,6 +1020,8 @@ class KitOff(unittest.TestCase):
         r = check()
         self.assertEqual(r.returncode, 0, r.stdout[-2000:])
         self.assertIn(f"kit state read at HEAD: {remote} does not resolve here", r.stdout)
+        theirs, said = kit_state()
+        self.assertEqual(theirs, f"off since {merge}"); self.assertIn(f"kit state read at HEAD: {remote} does not resolve here", said)
         # two names (DEC-453 step 2): the message names each ref and a fetch of each name
         cfg = self.root / "sdd/sdd.toml"; kept = cfg.read_text(encoding="utf-8")
         cfg.write_text(re.sub(r'(?m)^(branch = "[^"\n]*".*\n)', r'\1branch_aliases = ["main-fixture"]\n', kept, count=1), encoding="utf-8")
@@ -1021,6 +1035,8 @@ class KitOff(unittest.TestCase):
         self.assertEqual(r.returncode, 1, r.stdout[-2000:])
         self.assertNotIn("kit off since", r.stdout)
         self.assertEqual(r.stdout.count("kit state read at"), 1); self.assertIn(f"kit state read at {remote}\n", r.stdout)
+        theirs, said = kit_state()
+        self.assertEqual(theirs, "on"); self.assertIn(f"kit state read at {remote} ", said)
         r = check({"GITHUB_ACTIONS": "false"})   # only "true" is CI (review round 1 L-3): this is still a local run
         self.assertEqual(r.returncode, 1, r.stdout[-2000:]); self.assertIn(f"kit state read at {remote}\n", r.stdout)
         # in CI a push run reads what it pushed (HEAD), and an explicit SDD_KIT_REF wins over everything; neither prints the line
@@ -1033,6 +1049,7 @@ class KitOff(unittest.TestCase):
         self.git("update-ref", remote, merge)
         r = check()
         self.assertEqual(r.returncode, 0, r.stdout[-2000:]); self.assertIn(f"kit off since {merge} ([kit] off = true in sdd/sdd.toml on {remote})", r.stdout)
+        self.assertEqual(kit_state()[0], f"off since {merge}")
 
 
 class KitOffWorkflows(unittest.TestCase):

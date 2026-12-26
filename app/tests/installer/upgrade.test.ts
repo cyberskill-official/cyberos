@@ -221,7 +221,7 @@ describe("a fault after apply, and the restore procedure", () => {
     const rep6 = JSON.parse(readFileSync(join(d5, "restore-report-2.json"), "utf8"));
     expect([c6, rep6.outcome]).toEqual([1, "restore refused before anything was written"]);
     expect(rep6.steps.at(-1)).toMatchObject({ step: "check role", result: "failed", detail: "failed (57014)" });
-    expect(w5.calls.cli).toEqual([]);   // no migration pushed: the new project can take the restore again
+    expect(w5.calls.cli.length).toBe(0);   // no migration pushed: the new project can take the restore again
   });
   it("a stored file storage does not give back intact is listed, not fatal: the upgrade goes on, and the restore steps add --objects", async () => {
     const db = await installationAt("0093");

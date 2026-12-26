@@ -8,10 +8,12 @@
 import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from "vitest";
 import { randomUUID } from "node:crypto";
 import { boot, state, serverMock, authEnv, req, res, SUPA } from "./_harness";
-import { U } from "../db";
+import { U, withRollback } from "../db";
+import { setMigrationRecord } from "../support/migration_record";
 
 vi.mock("@/db/server", () => serverMock());
 import { GET as healthRoute } from "@/app/api/v1/health/route";
+import { SCHEMA_MIGRATION } from "@/domain/export";
 import { forgetPublicProbe } from "@/ops/health";
 // the public probe keeps a result for 15 s (pr348-review-lows L-5); these tests change a check's state between calls, so each
 // call starts with no kept result
@@ -123,7 +125,13 @@ describe("GET /api/v1/health: the export check (M-1)", () => {
     expect(r).toMatchObject({ status: 503, body: { checks: { export: "fail" } } });
     expect(Object.keys(r.body).sort()).toEqual(["at", "checks", "status"]);
     // the scheduler's secret is set in this file (beforeEach) and long enough: its check (revision v0.26.2, ADR-016 point 1a) passes
-    expect(r.body.checks).toEqual({ app: "ok", export: "fail", database: "ok", auth: "ok", scheduler_secret: "ok", request_hash: "ok" });
+    const checks = { app: "ok", export: "fail", database: "ok", auth: "ok", scheduler_secret: "ok", request_hash: "ok" };
+    // with no record of applied migrations the body has no schema check; with one it has (as tests/api/ops.test.ts)
+    for (const [record, expected] of [[null, checks], [[SCHEMA_MIGRATION], { ...checks, schema: "ok" }]] as const)
+      await withRollback(state.db!, async () => {
+        await setMigrationRecord(state.db!, record && [...record]);
+        expect((await res(health(req("GET")))).body.checks).toEqual(expected);
+      });
     expect(JSON.stringify(r.body)).not.toMatch(/export_id|minutes|finished|c{8}/);
     process.env.EXPORT_MAX_AGE_MINUTES = "90";
     expect((await res(health(req("GET")))).status).toBe(200);

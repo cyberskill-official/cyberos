@@ -1177,6 +1177,21 @@ class StatusCheck(unittest.TestCase):
                 self.assertIn(f"SDD-ZZ{word.upper()}-01 ({d})", out)
                 self.assertIn(f"- Governing approved subject: `eeeeeeee` ({d})", docs())
 
+    def test_every_scope_token_after_the_subject_authorizes(self):   # status-multi-scope: status.py and sdd_docs.py, one rule
+        d = self.dec(f"**Fixture gate.** gate:1 verdict:approve subject:{'e' * 40} scope:SDD-ZZA-01, scope:SDD-ZZH-01")
+        d = self.dec(f"**Fixture gate.** gate:1 verdict:approve subject:{'e' * 40} scope:SDD-ZZA-01 scope:SDD-ZZB-01,SDD-ZZC-01, text. "
+                     "This row does not approve scope:SDD-ZZH-01.")
+        self.dec(f"**Fixture gate.** gate:1 verdict:reject subject:{'d' * 40} scope:SDD-ZZD-01 scope:SDD-ZZE-01")
+        self.dec(f"**Fixture gate.** gate:2 verdict:accept subject:{'d' * 40} scope:SDD-ZZF-01 scope:SDD-ZZG-01")
+        code, out = run(self.root); line = re.search(r"  authorized work packages: .*", out).group(0)
+        for k in "BC": self.assertIn(f"SDD-ZZ{k}-01 ({d})", line)
+        self.assertIn("SDD-ZZA-01 (", line); self.assertNotIn("packages:  (", line)
+        for k in "DEFG": self.assertNotIn(f"SDD-ZZ{k}-01", line)   # a reject or a Gate 2 verdict authorizes no package
+        self.assertNotIn(f"SDD-ZZH-01 ({d})", line)                # the text after the tokens authorizes no package
+        docs = subprocess.run([sys.executable, str(TOOL.parent / "sdd_docs.py")], env={**os.environ, "SDD_ROOT": str(self.root)},
+                              capture_output=True, text=True, timeout=60).stdout
+        self.assertIn(f"{d} approve `eeeeeeee` (scope SDD-ZZA-01, SDD-ZZB-01, SDD-ZZC-01)", docs)
+
     def test_generated_block_governs_by_the_last_approved_gate_1_row(self):   # REC-AUDIT-005 tools-ci-1#9, as status.py
         docs = lambda: subprocess.run([sys.executable, str(TOOL.parent / "sdd_docs.py")], env={**os.environ, "SDD_ROOT": str(self.root)},
                                       capture_output=True, text=True, timeout=60).stdout
@@ -5113,13 +5128,13 @@ class SecretScanCommands(unittest.TestCase):
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
         version = subprocess.run([exe, "version"], capture_output=True, text=True).stdout.strip()
         if version == "8.30.1":   # the fixture really is one the sniff skips: without the prefix nothing is found
-            # likely cause: gitleaks sniffs the first bytes it reads, and under load a pipe can hand it fewer than "ustar" at 257
-            # needs, so it scans (gitleaks-tar-test-flaky); one skipping run of three shows the stream is one it can skip
-            for _ in range(3):
-                r = self.bash(cmd.replace("printf '%0999d\\n' $(seq 101)", ":"))
-                if "no leaks found" in r.stdout + r.stderr: break
-            # gitleaks stops reading a stream it skips, so a writer still running may get SIGPIPE (141 under pipefail)
-            self.assertIn(r.returncode, (0, 141), r.stdout + r.stderr); self.assertIn("no leaks found", r.stdout + r.stderr)
+            # gitleaks looks at the bytes of its first read only. git writes the header of a commit alone, so under load the
+            # first read of a pipe can end before byte 257: gitleaks then scans the stream and finds the 2 leaks. From a
+            # file, the first read has all bytes
+            bare = cmd.replace("printf '%0999d\\n' $(seq 101)", ":")
+            self.assertEqual(bare.count("| ./gitleaks stdin"), 1)
+            r = self.bash(bare.replace("| ./gitleaks stdin", '> "$scan/stream"; ./gitleaks stdin < "$scan/stream"'))
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr); self.assertIn("no leaks found", r.stdout + r.stderr)
 
     def test_an_extra_commit_header_is_scanned(self):   # L2, review 6066329394
         exe = shutil.which("gitleaks")
@@ -5344,7 +5359,9 @@ from test_status_perf import BatchExists  # noqa: E402,F401  (status.py batched 
 
 
 # The slowest tests, and the slice (of the gate's 24) that runs each one. The numbers balance the gate's eight processes,
-# with the other test modules of each process counted. The time is processor seconds on one Mac, 2026-12-23.
+# with the other test modules of each process counted. The time is processor seconds on one Mac, 2026-12-23. The last three
+# entries and the slice of test_decision_numbers_... come from seven CI runs of 2026-12-24 and 2026-12-25 (their mean time
+# there). The process of slice 3 also runs test_kit.py, so keep it below the others: test_kit.py grows.
 SLOW = {
     "test_god_lines_merged_while_the_kit_was_off_are_judged_when_it_is_turned_on": 7,   # 325 s
     "test_god_off_span_replay_fails_closed": 9,   # 234 s
@@ -5356,8 +5373,11 @@ SLOW = {
     "test_god_off_span_commits_are_replayed_as_pushes": 9,   # 118 s
     "test_the_base_is_never_taken_from_the_change_s_own_configuration": 12,   # 100 s
     "test_god_off_span_replay_passes_what_the_gate_passes": 4,   # 98 s
-    "test_decision_numbers_rise_through_the_added_rows": 7,   # 77 s
+    "test_decision_numbers_rise_through_the_added_rows": 3,   # 77 s
     "test_a_session_ending_off_the_working_branch_names_its_branch_or_pull_request": 3,   # 73 s
+    "test_a_judged_line_holds_no_control_character": 10,   # 49 s on CI
+    "test_the_god_key_once_set_is_never_switched_off": 15,   # 35 s on CI
+    "test_without_the_working_branch_there_is_no_base": 3,   # 29 s on CI
 }
 
 
@@ -5516,14 +5536,32 @@ class ShardSplit(unittest.TestCase):
         everything = sorted(ids("0/1")); self.assertGreater(len(everything), 100)
         # the gate's slices, as the tool-tests job's parts give them (CI speed, 2026-12-06)
         wf = (REPO / ".github/workflows/sdd-gate.yml").read_text(encoding="utf-8")
-        gate = [x for x in re.findall(r'(?m)^ +shard_[ab]: "([^"]*)"', job_texts(wf)["tool-tests"]) if x]
-        self.assertGreater(len(gate), 1, gate)
+        gate, py310 = ([x for x in re.findall(r'(?m)^ +shard_[ab]: "([^"]*)"', job_texts(wf)[job]) if x] for job in ("tool-tests", "tools-py310"))
+        self.assertGreater(len(gate), 1, gate); self.assertEqual(py310, gate)
         for slices in (gate, ["0/2", "1/2"]):   # the gate's slices, precheck's halves
             self.assertEqual(sorted(i for s in slices for i in ids(s)), everything, slices)   # every test, none twice
         for bad in ("1/1", "0/0", "x/2", "0,/2", "3/3", "0/2 "):
             with self.assertRaises(ValueError, msg=bad): shard(whole, bad)
         names = [i.split(".")[-1] for i in everything]
         self.assertEqual({t: names.count(t) for t in SLOW}, dict.fromkeys(SLOW, 1))   # a renamed test keeps its slice
+
+    def test_the_parts_of_each_job_run_each_test_once(self):
+        """The eight processes of a job, with every module that they name: no test is left out and no test runs two times. The
+        test above reads the slices only; here a class that a second module imports counts too."""
+        loader = unittest.TestLoader(); wf = (REPO / ".github/workflows/sdd-gate.yml").read_text(encoding="utf-8")
+        with unittest.mock.patch.dict(os.environ), unittest.mock.patch.object(sys, "path", [str(Path(__file__).resolve().parent), *sys.path]):
+            os.environ.pop("SDD_TEST_SHARD", None)   # this run's own slice
+            for job in ("tool-tests", "tools-py310"):
+                text = job_texts(wf)[job]; found, named = [], set()
+                procs = list(zip(re.findall(r'(?m)^ +shard_[ab]: "([^"]*)"', text), re.findall(r"(?m)^ +tests_[ab]: (.*)", text)))
+                self.assertEqual(len(procs), 8, job)
+                for spec, files in procs:
+                    for m in re.findall(r"sdd/tools/(test_\w+)\.py", files):
+                        named.add(m); tests = loader.loadTestsFromName(m)
+                        found += [t.id() for t in shard(tests, spec if m == "test_status" else "0/1")]
+                want = [t.id() for m in named for t in shard(loader.loadTestsFromName(m), "0/1")]
+                self.assertEqual(loader.errors, []); self.assertGreater(len(named), 8, job)
+                self.assertEqual(sorted(found), sorted(set(want)), job)
 
     def test_a_slice_does_not_depend_on_the_other_tests(self):
         a_slow_one = next(iter(SLOW))

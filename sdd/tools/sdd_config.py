@@ -460,7 +460,8 @@ def working_branches(impl):
     """The names of the working branch, from an [implementation] table. implementation.branch is first. Each name of
     implementation.branch_aliases follows it. The function leaves out a name that is empty, that is not a string or that
     is a repeat. The list is empty when implementation.branch is empty. Only this function reads the two keys together
-    (DEC-453, step 2)."""
+    (DEC-453, step 2). kit.py stands alone, so it has its own reader, kit.working_names(); test_kit.py holds the two to
+    the same answers."""
     branch = impl.get("branch", "") if isinstance(impl, dict) else ""
     if not isinstance(branch, str) or not branch: return []
     aliases = impl.get("branch_aliases", [])
@@ -809,6 +810,14 @@ def missing_keys(problems):
     return [m.group(1) for p in problems for m in [re.search(r"missing (\w+\.\w+) — a project value", p)] if m]
 
 
+def show_each_letter():
+    """Print a letter that the character set of the terminal does not have as an escape. Without this, the print stops
+    with a UnicodeEncodeError. The one helper of the tools that a person runs: call it before the first print. A file
+    that a tool writes keeps the real letters. (kit.py stands alone and does not use it.)"""
+    for s in (sys.stdout, sys.stderr):
+        if hasattr(s, "reconfigure"): s.reconfigure(errors="backslashreplace")
+
+
 CONFIG, PROBLEMS = load()
 # a project that pins a kit runs it from .sdd/kit whichever copy reads it (a vendored copy pointed at it with
 # SDD_ROOT, too), so its generated block and messages are the same from either
@@ -827,6 +836,7 @@ def package_ids(text, prefix=None):
 
 
 if __name__ == "__main__":
+    show_each_letter()
     for p in PROBLEMS: print("config problem:", p, file=sys.stderr)
     if sys.argv[1:] == ["branches"]:   # the working branch's names, one for each line (precheck.sh)
         bad = [p for p in check_values(CONFIG, missing_keys(PROBLEMS))[0] if p.startswith("implementation.branch")]
@@ -841,5 +851,6 @@ if __name__ == "__main__":
         for p in bad: print("config problem:", p, file=sys.stderr)
         if bad: sys.exit(1)
         print(v if isinstance(v, str) else json.dumps(v))
-    else: print(json.dumps(CONFIG, indent=2, ensure_ascii=False))
+    else:   # valid JSON on each terminal: the escapes of JSON itself when it is not a UTF-8 one
+        print(json.dumps(CONFIG, indent=2, ensure_ascii=(sys.stdout.encoding or "").lower().replace("-", "") != "utf8"))
     sys.exit(1 if PROBLEMS else 0)

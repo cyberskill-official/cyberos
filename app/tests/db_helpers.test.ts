@@ -2,7 +2,10 @@
 // transaction early and commit what follows, which on staging is a storage row only the Storage API can remove; a
 // failed rollback or reset must not hide the test's own error. Runs on PGlite and, in remote mode, on staging.
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
-import { asRole, asUser, open, seed, U, withRollback, type Db } from "./db";
+import { mkdirSync, rmSync } from "node:fs";
+import { join } from "node:path";
+import { asRole, asUser, open, openLocalAt, seed, template, U, withRollback, type Db } from "./db";
+import { testDir } from "./support/test_dir";
 
 let db: Db;
 beforeAll(async () => { db = await open(); await seed(db); });
@@ -11,6 +14,35 @@ afterAll(async () => { await db.close?.(); });
 const PROBE = "helpers-nesting-probe";
 const probes = async () =>
   (await db.query<{ n: number }>(`select count(*)::int as n from storage.buckets where id = $1`, [PROBE])).rows[0].n;
+
+describe("the template of the in-process database", () => {
+  // backup-test-two-databases: the tests of a backup compare every row of two databases, also rows with the time of the build
+  const all = "9998";   // every migration, in a template of this test alone: the run of another file does not use it
+  afterAll(() => { rmSync(template(all).cache, { force: true }); });
+  it("all databases of one process are copies of one build, also when the file on the disk is removed or replaced", async () => {
+    const times = async () => { const d = await openLocalAt(all); try { return (await d.query(`select fingerprint, added_at::text from entitlement_signers order by seq`)).rows; } finally { await d.close(); } };
+    const first = await times();
+    expect(first.length).toBeGreaterThan(0);
+    rmSync(template(all).cache, { force: true });   // as another worker does that replaces it, or that removes old builds
+    expect(await times()).toEqual(first);
+  });
+  it("two first opens at the same time use one build", async () => {
+    const at = "9997"; rmSync(template(at).cache, { force: true });
+    const [a, b] = await Promise.all([openLocalAt(at), openLocalAt(at)]);
+    const read = async (d: typeof a) => (await d.query(`select added_at::text from entitlement_signers order by seq`)).rows;
+    try { expect(await read(a)).toEqual(await read(b)); } finally { await a.close(); await b.close(); rmSync(template(at).cache, { force: true }); }
+  });
+  it("a failed build is not kept: the next open builds again", async () => {
+    const before = process.env.TMPDIR, dir = join(testDir("db-helpers-"), "missing");
+    process.env.TMPDIR = dir;   // the template is written to a folder that does not exist yet
+    try {
+      await expect(openLocalAt("9996")).rejects.toThrow(/ENOENT/);
+      mkdirSync(dir);
+      const d = await openLocalAt("9996");
+      try { expect((await d.query(`select 1 as n`)).rows).toEqual([{ n: 1 }]); } finally { await d.close(); }
+    } finally { if (before === undefined) delete process.env.TMPDIR; else process.env.TMPDIR = before; }
+  });
+});
 
 describe("withRollback", () => {
   it("refuses to nest, and the outer transaction still rolls back everything", async () => {

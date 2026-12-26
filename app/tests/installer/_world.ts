@@ -1,10 +1,13 @@
 // A fictitious installation for the installer tests (T-DIST01-04): a configuration on FIXTURE_DOMAIN, and a world whose
 // HTTPS and database calls are recorded, so each test can assert which connections were opened and what was sent.
 import { spawnSync } from "node:child_process";
-import { chmodSync, copyFileSync, existsSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { stripVTControlCharacters } from "node:util";
+import { afterEach } from "vitest";
+import { testDir } from "../support/test_dir";
 import type { Io } from "../../installer/cli.mjs";
 import type { Migration } from "../../installer/preflight.mjs";
 
@@ -42,9 +45,29 @@ export function values(): Record<string, string> {
 }
 export const SECRET_NAMES = ["SUPABASE_SERVICE_ROLE_KEY", "SDD_DATABASE_URL", "GOOGLE_OAUTH_CLIENT_SECRET", "VERCEL_TOKEN"];
 
+/** Further secrets of one test file, by name (hideAlso). */
+const alsoHidden: Record<string, string> = {};
+export function hideAlso(more: Record<string, string>): void { Object.assign(alsoHidden, more); }
+/** Puts the name of each secret in place of its value in each text of a failure. It also reads the cause, and each list or object inside
+ *  the failure. A colour code can divide a value, thus a text that holds a secret loses its colours. Limits: a value that the test runner
+ *  cut short stays, and so does a value in the name of a property. An error in beforeAll, afterAll or onTestFinished does not come here. */
+export function hideSecrets(error: object, read = new Set<object>()): void {
+  const all = Object.entries({ ...Object.fromEntries(SECRET_NAMES.map((n) => [n, values()[n]])), "database password": DB_PASSWORD, ...alsoHidden });
+  read.add(error);   // an object can hold itself
+  for (const [k, d] of Object.entries(Object.getOwnPropertyDescriptors(error))) {   // the message and the stack of an Error are not enumerable
+    const v: unknown = d.value;
+    if (v && typeof v === "object" && !read.has(v)) hideSecrets(v, read);
+    const plain = typeof v === "string" ? stripVTControlCharacters(v) : "";
+    if (all.some(([, s]) => plain.includes(s))) (error as Record<string, unknown>)[k] = all.reduce((t, [n, s]) => t.replaceAll(s, `[${n}]`), plain);
+  }
+}
+// Each installer test file imports this file. Thus this hook reads each failed test of the installer after the hooks of that file.
+afterEach(({ task }) => { for (const e of task.result?.errors ?? []) hideSecrets(e); });
+
 const made: string[] = [];
-/** A new temporary directory, remembered so the reports written into it are scanned at the end (scanReports). */
-export function tmp(): string { const d = mkdtempSync(join(tmpdir(), "sdd-installer-")); made.push(d); return d; }
+/** A new temporary directory, remembered so the reports written into it are scanned at the end (scanReports). testDir removes it
+ *  after the last test of the file, so scanReports has read the reports before. */
+export function tmp(): string { const d = testDir("sdd-installer-"); made.push(d); return d; }
 
 const GITLEAKS_TOML = fileURLToPath(new URL("../../../.github/gitleaks.toml", import.meta.url));
 export const HAS_GITLEAKS = spawnSync("gitleaks", ["version"], { encoding: "utf8" }).status === 0;
@@ -64,9 +87,11 @@ export function scanReports(dirs: string[] = made): { reports: number; paths: st
   }
   if (HAS_GITLEAKS && reports.length) {
     const box = mkdtempSync(join(tmpdir(), "sdd-installer-reports-"));
-    reports.forEach((p, i) => copyFileSync(p, join(box, `${i}-install-report.json`)));
-    const r = spawnSync("gitleaks", ["dir", box, "--config", GITLEAKS_TOML, "--no-banner", "--redact", "--exit-code", "1"], { encoding: "utf8" });
-    if (r.status !== 0) findings.push(`gitleaks: ${(r.stderr || r.stdout).split("\n").filter((l) => /leaks found|RuleID|File/.test(l)).join(" ")}`);
+    try {
+      reports.forEach((p, i) => copyFileSync(p, join(box, `${i}-install-report.json`)));
+      const r = spawnSync("gitleaks", ["dir", box, "--config", GITLEAKS_TOML, "--no-banner", "--redact", "--exit-code", "1"], { encoding: "utf8" });
+      if (r.status !== 0) findings.push(`gitleaks: ${(r.stderr || r.stdout).split("\n").filter((l) => /leaks found|RuleID|File/.test(l)).join(" ")}`);
+    } finally { rmSync(box, { recursive: true, force: true }); }
   }
   return { reports: reports.length, paths: reports, findings, gitleaks: HAS_GITLEAKS };
 }
