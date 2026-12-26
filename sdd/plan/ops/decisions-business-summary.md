@@ -1,10 +1,10 @@
-# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-613)
+# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-614)
 
 Tài liệu này viết lại các quyết định của dự án bằng ngôn ngữ kinh doanh, để bạn đọc và kiểm tra lại. Bản gốc có hiệu lực là sdd/records/decisions.md. Nếu hai bản khác nhau, bản gốc đúng. Bản này viết theo bản gốc ở commit ee23b8011, với DEC-512 đến DEC-525 thêm sau. Các DEC của các nhánh khác sẽ có số mới và có mục khi các nhánh đó được gộp. Mỗi DEC mới có một mục ở đây (DEC-515). Tài liệu này viết cho Stephen; "bạn" trong tài liệu là Stephen.
 
 Cách đọc: "Quy tắc" thay đổi cách người, agent hoặc sản phẩm hoạt động. "Bảo mật" là một quy tắc thay đổi rủi ro về bí mật, quyền hoặc tài khoản. "Ghi nhận" là kết quả review, phán quyết hoặc sự kiện, không có quy tắc mới. "Kỹ thuật nội bộ" không có ảnh hưởng mà người dùng thấy được. Bạn có thể bỏ qua hai loại sau.
 
-Số lượng: 392 quy tắc, 10 bảo mật, 167 ghi nhận, 44 kỹ thuật nội bộ. 269 mục còn hiệu lực, 217 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
+Số lượng: 393 quy tắc, 10 bảo mật, 167 ghi nhận, 44 kỹ thuật nội bộ. 270 mục còn hiệu lực, 217 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
 
 ## Nên xem lại trước (101 mục)
 
@@ -4421,4 +4421,13 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 - Đã quyết: Ngày 26/12 lúc 02:11, bạn chọn "Chỉ mời người tính được" (phương án được đề xuất). Chỉ người review bằng chứng có bằng chứng được tính được mời; trang giao hàng nói cần một người review bằng chứng khác.
 - Rủi ro: không có rủi ro mới.
 - Nếu muốn đổi: Mời mọi người review bằng chứng. Lợi: không có. Hại: Gate 2 từ chối mà người đó không biết vì sao.
+- Nên xem lại: không
+
+### DEC-614 - Quyền GOD không bỏ qua giới hạn 30 ngày của máy chạy AI
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực (chờ Gate 1 của bản sửa đổi v0.48)
+- Chuyện gì: Một việc dùng quyền GOD được phép bỏ qua giới hạn 30 ngày của bản xác nhận máy chạy AI, và ứng dụng trả lời rằng hạn dài hơn, nhưng thực tế bản xác nhận vẫn hết hạn sau 30 ngày.
+- Đã quyết: Ngày 26/12 lúc 11:12, bạn chọn "Không bao giờ bỏ qua" (phương án được đề xuất). Giới hạn 30 ngày thành một ngoại lệ mà quyền GOD không bỏ qua được, giống giấy phép. Văn bản gốc (baseline v0.14) và hiến chương (v0.21) đổi theo, và bạn chấp nhận cả hai cùng Gate 1 của v0.48.
+- Rủi ro: khi có sự cố, kể cả bạn cũng không kéo dài được hạn, mà phải cho máy xác nhận lại.
+- Nếu muốn đổi: Cho GOD kéo dài hạn thật. Lợi: không đổi văn bản gốc. Hại: một máy có thể chạy AI lâu hơn 30 ngày mà không xác nhận lại.
 - Nên xem lại: không

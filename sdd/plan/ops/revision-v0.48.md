@@ -2,8 +2,8 @@
 id: REV-SDD-048
 title: Revision v0.48 - change manifest (corrections that the state audit REC-AUDIT-007 found, the names in the complete project archive, the check tool of the plain-English rewrite)
 date: 2026-12-26
-status: draft, candidate 4, not reviewed. Not asked: question A and the Gate 1 question are not sent to Stephen. The DEC and PRG numbers of this branch are provisional until it merges (DEC-178).
-derives_from: REC-AUDIT-007 (sdd/records/audit-2026-12-26-five-places.md) M-2, M-4, L-8 and L-14 (v048-state-texts); DEC-612 (v048-archive-persons); DEC-598 and sdd/plan/ops/revision-ste-plan-2026-12-26.md section 4 (STE group 0)
+status: draft, candidate 5, not reviewed. Question A is answered (DEC-614: option 1). Not asked: the Gate 1 question and question B. The DEC and PRG numbers of this branch are provisional until it merges (DEC-178).
+derives_from: DEC-614 (question A, option 1); REC-AUDIT-007 (sdd/records/audit-2026-12-26-five-places.md) M-2, M-4, L-8 and L-14 (v048-state-texts); REC-AUDIT-008 (sdd/records/audit-2026-12-26-god-states.md) M-1, M-2 and L-7; owner-export-channel (PRG-5339); adr013-point5-counts (PRG-4939); the report of the build of T-ENT01-07; DEC-612 (v048-archive-persons); DEC-598 and sdd/plan/ops/revision-ste-plan-2026-12-26.md section 4 (STE group 0)
 owner: Stephen Cheng (Gate 1; question A); Claude (analyst, draft)
 branch: analyst/v0.48-2026-12-26
 ---
@@ -12,9 +12,9 @@ branch: analyst/v0.48-2026-12-26
 
 ## 0. Id, versions and what governs until Gate 1
 
-Id REV-SDD-048. Proposed versions: plan v0.58 and tasks v0.62; if Stephen chooses option 1 of question A, also spec v0.56, constitution v0.21 (C-32, adopted with this Gate 1, C-31) and baseline v0.14 (D-082, accepted before or with this Gate 1). The branch starts from analyst/v0.47-2026-12-26 at 93e9b9dbe, whose approved texts are those of the Gate 1 of revision v0.47 (DEC-610, subject ee2399641): spec v0.55, plan v0.57, tasks v0.61 and constitution v0.20 govern until this Gate 1.
+Id REV-SDD-048. Proposed versions: spec v0.56, plan v0.58, tasks v0.62 and, by Stephen's answer to question A (DEC-614, option 1), constitution v0.21 (C-32, adopted with this Gate 1, C-31) and baseline v0.14 (D-082, accepted in the same call). The branch starts from analyst/v0.47-2026-12-26 at 93e9b9dbe, whose approved texts are those of the Gate 1 of revision v0.47 (DEC-610, subject ee2399641): spec v0.55, plan v0.57, tasks v0.61 and constitution v0.20 govern until this Gate 1.
 
-Proposed scope for the Gate 1 verdict, only the parts that section 2 names: SDD-CH-01 and SDD-GOD-02 (items A and D, the new task T-V048-01), with option 1 of question A also SDD-GOD-03 (item A, plan section 24a), SDD-ENT-01 (item E, T-ENT01-07), SDD-UX-01 (item C, plan row 72), SDD-QUAL-01 (item F, the new task T-QUAL01-07). Item B changes a working rule of docs/guide/agent.md, which a decision row adopts with this Gate 1.
+Proposed scope for the Gate 1 verdict, only the parts that section 2 names: SDD-CH-01 and SDD-GOD-02 (items A and D, the new task T-V048-01), SDD-GOD-03 (item A, plan section 24a, by option 1 of question A), SDD-ENT-01 (items E, J and L; T-ENT01-07, ADR-018 point 5a), SDD-GOD-02 and SDD-AGT-01 (items G, H and I; REQ-KEY-09, REQ-INB-03, ADR-019 point 3, the state table), SDD-TEAM-01 (item K, ADR-013 point 5), SDD-UX-01 (item C, plan row 72), SDD-QUAL-01 (item F, the new task T-QUAL01-07). Item B changes a working rule of docs/guide/agent.md, which a decision row adopts with this Gate 1.
 
 Each "Old" text is quoted from the texts at 93e9b9dbe and occurs once there.
 
@@ -22,22 +22,33 @@ Each "Old" text is quoted from the texts at 93e9b9dbe and occurs once there.
 
 | Item | What | Which side is wrong | Stephen's question | Task |
 |---|---|---|---|---|
-| A | A GOD act that sets aside the 30-day limit of a workstation attestation has no effect, and the answer says that it has (M-2) | The build: two places give two expiries | Yes (question A, section 5) | T-V048-01 |
+| A | A GOD act that sets aside the 30-day limit of a workstation attestation has no effect, and the answer says that it has (M-2) | The build: two places give two expiries | Answered: option 1 (DEC-614) | T-V048-01 |
 | B | The stored evidence of the end-to-end run on each Gate 2 candidate (M-4) | The rule exists; it does not ask for stored evidence | No (working rule; adopted with this Gate 1) | None |
 | C | Plan row 72 names e2e/walk_ai, which does not exist (L-14) | The text | No | None |
 | D | The end of a pairing reads the same for three causes (the cause of L-8) | The build and the text: no text names the cause | No | T-V048-01 |
 | E | The names in the complete project archive (DEC-612) | The row points to question H; the answer and the coordinator's decision fill it | No (answered, DEC-612) | T-ENT01-07 |
 | F | The check tool of the plain-English rewrite (STE group 0) | A new task | No (DEC-598) | T-QUAL01-07 |
+| G | A GOD change that ends an admission records the decision (REC-AUDIT-008 M-1) | Both; the text is incomplete | No | T-V048-01 |
+| H | A request for a GOD act that nobody can approve now reads stale (REC-AUDIT-008 M-2) | The text is incomplete | No | T-V048-01 |
+| I | Each end of a direction token in the state table (REC-AUDIT-008 L-7) | The text | No | None |
+| J | The channel of S's export of a project that S is not a member of (owner-export-channel) | Neither; no text decides | Yes (question B, section 5) | T-V048-01 |
+| K | What `independent_review_ok` does (adr013-point5-counts) | The text | No | None |
+| L | The columns that the archive leaves out, and the log of file reads after the end | The text is incomplete | No | T-ENT01-07 (built) |
 | V | Versions and headers | - | No | None |
 
 ## 2. The change
 
 ### A. The 30-day limit of a workstation attestation (REC-AUDIT-007 M-2)
 
-What the text says now: DEC-083 and migration 0031 limit an attestation to 30 days; REQ-GOD-05 lets a GOD act set aside any rule except the terms that it names, and the 30-day limit is not one of them, so the code `sdd:attestation_too_long` is settable. What the build does: with an applied act, `record_attestation` stores and answers the later expiry and `current_attestation` answers it too, but `attestation_ends_at` and `attestation_listing` limit it to 30 days. So the answer says that the act had an effect that it does not have. Which side is wrong: the build. Two corrections are possible, and the choice is Stephen's (question A): option 1, the limit becomes a term outside a GOD act (REQ-GOD-05, constitution C-32 v0.21, baseline v0.14 D-082); option 2, the act really extends the expiry and every place reads the stored value (a task row only). In both, the answer, `current_attestation` and `attestation_listing` give one expiry. This candidate has no text for item A.
+What the text says now: DEC-083 and migration 0031 limit an attestation to 30 days; REQ-GOD-05 lets a GOD act set aside any rule except the terms that it names, and the 30-day limit is not one of them, so the code `sdd:attestation_too_long` is settable. What the build does: with an applied act, `record_attestation` stores and answers the later expiry and `current_attestation` answers it too, but `attestation_ends_at` and `attestation_listing` limit it to 30 days. So the answer says that the act had an effect that it does not have. Which side is wrong: the build. Two corrections were possible: option 1, the limit becomes a term outside a GOD act (REQ-GOD-05, plan section 24a, constitution C-32 v0.21, baseline v0.14 D-082); option 2, the act really extends the expiry and every place reads the stored value. Stephen chose option 1 (question A, DEC-614). In both, the answer, `current_attestation` and `attestation_listing` give one expiry. This candidate has the text of option 1.
 
 Text:
-- None in this candidate (section 5).
+- sdd/specs/sdd-first-gui/spec.md. Old: " and, by revision v0.44 (constitution v0.18), a secret value in the inputs of a GOD act stay outside a GOD act." New: ", by revision v0.44 (constitution v0.18), a secret value in the inputs of a GOD act and, by revision v0.48 (constitution v0.21, baseline v0.14), the 30-day limit of a workstation attestation (DEC-083; `sdd:attestation_too_long`) stay outside a GOD act."
+- sdd/specs/sdd-first-gui/spec.md. Old: " and, by revision v0.44 (constitution v0.18), a secret value in the inputs of a GOD act (REQ-GOD-05, REQ-KEY-08) stay outside a GOD act." New: ", by revision v0.44 (constitution v0.18), a secret value in the inputs of a GOD act (REQ-GOD-05, REQ-KEY-08) and, by revision v0.48, the 30-day limit of a workstation attestation (REQ-GOD-05) stay outside a GOD act."
+- sdd/specs/sdd-first-gui/spec.md. Old: "Under SPEC v0.51 (DEC-578): the send of an improvement note stays outside a GOD act too |" New: "Under SPEC v0.51 (DEC-578): the send of an improvement note stays outside a GOD act too; under revision v0.44, a secret value in the inputs of a GOD act; under SPEC v0.56 (revision v0.48), the 30-day limit of a workstation attestation |"
+- docs/constitution.md. Old: "status: draft for Stephen's adoption (C-31) with revision v0.47 (REV-SDD-047) and its Gate 1; v0.20 changes only C-37: it states the four standards of every code pull request and the rule that no low finding is open at a Gate 2 candidate (DEC-408, DEC-409, DEC-411 Q3 A, DEC-598); v0.19 governs until v0.20 is adopted;" New: "status: draft for Stephen's adoption (C-31) with revision v0.48 (REV-SDD-048) and its Gate 1; v0.21 changes only C-32: the 30-day limit of a workstation attestation is the fifth term of the product outside a GOD act (DEC-083; D-082 of baseline v0.14); v0.20 governs until v0.21 is adopted; v0.20 (revision v0.47, REV-SDD-047, adopted DEC-611) changes only C-37: it states the four standards of every code pull request and the rule that no low finding is open at a Gate 2 candidate (DEC-408, DEC-409, DEC-411 Q3 A, DEC-598);"
+- sdd/plan/plan.md. Old: "Three terms of the product stay outside a GOD act: the entitlement (D-070), the cancel of a pending owner recovery and, by DEC-578 (revision v0.43), the send of an improvement note." New: "Five terms of the product stay outside a GOD act: the entitlement (D-070), the cancel of a pending owner recovery, by DEC-578 (revision v0.43) the send of an improvement note, by revision v0.44 a secret value in the inputs of a GOD act and, by revision v0.48 (plan v0.58), the 30-day limit of a workstation attestation."
+- docs/constitution.md. Old: "The specification keeps four terms of the product outside a GOD act: the entitlement (D-070), the cancel of a pending owner recovery (v0.16; DEC-427, DEC-429; D-082 of baseline v0.11), the send of an improvement note (v0.17; DEC-578; D-082 of the next baseline delta) and a secret value in the inputs of a GOD act (v0.18; revision v0.44; D-082 of the next baseline delta)." New: "The specification keeps five terms of the product outside a GOD act: the entitlement (D-070), the cancel of a pending owner recovery (v0.16; DEC-427, DEC-429; D-082 of baseline v0.11), the send of an improvement note (v0.17; DEC-578; D-082 of the next baseline delta), a secret value in the inputs of a GOD act (v0.18; revision v0.44; D-082 of the next baseline delta) and the 30-day limit of a workstation attestation (v0.21; revision v0.48; DEC-083; D-082 of baseline v0.14)."
 
 ### B. The stored evidence of the end-to-end run on each Gate 2 candidate (REC-AUDIT-007 M-4)
 
@@ -60,7 +71,7 @@ What the text says now: REQ-CH-03 and REQ-KEY-09 end a person's open pairings wi
 Text:
 - sdd/tasks/tasks.md. Old: "| T-V047-01 | The corrections of revision v0.47 that need a build: the statement mark of item A in `god.ts` and its test (on the branch of T-KEYS01-05 before it merges); `proof_offered` of item C, the sentence of the delivery page that another evidence reviewer must record the proof, and their tests (on the branch of T-STATE02-04 before it merges); the check of item D in the kit and its test; `release_notes.py` of item F and its tests; item G on the branch of T-CH01-07 before it merges (`revoke_attestation` refuses another channel when S revokes the attestation of a device that S does not own, and is removed from `OWNER_ACTS_OUTSIDE_RULE` in channels.ts; `remove_member` refuses another channel when the caller is S; `add_member` keeps its rule (an agent account only in the session, a person on the bearer path), with a test of both; `propose_god_act` refuses, with `core:input_shape`, an act with the effect of an act of the rule that does not name `channel:approval_needs_session`), each with its test; and, with no new text, the file name of the constitution compared with Unicode case folding in the database rule and in the kit, so that `conſtitution.md` (U+017F) is the constitution as it is on a disk that folds case | T-KEYS01-05, T-STATE02-04, T-AGT01-02, T-QUAL01-05, T-CH01-07 | plan §6 rows KEY-02, 61, INB-01, CH-01 | QA → A | app/src/domain/god.ts, app/supabase/migrations/*_v047_corrections.sql, app/tests/**, sdd/tools/sdd_config.py, sdd/tools/test_sdd_config.py, sdd/tools/release_notes.py, sdd/tools/test_release_notes.py, app/src/domain/channels.ts, docs/guide/kit.md, docs/guide/org-admin.md |
 " New: "| T-V047-01 | The corrections of revision v0.47 that need a build: the statement mark of item A in `god.ts` and its test (on the branch of T-KEYS01-05 before it merges); `proof_offered` of item C, the sentence of the delivery page that another evidence reviewer must record the proof, and their tests (on the branch of T-STATE02-04 before it merges); the check of item D in the kit and its test; `release_notes.py` of item F and its tests; item G on the branch of T-CH01-07 before it merges (`revoke_attestation` refuses another channel when S revokes the attestation of a device that S does not own, and is removed from `OWNER_ACTS_OUTSIDE_RULE` in channels.ts; `remove_member` refuses another channel when the caller is S; `add_member` keeps its rule (an agent account only in the session, a person on the bearer path), with a test of both; `propose_god_act` refuses, with `core:input_shape`, an act with the effect of an act of the rule that does not name `channel:approval_needs_session`), each with its test; and, with no new text, the file name of the constitution compared with Unicode case folding in the database rule and in the kit, so that `conſtitution.md` (U+017F) is the constitution as it is on a disk that folds case | T-KEYS01-05, T-STATE02-04, T-AGT01-02, T-QUAL01-05, T-CH01-07 | plan §6 rows KEY-02, 61, INB-01, CH-01 | QA → A | app/src/domain/god.ts, app/supabase/migrations/*_v047_corrections.sql, app/tests/**, sdd/tools/sdd_config.py, sdd/tools/test_sdd_config.py, sdd/tools/release_notes.py, sdd/tools/test_release_notes.py, app/src/domain/channels.ts, docs/guide/kit.md, docs/guide/org-admin.md |
-| T-V048-01 | The corrections of revision v0.48 that need a build: item A: as Stephen's answer to question A of the manifest decides; in both cases `record_attestation` and `current_attestation` answer the value of `attestation_ends_at`, with a test that the answer, `current_attestation` and `attestation_listing` give one expiry (REC-AUDIT-007 M-2); item D (REC-AUDIT-007 L-8): `pairing_authorizations` gets `end_cause`, null until the row ends by one of three causes (an expired row that nobody used stays null, and `expires_at` tells it): `redeem_pairing_code` writes `refused` with `used_at` and changes it to `redeemed` when it sets `credential_id`, and `end_admission` writes `admission_ended`; old rows get `redeemed` where `credential_id` is set, else stay null with `used_at` kept, and the schema says why; `pairing_codes` gets `end_cause` too: `pair_device` writes `redeemed`, and the end of an admission (T-GOD02-16, its migration and its repair of the codes of persons who are not admitted) writes `admission_ended`; old code rows get `redeemed` where a device of the code's user has `paired_at` equal to the code's `used_at` (`pair_device` writes both in one transaction), and every other old code row stays null with `used_at` kept, and the schema says why; a test of each cause | T-CH01-07, T-GOD02-16 | plan §6 rows CH-01, GOD-02 | QA → A | app/supabase/migrations/*_v048_corrections.sql, app/supabase/schema.snapshot.sql, app/src/domain/god.ts, app/src/ui/attestation.ts, app/tests/** |
+| T-V048-01 | The corrections of revision v0.48 that need a build: item A: `sdd:attestation_too_long` joins `god_never_set_aside()` in the database and a declared list of its own in the domain code (as the entitlement codes are), leaves the settable texts (`god_rule_texts`), and `record_attestation` stops asking `god_set_aside` for it; in both cases `record_attestation` and `current_attestation` answer the value of `attestation_ends_at`, with a test that the answer, `current_attestation` and `attestation_listing` give one expiry (REC-AUDIT-007 M-2); item D (REC-AUDIT-007 L-8): `pairing_authorizations` gets `end_cause`, null until the row ends by one of three causes (an expired row that nobody used stays null, and `expires_at` tells it): `redeem_pairing_code` writes `refused` with `used_at` and changes it to `redeemed` when it sets `credential_id`, and `end_admission` writes `admission_ended`; old rows get `redeemed` where `credential_id` is set, else stay null with `used_at` kept, and the schema says why; `pairing_codes` gets `end_cause` too: `pair_device` writes `redeemed`, and the end of an admission (T-GOD02-16, its migration and its repair of the codes of persons who are not admitted) writes `admission_ended`; old code rows get `redeemed` where a device of the code's user has `paired_at` equal to the code's `used_at` (`pair_device` writes both in one transaction), and every other old code row stays null with `used_at` kept, and the schema says why; a test of each cause; item G (REC-AUDIT-008 M-1, on the branch of T-GOD02-12 if it has not merged): `god_admission_ended()` inserts the decision of an ended admission, and the migration adds it for the applied GOD changes that ended an admission before, with the GOD change case in the test of the ended admission; item H (REC-AUDIT-008 M-2, on the branch of T-AGT01-05 if it has not merged): `request_state` reads the case of item H, with a test of a revoked token and of a changed holding, and of the request that reads pending again; item J: as question B of the manifest decides; with the answer "Chi trong trinh duyet", the export route of T-ENT01-06 for a project that S is not a member of is an approval route (REQ-CH-06), with a test | T-CH01-07, T-GOD02-16, T-GOD02-12, T-AGT01-05, T-ENT01-06 | plan §6 rows CH-01, GOD-02 | QA → A | app/supabase/migrations/*_v048_corrections.sql, app/supabase/schema.snapshot.sql, app/src/domain/god.ts, app/src/ui/attestation.ts, app/src/app/api/v1/exports/route.ts, app/tests/** |
 "
 
 ### E. The names in the complete project archive (DEC-612; v048-archive-persons)
@@ -80,30 +91,79 @@ Text:
 | T-QUAL01-07 | The check tool of the plain-English rewrite (DEC-598; sdd/plan/ops/revision-ste-plan-2026-12-26.md section 4; tasks v0.62, revision v0.48): `sdd/tools/ste_check.py` compares the old and the new text of one unit and fails when one of these differs: each identifier (C-, D-, REQ-, AC-, T-, DEC-, PRG-, ADR points, plan row ids) and its order; each backtick literal; each number; the count of headings, of table rows and of list items; each token and status word that a tool reads; it then runs `status.py`, `sdd_docs.py --check` and the tests that read the approved files; it writes a pairing file, the old and the new text of each sentence group side by side under its identifier; a test of each kind of difference, and one of an unchanged unit | — | DEC-598; the checks this row names | QA → A | sdd/tools/ste_check.py, sdd/tools/test_ste_check.py |
 "
 
+### G. A GOD change that ends an admission records the decision (REC-AUDIT-008 M-1)
+
+What the text says now: REQ-KEY-09 says that `end_admission` records the end as a decision, and that a GOD change that ends an admission ends the same things; it does not name the decision for the GOD change. What the build does (the joint GOD branch at 4df5829a5): `god_admission_ended()` calls `end_admission_rights` and writes no decision, so the People tab shows the person as waiting and offers "Admit this person", not "Admit this person again", and the guides tell a locked-out owner to press a button that is not there. Which side is wrong: both; the text is incomplete. The smallest correction: one clause in REQ-KEY-09, and the build part in T-V048-01 on the branch of T-GOD02-12.
+
+Text:
+- sdd/specs/sdd-first-gui/spec.md. Old: "and the queued and handed-out requests. It also names `core:person_is_approver`" New: "and the queued and handed-out requests. (P, revision v0.48) It also records the end as the decision of an ended admission, as `end_admission` does: the act's holder is its actor, the act's request is its request, and its reason names the act. So each screen shows an ended admission in the same way for both ends. An applied GOD change that ended an admission before revision v0.48 gets that decision one time. It also names `core:person_is_approver`"
+
+### H. A request for a GOD act that nobody can approve now reads stale (REC-AUDIT-008 M-2)
+
+What the text says now: REQ-INB-03 and ADR-019 point 3 make a request stale when its subject changed, its raiser fails the raiser checks or its subject is not the newest; they say nothing of a `god_act` request whose act nobody can approve now. REQ-GOD-09 makes a directed act a My work item only while its token is valid. What the build does: My work and the act's guard use `god_act_approval_state`; the inbox and the email count use `request_state`, which stays pending when the token is revoked or the holding changed (DEC-248 clause 2). Which side is wrong: the text is incomplete. The smallest correction: one sentence in each, with the auditor's recommendation, which we take: derive the state at each read and store no mark, so the request reads pending again when the approval state opens again.
+
+Text:
+- sdd/specs/sdd-first-gui/spec.md. Old: "The inbox shows the reason." New: "The inbox shows the reason. (P, revision v0.48) A pending request of kind `god_act` whose act is proposed is also stale while nobody can approve the act now: the act's approval state for its approver (REQ-GOD-11) is `holding_changed`, `token_not_valid` or `secret_in_input`, and its reason is `agent:request_stale`. This is derived at each read and no mark is stored, so the request reads pending again when the approval state opens again, for example when the token is valid again after a change of the answerable person."
+- sdd/plan/adr/ADR-019-agent-account-inbox-runner.md. Old: "so the two cannot disagree (DEC-248 clause 2)." New: "so the two cannot disagree (DEC-248 clause 2). (Revision v0.48) `request_state` also reads a pending `god_act` request stale while its act is proposed and `god_act_approval_state` for the act's approver gives `holding_changed`, `token_not_valid` or `secret_in_input`; its `stale_code` is `agent:request_stale`. No mark is written, so the request reads pending again when that state opens again, and the inbox, the email count and My work read one function (DEC-248 clause 2)."
+
+### I. Each end of a direction token in the state table (REC-AUDIT-008 L-7)
+
+What the text says now: the row of the direction token in the state table of the spec says "revoked by its person or S" and that the token is Valid again when its person may direct the identity again. Since revision v0.46 the end of the person's admission and the end of the identity also revoke it (REQ-KEY-09), and a revoked token never turns valid again. Which side is wrong: the text. The smallest correction: the row names each end, and limits "Valid again" to a token that is not revoked.
+
+Text:
+- sdd/specs/sdd-first-gui/spec.md. Old: "revoked by its person or S; expired at its expiry, at most 90 days after it was made; Not directable is derived, so the token is Valid again, within its expiry, when its person may direct the identity again (REQ-GOD-09) |" New: "revoked by its person or S, or by the end of its person's admission or of the identity (REQ-KEY-09; named by revision v0.48); expired at its expiry, at most 90 days after it was made; Not directable is derived, so the token is Valid again, within its expiry, when its person is the identity's answerable person or S again (REQ-GOD-09); a revoked token is never Valid again |"
+
+### J. The channel of S's export of a project that S is not a member of (owner-export-channel, PRG-5339)
+
+What the text says now: REQ-ENT-05 (revision v0.46, DEC-593) lets S export each project, also one that S is not a member of, while the module is not entitled. REQ-CH-06 (DEC-592) makes each act of S session-only that changes who has access, a secret, where data is sent or whether the installation runs, and lists examples; the export is not in the lists, and an export is a read, not a change. No approved text decides whether this export is session-only. Which side is wrong: neither; the texts do not decide. The choice is Stephen's (question B, section 5), asked in the call of this Gate 1. The text points to the answer, as item H of revision v0.47 did, and T-V048-01 builds it.
+
+Text:
+- sdd/specs/sdd-first-gui/spec.md. Old: "and the application records each export. [v0.8 proposal 10; AC-ENT-01]" New: "and the application records each export. (P, revision v0.48) Whether S's export of a project that S is not a member of is session-only (REQ-CH-06) is as question B of the manifest of revision v0.48 decides. [v0.8 proposal 10; AC-ENT-01]"
+
+### K. What `independent_review_ok` does (adr013-point5-counts, PRG-4939)
+
+What the text says now: ADR-013 point 5 says that `independent_review_ok` returns the id of the newest record for the exact digest. What the build does (T-TEAM01-02, DEC-416 DB1-10 A): for a decided subject it returns the review that the decision's label names; for a subject with no decision, the newest valid review, and only while the team case is `one`. Which side is wrong: the text. The smallest correction: point 5 says what the function does.
+
+Text:
+- sdd/plan/adr/ADR-013-team-size-review-rules.md. Old: "returns the id of the newest such record for that exact digest, or null; the gate counts it and the label names it." New: "returns the review that a gate counts for that exact digest, or null (revision v0.48 states what it does since DEC-416 DB1-10 A, T-TEAM01-02): for a decided subject, the review that the decision's label names, while the digest is the decision's; for a subject with no decision, the newest valid review (`independent_reviews_valid`; the newest `recorded_at`, then the highest id), only while the team case is `one`. The gate counts it and the label names it."
+
+### L. The columns that the complete archive leaves out, and the log of file reads after the end (the report of the build of T-ENT01-07)
+
+What the text says now: the row of T-ENT01-07 says that `history.ndjson` holds every `request_log` row of the project; ADR-018 point 5a names only the export log as the table whose writes the row trigger lets pass after the end. What the build does (T-ENT01-07 at 6f1043554): it leaves out `request_log.response` and `args_sha256`, and the manifest names them; after the end, the module guard refused the log row of each file read, so the owner's export got no file, and the build makes the same row trigger guard `object_access_log`. The coordinator accepts both. Which side is wrong: the text is incomplete. The smallest correction: the row names the two columns and the reason; point 5a names the second table.
+
+Text:
+- sdd/tasks/tasks.md. Old: "`history.ndjson` holds every `request_log` row and every `object_access_log` row of the project" New: "`history.ndjson` holds every `request_log` row and every `object_access_log` row of the project (tasks v0.62, revision v0.48: two columns of `request_log` are left out, `response` and `args_sha256`, and the manifest's `excluded` list names them; they repeat the records, and they can name a member's key, REQ-KEY-03)"
+- sdd/plan/adr/ADR-018-entitlement.md. Old: "only S's export entries are kept;" New: "only S's export entries are kept; (revision v0.48) the same row trigger also guards `object_access_log`, the log of each file read, and keeps only S's rows there, because the archive reads each file (REQ-ENT-05);"
+
 ### V. Versions and headers
 
-Text: tasks v0.62 (its header and one row of section 1, "v0.48 package"), plan v0.58 (its header). With option 1 of question A also spec v0.56 and constitution v0.21 (their headers). The new rows T-V048-01 and T-QUAL01-07 state their task version in their text where they change a rule.
+Text: tasks v0.62 (its header, its derives_from line and one row of section 1, "v0.48 package"), plan v0.58 (its header and derives_from line), spec v0.56 (its header, a "Decided for SPEC v0.56" paragraph and a row of the revision table), constitution v0.21 (its header and status line), ADR-013, ADR-018 and ADR-019 (their status lines). The new rows T-V048-01 and T-QUAL01-07 state their task version in their text where they change a rule.
 
 ## 3. Files
 
 | File | Items |
 |---|---|
-| sdd/tasks/tasks.md | D (the new task T-V048-01, with A), E, F (the new task T-QUAL01-07), V |
-| sdd/plan/plan.md | A (option 1 only), C, V |
-| sdd/specs/sdd-first-gui/spec.md | A (option 1 only), V |
-| docs/constitution.md | A (option 1 only), V |
+| sdd/tasks/tasks.md | D (the new task T-V048-01, with A, G, H and J), E, F (the new task T-QUAL01-07), L, V |
+| sdd/plan/plan.md | A, C, V |
+| sdd/specs/sdd-first-gui/spec.md | A, G, H, I, J, V |
+| docs/constitution.md | A, V |
+| sdd/plan/adr/ADR-013-team-size-review-rules.md | K, V |
+| sdd/plan/adr/ADR-018-entitlement.md | L, V |
+| sdd/plan/adr/ADR-019-agent-account-inbox-runner.md | H, V |
 | docs/guide/agent.md | B (a working rule, not approved text) |
-| docs/product/baseline-v0.14.md | A (option 1 only; its own acceptance, not in this package) |
+| docs/product/baseline-v0.14.md | A (its own acceptance in the same call; not approved text of this package) |
 
 ## 4. What does not change
 
-No requirement other than REQ-GOD-05 (option 1). The seed load of DEC-608 is a separate revision (v0.49, with its own baseline delta). The word list of the STE rewrite is not in this revision. The other findings of REC-AUDIT-007 are code (PRG-5004) or are on other branches (M-3 on the branch of T-STATE02-04).
+No requirement other than REQ-GOD-05, REQ-KEY-09, REQ-INB-03 and REQ-ENT-05. The seed load of DEC-608 is a separate revision (v0.49, with its own baseline delta). The word list of the STE rewrite is not in this revision. The other findings of REC-AUDIT-007 are code (PRG-5004) or are on other branches (M-3 on the branch of T-STATE02-04).
 
 ## 5. Questions
 
-Question A (draft, in the prepared question file for the coordinator): the 30-day limit. Option 1 "Khong bao gio bo qua (Recommended)" (gloss: never set aside): the limit is a term outside a GOD act. Option 2 "GOD keo dai duoc" (gloss: GOD can extend it): the act extends the expiry, and every place reads it. The coordinator recommends option 1; its harm states the conflict with D-065 and D-082 and the change of the baseline and of C-32. The answer selects the text of item A; the candidate that the Gate 1 question names has that text.
+Question A, answered: the 30-day limit. Stephen chose "Khong bao gio bo qua (Recommended)" (gloss: never set aside), DEC-614. So the limit is a term outside a GOD act, constitution v0.21 changes C-32, and baseline v0.14 changes D-082.
 
-The Gate 1 question names item B in plain words: the rule that the end-to-end suite passes on the final head of each Gate 2 package stays, and the run is now stored with the package, so that a reviewer can see it.
+Question B (draft, asked in the call of this Gate 1; item J): must S's export of a project that S is not a member of, while the module is not entitled, be session-only? Option 1 "Chi trong trinh duyet (Recommended)" (gloss: only in the browser): a lost or leaked paired device cannot take the archive of each project. Option 2 "Moi cach" (gloss: every way): faster, and a tool can export, but a leaked paired device can take every project's data. The text of item J points to the answer, and T-V048-01 builds it.
+
+The Gate 1 question names item B in plain words: the rule that the end-to-end suite passes on the final head of each Gate 2 package stays, and the run is now stored with the package, so that a reviewer can see it. The same call adopts constitution v0.21 and accepts baseline v0.14.
 
 ## 6. Checks of this candidate
 
@@ -111,10 +171,10 @@ status.py, plain and with GITHUB_BASE_REF=main: the expected failure "approved c
 
 ## 7. Path to governing and the build work (ordered, no dates; DEC-359)
 
-1. Question A to Stephen; the candidate takes the text of his answer.
-2. With option 1: baseline v0.14 (D-082: the 30-day limit is outside a GOD act), its own review and acceptance question.
-3. An independent review of the candidate to 0 high, 0 medium and 0 low.
-4. The Gate 1 question to Stephen, naming the package commit; with option 1, the adoption of constitution v0.21 and the acceptance of baseline v0.14 in the same call.
+1. Question A, answered (DEC-614, option 1).
+2. Baseline v0.14 (D-082: the 30-day limit is outside a GOD act), reviewed with this candidate.
+3. An independent review of the candidate and of baseline v0.14 to 0 high, 0 medium and 0 low.
+4. One call to Stephen: the Gate 1 question naming the package commit, the adoption of constitution v0.21, the acceptance of baseline v0.14, and question B.
 5. Build after Gate 1: T-V048-01 on the branch of state-gaps-code (impl/state-gaps-2026-12-26) or its own; T-ENT01-07 follows item E on S/wt-ent7; T-QUAL01-07 before group 1 of the STE rewrite.
 
 ## 8. Review history
@@ -122,4 +182,5 @@ status.py, plain and with GITHUB_BASE_REF=main: the expected failure "approved c
 - Candidate 1: drafted. Review a45ee3f606dca681e of c8c132c75: 0 high, 3 medium, 7 low. Fixed in candidate 2: M-1 (item B extends the existing rule of agent.md item 2; the manifest says that the rule exists), M-2 (pairing_codes has its own clause), M-3 (the never list of option 1 in the database and a domain list of its own), L-1 (tasks derives_from plan v0.58), L-2 (the comma of the option 1 spec text), L-3 (the mark that option 2 stores), L-4 (mode, candidate commit, the storing commit), L-5 (null until an end; refused then redeemed), L-6 (the acceptance of T-QUAL01-07), L-7 (two STE misses). Also, found by the analyst: option 1 changes two more spec places that list the terms outside a GOD act (the role row G and the introduction of the GOD section).
 - Candidate 2. Review a45ee3f606dca681e of f986ad422: 0 high, 4 medium, 2 low. Fixed in candidate 3: M-1 (old code rows: `redeemed` before the merge of T-GOD02-16, else null with the reason), M-2 (option 1: the constitution header names v0.21 and C-32), M-3 (option 1: plan section 24a names five terms), M-4 (option 2: the screen's `attestationEnds` reads the same column), L-1 (row G names the v0.44 term), L-2 (one term, the candidate commit).
 - Candidate 3. Review a45ee3f606dca681e of e8faaaf61: 0 high, 1 medium, 1 low. Fixed in candidate 4: M-1 (old code rows: `redeemed` only where a device of the user has `paired_at` equal to `used_at`), L-1 (the scope names SDD-GOD-03 with option 1).
-- Candidate 4: not reviewed.
+- Candidate 4. Review a45ee3f606dca681e of a1b535aa8: 0 high, 0 medium, 0 low.
+- Candidate 5: question A answered (DEC-614), so the text of option 1; items G to L added (REC-AUDIT-008 M-1, M-2 and L-7; owner-export-channel with question B; adr013-point5-counts; the report of the build of T-ENT01-07). Not reviewed.

@@ -1,6 +1,6 @@
-# Messages and answers of Stephen of 2026-12-26 (evidence for DEC-597 to DEC-613)
+# Messages and answers of Stephen of 2026-12-26 (evidence for DEC-597 to DEC-614)
 
-This file gives Stephen's words exactly as he typed them in the chat of the coordinator session, and the text that he answered, and the questions of four AskUserQuestion calls with their options and his answers. Text is verbatim; nothing is translated or shortened.
+This file gives Stephen's words exactly as he typed them in the chat of the coordinator session, and the text that he answered, and the questions of five AskUserQuestion calls with their options and his answers. Text is verbatim; nothing is translated or shortened.
 
 ## Chat message, typed 00:30:22 +07 (17:30:22 UTC on 2026-12-25): DEC-597
 
@@ -213,3 +213,19 @@ Options:
 
 
 Answer: Ghi tên và email công việc
+
+## AskUserQuestion toolu_0116jZzJyQ9a9redUisRjDUQ: shown 02:42:37, answered 11:12:10 +07 (19:42:37 UTC on 2026-12-25 and 04:12:10 UTC on 2026-12-26)
+
+One question in one call, read from the coordinator session transcript. The question and the options are the prepared question file word for word.
+
+### Question (Hạn 30 ngày): DEC-614
+
+Mỗi máy chạy AI phải xác nhận lại ít nhất 30 ngày một lần (DEC-083): máy đó chạy chương trình AI nào, với cấu hình nào. Lần soát trạng thái ngày 26/12 (REC-AUDIT-007, M-2) thấy một lỗi: một việc dùng quyền GOD được phép bỏ qua giới hạn này, và ứng dụng trả lời rằng bản xác nhận có hạn dài hơn, nhưng thực tế nó vẫn hết hạn sau 30 ngày. Vậy câu trả lời sai, và người dùng quyền GOD tưởng mình đã làm được điều mà thực tế không xảy ra. Cả hai cách dưới đây đều sửa câu trả lời sai. Văn bản gốc (D-065, D-082) và hiến chương (C-32) nói một việc GOD bỏ qua được mọi quy tắc, trừ vài ngoại lệ có ghi tên (giấy phép, hồ sơ GOD, gửi ghi chú góp ý...). Bạn chọn cách nào?
+
+Options:
+
+- Không bao giờ bỏ qua (Recommended): Giới hạn 30 ngày thành một ngoại lệ mới mà quyền GOD không bỏ qua được, giống giấy phép. Ứng dụng từ chối việc GOD đó và nói rõ lý do. Lợi: mỗi máy chạy AI luôn được xác nhận lại ít nhất 30 ngày một lần, kể cả khi một tài khoản giữ quyền GOD bị lộ; câu trả lời và hạn thật luôn khớp. Hại: thêm một ngoại lệ cho quy tắc "GOD bỏ qua được mọi quy tắc" (D-065, D-082), nên phải đổi văn bản gốc (baseline v0.14) và hiến chương (C-32, bản v0.21), bạn chấp nhận cả hai cùng Gate 1 của v0.48; khi có sự cố, kể cả bạn cũng không kéo dài được hạn, mà phải cho máy xác nhận lại.
+- GOD kéo dài được: Việc GOD kéo dài hạn thật: ứng dụng lưu hạn mới, và mọi nơi tính hạn đều đọc hạn đó. Lợi: không đổi văn bản gốc; quy tắc "GOD bỏ qua được mọi quy tắc" giữ nguyên; khi có sự cố, một máy vẫn chạy AI tiếp mà không cần xác nhận lại. Hại: một máy có thể chạy AI lâu hơn 30 ngày mà không xác nhận lại; nếu tài khoản giữ quyền GOD bị lộ, kẻ xấu kéo dài được việc đó. Mỗi lần kéo dài vẫn ghi vào hồ sơ GOD, và việc đổi cấu hình vẫn làm bản xác nhận hết hiệu lực ngay.
+
+
+Answer: Không bao giờ bỏ qua (Recommended)
