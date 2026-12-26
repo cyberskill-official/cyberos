@@ -204,7 +204,11 @@ jobs:
           # this job's own checkout of the tagged commit, on a fresh hosted runner, in this run: that ties the
           # application build to the commit (pr367 review L1). The mtime check of the release tool is a second guard
           # only, for a local build in a reused checkout
-          VERCEL_TELEMETRY_DISABLED=1 npx --yes vercel@58.5.1 build --yes
+          # the Vercel CLI and all its packages come from the lock file in sdd/tools/vercel-cli (DEC-549 Q8). They install
+          # outside the checkout, and no install script runs
+          cp -R ../sdd/tools/vercel-cli "$RUNNER_TEMP/vercel-cli"
+          npm ci --prefix "$RUNNER_TEMP/vercel-cli" --ignore-scripts --no-audit --no-fund
+          VERCEL_TELEMETRY_DISABLED=1 "$RUNNER_TEMP/vercel-cli/node_modules/.bin/vercel" build --yes
           # the build leaves the checkout clean: no rewritten lock file, no new file, no ignored .env file it read
           if [ -n "$(git status --porcelain --untracked-files=all --ignore-submodules=none)" ]; then git status --short; echo "::error::vercel build left the checkout unclean"; exit 1; fi
           envs=$(git ls-files --others --ignored --exclude-standard | grep -v -e '^node_modules/' -e '/node_modules/' | grep -E '(^|/)\.env' || true)

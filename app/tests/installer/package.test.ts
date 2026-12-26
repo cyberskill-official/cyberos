@@ -12,7 +12,7 @@ import { world } from "./_world";
 
 const APP = join(__dirname, "..", "..");
 const read = (p: string) => JSON.parse(readFileSync(join(APP, p), "utf8"));
-type Entry = { version: string; resolved?: string; integrity?: string; dependencies?: Record<string, string>; optionalDependencies?: Record<string, string>; dev?: boolean };
+type Entry = { version: string; resolved?: string; integrity?: string; dependencies?: Record<string, string>; optionalDependencies?: Record<string, string>; dev?: boolean; link?: boolean; inBundle?: boolean };
 const appLock: Record<string, Entry> = read("package-lock.json").packages;
 const pkg = read("installer/package.json");
 const lock = read("installer/package-lock.json");
@@ -41,6 +41,17 @@ describe("installer/package.json and its lockfile", () => {
       expect(lock.packages[`node_modules/${n}`].integrity, n).toMatch(/^sha512-/);
     }
   });
+});
+
+// lock-integrity-gap: npm ci checks a package only against the hash of its entry, so an entry with no hash is not checked
+describe("each lockfile lets npm ci check each package", () => {
+  it.each([["package-lock.json", appLock], ["installer/package-lock.json", lock.packages as Record<string, Entry>]])(
+    "%s: each entry has its SHA-512 and an address on the public npm registry", (_file, packages) => {
+      const entries = Object.entries(packages).filter(([k, e]) => k !== "" && !e.link && !e.inBundle);
+      expect(entries.length).toBeGreaterThan(10);
+      const bad = entries.filter(([, e]) => !/^sha512-[A-Za-z0-9+/]{86}==$/.test(e.integrity ?? "") || !e.resolved?.startsWith("https://registry.npmjs.org/"));
+      expect(bad.map(([k]) => k)).toEqual([]);
+    });
 });
 
 describe("the installer refuses to start without its dependencies", () => {
