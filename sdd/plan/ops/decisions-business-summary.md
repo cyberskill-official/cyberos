@@ -1,10 +1,10 @@
-# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-671)
+# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-673)
 
 Tài liệu này viết lại các quyết định của dự án bằng ngôn ngữ kinh doanh, để bạn đọc và kiểm tra lại. Bản gốc có hiệu lực là sdd/records/decisions.md. Nếu hai bản khác nhau, bản gốc đúng. Bản này viết theo bản gốc ở commit ee23b8011, với DEC-512 đến DEC-525 thêm sau. Các DEC của các nhánh khác sẽ có số mới và có mục khi các nhánh đó được gộp. Mỗi DEC mới có một mục ở đây (DEC-515). Tài liệu này viết cho Stephen; "bạn" trong tài liệu là Stephen.
 
 Cách đọc: "Quy tắc" thay đổi cách người, agent hoặc sản phẩm hoạt động. "Bảo mật" là một quy tắc thay đổi rủi ro về bí mật, quyền hoặc tài khoản. "Ghi nhận" là kết quả review, phán quyết hoặc sự kiện, không có quy tắc mới. "Kỹ thuật nội bộ" không có ảnh hưởng mà người dùng thấy được. Bạn có thể bỏ qua hai loại sau.
 
-Số lượng: 431 quy tắc, 17 bảo mật, 177 ghi nhận, 46 kỹ thuật nội bộ. 307 mục còn hiệu lực, 226 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
+Số lượng: 432 quy tắc, 18 bảo mật, 177 ghi nhận, 46 kỹ thuật nội bộ. 309 mục còn hiệu lực, 226 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
 
 ## Nên xem lại trước (102 mục)
 
@@ -1456,7 +1456,7 @@ Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, n
 
 ### DEC-220 - Định nghĩa "xong" của bản 1.0.0 và thứ tự công việc
 - Loại: Quy tắc
-- Trạng thái: Đã sửa bởi DEC-281
+- Trạng thái: Đã sửa bởi DEC-281 và DEC-673 (phần người ngoài cài thử, theo cách đọc của chúng tôi)
 - Chuyện gì: Bạn muốn hoàn thiện sản phẩm cho đúng trước khi ai đó dựa vào nó.
 - Đã quyết: Bản 1.0.0 xong khi mọi task được chấp nhận ở Gate 2, không còn việc mở mức trung bình trở lên, diễn tập phục hồi đạt, và một người ngoài cài thành công bản đã ký. Thứ tự: làm song song phần sẵn sàng, đánh giá AI, mã còn lại, giấy phép; rồi vòng giao diện; rồi đóng băng, diễn tập, Gate 2 cuối, phát hành và cài ngoài.
 - Nếu muốn đổi: Cho pilot dùng thật trước, làm 1.0.0 song song. Lợi: người dùng có sản phẩm sớm hơn. Hại: phải diễn tập hai lần và có rủi ro dùng bản chưa hoàn thiện.
@@ -4944,4 +4944,22 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 - Đã quyết: Ngày 27/12 lúc 02:24, bạn viết ở ô "Other": bạn đã đổi ý định; bản đầu (2026.12.1) là SDD hoàn thiện; bạn muốn gấp rút hoàn thiện trong vòng 1-2 ngày nữa; sau đó module CHAT và EVOLVE được xây song song tiếp. Thời gian là mong muốn của bạn, ghi bằng lời bạn. Điều này đổi phạm vi bản đầu của DEC-329; các phần khác của DEC-329 và thứ tự của DEC-359 giữ nguyên, CHAT và EVOLVE nay xây song song (theo cách đọc của chúng tôi).
 - Rủi ro: bản đầu không có EVOLVE; văn bản đã duyệt về phạm vi bản đầu phải sửa.
 - Nếu muốn đổi: Hai module, như đã chọn. Lợi: khách nhận sản phẩm trọn. Hại: khách đầu tiên đến muộn hơn.
+- Nên xem lại: không
+
+### DEC-672 - Kho cyberos chuyển riêng tư sau bản SDD; cảnh báo ở ngay trong cyberos
+- Loại: Bảo mật
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Kho cyberos còn công khai (DEC-664); bản đã duyệt đòi cảnh báo tự động trước lần cấp GOD, và cảnh báo chỉ chạy khi kho riêng tư.
+- Đã quyết: Ngày 27/12 lúc 02:33, bạn viết ở ô "Other": sau khi phát hành SDD bạn sẽ chuyển kho thành riêng tư, nên bạn vẫn muốn cảnh báo ngay trong cyberos. Theo cách đọc của chúng tôi: cảnh báo giữ như đã xây, nên lần cấp GOD chờ tới khi kho riêng tư, sau bản SDD; câu này cũng trả lời Câu 22c. Việc kiểm 11 điểm và việc bạn chuyển kho còn mở.
+- Rủi ro: tới lúc đó lần cấp GOD cho AI chưa làm được, và người ngoài vẫn đọc được kho.
+- Nếu muốn đổi: Cảnh báo ở kho riêng nhỏ. Lợi: lần cấp không chờ. Hại: thêm một kho và một khóa đọc.
+- Nên xem lại: không
+
+### DEC-673 - Bản 2026.12.1 cho CyberSkill dùng trước
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Bản 2026.12.1 chưa có điều khoản bản quyền, nên chưa cho khách quyền sử dụng; luật sư phải viết.
+- Đã quyết: Ngày 27/12 lúc 02:37, bạn chọn "CyberSkill dùng trước" (phương án được đề xuất). Bản 2026.12.1 dành cho bản cài của CyberSkill và bản cài thử; khách đầu nhận một bản sau, có điều khoản. Theo cách đọc của chúng tôi, việc người ngoài cài thử (DEC-220) dời sang bản cho khách.
+- Rủi ro: chưa khách nào dùng được bản 2026.12.1; người ngoài thử hướng dẫn cài muộn hơn.
+- Nếu muốn đổi: Cho khách đầu tiên. Lợi: một bản, một câu chuyện. Hại: chờ luật sư, một kênh giao riêng và một người ngoài cài thử.
 - Nên xem lại: không

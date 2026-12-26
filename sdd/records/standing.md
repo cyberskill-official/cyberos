@@ -400,7 +400,7 @@ authorized-packages: SDD-STATE-02 (T-STATE02-01 to -07) — DEC-415
 - **The rights and security rules are compared with the code before the canonical text is written** (DEC-661; open: canonical-rights-code-check).
 - **In the .github repository only named persons have the bypass; an AI account has none** (DEC-662; open: dotgithub-bypass-names).
 - **Admins cannot skip the release approval; each release waits for Stephen** (DEC-663; open: release-admin-bypass-off).
-- **The cyberos repository stays public for now** (DEC-664): the approved condition for the GOD grant is not changed; Cau 22b and 22c ask it (open: repo-private-condition).
+- **The cyberos repository stays public for now** (DEC-664): the approved condition for the GOD grant is not changed; Cau 22b and 22c ask it (repo-private-condition done - PRG-5659, DEC-672).
 - **Stephen's own GitHub key needs a fingerprint touch at each use; the stored command-line sign-in goes** (DEC-665; open: owner-key-touch).
 - **The gate blocks an agent code change with no independent review of its final commit** (DEC-666; open: review-gate-check).
 - **The ai/ work is closed, not moved and not reviewed** (DEC-667, our reading).
@@ -408,6 +408,8 @@ authorized-packages: SDD-STATE-02 (T-STATE02-01 to -07) — DEC-415
 - **The six named GitHub applications stay as read; Stephen looks at the entry with no name** (DEC-669; open: unnamed-app-entry).
 - **A row before a settings change is required only for four kinds: visibility, bypass, required checks, owner or admin roles; other changes need a read-back row after** (DEC-670).
 - **The first release (2026.12.1) holds SDD complete; after it CHAT and EVOLVE are built in parallel** (DEC-671; open: first-release-sdd-scope).
+- **Stephen makes cyberos private after the release of SDD; the alert stays in cyberos, so the GOD grant waits until then (our reading)** (DEC-672; open: repo-private-act).
+- **Release 2026.12.1 is for CyberSkill's own and test installations; the first customer gets a later build with licence terms; the outside installation of DEC-220 moves to that build (our reading)** (DEC-673).
 - **Third one-time signed rebuild of the revision v0.29 branch** (b0af5e91f, by the coordinator under DEC-505): the message of row 7 of the commit map changed, each message ends in one newline again, the trees are the same; 105 of 105 commits signed and verified; both gitleaks scans of the CI step find 0; the coordinator's act until Stephen approves the push of this branch, which confirms it - DEC-506.
 - **Revision v0.29 answer Q32 A**: the limits that revisions v0.27.1 to v0.27.6 added go like every other limit (L1 and L8 stay; `cancel_owner_recovery` outside a GOD act); items agt01-inbox-setaside and ch01-session-setaside-mechanism close in SDD-GOD-03 - DEC-507.
 - **Stephen's answers given in advance** on the baseline v0.11 acceptance (confirmations 5 and 7), Gate 1 of revision v0.29 (confirmations 2, 4 and 6) and the adoption of constitution v0.16 after Gate 1; the acceptance, verdict and adoption rows come after his confirmation of the hashes in one question - DEC-508.

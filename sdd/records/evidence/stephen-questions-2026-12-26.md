@@ -1,6 +1,6 @@
-# Messages and answers of Stephen of 2026-12-26 (evidence for DEC-597 to DEC-671)
+# Messages and answers of Stephen of 2026-12-26 (evidence for DEC-597 to DEC-673)
 
-This file gives Stephen's words exactly as he typed them in the chat of the coordinator session, and the text that he answered, and the questions of forty-seven AskUserQuestion calls with their options and his answers. Text is verbatim; nothing is translated or shortened.
+This file gives Stephen's words exactly as he typed them in the chat of the coordinator session, and the text that he answered, and the questions of forty-nine AskUserQuestion calls with their options and his answers. Text is verbatim; nothing is translated or shortened.
 
 ## Chat message, typed 00:30:22 +07 (17:30:22 UTC on 2026-12-25): DEC-597
 
@@ -1171,3 +1171,42 @@ Options:
 
 
 Answer: Tôi đã đổi ý định, bản đầu (2026.12.1) là SDD hoàn thiện, tôi muốn gấp rút hoàn thiện trong vòng 1-2 ngày nữa, sau đó module CHAT và EVOLVE được xây song song tiếp
+
+## AskUserQuestion toolu_01Tq74fEaLrfmcqC9tGuTXmG: shown 02:25:25, answered 02:33:12 +07 on 2026-12-27 (19:25:25 and 19:33:12 UTC on 2026-12-26)
+
+### Question (Câu 22b): DEC-672
+
+Câu 22b. Kho cyberos còn công khai: lần cấp GOD cho AI có chờ kho riêng tư không?
+Hiện nay: bản đã duyệt đòi một cảnh báo tự động trước lần cấp GOD (quyền cao nhất): nó báo bạn khi cài đặt bảo vệ hoặc danh sách chủ của tổ chức GitHub đổi. Nó chỉ chạy khi kho cyberos riêng tư, vì nó nêu tên người và kho của khách. Ở Câu 22 bạn chưa chuyển kho.
+Ví dụ: sau lần cấp, một AI bị dẫn sai thêm một chủ tổ chức mới; không gì báo bạn.
+Lời 25/12 (tự viết) "lưu vào cyberos đầy đủ [...]" ủng hộ lựa chọn thứ hai và thứ ba; Câu 1 (cấp GOD) cùng hướng với lựa chọn đầu (cách đọc của chúng tôi).
+Khuyến nghị: lựa chọn đầu, vì lần cấp không chờ mà cảnh báo vẫn chạy (đề xuất của chúng tôi); đổi lựa chọn 25/12.
+
+Options:
+
+- Cảnh báo ở kho riêng nhỏ (Recommended): Một kho riêng tư nhỏ chỉ chạy cảnh báo; lần cấp GOD không chờ kho cyberos. Lợi: cảnh báo chạy đủ chi tiết trước lần cấp; cyberos giữ công khai. Hại: ngày 25/12 bạn đã không chọn cách này; thêm một kho và một khóa đọc; khoảng 240 phút chạy mỗi tháng, có thể nằm trong phần miễn phí (chưa đọc được gói GitHub của tổ chức); phải sửa văn bản đã duyệt.
+- Lần cấp chờ kho riêng tư: Giữ bản đã duyệt: cấp GOD chỉ sau khi cyberos riêng tư. Lợi: không sửa gì; đúng lời 25/12. Hại: lần cấp bạn chọn ở Câu 1 lùi tới một lúc chưa có mốc (Câu 22c); tới đó bạn vẫn tự làm mọi lời duyệt và nghiệm thu.
+- Cấp mà không có cảnh báo: Bỏ điều kiện này; cảnh báo bắt đầu khi cyberos riêng tư. Lợi: lần cấp sớm nhất; không thêm kho. Hại: sau lần cấp, cài đặt bảo vệ hoặc danh sách chủ đổi mà không gì báo bạn; bạn chỉ thấy khi tự mở cài đặt; điều chặn AI ở Câu 20 và 21 mất lời báo; phải sửa văn bản đã duyệt.
+- Cảnh báo tối thiểu ở cyberos: Cảnh báo chạy ngay trong kho công khai, chỉ ghi loại và số thay đổi, không tên (lựa chọn kia của ngày 25/12). Lợi: không thêm kho; lần cấp không chờ. Hại: người ngoài thấy có thay đổi; bạn tự tra chi tiết; phải xây lại công cụ, vì nay nó không chạy ở kho công khai.
+
+
+Answer: sau khi release SDD tôi sẽ chuyển repo thành riêng tư, nên tôi vẫn muốn cảnh báo ngay trong cyberos
+
+## AskUserQuestion toolu_01DgtNpmu9HcZ1jgBYAPn6g9: shown 02:34:45, answered 02:37:07 +07 on 2026-12-27 (19:34:45 and 19:37:07 UTC on 2026-12-26)
+
+### Question (Câu 30): DEC-673
+
+Câu 30. Bản 2026.12.1 dành cho ai?
+Hiện nay: bạn muốn SDD hoàn thiện trong 1-2 ngày. Bản này chưa có điều khoản bản quyền, nên chưa cho khách quyền sử dụng; luật sư phải viết, AI không được viết.
+Ví dụ: SDD chạy tốt, nhưng khách chưa được phép dùng vì chưa có điều khoản.
+Lời 27/12 (tự viết) "các tính năng dự định bán cũng chưa xây" cùng hướng với lựa chọn đầu (cách đọc của chúng tôi). Lựa chọn 3/11 đòi một người ngoài cài thử trước khi coi là xong; lựa chọn đầu dời việc đó sang bản cho khách.
+Khuyến nghị: lựa chọn đầu, vì khi đó chỉ sản phẩm và việc kiểm chứng quyết định tốc độ.
+
+Options:
+
+- CyberSkill dùng trước (Recommended): 2026.12.1 cho bản cài của CyberSkill và bản cài thử; khách đầu nhận một bản sau, có điều khoản. Lợi: không chờ luật sư hay người ngoài; CHAT và EVOLVE bắt đầu sớm hơn. Hại: chưa khách nào dùng được bản mang tên 2026.12.1; người ngoài thử hướng dẫn cài muộn hơn.
+- Cho khách đầu tiên: 2026.12.1 chỉ ra khi khách cài và dùng được. Lợi: một bản, một câu chuyện; đúng lựa chọn 3/11. Hại: chờ luật sư, một kênh giao riêng và một người ngoài cài thử; AI không rút ngắn được các việc này; CHAT và EVOLVE cũng chờ theo.
+- CyberSkill trước, thư dùng thử: Như lựa chọn đầu, thêm một thư cho phép dùng thử ngắn, do luật sư kiểm, cho một khách bạn nêu tên. Lợi: có phản hồi của khách thật sớm hơn. Hại: thêm một văn bản pháp lý phải khớp với thông báo trong bản cài; vẫn chờ luật sư cho phần khách.
+
+
+Answer: CyberSkill dùng trước (Recommended)
