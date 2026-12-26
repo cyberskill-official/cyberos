@@ -80,7 +80,7 @@ describe("a request for a GOD act that nobody can approve now", () => {
       for (const [fn, who] of [["decline_request", agent], ["decline_request", holder], ["decline_request", U.stephen], ["withdraw_request", director], ["withdraw_request", holder], ["grant_request", director]] as const) {
         await q("savepoint s"); out.push(await rpc(fn, [id, who, rid()]).then(() => "ran", (e: Error) => /\[[^\]]+\]/.exec(e.message)?.[0] ?? e.message)); await q("rollback to savepoint s");
       } return out; };
-    const pending = await refusals(); expect(pending).not.toContain("ran");
+    const pending = await refusals(); expect(pending).not.toContain("ran"); expect(pending.at(-1)).toBe("[core:input_shape]");   // the act is the only grant, in each state
     await rpc("set_answerable_person", [agent, holder, U.stephen, rid()]); expect(await refusals()).toEqual(pending);
   }));
   it("a cause that does not end is stored as before: the raiser can no longer raise it", () => withRollback(db, async () => {
