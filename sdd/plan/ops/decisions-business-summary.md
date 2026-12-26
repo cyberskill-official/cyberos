@@ -826,7 +826,7 @@ Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, n
 
 ### DEC-117 - Chỉ bạn và Demo giữ quyền ghi trên CyberOS
 - Loại: Quy tắc
-- Trạng thái: Đã sửa bởi DEC-130
+- Trạng thái: Đã sửa bởi DEC-130 và DEC-668
 - Chuyện gì: Kiểm tra cho thấy mười tài khoản có quyền ghi, nên quy tắc của DEC-097 thực ra chưa chạy. Quyết định: hạ mọi tài khoản khác xuống quyền phân loại (không ghi được).
 
 ### DEC-118 - Thứ tự đến Gate 2 đầu tiên
@@ -2127,7 +2127,7 @@ Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, n
 
 ### DEC-329 - Bản phát hành đầu có hai module SDD và EVOLVE
 - Loại: Quy tắc
-- Trạng thái: Đã thay bằng DEC-671
+- Trạng thái: Đã sửa bởi DEC-671 (phạm vi bản đầu; phần còn lại giữ, theo cách đọc của chúng tôi)
 - Chuyện gì: Bạn muốn bản phát hành đầu có hai module hoàn chỉnh.
 - Đã quyết: Bản đầu gồm SDD và EVOLVE hoàn chỉnh: phần kho mã (gói có ký, vòng tự kiểm tra và sửa, nút dừng khẩn, trần chi tiêu, một dự án thí điểm thứ hai) và phần ứng dụng (màn hình EVOLVE và công tắc bật tắt từng module). Agent ước tính bản đầu dời sang tháng 2 hoặc tháng 3 năm 2027 thay vì tháng 1.
 - Nếu muốn đổi: Chỉ làm phần kho mã của EVOLVE trong bản đầu. Lợi: phát hành sớm hơn khoảng ba đến bốn tuần. Hại: chưa có màn hình và công tắc module trong ứng dụng.
@@ -4941,7 +4941,7 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 - Loại: Quy tắc
 - Trạng thái: Còn hiệu lực
 - Chuyện gì: Ngày 29/11 bạn chọn bản phát hành đầu gồm hai module SDD và EVOLVE (DEC-329); EVOLVE chưa có mã nào.
-- Đã quyết: Ngày 27/12 lúc 02:24, bạn viết ở ô "Other": bạn đã đổi ý định; bản đầu (2026.12.1) là SDD hoàn thiện; bạn muốn gấp rút hoàn thiện trong vòng 1-2 ngày nữa; sau đó module CHAT và EVOLVE được xây song song tiếp. Thời gian là mong muốn của bạn, ghi bằng lời bạn. Điều này thay DEC-329.
+- Đã quyết: Ngày 27/12 lúc 02:24, bạn viết ở ô "Other": bạn đã đổi ý định; bản đầu (2026.12.1) là SDD hoàn thiện; bạn muốn gấp rút hoàn thiện trong vòng 1-2 ngày nữa; sau đó module CHAT và EVOLVE được xây song song tiếp. Thời gian là mong muốn của bạn, ghi bằng lời bạn. Điều này đổi phạm vi bản đầu của DEC-329; các phần khác của DEC-329 và thứ tự của DEC-359 giữ nguyên, CHAT và EVOLVE nay xây song song (theo cách đọc của chúng tôi).
 - Rủi ro: bản đầu không có EVOLVE; văn bản đã duyệt về phạm vi bản đầu phải sửa.
 - Nếu muốn đổi: Hai module, như đã chọn. Lợi: khách nhận sản phẩm trọn. Hại: khách đầu tiên đến muộn hơn.
 - Nên xem lại: không
