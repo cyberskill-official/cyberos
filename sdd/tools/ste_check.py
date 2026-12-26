@@ -156,8 +156,9 @@ def read(kind, text):
     if kind == "heading": out["mark of the heading"] = [HEADING.match(text).group(0)]
     if kind == "item": out["mark of the list item"] = [ITEM.match(text).group(0)]
     if kind == "row":
-        # the first cell with its spaces when it is an id (one word with a digit); other words can change, and each cell is compared
-        out["start of the row"] = [(re.match(r"\s*\|\s*(?=\S*\d)[^\s|]+\s*(?:\||$)", text) or re.match(r"\s*\|\s*", text)).group(0)]; out["count of cells"] = [str(len(cells(text)))]
+        # the first cell with its spaces when it is an id: one word with a digit, or with two capital letters at its
+        # start (the plan row ROSTER). Other words can change, and each cell is compared
+        out["start of the row"] = [(re.match(r"\s*\|\s*(?=\S*\d|[A-Z]{2})[^\s|]+\s*(?:\||$)", text) or re.match(r"\s*\|\s*", text)).group(0)]; out["count of cells"] = [str(len(cells(text)))]
     return out
 
 
