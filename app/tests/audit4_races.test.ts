@@ -143,13 +143,13 @@ describe.skipIf(!REMOTE)("REC-AUDIT-004 races on real Postgres (staging)", () =>
     const t = teamFixtures(() => db), A = await t.person(), B = people === "two" ? await t.person() : A;
     const { project: p, pkg } = await t.project(A, B === A ? [] : [B]);
     if (B !== A) await t.designate(p, B);
-    const rev = await t.revision(pkg, A);
-    if (B !== A) await t.review(rev, B); else await t.independentReview(p, rev, A);
+    const rev = await t.revision(pkg, B);   // B contributed, so the approver decides alone
+    if (B === A) await t.independentReview(p, rev, A);
     await t.approve(rev, A);
-    const run = await t.run(await t.generated(p, rev, A), rev, A);
-    const sub = await t.submit(pkg, rev, A, { runs: [run] });
+    const run = await t.run(await t.generated(p, rev, A), rev, B);
+    const sub = await t.submit(pkg, rev, B, { runs: [run] });
     await t.assess(sub, B);
-    if (B !== A) await t.deliveryReview(sub, B); else await t.independentReview(p, sub, A, "Reviewer Bot 2.1", "delivery");
+    if (B === A) await t.independentReview(p, sub, A, "Reviewer Bot 2.1", "delivery");
     const scope = JSON.stringify({ applies: false, changed_units: ["app/src/hand.ts"], coverage_version: await rpc("coverage_inventory_version", [p]) });
     await withSessions(db, 2, async ([a, b]) => {
       await b.query("begin");
