@@ -3536,9 +3536,6 @@ begin
   if a.state <> 'proposed' then
     raise exception 'ERR_CONFLICT: [god:act_not_proposed] Only a proposed GOD act is approved or cancelled. Detail: this GOD act is %; only a proposed act is approved', a.state using errcode = 'P0001';
   end if;
-  if p_actor = v_approver and not is_admitted(p_actor) then   -- the state approver_not_admitted (0269)
-    raise exception 'ERR_FORBIDDEN: [god:statement_not_approved] A GOD act runs only once its approver approves the statement of the risks, naming that statement''s fingerprint. Its approver is not admitted now: the organization owner admits a person again on the Organization screen, also themselves.' using errcode = 'P0001';
-  end if;
   if p_actor is distinct from v_approver then
     raise exception 'ERR_FORBIDDEN: [god:statement_not_approved] A GOD act runs only once its approver approves the statement of the risks, naming that statement''s fingerprint. Its approver approves it, signed in themselves.' using errcode = 'P0001';
   end if;
@@ -3553,6 +3550,9 @@ begin
     if v_state is distinct from 'valid' then
       raise exception 'ERR_FORBIDDEN: [god:direction_missing] An act of an agent that does not run unattended needs a valid direction token a signed-in person created for this session. Detail: the direction token is %', v_state using errcode = 'P0001';
     end if;
+  end if;
+  if not is_admitted(p_actor) then   -- the state approver_not_admitted (0269), after the token as in god_act_approval_state
+    raise exception 'ERR_FORBIDDEN: [god:statement_not_approved] A GOD act runs only once its approver approves the statement of the risks, naming that statement''s fingerprint. Its approver is not admitted now: the organization owner admits themselves again on the Organization screen.' using errcode = 'P0001';
   end if;
   -- during an open window an act not naming core:maintenance is refused, writing nothing and leaving it proposed (DEC-387)
   -- An act that names core:maintenance still takes the ROW SHARE lock of maintenance_windows here, before its row locks.
@@ -7732,8 +7732,8 @@ AS $function$
     when a.state <> 'proposed' or a.unattended then 'not_proposed'
     when god_holding_ref(a.holder) is distinct from a.holder_ref then 'holding_changed'
     when p_actor is null or p_actor is distinct from coalesce(a.directing_user_id, a.holder) then 'not_approver'
-    when not is_admitted(p_actor) then 'approver_not_admitted'
     when a.direction_token is not null and direction_token_state(a.direction_token) is distinct from 'valid' then 'token_not_valid'
+    when not is_admitted(p_actor) then 'approver_not_admitted'
     when cardinality(god_secret_inputs(a.operation, a.subject_kind, a.args)) > 0 then 'secret_in_input'   -- proposed before 0247
     else 'waits' end
 $function$;

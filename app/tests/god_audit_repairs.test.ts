@@ -103,7 +103,15 @@ describe("M-4: an approver who is not admitted reads why, on the screen and in t
     expect((await q<{ s: string }>(`select god_act_approval_state(a, $2) as s from god_acts a where id = $1`, [p.act_id, holder]))[0].s).toBe("not_approver");
     const html = await actPage(p.act_id, U.stephen);
     expect(html).toContain(ACT_APPROVAL_STATE_TEXT.approver_not_admitted!); expect(html).toContain("Cancel the act"); expect(html).not.toContain("Approve this statement and run the act");
-    expect(await refused(() => rpc("approve_god_act", [p.act_id, p.statement_sha256, U.stephen, rid()]))).toMatch(/^ERR_FORBIDDEN: \[god:statement_not_approved\] .* Its approver is not admitted now: the organization owner admits a person again on the Organization screen, also themselves\.$/);
+    expect(await refused(() => rpc("approve_god_act", [p.act_id, p.statement_sha256, U.stephen, rid()]))).toMatch(/^ERR_FORBIDDEN: \[god:statement_not_approved\] .* Its approver is not admitted now: the organization owner admits themselves again on the Organization screen\.$/);
+  }));
+  it("a person who directs an agent: the token is the reason, because a new admission does not make it valid again", inTx(async () => {
+    const x = await person("Person X"); const a = await agent(false, x); await rpc("grant_god", [a, "The agent may act.", U.stephen, rid(), "session"]); const t = await token(a, x);
+    const [{ hash }] = await q<{ hash: string }>(`select token_sha256 as hash from god_direction_tokens where id = $1`, [t]);
+    const p = await propose("god_change", ["god:not_owner"], "users", holder, { p_fields: { display_name: "By the agent" } }, a, [hash, "session-1"]);
+    await rpc("set_answerable_person", [a, U.stephen, U.stephen, rid()]); await rpc("end_admission", [x, "left", U.stephen, rid()]);
+    expect((await rpc("god_act_view", [p.act_id, x])).approval_state).toBe("token_not_valid");
+    expect(await refused(() => rpc("approve_god_act", [p.act_id, p.statement_sha256, x, rid()]))).toMatch(/\[god:direction_missing\] .*the direction token is revoked$/);
   }));
 });
 

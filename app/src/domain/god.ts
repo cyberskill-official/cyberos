@@ -72,11 +72,11 @@ export type GodActUseState = (typeof GOD_ACT_USE_STATES)[number];
 /** An act's approval state for one actor (DEC-248 clauses 2 and 4; state audit of T-GOD02-08, M-2, and its review round 1, M-1), in
  *  the order the database's god_act_approval_state() decides them: not_proposed (the act is not proposed, or it runs unattended);
  *  holding_changed (its holder's holding is not the holding at the proposal; for each reader, because nobody can approve the act);
- *  not_approver (the actor is not its approver); approver_not_admitted (the actor is its approver, but is not admitted now);
- *  token_not_valid (its direction token is not valid); secret_in_input
+ *  not_approver (the actor is not its approver); token_not_valid (its direction token is not valid);
+ *  approver_not_admitted (the actor is its approver, but is not admitted now: the organization owner, who holds GOD also then); secret_in_input
  *  (proposed before migration god_secret_inputs, and an input holds a value that a new act may not hold); else waits. Only an act in the
  *  state waits can be approved. */
-export const GOD_ACT_APPROVAL_STATES = ["not_proposed", "holding_changed", "not_approver", "approver_not_admitted", "token_not_valid", "secret_in_input", "waits"] as const;
+export const GOD_ACT_APPROVAL_STATES = ["not_proposed", "holding_changed", "not_approver", "token_not_valid", "approver_not_admitted", "secret_in_input", "waits"] as const;
 export type GodActApprovalState = (typeof GOD_ACT_APPROVAL_STATES)[number];
 /** The only changes of an act's state, each made by an act function (ADR-016 point 3; review round 2, N6). */
 export const GOD_ACT_TRANSITIONS = {

@@ -55,14 +55,19 @@ select v0269_patch('org_admin_view(uuid)', $a$jsonb_build_object('user_id', u.id
                           'is_god', is_current_god(u.id, 'session'), 'is_org_admin', is_org_admin(u.id)) order by u.created_at, u.email)$a$);
 
 -- M-4 -------------------------------------------------------------------------------------------------------------------------------
+-- The token comes first: the token of a person who is not admitted is never valid, and a new admission does not make a revoked one valid
 select v0269_patch('god_act_approval_state(god_acts, uuid)', $a$coalesce(a.directing_user_id, a.holder) or not is_admitted(p_actor) then 'not_approver'$a$,
-  $a$coalesce(a.directing_user_id, a.holder) then 'not_approver'
+  $a$coalesce(a.directing_user_id, a.holder) then 'not_approver'$a$);
+select v0269_patch('god_act_approval_state(god_acts, uuid)', $a$is distinct from 'valid' then 'token_not_valid'$a$,
+  $a$is distinct from 'valid' then 'token_not_valid'
     when not is_admitted(p_actor) then 'approver_not_admitted'$a$);
 select v0269_patch('approve_god_act(uuid, text, uuid, uuid, uuid, text)', $a$  if p_actor is distinct from v_approver or not is_admitted(p_actor) then$a$,
-$a$  if p_actor = v_approver and not is_admitted(p_actor) then   -- the state approver_not_admitted (0269)
-    raise exception 'ERR_FORBIDDEN: [god:statement_not_approved] A GOD act runs only once its approver approves the statement of the risks, naming that statement''s fingerprint. Its approver is not admitted now: the organization owner admits a person again on the Organization screen, also themselves.' using errcode = 'P0001';
+  $a$  if p_actor is distinct from v_approver then$a$);
+select v0269_patch('approve_god_act(uuid, text, uuid, uuid, uuid, text)', $a$  -- during an open window an act not naming core:maintenance is refused, writing nothing and leaving it proposed (DEC-387)$a$,
+$a$  if not is_admitted(p_actor) then   -- the state approver_not_admitted (0269), after the token as in god_act_approval_state
+    raise exception 'ERR_FORBIDDEN: [god:statement_not_approved] A GOD act runs only once its approver approves the statement of the risks, naming that statement''s fingerprint. Its approver is not admitted now: the organization owner admits themselves again on the Organization screen.' using errcode = 'P0001';
   end if;
-  if p_actor is distinct from v_approver then$a$);
+  -- during an open window an act not naming core:maintenance is refused, writing nothing and leaving it proposed (DEC-387)$a$);
 
 -- L-3 -------------------------------------------------------------------------------------------------------------------------------
 select v0269_patch('god_notice_people(timestamptz)', $a$is_current_god(u.id, 'session') or is_org_admin(u.id)$a$, 'god_reads_record(u.id)');
