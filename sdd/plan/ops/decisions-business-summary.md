@@ -1,10 +1,10 @@
-# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-632)
+# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-679)
 
 Tài liệu này viết lại các quyết định của dự án bằng ngôn ngữ kinh doanh, để bạn đọc và kiểm tra lại. Bản gốc có hiệu lực là sdd/records/decisions.md. Nếu hai bản khác nhau, bản gốc đúng. Bản này viết theo bản gốc ở commit ee23b8011, với DEC-512 đến DEC-525 thêm sau. Các DEC của các nhánh khác sẽ có số mới và có mục khi các nhánh đó được gộp. Mỗi DEC mới có một mục ở đây (DEC-515). Tài liệu này viết cho Stephen; "bạn" trong tài liệu là Stephen.
 
 Cách đọc: "Quy tắc" thay đổi cách người, agent hoặc sản phẩm hoạt động. "Bảo mật" là một quy tắc thay đổi rủi ro về bí mật, quyền hoặc tài khoản. "Ghi nhận" là kết quả review, phán quyết hoặc sự kiện, không có quy tắc mới. "Kỹ thuật nội bộ" không có ảnh hưởng mà người dùng thấy được. Bạn có thể bỏ qua hai loại sau.
 
-Số lượng: 403 quy tắc, 11 bảo mật, 174 ghi nhận, 44 kỹ thuật nội bộ. 280 mục còn hiệu lực, 225 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
+Số lượng: 435 quy tắc, 20 bảo mật, 178 ghi nhận, 46 kỹ thuật nội bộ. 315 mục còn hiệu lực, 226 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
 
 ## Nên xem lại trước (102 mục)
 
@@ -819,14 +819,14 @@ Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, n
 
 ### DEC-116 - Dự án AI thử nghiệm tách ra kho riêng
 - Loại: Quy tắc
-- Trạng thái: Còn hiệu lực
+- Trạng thái: Còn hiệu lực (việc chuyển kho đã thay bằng DEC-667, theo cách đọc của chúng tôi)
 - Chuyện gì: Một kỹ sư làm một mảng AI (nhiều PR nháp) nằm ngoài quy trình SDD và chưa được duyệt kế hoạch.
 - Đã quyết: Mảng AI là thử nghiệm, chuyển sang kho riêng, không merge vào CyberOS cho đến khi có bản sửa nền tảng và Gate 1 cho nó. Kiểm tra tự động từ chối mọi thay đổi ngoài các thư mục SDD quản lý. Không có ngoại lệ nào cho việc dùng AI trên cloud.
 - Nếu muốn đổi: Giữ mảng AI trong kho CyberOS trên nhánh riêng. Lợi: kỹ sư làm tiếp dễ hơn. Hại: kỹ sư giữ quyền ghi trên CyberOS, trái với DEC-097.
 
 ### DEC-117 - Chỉ bạn và Demo giữ quyền ghi trên CyberOS
 - Loại: Quy tắc
-- Trạng thái: Đã sửa bởi DEC-130
+- Trạng thái: Đã sửa bởi DEC-130 và DEC-668
 - Chuyện gì: Kiểm tra cho thấy mười tài khoản có quyền ghi, nên quy tắc của DEC-097 thực ra chưa chạy. Quyết định: hạ mọi tài khoản khác xuống quyền phân loại (không ghi được).
 
 ### DEC-118 - Thứ tự đến Gate 2 đầu tiên
@@ -856,7 +856,7 @@ Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, n
 
 ### DEC-122 - Bốn quy tắc làm việc được ghi rõ
 - Loại: Quy tắc
-- Trạng thái: Đã sửa bởi DEC-408
+- Trạng thái: Đã sửa bởi DEC-408 và DEC-670
 - Chuyện gì: Kiểm toán thấy một số thói quen làm việc chưa được viết thành quy tắc.
 - Đã quyết: (1) PR có agent review được merge khi không còn lỗi mức trung bình trở lên, lỗi nhỏ sửa ở PR sau. (2) Mọi thay đổi cài đặt GitHub, Supabase, Vercel phải có một dòng quyết định trước và một dòng xác nhận sau. (3) Phiên phân tích và phiên viết code là hai phiên khác nhau. (4) Demo review bằng chứng có hạn trước Gate 2.
 - Nếu muốn đổi: Cho phép merge khi còn lỗi trung bình, có ghi lại. Lợi: nhanh hơn. Hại: lỗi thật có thể vào sản phẩm.
@@ -904,14 +904,14 @@ Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, n
 
 ### DEC-129 - Tạm giữ mảng AI tại chỗ chờ bạn review
 - Loại: Quy tắc
-- Trạng thái: Còn hiệu lực
+- Trạng thái: Đã thay bằng DEC-667 (theo cách đọc của chúng tôi)
 - Chuyện gì: Mảng AI của một kỹ sư (DEC-116) có thêm một PR rất lớn. Bạn muốn tự xem trước khi chuyển đi.
 - Đã quyết: Chưa chuyển mảng AI sang kho riêng. Không phần nào được merge vào CyberOS trong lúc chờ. Kiểm tra tự động vẫn chặn mọi thay đổi của mảng này.
 - Nếu muốn đổi: Chuyển ngay sang kho riêng. Lợi: kho CyberOS sạch ngay. Hại: chuyển trước khi bạn hiểu công việc của kỹ sư.
 
 ### DEC-130 - Hạ quyền team chính; giữ hai ngoại lệ
 - Loại: Quy tắc
-- Trạng thái: Còn hiệu lực
+- Trạng thái: Đã sửa bởi DEC-667 và DEC-668
 - Chuyện gì: Khi thực hiện DEC-117, thấy hai người là chủ tổ chức trên GitHub (không hạ quyền được ở mức kho) và một kỹ sư cần quyền ghi cho mảng AI.
 - Đã quyết: Team chính bị hạ xuống quyền phân loại. Kỹ sư mảng AI giữ quyền ghi. Hai chủ tổ chức giữ quyền admin. Cả hai ngoại lệ là rủi ro được chấp nhận, theo dõi đến khi quy tắc người sở hữu code chạy.
 - Nếu muốn đổi: Hạ cả hai chủ tổ chức xuống thành viên thường. Lợi: chỉ bạn và Demo có quyền cao. Hại: hai người đó mất quyền quản trị tổ chức.
@@ -1456,7 +1456,7 @@ Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, n
 
 ### DEC-220 - Định nghĩa "xong" của bản 1.0.0 và thứ tự công việc
 - Loại: Quy tắc
-- Trạng thái: Đã sửa bởi DEC-281
+- Trạng thái: Đã sửa bởi DEC-281 và DEC-673 (phần người ngoài cài thử, theo cách đọc của chúng tôi)
 - Chuyện gì: Bạn muốn hoàn thiện sản phẩm cho đúng trước khi ai đó dựa vào nó.
 - Đã quyết: Bản 1.0.0 xong khi mọi task được chấp nhận ở Gate 2, không còn việc mở mức trung bình trở lên, diễn tập phục hồi đạt, và một người ngoài cài thành công bản đã ký. Thứ tự: làm song song phần sẵn sàng, đánh giá AI, mã còn lại, giấy phép; rồi vòng giao diện; rồi đóng băng, diễn tập, Gate 2 cuối, phát hành và cài ngoài.
 - Nếu muốn đổi: Cho pilot dùng thật trước, làm 1.0.0 song song. Lợi: người dùng có sản phẩm sớm hơn. Hại: phải diễn tập hai lần và có rủi ro dùng bản chưa hoàn thiện.
@@ -2127,7 +2127,7 @@ Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, n
 
 ### DEC-329 - Bản phát hành đầu có hai module SDD và EVOLVE
 - Loại: Quy tắc
-- Trạng thái: Còn hiệu lực
+- Trạng thái: Đã sửa bởi DEC-671 (phạm vi bản đầu; phần còn lại giữ, theo cách đọc của chúng tôi)
 - Chuyện gì: Bạn muốn bản phát hành đầu có hai module hoàn chỉnh.
 - Đã quyết: Bản đầu gồm SDD và EVOLVE hoàn chỉnh: phần kho mã (gói có ký, vòng tự kiểm tra và sửa, nút dừng khẩn, trần chi tiêu, một dự án thí điểm thứ hai) và phần ứng dụng (màn hình EVOLVE và công tắc bật tắt từng module). Agent ước tính bản đầu dời sang tháng 2 hoặc tháng 3 năm 2027 thay vì tháng 1.
 - Nếu muốn đổi: Chỉ làm phần kho mã của EVOLVE trong bản đầu. Lợi: phát hành sớm hơn khoảng ba đến bốn tuần. Hại: chưa có màn hình và công tắc module trong ứng dụng.
@@ -3173,7 +3173,7 @@ Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, n
 
 ### DEC-499 - Hai mươi câu trả lời về quyền GOD ngang bạn
 - Loại: Quy tắc
-- Trạng thái: Đã sửa bởi DEC-503
+- Trạng thái: Đã sửa bởi DEC-503 và DEC-643
 - Chuyện gì: Bản sửa đổi v0.29 hỏi 20 câu để định nghĩa quyền GOD ngang bạn.
 - Đã quyết: Quyền áp dụng cho cả cài đặt của CyberSkill và sản phẩm. Tài khoản được cấp là owner tổ chức, dùng token có hạn và không có quyền thanh toán. Giới hạn chi tiêu 200 USD mỗi tháng, trên mức đó phải hỏi bạn. Chỉ bạn cấp và thu GOD. Đẩy lên production và phát hành phải hỏi bạn. Luôn có ít nhất một owner là người thật không giữ GOD. Mỗi lần cấp hết hạn ở buổi rà soát hằng tháng nếu không gia hạn.
 - Nếu muốn đổi: Giới hạn chi tiêu thấp hơn, hoặc không cho quyền owner tổ chức. Lợi: thiệt hại tối đa nhỏ hơn. Hại: agent phải hỏi nhiều hơn.
@@ -3199,7 +3199,7 @@ Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, n
 
 ### DEC-503 - Mười một câu trả lời tiếp theo về quyền GOD
 - Loại: Quy tắc
-- Trạng thái: Còn hiệu lực
+- Trạng thái: Còn hiệu lực (Q25 đã thay bằng DEC-652)
 - Chuyện gì: Bản sửa đổi v0.29 còn 11 câu hỏi sau DEC-499.
 - Đã quyết: Ở mọi cài đặt sản phẩm, người giữ GOD làm được việc của owner và được ghi tên. Chỉ khoản phí mới tính vào 200 USD. Mỗi token hết hạn không muộn hơn buổi rà soát tháng sau. Một lần đọc định kỳ trạng thái tổ chức mở việc cho mỗi thay đổi. Code owner vẫn phải duyệt. Lượt duyệt GitHub của người giữ GOD không thay review độc lập.
 - Nếu muốn đổi: Token sống lâu hơn. Lợi: ít phải tạo lại. Hại: token bị lộ dùng được lâu hơn.
@@ -4372,14 +4372,14 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 
 ### DEC-608 - Nạp toàn bộ hồ sơ cũ của CyberOS vào ứng dụng
 - Loại: Quy tắc
-- Trạng thái: Còn hiệu lực (chờ bản sửa đổi riêng và Gate 1 của nó)
+- Trạng thái: Đã thay bằng DEC-657
 - Chuyện gì: Để review một Gate trong ứng dụng, ứng dụng cần gói việc, bản đã duyệt, phiên bản giao hàng và bằng chứng. Văn bản đã duyệt để việc nạp toàn bộ hồ sơ cũ ra ngoài bản 1.0.
 - Đã quyết: Ngày 26/12 lúc 02:06, bạn chọn "Nạp toàn bộ hồ sơ ngay" (không phải phương án được đề xuất). Toàn bộ quyết định, công việc và các lần duyệt cũ, với người và thời điểm gốc, vào ứng dụng. Theo cách chúng tôi hiểu, việc nạp đến trước Gate đầu tiên được review trong ứng dụng, tức là ở bản cài đầu tiên của dự án CyberOS, và các Gate 2 còn lại của SDD không chờ. Bản cài của khách vẫn bắt đầu trống.
 - Rủi ro: cần đổi văn bản gốc (baseline), một bản sửa đổi và một việc xây trước bản cài đầu tiên của dự án CyberOS.
 - Nếu muốn đổi: Chỉ đưa phần review vào. Lợi: không đổi văn bản gốc. Hại: mỗi gói cần duyệt Gate 1 lại trong ứng dụng; một Gate nằm ở hai nơi.
 - Nên xem lại: khi duyệt Gate 1 của bản sửa đổi về việc nạp
 
-### DEC-609 - Bạn làm cả bốn bước của mỗi Gate trong ứng dụng
+### DEC-609 - Bạn làm cả bốn bước của mỗi Gate trong ứng dụng (đổi bởi DEC-640 cho việc có bản ghi BA, từ dòng cấp quyền)
 - Loại: Quy tắc
 - Trạng thái: Còn hiệu lực
 - Chuyện gì: Ở mỗi Gate trong ứng dụng có bốn bước: xuất gói cho người review độc lập, tải báo cáo lên, ghi review, rồi ra phán quyết.
@@ -4480,7 +4480,7 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 
 ### DEC-620 - Sổ quyết định và nhật ký nạp thành tệp kèm chỉ mục
 - Loại: Quy tắc
-- Trạng thái: Còn hiệu lực
+- Trạng thái: Đã thay bằng DEC-657 (theo cách đọc của chúng tôi)
 - Chuyện gì: Khi nạp hồ sơ cũ của CyberOS (DEC-608), khoảng 540 quyết định và khoảng 5.000 dòng nhật ký không có chỗ sẵn trong ứng dụng.
 - Đã quyết: Ngày 26/12 lúc 12:38, bạn chọn "Tệp kèm chỉ mục" (phương án được đề xuất). Hai sổ nạp nguyên văn (địa chỉ email bị che: DEC-630) thành tệp đính kèm, cộng một chỉ mục nhỏ: mỗi mục có mã số, người làm, thời điểm gốc và chỗ trong tệp. Chỉ các file bằng chứng mà một phán quyết được nạp trỏ tới mới vào, sau khi quét bí mật và địa chỉ riêng.
 - Rủi ro: các file ở lại kho mã ai cũng mở được khi kho còn công khai.
@@ -4489,7 +4489,7 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 
 ### DEC-621 - Người review cũ ghi là người trong hồ sơ cũ
 - Loại: Quy tắc
-- Trạng thái: Còn hiệu lực
+- Trạng thái: Đã thay bằng DEC-657 (theo cách đọc của chúng tôi)
 - Chuyện gì: Khoảng 26 phán quyết đầu có review của một người không còn là thành viên; bộ nạp chỉ ghi người đã được nhận vào bản cài.
 - Đã quyết: Ngày 26/12 lúc 12:38, bạn chọn "Người trong hồ sơ cũ" (phương án được đề xuất): chỉ có tên như trong hồ sơ, không đăng nhập, không quyền, không email; chỉ bộ nạp nhận người này làm người review cũ.
 - Rủi ro: một loại người mới; mỗi chỗ kiểm tra đăng nhập và thành viên phải được thử với loại này.
@@ -4498,7 +4498,7 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 
 ### DEC-622 - Phán quyết cũ thiếu phần nạp như đã duyệt, có đánh dấu
 - Loại: Quy tắc
-- Trạng thái: Còn hiệu lực
+- Trạng thái: Đã thay bằng DEC-657 (theo cách đọc của chúng tôi)
 - Chuyện gì: 47 phán quyết Gate 1 một người không lưu file báo cáo review độc lập; 19 gói chỉ có phán quyết loại này.
 - Đã quyết: Ngày 26/12 lúc 12:38, bạn chọn "Nạp, đánh dấu thiếu" (phương án được đề xuất). Phán quyết nạp như đã duyệt, với dấu ghi rõ phần thiếu. AC-19 đổi trong văn bản gốc v0.15, chỉ cho lần nạp của CyberOS; bạn chấp nhận cùng Gate 1 của v0.49.
 - Rủi ro: ứng dụng có phán quyết không đủ theo quy tắc hôm nay, chỉ phân biệt bằng dấu.
@@ -4507,7 +4507,7 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 
 ### DEC-623 - Lần nạp sai lấy lại bằng khôi phục hoặc cài lại
 - Loại: Quy tắc
-- Trạng thái: Còn hiệu lực
+- Trạng thái: Đã thay bằng DEC-657 (theo cách đọc của chúng tôi)
 - Chuyện gì: Bộ nạp chạy một lần và hồ sơ không xóa được; một lần nạp sai cần một cách lấy lại.
 - Đã quyết: Ngày 26/12 lúc 12:38, bạn chọn "Khôi phục hoặc cài lại" (phương án được đề xuất): trước việc đầu tiên sau lần nạp, khôi phục bản sao lưu làm ngay trước lần nạp hoặc cài lại bản trống, rồi nạp lại; sau đó chỉ sửa bằng quyết định mới.
 - Rủi ro: cần bản sao lưu đúng lúc; khôi phục làm mất mọi việc làm sau bản sao lưu.
@@ -4543,7 +4543,7 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 
 ### DEC-627 - Người review cũ chỉ là một tên, và file đính kèm cũng chỉ mở trong trình duyệt
 - Loại: Quy tắc
-- Trạng thái: Còn hiệu lực
+- Trạng thái: Còn hiệu lực (phần A đã thay bằng DEC-657, theo cách đọc của chúng tôi)
 - Chuyện gì: Hai cách đọc của bản v0.49. (A) Người review cũ là một dòng chỉ có tên: không đăng nhập được, không có khóa, không có địa chỉ thật, nên không phải tài khoản. (B) Khi giấy phép mô-đun hết hạn, file đính kèm của dự án bạn không phải thành viên cũng chỉ mở trong trình duyệt.
 - Đã quyết: Ngày 26/12 lúc 13:56, bạn chọn "Đồng ý A và B" (phương án được đề xuất). Bạn không thêm giới hạn cho hai việc GOD vẫn làm được với bản xác nhận máy chạy AI.
 - Rủi ro: có thêm một loại dòng người cần kiểm tra ở mọi chỗ lọc người; bạn phải mở trình duyệt để lấy file; hai việc GOD đó vẫn làm được, có ghi lại, trong hạn 30 ngày.
@@ -4570,7 +4570,7 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 
 ### DEC-630 - Nhật ký nạp với mọi địa chỉ email bị che
 - Loại: Quy tắc
-- Trạng thái: Còn hiệu lực
+- Trạng thái: Đã thay bằng DEC-657 (theo cách đọc của chúng tôi)
 - Chuyện gì: Nhật ký quyết định và nhật ký tiến độ có 25 chỗ ghi 4 địa chỉ email (của bạn, của người review trước đây, của giám khảo thứ ba, và hộp thư chung). Ba điều đã duyệt không cùng đúng được: bộ quét dừng khi gặp địa chỉ, nhật ký vào nguyên từng byte, và không lưu email của người không phải thành viên.
 - Đã quyết: Ngày 26/12 lúc 22:06, bạn chọn "Che cả bốn địa chỉ" (phương án được đề xuất). Nhật ký vào ứng dụng là bản sao đã che mọi email, kèm SHA-256 và commit của bản gốc và danh sách chỗ đã che; điều này đổi việc nạp nguyên văn của DEC-620 cho các địa chỉ. Báo cáo và file bằng chứng vẫn giữ nguyên từng byte, như REQ-SRC-07 đã ghi. Văn bản đổi trong một bản sửa đổi nhỏ có Gate 1.
 - Rủi ro: nhật ký trong ứng dụng không giống từng byte với bản gốc; ai cần địa chỉ phải mở kho mã.
@@ -4579,7 +4579,7 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 
 ### DEC-631 - Năm phán quyết không ghi gói nạp theo cách đọc
 - Loại: Quy tắc
-- Trạng thái: Còn hiệu lực
+- Trạng thái: Đã thay bằng DEC-657 (theo cách đọc của chúng tôi)
 - Chuyện gì: Năm phán quyết Gate 1 cũ (DEC-082, 088, 090, 172, 286) không ghi gói việc nào, mà mỗi phán quyết nạp phải gắn với gói.
 - Đã quyết: Ngày 26/12 lúc 22:06, bạn chọn "Theo cách đọc" (phương án được đề xuất): mỗi phán quyết áp cho mọi gói mà một phán quyết trước đã duyệt, tổng 81 mục duyệt. Cách đọc là của agent; bạn chọn phương án đó. Mỗi phán quyết nạp ghi rõ rằng dòng gốc không ghi gói và các gói là cách đọc của chúng tôi.
 - Rủi ro: 81 mục duyệt dựa trên cách đọc; ở DEC-090 cách đọc này yếu.
@@ -4588,9 +4588,432 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 
 ### DEC-632 - Báo cáo review lưu trước khi duyệt thì được tính
 - Loại: Quy tắc
-- Trạng thái: Còn hiệu lực
+- Trạng thái: Đã thay bằng DEC-657 (theo cách đọc của chúng tôi)
 - Chuyện gì: Với 53 phán quyết cũ ở chế độ một người, cần một nguyên tắc: báo cáo review nào được tính.
 - Đã quyết: Ngày 26/12 lúc 22:06, bạn chọn "Trước khi duyệt thì tính" (phương án được đề xuất). Báo cáo lưu trước khi duyệt được tính, cả khi vòng cuối đọc bản ngay trước các sửa lỗi nhẹ của chính vòng đó; trang của phán quyết ghi rõ bản đã đọc (lời của nhãn sẽ quyết trong bản sửa đổi nhỏ). Báo cáo viết sau khi duyệt không tính. Kết quả: 7 phán quyết có báo cáo, 43 mang dấu thiếu báo cáo, 3 mang dấu không có review. Câu trả lời của DEC-622 vẫn giữ.
 - Rủi ro: các sửa cuối không ai review lại; ở 3 trong 4 trường hợp chúng đổi nội dung văn bản được duyệt.
 - Nếu muốn đổi: Chỉ tính báo cáo trên đúng bản đã duyệt. Lợi: quy tắc đơn giản nhất. Hại: 4 phán quyết có review thật vẫn mang dấu thiếu.
 - Nên xem lại: không
+
+### DEC-633 - Hai câu trả lời của đợt GOD đầu chọn theo quán tính; từ nay hỏi từng câu có đánh số
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Ngày 26/12 lúc 23:15 bạn trả lời hai câu của đợt GOD đầu, rồi lúc 23:36 bạn viết rằng mình chọn theo quán tính, chưa đọc kỹ.
+- Đã quyết: Bạn yêu cầu hỏi lại. Cách đọc của chúng tôi: hai câu trả lời đó không thành quyết định, và Câu 1 đến Câu 3 hỏi lại các ý đó. Từ nay câu hỏi về ý nghĩa được đánh số và hỏi từng câu cho đến hết; sau mỗi câu trả lời, các câu sau được tính lại; agent thêm câu khi cần để bạn không sót logic nào. Câu hỏi về giới hạn của ủy quyền vẫn mở; quy tắc của DEC-628 vẫn dùng, bạn chưa xác nhận.
+- Rủi ro: nhiều lần hỏi hơn, mỗi lần một câu.
+- Nếu muốn đổi: Hỏi theo đợt. Lợi: ít lần hỏi. Hại: dễ chọn theo quán tính.
+- Nên xem lại: không
+
+### DEC-634 - Lời ngày 13/12 là cấp quyền GOD
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Agent hiểu lời bạn ngày 13/12 (DEC-505) là giao việc; bạn chưa từng xác nhận cách hiểu đó.
+- Đã quyết: Ngày 26/12 lúc 23:38, bạn chọn "Cấp quyền GOD" (không phải phương án được đề xuất). Ý của bạn lúc đó là cấp quyền GOD. Câu trả lời này không tự cấp quyền: chưa AI nào giữ GOD cho tới dòng cấp quyền.
+- Rủi ro: không có rủi ro mới; cách đọc cũ trong DEC-505 được sửa.
+- Nếu muốn đổi: Giao việc. Lợi: agent không bao giờ gạt được quy tắc. Hại: trái với ý bạn lúc đó.
+- Nên xem lại: không
+
+### DEC-635 - Hướng đi: AI giữ GOD đủ như bản đã duyệt
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Câu hỏi là từ nay AI có giữ quyền GOD trong kho mã CyberOS không, và giữ tới đâu.
+- Đã quyết: Ngày 26/12 lúc 23:44, bạn viết ở ô "Other": "Cấp đủ như đã duyệt, vì trong quá trình làm việc agent đã phải qua quá trình BA (giãi thích ngữ cảnh và đặt câu hỏi, gợi ý lựa chọn kèm lợi hại, đưa ra khuyến nghị kèm lý do) với tôi rồi nên sau đó hoàn toàn có thể tự làm việc". Đây là hướng đi, chưa phải dòng cấp quyền: các bước của T-MERGE01-22 và dòng cấp quyền có mã god-grant làm trước; tới lúc đó không agent nào làm như người giữ GOD.
+- Rủi ro: khi được cấp, AI ghi được phán quyết và quyết định thay bạn; bạn đọc lại sau.
+- Nếu muốn đổi: Chỉ cấp để làm việc. Lợi: mọi quyết định vẫn là của bạn. Hại: nhiều việc chờ bạn hơn.
+- Nên xem lại: có
+
+### DEC-636 - Lựa chọn về ý nghĩa chưa qua bước BA thì hỏi bạn, việc khác vẫn chạy
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Bản đã duyệt cho người giữ GOD ghi quyết định thay bạn cả về điều chưa từng hỏi; bạn chọn cấp đủ vì AI đã qua bước BA với bạn.
+- Đã quyết: Ngày 27/12 lúc 00:07, bạn chọn "Hỏi, việc khác vẫn chạy" (phương án được đề xuất). Lựa chọn về ý nghĩa (đổi quy tắc, quyền của người dùng hay lời hứa với khách) mà bước BA chưa chốt thì người giữ GOD hỏi bạn; việc khác vẫn chạy. Điều bước BA đã chốt thì AI tự làm tới cùng. Văn bản GOD đã duyệt đổi trong một bản sửa đổi sau, có Gate 1.
+- Rủi ro: agent tự phân biệt việc nào là lựa chọn về ý nghĩa; khi phân vân thì hỏi.
+- Nếu muốn đổi: Tự quyết, báo lại. Lợi: không việc nào chờ. Hại: có lúc hệ thống chạy theo ý nghĩa bạn chưa duyệt.
+- Nên xem lại: không
+
+### DEC-637 - Buổi BA xong khi có bản ghi đủ câu
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Chưa văn bản nào nói một buổi BA xong lúc nào, để AI giữ GOD tự làm tiếp.
+- Đã quyết: Ngày 27/12 lúc 00:11, bạn chọn "Có bản ghi đủ câu" (phương án được đề xuất). BA của một việc xong khi hồ sơ có tệp ghi từng câu hỏi như bạn đã thấy, câu trả lời bằng lời bạn, và dòng "không còn câu mở". AI giữ GOD chỉ tự làm trong phần tệp đó nói tới. Điều này hẹp hơn "cấp đủ như đã duyệt" ở Câu 2; văn bản GOD đã duyệt đổi trong một bản sửa đổi sau, có Gate 1.
+- Rủi ro: thêm việc ghi; việc chưa có tệp thì chờ bạn.
+- Nếu muốn đổi: Bạn nói "đủ" là xong. Lợi: bạn tự đóng từng buổi. Hại: thêm một bước của bạn ở mỗi việc.
+- Nên xem lại: không
+
+### DEC-638 - Trước Gate 1 của AI giữ GOD, review so văn bản với từng câu trả lời BA
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: AI giữ GOD ra Gate 1 thay bạn khi review độc lập báo 0 lỗi; chưa quy tắc nào bắt review so văn bản với câu trả lời BA của bạn.
+- Đã quyết: Ngày 27/12 lúc 00:14, bạn chọn "Có, so từng điểm" (phương án được đề xuất). Bài review ghi mỗi điểm của văn bản đến từ câu trả lời nào của bạn; điểm không có câu trả lời, hoặc nói khác, được hỏi bạn trước Gate 1. Chỉ áp cho Gate 1. Văn bản đã duyệt đổi trong bản sửa đổi sau; chưa áp trước dòng cấp quyền.
+- Rủi ro: mỗi bài review dài và tốn hơn; cần bản ghi BA.
+- Nếu muốn đổi: Không, như đã duyệt. Lợi: nhanh. Hại: văn bản lệch ý bạn vẫn qua được với 0 lỗi.
+- Nên xem lại: không
+
+### DEC-639 - Với AI giữ GOD, bỏ hai điểm dừng mà bản ghi BA đã che
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Bảy điểm dừng bạn chọn ngày 28/11 vẫn áp cho AI giữ GOD; bản đã duyệt lại cho AI ra phán quyết.
+- Đã quyết: Ngày 27/12 lúc 00:32, bạn chọn "Bỏ hai điểm BA đã che" (phương án được đề xuất). Khi việc có bản ghi BA đủ câu: bỏ phán quyết Gate và đổi văn bản đã duyệt; chi tiền chỉ dừng khi vượt 200 USD một tháng. Bốn điểm kia giữ (đẩy cơ sở dữ liệu, phát hành, lựa chọn chưa định, việc đã bị từ chối); ban hành hiến chương vẫn là của bạn. Việc chưa có bản ghi vẫn dừng ở cả bảy. Văn bản đổi trong bản sửa đổi sau; chưa áp trước dòng cấp quyền.
+- Rủi ro: bạn đọc phán quyết sau khi AI đã ra.
+- Nếu muốn đổi: Giữ cả bảy. Lợi: mỗi phán quyết vẫn qua bạn. Hại: quyền bạn cho ở Câu 2 chỉ còn trên giấy.
+- Nên xem lại: không
+
+### DEC-640 - Trong ứng dụng, AI giữ GOD làm bốn bước ở mỗi Gate
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Ngày 26/12 lúc 02:06 bạn chọn tự làm cả bốn bước ở mỗi Gate trong ứng dụng (DEC-609); Câu 2 cho AI giữ GOD ra phán quyết thay bạn trong kho mã.
+- Đã quyết: Ngày 27/12 lúc 00:34, bạn chọn "AI giữ GOD làm" (phương án được đề xuất). Với việc có bản ghi BA đủ câu, AI giữ GOD làm cả bốn bước thay bạn (xuất gói review, tải báo cáo lên, ghi review, ra phán quyết) khi review độc lập báo 0 lỗi; mọi việc được ghi là làm thay bạn. Điều này đổi DEC-609 cho loại việc đó, từ dòng cấp quyền và sau bản sửa đổi sau; tới lúc đó DEC-609 vẫn giữ.
+- Rủi ro: các AI làm ra sản phẩm cũng nghiệm thu nó; bằng chứng yếu hơn của một người.
+- Nếu muốn đổi: Bạn làm cả bốn bước. Lợi: review và phán quyết do một người giữ. Hại: việc chờ khi bạn vắng.
+- Nên xem lại: không
+
+### DEC-641 - Tới dòng cấp quyền, agent theo danh sách như người giữ GOD
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Tới khi có dòng cấp GOD, bốn nguồn quy tắc khác nhau nói agent khi nào phải hỏi bạn.
+- Đã quyết: Ngày 27/12 lúc 00:36, bạn chọn "Danh sách như người giữ" (phương án được đề xuất). Agent tự làm, trừ các việc mà người giữ GOD cũng hỏi bạn trước và các điểm dừng còn lại sau Câu 6; không ghi phán quyết hay quyết định thay bạn; không gạt quy tắc. Danh sách ghi một lần trong AGENTS.md; muốn đổi phải có bạn duyệt. Câu hỏi về giới hạn của ủy quyền ngày 13/12 đã xong.
+- Rủi ro: triển khai, đổi hệ thống thật, tạo hạ tầng và đổi cài đặt từ xa không còn chờ bạn, trừ khi rơi vào một dòng.
+- Nếu muốn đổi: Theo quy tắc chung. Lợi: chặt nhất. Hại: nhiều câu hỏi nhất; trái lời bạn ngày 13/12.
+- Nên xem lại: không
+
+### DEC-642 - Agent phụ chỉ dùng GOD khi đề bài nêu tên
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Văn bản chỉ nói một agent phụ (phiên review) được dùng GOD; các agent phụ khác dùng chung tài khoản nhưng chưa có quy tắc.
+- Đã quyết: Ngày 27/12 lúc 00:43, bạn chọn "Agent phụ được nêu tên" (phương án được đề xuất). Agent phụ chỉ dùng quyền GOD khi đề bài của phiên chính nêu rõ việc đó; agent phụ khác chuẩn bị, tìm rồi trả kết quả. Văn bản đổi trong bản sửa đổi sau; chưa áp trước dòng cấp quyền.
+- Rủi ro: phiên chính tự xét agent nào được nêu; bạn không duyệt từng đề bài.
+- Nếu muốn đổi: Chỉ phiên chính và ghi hồ sơ. Lợi: một nơi chịu trách nhiệm. Hại: phiên chính thành chỗ nghẽn.
+- Nên xem lại: không
+
+### DEC-643 - Cấp GOD không hết hạn hằng tháng; thu quyền là ngưng ngay
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Bản đã duyệt cho lần cấp GOD hết ở buổi rà soát hằng tháng nếu bạn không gia hạn (đề xuất của agent ngày 12/12).
+- Đã quyết: Ngày 27/12 lúc 00:48, bạn viết ở ô "Other": "tôi đang thắc mắc vì sao GOD phải hết hạn và cấp lại hàng tháng? Tôi muốn cấp là cấp, còn tháo (revoke) là ngưng ngay (nhưng vẫn có cơ chế ngăn không cho xoá khi đang còn gì chạy dang dở sẽ bịảnh hướng)". Lần cấp giữ tới khi bạn thu; thu là ngưng ngay, có cơ chế giữ việc đang dở. Văn bản đã duyệt và hiến chương đổi trong bản sửa đổi sau; hiến chương cần bạn ban hành.
+- Rủi ro: quyền bị quên vẫn còn trong hồ sơ tới khi bạn thu.
+- Nếu muốn đổi: Ngày hết hạn do máy kiểm. Lợi: quyền tự tắt. Hại: việc của AI dừng giữa chừng khi bạn gia hạn trễ.
+- Nên xem lại: không
+
+### DEC-644 - Thu GOD khi AI đang làm dở: ngưng ngay, giữ việc dở
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Văn bản cho bạn thu quyền ngay, nhưng không nói gì về việc AI đang làm dở.
+- Đã quyết: Ngày 27/12 lúc 00:50, bạn chọn "Ngưng ngay, giữ việc dở" (phương án được đề xuất). AI mất quyền ngay, không làm thêm bước nào; việc dở được giữ và liệt kê; chưa xử lý hết danh sách thì chưa xoá được tài khoản AI; một bước đang ghi dữ liệu chạy xong hoặc hoàn lại rồi mới dừng. Văn bản đổi trong bản sửa đổi sau.
+- Rủi ro: việc dở nằm chờ tới khi bạn giao người khác hoặc huỷ; phải xây thêm.
+- Nếu muốn đổi: Bạn chọn mỗi lần thu. Lợi: linh hoạt. Hại: thêm một bước lúc gấp.
+- Nên xem lại: không
+
+### DEC-645 - Khi không liên lạc được với bạn, AI giữ GOD chỉ được khóa lại
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Chưa văn bản nào nói ai làm gì khi bạn vắng và có việc gấp; hướng dẫn cho khách hứa sửa lỗi bảo mật nghiêm trọng trong 7 ngày.
+- Đã quyết: Ngày 27/12 lúc 00:52, bạn chọn "AI chỉ được khóa lại" (phương án được đề xuất). AI giữ GOD chỉ làm việc thu hẹp quyền và lấy lại được (thu một khóa, tắt một việc tự động, khóa một nhánh), rồi báo bạn ngay. Phát hành và chi tiền vẫn chờ bạn. Văn bản đổi trong bản sửa đổi sau.
+- Rủi ro: AI tự xét thế nào là gấp; khóa nhầm thì việc dừng tới khi bạn về; bản sửa lỗi vẫn chờ.
+- Nếu muốn đổi: Một người thứ hai. Lợi: bản sửa tới được khách khi bạn vắng. Hại: thêm một người giữ quyền mạnh.
+- Nên xem lại: không
+
+### DEC-646 - Ở sản phẩm, AI giữ GOD giữ quyền như đã duyệt
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Ở sản phẩm, chủ tổ chức cấp được GOD cho AI; khi đó AI ra được phán quyết, nghiệm thu và duyệt yêu cầu thay chủ.
+- Đã quyết: Ngày 27/12 lúc 00:55, bạn chọn "Giữ như đã duyệt" (phương án được đề xuất). Chủ nào cấp GOD cho AI thì tự chịu trách nhiệm. Không sửa văn bản hay mã.
+- Rủi ro: sau một lần cấp, AI quyết thay chủ ở bản cài đó; lời hứa rằng hai Gate do người quyết không còn đúng theo mặc định.
+- Nếu muốn đổi: Mặc định tắt, chủ tự bật. Lợi: khách được bảo vệ sẵn. Hại: thêm một giới hạn bạn đã từ chối ngày 2/12.
+- Nên xem lại: không
+
+### DEC-647 - Ở sản phẩm, AI giữ GOD không cấp, không thu GOD và không đổi chủ
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Ở sản phẩm, mọi bên giữ GOD, người hay AI, cấp và thu được GOD và đổi được chủ, kể cả đưa một AI lên làm chủ.
+- Đã quyết: Ngày 27/12 lúc 00:58, bạn chọn "Người được, AI thì không" (phương án được đề xuất). Một AI hay việc tự động giữ GOD không cấp, không thu GOD, không đổi chủ, không thành chủ; ứng dụng từ chối ở mọi bản cài. Người giữ GOD vẫn làm được. Theo cách đọc của chúng tôi, điều này đổi một phần lời bạn ngày 2/12 và lựa chọn ngày 7/12 và 13/12. Cần một bản sửa đổi có Gate 1 và sửa mã.
+- Rủi ro: một người giữ GOD vẫn khóa được chủ.
+- Nếu muốn đổi: Giữ như hiện nay. Lợi: không sửa gì. Hại: một AI giữ GOD gỡ được chủ ở mọi khách.
+- Nên xem lại: không
+
+### DEC-648 - Ở sản phẩm, việc tự động giữ GOD không xóa hẳn và không đổi quyền truy cập khi chưa có người duyệt
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Ở sản phẩm, việc tự động giữ GOD (ví dụ việc chạy theo lịch) làm mọi việc GOD theo bản báo rủi ro đã duyệt lúc cấp, không chờ ai.
+- Đã quyết: Ngày 27/12 lúc 01:02, bạn chọn "Xóa hẳn thì chờ người" (phương án được đề xuất). Việc tự động giữ GOD không xóa vĩnh viễn và không đổi quyền truy cập của ai; các việc đó chờ một người duyệt. Việc khác vẫn chạy ngay. Theo cách đọc của chúng tôi, điều này đổi lời bạn ngày 2/12 và lựa chọn ngày 3/12. Cần một bản sửa đổi có Gate 1 và sửa mã.
+- Rủi ro: việc chạy đêm dừng ở các việc này tới khi có người duyệt.
+- Nếu muốn đổi: Giữ như hiện nay. Lợi: việc tự động không bao giờ dừng. Hại: một việc bị văn bản xấu dẫn dắt xóa vĩnh viễn hoặc khóa người dùng trước khi ai kịp thấy.
+- Nên xem lại: không
+
+### DEC-649 - Kiểm tra danh tính commit của tổ chức đọc tới 1.000 commit
+- Loại: Kỹ thuật nội bộ
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: PR 752 có 466 commit, mà kiểm tra danh tính commit của tổ chức chỉ đọc 250 commit nên từ chối PR này.
+- Đã quyết: Ngày 27/12 lúc 01:03, bạn chọn "Sửa kiểm tra" (phương án được đề xuất). Kiểm tra đọc đủ mọi commit, tối đa 1.000; quy tắc cho từng commit giữ nguyên. Bạn đã đẩy bản sửa; đó là PR 37 của kho .github, đã gộp lúc 02:46 ngày 27/12; sau đó PR 752 đã gộp.
+- Rủi ro: đây là kiểm tra bắt buộc ở mọi kho mã; sai thì chặn hoặc cho qua nhầm ở khắp nơi.
+- Nếu muốn đổi: Tách PR làm hai. Lợi: không đụng kiểm tra chung. Hại: phần đầu hỏng ít nhất 11 bài thử, phải sửa và soát lại; bạn duyệt hai lần.
+- Nên xem lại: không
+
+### DEC-650 - Sửa nghĩa và viết lại trong một gói cho mỗi nhóm; sau cùng chỉ giữ bản chuẩn hiện tại (phạm vi chưa định)
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Câu 18 hỏi nên viết lại văn bản theo ASD-STE100 trước hay sau khi bạn trả lời các câu hỏi về nghĩa.
+- Đã quyết: Ngày 27/12 lúc 01:09, bạn viết ở ô "Other": lựa chọn 4 ("Gộp vào một lần") phù hợp nhất. Vậy sửa nghĩa, gộp quy tắc và viết lại trong một gói cho mỗi nhóm; bỏ quy tắc "chỉ đổi chữ" và công cụ kiểm tra của nó, như lựa chọn đó nói. Ngoài ra, sau khi trả lời tất cả các câu hỏi, bạn muốn xóa toàn bộ lịch sử trước đây và chỉ giữ bản chuẩn duy nhất hiện tại, vì chưa phát hành phiên bản đầu tiên. Đây là hướng đi, phạm vi còn mở: Câu 18b hỏi "lịch sử" gồm những gì. Hiện chưa xóa gì; chỉ xóa khi mọi câu hỏi đã có câu trả lời (cách đọc của chúng tôi: và khi bản chuẩn đã được duyệt; theo DEC-651, trước khi xóa thật bạn nhận danh sách cụ thể và được hỏi lại).
+- Rủi ro: xóa lịch sử thì không còn dấu vết vì sao một quy tắc có mặt.
+- Nếu muốn đổi: Giữ lịch sử. Lợi: còn dấu vết mọi quyết định. Hại: sau này sửa lại phải quét mọi lần đổi ý.
+- Nên xem lại: không
+
+### DEC-651 - Xóa hồ sơ cũ khỏi kho mã, giữ git
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Câu 18b hỏi lịch sử cũ bị xóa tới mức nào: hồ sơ (647 quyết định, hơn 4.200 dòng tiến độ, gần 4.800 tệp) và git (hơn 7.000 commit).
+- Đã quyết: Ngày 27/12 lúc 01:15, bạn chọn "Xoá hồ sơ, giữ git" (phương án được đề xuất). Kho mã chỉ còn bản chuẩn; agent không đọc lịch sử git để tìm quy tắc. Trước khi xóa thật, bạn nhận danh sách cụ thể và được hỏi lại. Hiện chưa xóa gì. Phải đổi quy tắc giữ hồ sơ trong hiến chương và sửa công cụ đang đọc hồ sơ cũ.
+- Rủi ro: hồ sơ cũ vẫn nằm trong git, ai đọc được kho thì xem được.
+- Nếu muốn đổi: Kho mới, kho cũ khóa lại. Lợi: kho đang dùng sạch hoàn toàn. Hại: phải dựng lại cài đặt, khóa và kiểm tra GitHub.
+- Nên xem lại: không
+
+### DEC-652 - Khóa truy cập của AI sống tối đa 366 ngày, thu GOD thì thu khóa ngay
+- Loại: Bảo mật
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: AI vào GitHub bằng khóa truy cập do bạn tạo; văn bản cũ cho khóa hết ở buổi rà soát tháng.
+- Đã quyết: Ngày 27/12 lúc 01:21, bạn viết ở ô "Other": khóa tạo với thời hạn tối đa 366 ngày; nhắc trước khi hết 2 tuần, 1 tuần, 3 ngày, 1 ngày và khi đã hết; khi GOD bị thu thì khóa cũng bị thu ngay (tự động hoặc là bước bắt buộc trước khi thu). Theo cách đọc của chúng tôi: quyền ngưng ngay, còn việc thu chỉ xong khi mọi khóa đã bị thu.
+- Rủi ro: khóa bị lộ sống tới khi hết hạn hoặc bị thu.
+- Nếu muốn đổi: Hạn cố định 90 ngày. Lợi: khóa bị lộ tự chết sớm hơn. Hại: bạn tạo khóa mới khoảng bốn lần mỗi năm.
+- Nên xem lại: không
+
+### DEC-653 - Buổi rà soát tháng đọc lại các lần cấp GOD, không làm hết quyền
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Lần cấp GOD không còn hết hạn (DEC-643); câu hỏi là buổi rà soát tháng còn làm gì với nó.
+- Đã quyết: Ngày 27/12 lúc 01:24, bạn chọn "Đọc lại, không hết quyền" (phương án được đề xuất). Buổi rà soát liệt kê lần cấp và các dòng AI ghi thay bạn; bạn ghi một dòng "đã đọc". Quá một tháng chưa đọc thì công cụ cảnh báo ở mỗi phiên; không quyền nào dừng. Hiến chương và công cụ đổi trong bản sửa đổi sau.
+- Rủi ro: cảnh báo không dừng được gì; việc đọc là của bạn mỗi tháng.
+- Nếu muốn đổi: Chưa đọc thì AI tạm dừng. Lợi: việc đọc lại được máy giữ. Hại: gần với việc hết hạn mà bạn không muốn.
+- Nên xem lại: không
+
+### DEC-654 - Ở sản phẩm, AI giữ GOD không gạt được quy tắc "chỉ làm trong trình duyệt"
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Việc của chủ đổi quyền truy cập hoặc bí mật chỉ làm trong trình duyệt; theo văn bản, việc GOD gạt được quy tắc này.
+- Đã quyết: Ngày 27/12 lúc 01:27, bạn chọn "AI không gạt được" (phương án được đề xuất). AI hay việc tự động giữ GOD không gạt được quy tắc này; người giữ GOD vẫn gạt được, có lời báo rủi ro. Theo cách đọc của chúng tôi, điều này đổi một phần lời bạn ngày 2/12 và 7/12 và lựa chọn ngày 13/12 và 25/12. Cần sửa văn bản và mã.
+- Rủi ro: các việc này chờ một người.
+- Nếu muốn đổi: Đúng như văn bản. Lợi: không sửa gì. Hại: một lần duyệt nhầm đủ để AI khóa người hay thêm tài khoản.
+- Nên xem lại: không
+
+### DEC-655 - Ở sản phẩm, chủ mới xác nhận từng quyền GOD sau bàn giao
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Sau khi chủ bàn giao vai trò, mọi quyền GOD còn giữ tới khi chủ mới thu; hồ sơ vẫn ghi người duyệt cũ.
+- Đã quyết: Ngày 27/12 lúc 01:32, bạn chọn "Chủ mới xác nhận quyền" (phương án được đề xuất). Bàn giao giữ mọi quyền; ở lần đăng nhập đầu, chủ mới xác nhận hoặc thu từng quyền, và quyền được xác nhận ghi chủ mới là người duyệt. Cần xây thêm.
+- Rủi ro: trước khi chủ mới xác nhận, quyền cũ vẫn chạy với người duyệt cũ.
+- Nếu muốn đổi: Giữ như hiện nay. Lợi: không phải xây. Hại: chủ mới có thể không biết một AI đang giữ GOD.
+- Nên xem lại: không
+
+### DEC-656 - Giới hạn của GOD nằm trong một danh sách đóng
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Các giới hạn của GOD nằm rải ở nhiều văn bản; hiến chương đếm 7, cộng lại hơn 10.
+- Đã quyết: Ngày 27/12 lúc 01:33, bạn chọn "Một danh sách đóng" (phương án được đề xuất). GOD gạt được mọi quy tắc, trừ các dòng của một danh sách duy nhất. Agent gộp danh sách; dòng nào là lời bạn thì nêu như sự việc, các dòng khác hỏi bạn từng câu.
+- Rủi ro: bạn quyết lại các dòng không phải lời bạn.
+- Nếu muốn đổi: Bỏ giới hạn không bắt buộc. Lợi: quy tắc một câu. Hại: người giữ GOD, kể cả AI, sửa được hồ sơ GOD.
+- Nên xem lại: không
+
+### DEC-657 - Không nạp hồ sơ cũ của CyberOS vào ứng dụng
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Ngày 26/12 bạn chọn nạp toàn bộ hồ sơ cũ vào bản cài của CyberSkill (DEC-608); ở Câu 18 và 18b bạn chọn xóa hồ sơ cũ khỏi kho mã.
+- Đã quyết: Ngày 27/12 lúc 01:50, bạn chọn "Không nạp hồ sơ cũ" (phương án được đề xuất). Bản cài của CyberSkill bắt đầu từ bản chuẩn. Bản sửa đổi v0.50 được hủy, không hỏi Gate 1; việc T-V049-01 không gộp vào nhánh chính; các nhánh vẫn giữ, không xóa gì. Hiến chương (C-30, C-32) đổi sau và bạn ban hành lại.
+- Rủi ro: ứng dụng không trả lời được "ai đã duyệt gì, khi nào" trước lần cắt.
+- Nếu muốn đổi: Chỉ nạp lời nghiệm thu. Lợi: ứng dụng cho thấy việc nào đã được nghiệm thu thật. Hại: vẫn là lịch sử trong ứng dụng.
+- Nên xem lại: không
+
+### DEC-658 - Lần cắt diễn ra ngay khi bạn duyệt bản chuẩn
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: 15 gói việc của SDD đã duyệt và chưa nghiệm thu; chúng được xây theo văn bản hiện nay.
+- Đã quyết: Ngày 27/12 lúc 01:51, bạn chọn "Ngay khi duyệt bản chuẩn" (phương án được đề xuất). Tệp bằng chứng của các gói đang chờ ở lại tới Gate 2 của chúng; một review so mỗi gói với bản chuẩn. Việc đang làm dở gộp xong trước lần cắt.
+- Rủi ro: thêm một review cho mỗi gói đang chờ.
+- Nếu muốn đổi: Sau Gate 2 cuối của SDD. Lợi: không so lại gói nào. Hại: văn bản cũ và các mâu thuẫn của nó vẫn điều khiển việc xây lâu hơn.
+- Nên xem lại: không
+
+### DEC-659 - Sau lần cắt, văn bản chỉ nêu quy tắc hiện tại
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Sổ quyết định chỉ thêm dòng; văn bản thêm câu mới mà không bỏ câu cũ.
+- Đã quyết: Ngày 27/12 lúc 01:53, bạn chọn "Chỉ nêu quy tắc hiện tại" (phương án được đề xuất). Mỗi thay đổi sửa thẳng câu trong bản chuẩn và xóa câu cũ; một nhật ký ngắn ghi ai đổi gì, khi nào, theo câu trả lời nào; git giữ bản cũ. Phải sửa hiến chương và công cụ kiểm "chỉ thêm dòng".
+- Rủi ro: muốn biết vì sao một quy tắc từng khác thì phải xem nhật ký.
+- Nếu muốn đổi: Giữ sổ chỉ thêm dòng. Lợi: không sửa công cụ. Hại: vấn đề bạn nêu ở Câu 18 quay lại.
+- Nên xem lại: không
+
+### DEC-660 - Gộp 274 bước cấu trúc dữ liệu trước bản đầu
+- Loại: Kỹ thuật nội bộ
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Mỗi bản cài mới chạy 274 bước thay đổi cấu trúc dữ liệu; chưa khách nào có bản cài.
+- Đã quyết: Ngày 27/12 lúc 01:54, bạn chọn "Gộp trước bản đầu" (phương án được đề xuất). Một cấu trúc khởi đầu thay 274 bước; một phép so sánh chứng minh kết quả giống hệt. Hai cơ sở dữ liệu của CyberSkill dựng lại, và bạn tự đẩy cơ sở dữ liệu chính.
+- Rủi ro: nếu so sánh sót, một khác biệt nhỏ lọt vào bản đầu.
+- Nếu muốn đổi: Giữ 274 bước. Lợi: không rủi ro khác biệt. Hại: khách cài lâu hơn.
+- Nên xem lại: không
+
+### DEC-661 - So phần quyền và bảo mật với mã trước khi viết bản chuẩn
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Bản chuẩn sẽ viết từ văn bản và câu trả lời của bạn; lần rà soát này chưa đọc mã.
+- Đã quyết: Ngày 27/12 lúc 01:56, bạn chọn "So phần quyền và bảo mật" (phương án được đề xuất). Các quy tắc về ai được làm gì (quyền cao nhất, phán quyết, lời duyệt, truy cập dữ liệu, khóa) được so với mã; phần còn lại dựa vào các phép thử đã có.
+- Rủi ro: phần còn lại có thể còn chỗ văn bản khác mã.
+- Nếu muốn đổi: So toàn bộ. Lợi: tìm được mọi chỗ khác nhau. Hại: việc lớn nhất; bản chuẩn chờ lâu hơn.
+- Nên xem lại: không
+
+### DEC-662 - Ở kho .github, chỉ người có tên giữ đường tắt; AI thì không
+- Loại: Bảo mật
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Ở kho .github, bạn, mọi chủ tổ chức và mọi quản trị kho gộp hay đẩy thẳng được, không cần ai duyệt.
+- Đã quyết: Ngày 27/12 lúc 01:58, bạn chọn "Người giữ, AI thì không" (phương án được đề xuất). Đường tắt ghi theo tên: bạn và các chủ là người; bỏ hai vai trò, nên AI không có. Bạn đổi cài đặt sau dòng này. Như phương án nói, điều này đổi một phần lựa chọn 10/12.
+- Rủi ro: một chủ là người bị chiếm vẫn gỡ được bước kiểm tra; chủ nào cũng sửa lại được danh sách.
+- Nếu muốn đổi: Giữ như bạn đã chọn. Lợi: khi bạn vắng, một chủ khác sửa gấp được. Hại: tài khoản chủ bị chiếm hay AI bị dẫn sai gỡ được bước kiểm tra.
+- Nên xem lại: không
+
+### DEC-663 - Tắt quyền bỏ qua bước duyệt phát hành
+- Loại: Bảo mật
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Bước duyệt phát hành bật từ 23/12, nhưng cài đặt vẫn cho quản trị bỏ qua.
+- Đã quyết: Ngày 27/12 lúc 02:00, bạn chọn "Tắt quyền bỏ qua" (phương án được đề xuất). Bạn tắt cài đặt đó ở bản phát hành của sản phẩm và của bộ công cụ; mỗi bản phát hành chờ bạn duyệt. Bạn đổi cài đặt sau dòng này.
+- Rủi ro: khi bạn vắng, không ai phát hành được, kể cả bản vá bảo mật hứa trong 7 ngày.
+- Nếu muốn đổi: Giữ, ghi là rủi ro. Lợi: một chủ khác phát hành được bản vá gấp. Hại: tài khoản chủ bị chiếm hay AI bị dẫn sai phát hành được bản mà khách cài.
+- Nên xem lại: không
+
+### DEC-664 - Kho cyberos tạm thời vẫn công khai
+- Loại: Ghi nhận
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Kho cyberos công khai và không có giấy phép; bản đã duyệt đòi kho riêng tư trước lần cấp GOD cho AI.
+- Đã quyết: Ngày 27/12 lúc 02:03, bạn viết ở ô "Other": hiện bạn chưa muốn chuyển kho thành riêng tư vì sẽ tốn rất nhiều chi phí chạy CI/CD, và các tính năng dự định bán cũng chưa xây. Theo cách đọc của chúng tôi, điều kiện đã duyệt cho lần cấp GOD chưa đổi; Câu 22b và 22c hỏi tiếp.
+- Rủi ro: người ngoài vẫn đọc và chép được mã, sổ quyết định và các tệp có địa chỉ email.
+- Nếu muốn đổi: Chuyển ngay sau khi kiểm. Lợi: người ngoài thôi đọc được mã. Hại: có thể tốn phí.
+- Nên xem lại: không
+
+### DEC-665 - Khóa GitHub của bạn cần chạm vân tay mỗi lần dùng
+- Loại: Bảo mật
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Khóa và đăng nhập của tài khoản GitHub của bạn nằm sẵn trên máy, không mật khẩu; chỉ quy tắc agent tự giữ ngăn lại.
+- Đã quyết: Ngày 27/12 lúc 02:05, bạn chọn "Chạm tay mỗi lần dùng" (phương án được đề xuất). Khóa chuyển vào chip bảo mật của máy, mỗi lần dùng cần một chạm vân tay; đăng nhập sẵn ở dòng lệnh được gỡ, bạn duyệt trên trình duyệt. Bạn làm việc này; agent đưa một hướng dẫn ngắn.
+- Rủi ro: thêm một chạm ở mỗi lần đẩy, ở mọi dự án trên máy.
+- Nếu muốn đổi: Giữ như hiện nay. Lợi: không đổi gì. Hại: mọi lời duyệt mang tên bạn có thể do một phiên agent bị dẫn sai tạo ra.
+- Nên xem lại: không
+
+### DEC-666 - Bước kiểm tra chặn thay đổi mã của agent khi chưa có review độc lập
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Thay đổi thường của agent tự gộp khi kiểm tra tự động qua; không công cụ nào kiểm bài review có thật không.
+- Đã quyết: Ngày 27/12 lúc 02:07, bạn chọn "Có, máy kiểm" (phương án được đề xuất). Bước kiểm tra chặn thay đổi mã của agent khi chưa có bài review độc lập cho đúng bản cuối. Đây là thay đổi nguy hiểm, cần lời duyệt của bạn.
+- Rủi ro: chặn được sự quên, không chặn bài review giả cố ý.
+- Nếu muốn đổi: Không, giữ là lời hứa. Lợi: gộp nhanh nhất. Hại: một phiên agent vội gộp được mã chưa ai review.
+- Nên xem lại: không
+
+### DEC-667 - Đóng phần việc ai/, không chuyển, không review
+- Loại: Ghi nhận
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Phần việc ai/ chờ bạn review từ tháng 10; DEC-116 chuyển nó sang kho riêng, DEC-129 giữ nó chờ review.
+- Đã quyết: Ngày 27/12 lúc 02:10, bạn viết ở ô "Other": [one clause not published], và các phần việc đó cũng không dùng lại được (một ý không công bố, vì kho mã công khai). Theo cách đọc của chúng tôi: đóng, không chuyển, không review. Lần đọc lúc 02:12: các yêu cầu gộp của phần việc đó đã đóng từ tháng 10 và 11; việc đọc quyền truy cập của kho đã xong.
+- Rủi ro: không có.
+- Nếu muốn đổi: Chuyển ngay, review sau. Lợi: phần việc còn nguyên. Hại: bạn tạo một kho mới.
+- Nên xem lại: không
+
+### DEC-668 - Chỉ người bạn nêu tên giữ quyền ghi trên cyberos
+- Loại: Bảo mật
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Quy tắc cũ cấm tài khoản khác ghi "cho tới khi" một điều kiện đạt; điều kiện đạt ngày 16/10, chưa có quy tắc tiếp theo.
+- Đã quyết: Ngày 27/12 lúc 02:12, bạn chọn "Chỉ người bạn nêu tên" (phương án được đề xuất). Chỉ tài khoản agent và người bạn nêu tên trong một dòng quyết định được ghi; mỗi thay đổi vẫn cần người khác duyệt; thành viên khác chỉ đọc và phân loại. Theo cách đọc của chúng tôi, hai chủ tổ chức giữ quyền quản trị theo vai trò.
+- Rủi ro: chủ tổ chức chưa nêu tên vẫn có quyền quản trị theo vai trò.
+- Nếu muốn đổi: Mở cho kỹ sư, qua duyệt. Lợi: nhóm góp mã được ngay. Hại: nhiều tài khoản phải bảo vệ hơn.
+- Nên xem lại: không
+
+### DEC-669 - Các ứng dụng gắn vào tổ chức: ổn, và xem mục không tên
+- Loại: Bảo mật
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Sau lần dọn ngày 26/12 còn 7 mục; bốn ứng dụng vẫn vào được mọi kho; một mục không có tên.
+- Đã quyết: Ngày 27/12 lúc 02:13, bạn chọn "Ổn, và xem mục không tên" (phương án được đề xuất). Sáu ứng dụng có tên giữ như lần đọc 12:14. Bạn mở trang cài đặt một lần, xem mục không tên là gì; nếu không ai nhận thì gỡ.
+- Rủi ro: bốn ứng dụng vẫn vào được mọi kho, kể cả kho mới.
+- Nếu muốn đổi: Chưa xong, thu hẹp tiếp. Lợi: một khóa ứng dụng bị lộ chỉ chạm được vài kho. Hại: thêm thao tác cài đặt của bạn.
+- Nên xem lại: không
+
+### DEC-670 - Chỉ bốn loại cài đặt cần dòng ghi trước
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Quy tắc 12/10 (DEC-122) đòi một dòng trước và một dòng đọc lại sau cho mọi thay đổi cài đặt; quy tắc đã bị lỡ ít nhất bốn lần.
+- Đã quyết: Ngày 27/12 lúc 02:16, bạn chọn "Ghi trước cho bốn loại" (phương án được đề xuất). Dòng ghi trước chỉ bắt buộc cho: kho công khai hay riêng tư; ai có đường tắt; các kiểm tra bắt buộc; vai trò chủ hoặc quản trị. Cài đặt khác chỉ cần dòng đọc lại sau.
+- Rủi ro: duyệt phát hành, ứng dụng gắn vào tổ chức và quyền của token nằm ngoài bốn loại.
+- Nếu muốn đổi: Giữ quy tắc cũ. Lợi: quy tắc chặt nhất. Hại: quy tắc đã bị lỡ nhiều lần.
+- Nên xem lại: không
+
+### DEC-671 - Bản đầu (2026.12.1) là SDD hoàn thiện; CHAT và EVOLVE xây song song sau đó
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Ngày 29/11 bạn chọn bản phát hành đầu gồm hai module SDD và EVOLVE (DEC-329); EVOLVE chưa có mã nào.
+- Đã quyết: Ngày 27/12 lúc 02:24, bạn viết ở ô "Other": bạn đã đổi ý định; bản đầu (2026.12.1) là SDD hoàn thiện; bạn muốn gấp rút hoàn thiện trong vòng 1-2 ngày nữa; sau đó module CHAT và EVOLVE được xây song song tiếp. Thời gian là mong muốn của bạn, ghi bằng lời bạn. Điều này đổi phạm vi bản đầu của DEC-329; các phần khác của DEC-329 và thứ tự của DEC-359 giữ nguyên, CHAT và EVOLVE nay xây song song (theo cách đọc của chúng tôi).
+- Rủi ro: bản đầu không có EVOLVE; văn bản đã duyệt về phạm vi bản đầu phải sửa.
+- Nếu muốn đổi: Hai module, như đã chọn. Lợi: khách nhận sản phẩm trọn. Hại: khách đầu tiên đến muộn hơn.
+- Nên xem lại: không
+
+### DEC-672 - Kho cyberos chuyển riêng tư sau bản SDD; cảnh báo ở ngay trong cyberos
+- Loại: Bảo mật
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Kho cyberos còn công khai (DEC-664); bản đã duyệt đòi cảnh báo tự động trước lần cấp GOD, và cảnh báo chỉ chạy khi kho riêng tư.
+- Đã quyết: Ngày 27/12 lúc 02:33, bạn viết ở ô "Other": sau khi phát hành SDD bạn sẽ chuyển kho thành riêng tư, nên bạn vẫn muốn cảnh báo ngay trong cyberos. Cảnh báo giữ như đã xây (bạn xác nhận ở DEC-675), nên lần cấp GOD chờ tới khi kho riêng tư, sau bản SDD; câu này cũng trả lời Câu 22c. Việc kiểm 11 điểm và việc bạn chuyển kho còn mở.
+- Rủi ro: tới lúc đó lần cấp GOD cho AI chưa làm được, và người ngoài vẫn đọc được kho.
+- Nếu muốn đổi: Cảnh báo ở kho riêng nhỏ. Lợi: lần cấp không chờ. Hại: thêm một kho và một khóa đọc.
+- Nên xem lại: không
+
+### DEC-673 - Bản 2026.12.1 cho CyberSkill dùng trước
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Bản 2026.12.1 chưa có điều khoản bản quyền, nên chưa cho khách quyền sử dụng; luật sư phải viết.
+- Đã quyết: Ngày 27/12 lúc 02:37, bạn chọn "CyberSkill dùng trước" (phương án được đề xuất). Bản 2026.12.1 dành cho bản cài của CyberSkill và bản cài thử; khách đầu nhận một bản sau, có điều khoản. Theo cách đọc của chúng tôi, chỉ việc người ngoài cài thử (DEC-220) dời sang bản cho khách; các phần khác của DEC-220 không đổi.
+- Rủi ro: chưa khách nào dùng được bản 2026.12.1; người ngoài thử hướng dẫn cài muộn hơn.
+- Nếu muốn đổi: Cho khách đầu tiên. Lợi: một bản, một câu chuyện. Hại: chờ luật sư, một kênh giao riêng và một người ngoài cài thử.
+- Nên xem lại: không
+
+### DEC-674 - Bản thử 1 dựng trong tháng 12 trên mã hiện có; số văn bản đổi sau bản đầu
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Tên bản lấy tháng dựng bản thử đầu. Câu 30b hỏi hai lần: lần đầu (02:41, bạn chọn "Đổi số tài liệu trước") câu hỏi nói sai rằng bạn đã xếp việc đổi số trước bản thử đầu, và thiếu một lựa chọn; lần hai thay lần đầu.
+- Đã quyết: Ngày 27/12 lúc 02:44, bạn chọn "Có, dựng trong tháng 12" (phương án được đề xuất). Bạn tạo nhãn sdd-v2026.12.1-candidate.1 trên mã hiện có và duyệt bước ký trước 07:00 ngày 1/1 giờ Việt Nam. Đây là dòng quyết định trước khi tạo nhãn; bản thử không phải bản phát hành. Số văn bản đổi sau bản đầu; bản đầu giữ số cũ.
+- Rủi ro: lần chạy phải thành công, dựng lại sau 07:00 ngày 1/1 là mất tên 2026.12.1; bản thử 1 chưa bật được SDD; văn bản trong bản đầu giữ số cũ.
+- Nếu muốn đổi: Đổi số trước. Lợi: một dạng số ở mọi nơi ngay từ bản đầu. Hại: bản đầu nhiều khả năng tên 2027.1.1.
+- Nên xem lại: không
+
+### DEC-675 - Cảnh báo bắt đầu khi kho cyberos riêng tư
+- Loại: Bảo mật
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Câu 22b đọc được hai cách, nên Câu 22d hỏi lại.
+- Đã quyết: Ngày 27/12 lúc 02:45, bạn chọn "Từ khi kho riêng tư" (phương án được đề xuất). Cảnh báo ở lại cyberos như đã xây và bắt đầu khi kho riêng tư, sau bản đầu; AI nhận GOD sau đó. Tới lúc đó bạn tự duyệt và nghiệm thu mọi việc.
+- Rủi ro: tới lúc đó không gì báo bạn khi cài đặt bảo vệ hay danh sách chủ tổ chức đổi.
+- Nếu muốn đổi: Ngay bây giờ, bản rút gọn. Lợi: bạn được báo sớm; lần cấp GOD không chờ. Hại: người ngoài thấy là có thay đổi; phải sửa công cụ.
+- Nên xem lại: không
+
+### DEC-676 - Mỗi gói của bản đầu nhận một lời nghiệm thu riêng
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: 15 gói đã duyệt, chưa nghiệm thu (đếm 27/12). Ngày 9/12 bạn chọn: gói nào xong thì hỏi Gate 2 của nó ngay (DEC-466).
+- Đã quyết: Ngày 27/12 lúc 03:12, bạn chọn "Mỗi gói một lời" (phương án được đề xuất). Lựa chọn 9/12 giữ nguyên. Tới sau bản đầu, mỗi lời nghiệm thu là của bạn. Theo cách đọc của chúng tôi, như lựa chọn nói: mã gộp sau một lời làm bằng chứng của nó cũ đi, nên các phép thử chạy lại trên bản thử đã chốt.
+- Rủi ro: tới 15 lời nghiệm thu; các phép thử chạy lại trên bản thử đã chốt.
+- Nếu muốn đổi: Một lời cho mọi gói. Lợi: bằng chứng thu một lần, trên đúng mã sẽ phát hành. Hại: một gói yếu chặn tất cả; trái lựa chọn 9/12.
+- Nên xem lại: không
+
+### DEC-677 - Bốn thay đổi về GOD vào bản kế tiếp, không vào bản đầu
+- Loại: Bảo mật
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Ở Câu 14 tới 17 bạn chọn bốn thay đổi về GOD ở sản phẩm (DEC-648, DEC-654 tới DEC-656); chưa xây. Bản đầu chỉ tới bản cài của CyberSkill và bản cài thử (DEC-673).
+- Đã quyết: Ngày 27/12 lúc 03:15, bạn chọn "Cả bốn ở bản kế tiếp" (phương án được đề xuất). Bản đầu giữ quy tắc GOD hiện nay; cả bốn thay đổi xong trước bản cho khách đầu. Như lựa chọn nói, tới bản kế tiếp bạn không cấp GOD cho việc tự động hay AI ở các bản cài đó.
+- Rủi ro: nếu bạn vẫn cấp GOD cho việc tự động hay AI ở bản đầu, chúng xóa hẳn và đổi quyền truy cập được mà không ai duyệt.
+- Nếu muốn đổi: Hai điểm nguy hiểm trước. Lợi: phần nguy hiểm đóng trước bản cài đầu tiên. Hại: hai bản sửa đổi; bản đầu muộn hơn.
+- Nên xem lại: không
+
+### DEC-678 - Làm lại toàn bộ giao diện của nền tảng
+- Loại: Ghi nhận
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Câu 30e hỏi bao nhiêu phần của đợt sửa giao diện (DEC-347) vào bản đầu.
+- Đã quyết: Ngày 27/12 lúc 03:19, bạn viết ở ô "Other": bạn dự định làm lại toàn bộ UI/UX của nền tảng vì hiện tại vẫn rất khó sử dụng. Việc này mở rộng đợt sửa giao diện của DEC-281 và DEC-347 (cách đọc của chúng tôi). Lúc làm được hỏi ở Câu 30m (DEC-679).
+- Rủi ro: bản đầu chờ việc làm lại giao diện.
+- Nếu muốn đổi: Chỉ sửa điểm chặn việc chính. Lợi: bản đầu sớm hơn. Hại: bố cục rối và nhiều chữ giải thích vẫn còn.
+- Nên xem lại: không
+
+### DEC-679 - Làm lại giao diện trước bản đầu 2026.12.1
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Bạn muốn làm lại toàn bộ giao diện (DEC-678) nhưng chưa nói lúc nào.
+- Đã quyết: Ngày 27/12 lúc 03:23, bạn chọn "Trước bản đầu" (không phải phương án được đề xuất). Bản 2026.12.1 ra với giao diện mới, chỉ có SDD. Theo cách đọc của chúng tôi, lựa chọn này thay mong muốn 1-2 ngày ở Câu 29 (DEC-671); phạm vi của DEC-671 giữ nguyên. DEC-674 đặt hạn đổi số khi bản đầu còn dự kiến 1-2 ngày; lựa chọn đó chấp nhận văn bản trong bản đầu giữ số cũ. Bạn được hỏi lại ở Câu 30n. Một agent chuẩn bị các hướng thiết kế và bản mẫu để bạn chọn (đề xuất của chúng tôi).
+- Rủi ro: không kịp 1-2 ngày; bạn phải chọn hướng thiết kế trước, rồi mọi màn hình đổi; CHAT và EVOLVE bắt đầu muộn hơn.
+- Nếu muốn đổi: Ngay sau bản đầu. Lợi: bản đầu sớm; bạn góp ý từ việc dùng thật. Hại: đội CyberSkill dùng giao diện khó một thời gian.
+- Nên xem lại: có
