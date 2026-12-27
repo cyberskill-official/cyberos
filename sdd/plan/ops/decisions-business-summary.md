@@ -4,7 +4,7 @@ Tài liệu này viết lại các quyết định của dự án bằng ngôn n
 
 Cách đọc: "Quy tắc" thay đổi cách người, agent hoặc sản phẩm hoạt động. "Bảo mật" là một quy tắc thay đổi rủi ro về bí mật, quyền hoặc tài khoản. "Ghi nhận" là kết quả review, phán quyết hoặc sự kiện, không có quy tắc mới. "Kỹ thuật nội bộ" không có ảnh hưởng mà người dùng thấy được. Bạn có thể bỏ qua hai loại sau.
 
-Số lượng: 454 quy tắc, 20 bảo mật, 182 ghi nhận, 46 kỹ thuật nội bộ. 332 mục còn hiệu lực, 226 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
+Số lượng: 454 quy tắc, 20 bảo mật, 182 ghi nhận, 46 kỹ thuật nội bộ. 331 mục còn hiệu lực, 226 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
 
 ## Nên xem lại trước (102 mục)
 
@@ -2592,7 +2592,7 @@ Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, n
 
 ### DEC-407 - "Xong SDD" gồm cả bản v0.26 và v0.27
 - Loại: Quy tắc
-- Trạng thái: Còn hiệu lực
+- Trạng thái: Đã sửa bởi DEC-697 (phần CHAT sau SDD)
 - Chuyện gì: Cần rõ "làm xong SDD" (DEC-359) gồm những gì.
 - Đã quyết: Xong SDD nghĩa là các gói của v0.26 và sáu gói nền tảng của v0.27 đều được nghiệm thu, mỗi gói một lần. CHAT vẫn bắt đầu sau đó. Bản EVOLVE sau v0.27 không nằm trong phạm vi này. DEC-563 thêm vào phạm vi: bản sửa đổi chuyển hiến chương ra thư mục chung và việc xây của nó.
 - Nếu muốn đổi: Chỉ tính v0.26 là xong SDD. Lợi: bắt đầu CHAT sớm hơn. Hại: các phần nền tảng (agent, bản quyền module) chưa xong khi mở module mới.
