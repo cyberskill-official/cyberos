@@ -431,7 +431,7 @@ authorized-packages: SDD-STATE-02 (T-STATE02-01 to -07) — DEC-415
 - **Rule texts on the screen are one short line, a click shows the full text; for an action that cannot be undone the full text stays** (DEC-694; open: rule-text-one-line).
 - **The AI evaluation is accepted before release 2026.12.1, in parallel with the redesign** (DEC-695; open: ai-eval-before-release, ai-eval-budget-ask).
 - **CyberSkill's installation uses paid cloud AI, limit 200 USD a month apart from the 200 USD of new agent spending; reverses the 0 USD of DEC-021; nothing is spent before Stephen adopts the constitution revision** (DEC-696; open: cloud-ai-constitution, ai-eval-budget-ask).
-- **Release 2026.12.1 holds SDD and the whole simple CHAT; EVOLVE after it; changes DEC-671, DEC-359 and the scope said at Cau 30m, for CHAT only** (DEC-697; chat-mvp-timing done - PRG-5694; chat-module done - PRG-5694; open: first-release-sdd-scope, chat-spec, chat-lawyer-review).
+- **Release 2026.12.1 holds SDD and the whole simple CHAT; EVOLVE after it; changes DEC-671, DEC-359 and the scope said at Cau 30m, for CHAT only** (DEC-697; chat-mvp-timing done - PRG-5694; chat-module done - PRG-5697; open: first-release-sdd-scope, chat-spec, chat-lawyer-review).
 - **The approver writes the reason in their own words; the count of opened evidence is stored with the decision** (DEC-698; open: reason-own-words).
 - **Release 2026.12.1 also holds the project state, the morning brief and the overview, by rules, no AI text; the first part of the monitoring module of DEC-330** (DEC-699; open: state-overview-warnings).
 - **The assistant interrupts only for a red signal that the person can clear, in working hours, at most three a day; the rest goes into the briefs** (DEC-700; open: interrupt-rule).
