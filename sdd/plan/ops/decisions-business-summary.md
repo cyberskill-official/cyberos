@@ -1,10 +1,10 @@
-# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-679)
+# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-693)
 
 Tài liệu này viết lại các quyết định của dự án bằng ngôn ngữ kinh doanh, để bạn đọc và kiểm tra lại. Bản gốc có hiệu lực là sdd/records/decisions.md. Nếu hai bản khác nhau, bản gốc đúng. Bản này viết theo bản gốc ở commit ee23b8011, với DEC-512 đến DEC-525 thêm sau. Các DEC của các nhánh khác sẽ có số mới và có mục khi các nhánh đó được gộp. Mỗi DEC mới có một mục ở đây (DEC-515). Tài liệu này viết cho Stephen; "bạn" trong tài liệu là Stephen.
 
 Cách đọc: "Quy tắc" thay đổi cách người, agent hoặc sản phẩm hoạt động. "Bảo mật" là một quy tắc thay đổi rủi ro về bí mật, quyền hoặc tài khoản. "Ghi nhận" là kết quả review, phán quyết hoặc sự kiện, không có quy tắc mới. "Kỹ thuật nội bộ" không có ảnh hưởng mà người dùng thấy được. Bạn có thể bỏ qua hai loại sau.
 
-Số lượng: 435 quy tắc, 20 bảo mật, 178 ghi nhận, 46 kỹ thuật nội bộ. 315 mục còn hiệu lực, 226 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
+Số lượng: 445 quy tắc, 20 bảo mật, 182 ghi nhận, 46 kỹ thuật nội bộ. 326 mục còn hiệu lực, 226 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
 
 ## Nên xem lại trước (102 mục)
 
@@ -221,7 +221,7 @@ Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, n
 
 ### DEC-018 - Ai chịu trách nhiệm khôi phục dữ liệu
 - Loại: Quy tắc
-- Trạng thái: Còn hiệu lực
+- Trạng thái: Đã sửa bởi DEC-692 (phần diễn tập: trước mỗi bản của ứng dụng CyberOS, mỗi quý, sau khi đổi gói dịch vụ hoặc vùng)
 - Chuyện gì: Cần người phát hiện sự cố và chạy khôi phục khi mất dữ liệu.
 - Đã quyết: Bạn là người chính, Demo là người dự phòng, trực trong giờ hành chính Sài Gòn và cố gắng ngoài giờ. Diễn tập khôi phục trước khi dùng thật, sau đó mỗi quý và sau mỗi thay đổi lớn. Demo đã nghỉ việc (DEC-362), nên hiện chưa có người dự phòng.
 - Nếu muốn đổi: Chỉ định người dự phòng mới hoặc thuê ngoài. Lợi: không phụ thuộc một người. Hại: tốn tiền hoặc thời gian đào tạo.
@@ -3253,7 +3253,7 @@ Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, n
 
 ### DEC-512 - Câu trả lời cho 24 câu hỏi của bản sửa đổi v0.30
 - Loại: Quy tắc
-- Trạng thái: Còn hiệu lực
+- Trạng thái: Đã sửa bởi DEC-688 (phần kiểm tra lại sau)
 - Chuyện gì: Khi xây sản phẩm, các nhóm tìm ra 24 chỗ mà văn bản chưa rõ hoặc mâu thuẫn: chi tiêu AI của runner, quyền GOD và owner, thiết bị đã ghép, giấy phép module, review và GitHub.
 - Đã quyết: Bạn chọn phương án đề xuất cho mọi câu. Bạn nói một số câu quá kỹ thuật và bạn sẽ kiểm tra, chỉnh lại sau. Các câu trả lời vẫn có hiệu lực và việc xây tiếp tục. Phần "Bản sửa đổi v0.30 (Q1 đến Q24)" ở cuối tài liệu này giải thích từng câu.
 - Nếu muốn đổi: Chọn lại từng câu bằng một DEC mới. Lợi: sửa đúng chỗ bạn thấy chưa hợp. Hại: câu nào đã xây thì phải sửa code.
@@ -4966,7 +4966,7 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 
 ### DEC-674 - Bản thử 1 dựng trong tháng 12 trên mã hiện có; số văn bản đổi sau bản đầu
 - Loại: Quy tắc
-- Trạng thái: Còn hiệu lực
+- Trạng thái: Đã sửa bởi DEC-686 (phần số văn bản: số mới đến cùng bản chuẩn, trước bản đầu)
 - Chuyện gì: Tên bản lấy tháng dựng bản thử đầu. Câu 30b hỏi hai lần: lần đầu (02:41, bạn chọn "Đổi số tài liệu trước") câu hỏi nói sai rằng bạn đã xếp việc đổi số trước bản thử đầu, và thiếu một lựa chọn; lần hai thay lần đầu.
 - Đã quyết: Ngày 27/12 lúc 02:44, bạn chọn "Có, dựng trong tháng 12" (phương án được đề xuất). Bạn tạo nhãn sdd-v2026.12.1-candidate.1 trên mã hiện có và duyệt bước ký trước 07:00 ngày 1/1 giờ Việt Nam. Đây là dòng quyết định trước khi tạo nhãn; bản thử không phải bản phát hành. Số văn bản đổi sau bản đầu; bản đầu giữ số cũ.
 - Rủi ro: lần chạy phải thành công, dựng lại sau 07:00 ngày 1/1 là mất tên 2026.12.1; bản thử 1 chưa bật được SDD; văn bản trong bản đầu giữ số cũ.
@@ -5017,3 +5017,129 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 - Rủi ro: không kịp 1-2 ngày; bạn phải chọn hướng thiết kế trước, rồi mọi màn hình đổi; CHAT và EVOLVE bắt đầu muộn hơn.
 - Nếu muốn đổi: Ngay sau bản đầu. Lợi: bản đầu sớm; bạn góp ý từ việc dùng thật. Hại: đội CyberSkill dùng giao diện khó một thời gian.
 - Nên xem lại: có
+
+### DEC-680 - Chưa chọn hướng giao diện; nghiên cứu một hướng toàn diện; SDD cho mọi vai trò
+- Loại: Ghi nhận
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Câu 30p đưa ba bản mẫu giao diện để chọn.
+- Đã quyết: Ngày 27/12 lúc 11:05, bạn viết ở ô "Other": không chọn bản mẫu nào, bỏ qua lựa chọn 30/11; một agent nghiên cứu một hướng thiết kế toàn diện, không có hại hoặc khắc phục được về lâu dài, dùng kho design và DSAF để soát. Làm một phần CHAT đúng ý bạn; bạn còn muốn một CHAT MVP đơn giản cho nhóm nội bộ. Bạn không đồng ý rằng chỉ việc phần mềm mới liên kết sang SDD: SDD là khung chung cho mọi vai trò và mọi công ty. Điểm chưa giải quyết: DEC-671 xây CHAT sau bản đầu; sẽ hỏi bạn.
+- Rủi ro: việc chọn hướng giao diện chờ kết quả nghiên cứu; CHAT MVP trước hay sau bản đầu chưa rõ.
+- Nếu muốn đổi: Chọn một trong ba bản mẫu. Lợi: bắt đầu xây sớm hơn. Hại: mỗi bản mẫu có một điểm hại bạn đã thấy.
+- Nên xem lại: không
+
+### DEC-681 - Không sao lưu staging tới Gate 2 cuối của SDD
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Lần đưa các thay đổi cấu trúc mới lên staging cần quyết định có sao lưu không; lần 25/12 chỉ cho lần đó.
+- Đã quyết: Ngày 27/12 lúc 11:10, bạn chọn "Không, tới Gate 2 cuối" (phương án được đề xuất). Không sao lưu staging cho lần này và mọi lần sau, tới Gate 2 cuối của SDD.
+- Rủi ro: nếu staging hỏng không sửa được, bạn tạo một cơ sở dữ liệu thử mới và dữ liệu thử cũ mất; lỗi chỉ có trên staging vẫn có thể xảy ra.
+- Nếu muốn đổi: Sao lưu trước. Lợi: đọc lại được dữ liệu thử cũ. Hại: cần một công cụ mới và một lần review; việc đưa lên phải chờ.
+- Nên xem lại: không
+
+### DEC-682 - Chuyển trang làm việc nội bộ sang CyberOS sau bản đầu
+- Loại: Ghi nhận
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Bạn hỏi có nên đưa trang làm việc nội bộ sang CyberOS không.
+- Đã quyết: Ngày 27/12 lúc 11:19, bạn viết: việc chuyển toàn bộ làm sau bản đầu, khi mọi thứ đã hoàn chỉnh và sẵn sàng. Một phần lời bạn không công bố.
+- Rủi ro: không có rủi ro mới.
+- Nếu muốn đổi: Chuyển trước bản đầu. Lợi: dùng CyberOS cho việc nội bộ sớm hơn. Hại: bản đầu muộn hơn.
+- Nên xem lại: không
+
+### DEC-683 - Bản chuẩn và lần cắt hồ sơ cũ trước bản đầu
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Câu 18 và 18d chọn một bản chuẩn duy nhất và cắt hồ sơ cũ khi duyệt bản chuẩn; chưa rõ trước hay sau bản đầu.
+- Đã quyết: Ngày 27/12 lúc 13:07, bạn chọn "Trước bản đầu" (phương án được đề xuất). Bạn trả lời hết câu hỏi, duyệt bản chuẩn, lần cắt diễn ra, rồi mới chốt bản đầu, song song với lần làm lại giao diện. Công cụ viết ghi chú phát hành phải sửa trước lần cắt.
+- Rủi ro: bản đầu chờ việc nào xong sau, giao diện mới hay bản chuẩn; mỗi gói chưa nghiệm thu so lại với bản chuẩn.
+- Nếu muốn đổi: Sau bản đầu. Lợi: bản đầu không chờ các câu hỏi còn lại. Hại: bản đầu mang văn bản còn những câu đã bị thay.
+- Nên xem lại: không
+
+### DEC-684 - Một quy trình, ba độ sâu cho mọi loại việc
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Mọi việc đi một đường, hai lời duyệt cho từng gói; việc nhỏ và lớn tốn công như nhau.
+- Đã quyết: Ngày 27/12 lúc 13:11, bạn chọn "Ba độ sâu" (phương án được đề xuất): nhẹ cho việc nhỏ, định kỳ cho việc lặp lại, đầy đủ cho việc rủi ro; người duyệt chọn độ sâu ở Gate 1; luật, lương, hợp đồng, dữ liệu riêng luôn đầy đủ. Cần thêm một câu vào hiến chương, bạn thông qua.
+- Rủi ro: giới hạn của mỗi nhóm phải rõ, nếu không việc rủi ro đi đường nhẹ.
+- Nếu muốn đổi: Chỉ định kỳ và đầy đủ. Lợi: không đổi hiến chương. Hại: việc nhỏ một lần vẫn nặng.
+- Nên xem lại: không
+
+### DEC-685 - Bản đầu có tất cả cho việc không phải phần mềm; giao diện theo vai trò và trợ lý tự cảnh báo
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Câu 73 hỏi bản đầu phải làm được bao nhiêu cho việc không phải phần mềm.
+- Đã quyết: Ngày 27/12 lúc 13:19, bạn chọn "Tất cả" (không phải phương án được đề xuất) và viết thêm: giao diện phải cho mỗi người thấy đúng việc theo vai trò; quản lý dự án nắm tình hình tổng thể; cấp C nắm toàn tổ chức mà không phải hỏi từng người (chỗ nghẽn, chỗ có nguy cơ, chỗ tối ưu được, chỗ dư nguồn lực); CyberOS là trợ lý cá nhân cho từng người, tự thông báo và cảnh báo, không chỉ chờ câu hỏi. So với DEC-671 và DEC-679, bản đầu thêm độ sâu nhẹ (cần câu hiến chương của DEC-684), loại việc quyết định và các yêu cầu trên. Phần trợ lý nằm trong bản đầu hay ở module sau chưa rõ (cách đọc của chúng tôi); hướng thiết kế mở rộng sẽ trả lời.
+- Rủi ro: bản đầu chờ lâu nhất; không ai dùng thật trước khi xây xong.
+- Nếu muốn đổi: Chữ, mẫu, hạn, lặp lại. Lợi: bản đầu sớm hơn. Hại: độ sâu nhẹ và loại việc quyết định vào bản sau.
+- Nên xem lại: không
+
+### DEC-686 - Văn bản nhận số mới cùng bản chuẩn, trước bản đầu
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Ngày 4/12 bạn chọn số dạng năm.tháng.số cho cả văn bản; lựa chọn ở Câu 30b nêu văn bản trong bản đầu giữ số cũ.
+- Đã quyết: Ngày 27/12 lúc 13:32, bạn chọn "Cùng bản chuẩn" (phương án được đề xuất). Văn bản nhận số mới khi bạn duyệt bản chuẩn; cùng DEC-683, việc này diễn ra trước bản đầu. Phần của DEC-674 giữ số cũ trong bản đầu được thay; phần còn lại của DEC-674 giữ nguyên.
+- Rủi ro: tới khi có bản chuẩn, văn bản giữ số cũ; khác lựa chọn ở Câu 30b.
+- Nếu muốn đổi: Đổi riêng, ngay bây giờ. Lợi: mọi nơi một dạng số sớm nhất. Hại: mỗi tệp sửa hai lần; bạn duyệt thêm một bản sửa đổi.
+- Nên xem lại: không
+
+### DEC-687 - CyberOS là sản phẩm; SDD là module
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: "SDD" đang là tên của ứng dụng, một module, bộ công cụ cho kho mã và phương pháp; tệp phát hành và bản nháp hợp đồng gọi cả ứng dụng là "SDD".
+- Đã quyết: Ngày 27/12 lúc 14:44, bạn chọn "CyberOS là sản phẩm" (phương án được đề xuất). Sản phẩm và ứng dụng tên CyberOS; SDD, EVOLVE và CHAT là module; bộ công cụ là "SDD kit"; phương pháp là "Spec-Driven Delivery". Tệp phát hành và bản nháp hợp đồng đổi theo. Theo cách đọc của chúng tôi, bản thử 1 và tiền tố nhãn sdd-v giữ tên.
+- Rủi ro: phải đổi tên tệp phát hành và bản nháp hợp đồng; mã và hồ sơ cũ còn tên cũ.
+- Nếu muốn đổi: SDD là sản phẩm. Lợi: không đổi tệp phát hành và hợp đồng. Hại: module SDD trùng tên sản phẩm; tên sai khi bán module khác.
+- Nên xem lại: không
+
+### DEC-688 - Loạt câu hỏi thay việc bạn đọc lại mọi quyết định cũ
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Hồ sơ có một việc của bạn: đọc lại mọi quyết định cũ, xếp trước một lời nghiệm thu của bản đầu.
+- Đã quyết: Ngày 27/12 lúc 14:49, bạn chọn "Loạt câu hỏi này thay thế" (phương án được đề xuất). Việc đọc từng dòng thôi; loạt câu hỏi này và lần bạn duyệt bản chuẩn là lần kiểm lại; không lời nghiệm thu nào chờ.
+- Rủi ro: một quyết định mà không câu hỏi nào chạm tới thì bạn chỉ gặp lại khi đọc bản chuẩn.
+- Nếu muốn đổi: Vẫn đọc, trước lần cắt. Lợi: giữ đúng lời 14/12. Hại: bạn đọc hơn 670 dòng sắp rời kho mã.
+- Nên xem lại: không
+
+### DEC-689 - Ý định về quyền truy cập theo vai trò và cấp bậc
+- Loại: Ghi nhận
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Một câu trả lời trước nói hiến chương chỉ cho thành viên của dự án xem nội dung dự án (C-07, D-013).
+- Đã quyết: Ngày 27/12 lúc 14:47, bạn viết: người được gán vai trò thì theo quyền của vai trò đó; cấp cao hơn luôn thấy việc của cấp thấp hơn (ví dụ C level trên PM và team lead, trên engineer, QA, designer, BA); bạn nhờ kiểm lập luận này và hỏi có cơ chế phân quyền dễ tùy biến không. Đây là ý định, chưa phải quy tắc mới: C-07 và D-013 giữ hiệu lực tới khi bạn thông qua một bản sửa đổi.
+- Rủi ro: tới khi có bản sửa đổi, quy tắc cũ vẫn áp dụng; cấp cao thấy mọi việc cấp thấp có thể gồm dữ liệu riêng của một người.
+- Nếu muốn đổi: Giữ quy tắc hiện nay. Lợi: mỗi dự án chỉ người được gán thấy. Hại: quản lý cấp cao không thấy toàn tổ chức.
+- Nên xem lại: không
+
+### DEC-690 - Đồng ý cơ chế phân quyền được đề xuất, với điều kiện soi logic kỹ
+- Loại: Ghi nhận
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Sau DEC-689, agent điều phối đề xuất một cơ chế phân quyền.
+- Đã quyết: Ngày 27/12 lúc 15:02, bạn viết: đồng ý với cơ chế phân quyền được khuyến nghị, nhưng phải soi logic thật kỹ để không bỏ sót rủi ro và trường hợp bất ngờ. Cơ chế: vai trò là một tập quyền tại một nơi (cả công ty, một mảng hoặc một dự án) và thấy mọi thứ bên dưới; thấy không có nghĩa là quyết, và không ai tự nghiệm thu việc mình làm; có không gian riêng (ví dụ bảng lương, dữ liệu cá nhân, hồ sơ pháp lý, khiếu nại về một lãnh đạo): lãnh đạo biết không gian đó tồn tại, chỉ người có tên trong danh sách đọc được nội dung; AI thấy tối đa những gì người giao việc thấy, khách chỉ thấy đúng dự án được mời; có vai trò dựng sẵn mà chủ sở hữu sao chép và tùy chỉnh được. Bảng rủi ro của agent điều phối thấy rằng chỉ việc cho biết một không gian riêng tồn tại cũng có thể làm lộ một người, nên điểm đó sẽ được hỏi lại bạn. Theo cách đọc của agent điều phối, sự đồng ý gồm bốn điều chỉnh của đề xuất đó, và chi tiết các ngoại lệ sẽ được hỏi lại. Chưa phải quy tắc: C-07 và D-013 giữ hiệu lực tới khi bạn thông qua bản sửa đổi.
+- Rủi ro: một lỗ hổng trong logic phân quyền làm lộ dữ liệu; vì thế cần soi kỹ trước khi viết thành quy tắc.
+- Nếu muốn đổi: Giữ quy tắc hiện nay. Lợi: không có rủi ro mới. Hại: quản lý cấp cao không thấy toàn tổ chức.
+- Nên xem lại: không
+
+### DEC-691 - GOD xóa một bản ghi: một việc, báo rõ trước thứ sẽ mất
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Theo văn bản đã duyệt, GOD xóa một bản ghi thì xóa cả các bản ghi trỏ tới nó; lời báo kê từng dòng, không nói trong một câu thứ gì sẽ mất.
+- Đã quyết: Ngày 27/12 lúc 15:19, bạn chọn "Một việc, báo rõ trước" (phương án được đề xuất). Ở sản phẩm, việc xóa vẫn là một việc GOD, nhưng lời báo rủi ro nói trong một câu thứ gì sẽ mất, bao nhiêu, và người duyệt gõ một từ xác nhận. Văn bản và mã đổi ở bản kế tiếp (Câu 30d); bản đầu như hiện nay.
+- Rủi ro: việc tự động không đọc lời báo; ở bản đầu, bỏ một bản ghi sai vẫn có thể mất cả thứ dựa vào nó.
+- Nếu muốn đổi: Từ chối, gỡ ra trước. Lợi: không mất gì ngoài ý muốn. Hại: hai việc thay vì một, và là một giới hạn mới của GOD.
+- Nên xem lại: không
+
+### DEC-692 - Diễn tập khôi phục trước mỗi bản và mỗi quý
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Ngày 1/10 bạn chọn diễn tập khôi phục trước khi dùng thật, mỗi quý, và sau mỗi thay đổi cấu trúc dữ liệu, gói dịch vụ hoặc vùng (DEC-018).
+- Đã quyết: Ngày 27/12 lúc 15:25, bạn chọn "Trước mỗi bản, và mỗi quý" (phương án được đề xuất). Diễn tập trước mỗi bản phát hành của ứng dụng CyberOS (không phải SDD kit hay ứng dụng Apple), mỗi quý, và sau khi đổi gói dịch vụ hoặc vùng. Người thứ hai lúc bấm giờ là một agent, có báo cáo lưu lại. Một lần diễn tập trước bản 2026.12.1; văn bản kế hoạch sẽ theo.
+- Rủi ro: một thay đổi cấu trúc làm hỏng khôi phục có thể lộ muộn tới một quý.
+- Nếu muốn đổi: Diễn tập sau mỗi đợt thay đổi cấu trúc. Lợi: lỗi lộ sớm. Hại: rất nhiều lần diễn tập; công việc chậm.
+- Nên xem lại: không
+
+### DEC-693 - Giao diện mới có tiếng Việt và tiếng Anh, mỗi người tự chọn
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Văn bản đã duyệt ghi màn hình giữ tiếng Anh; lần làm lại giao diện viết lại mọi câu chữ trên màn hình.
+- Đã quyết: Ngày 27/12 lúc 15:37, bạn chọn "Cả hai, mỗi người tự chọn" (phương án được đề xuất). Giao diện mới có tiếng Việt và tiếng Anh, mỗi người tự chọn; tiếng Việt đủ ở bản đầu, tiếng Anh đủ trước bản cho khách đầu. Câu "màn hình giữ tiếng Anh" trong văn bản đã duyệt sẽ sửa.
+- Rủi ro: mỗi câu chữ viết và soát hai lần, cả về sau; lần làm lại dài hơn.
+- Nếu muốn đổi: Chỉ tiếng Việt. Lợi: dễ nhất cho nhóm hiện nay. Hại: khách và người đọc tiếng Anh chờ một lần sửa sau, khi đó mọi màn hình mở ra lần nữa.
+- Nên xem lại: không
