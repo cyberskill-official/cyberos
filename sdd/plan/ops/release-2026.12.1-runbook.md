@@ -3,7 +3,7 @@ id: OPS-RELEASE-2026.12.1
 kind: operational-plan
 status: draft; part A is done (PRG-5677, PRG-5678, PRG-5689); parts B and C have not run
 date: 2026-12-27
-authority: DEC-671, DEC-673, DEC-674, DEC-676, DEC-677, DEC-679, DEC-680, DEC-685, DEC-683, DEC-686, DEC-687, DEC-692, DEC-660, DEC-663, DEC-641, DEC-305, DEC-242, C-15
+authority: DEC-671, DEC-673, DEC-674, DEC-676, DEC-677, DEC-679, DEC-680, DEC-685, DEC-683, DEC-686, DEC-687, DEC-692, DEC-695, DEC-696, DEC-697, DEC-699, DEC-702, DEC-660, DEC-663, DEC-641, DEC-305, DEC-242, C-15
 ---
 
 # Runbook for release 2026.12.1: candidate 1, the proof run and the release tag
@@ -20,7 +20,7 @@ The plan of the release has the choices K1 to K13. This is their state on 2026-1
 |---|---|---|
 | K1: for whom is 2026.12.1 | DEC-673: CyberSkill's own and test installations. The first customer gets a later build with licence terms | No customer step is here. The archive keeps the placeholder notice |
 | K2: candidate 1 or the change of all document numbers first | DEC-674: candidate 1 in December, on the code as it is. DEC-686 replaces its second part: the document numbers change with the canonical text, before the first release (DEC-683) | The change of numbers is part of the canonical text in step 6 of part C |
-| K3: does SDD need a signed entitlement file | No change of the approved text: each module needs one (D-070). The real key exists before the first release | A step of part C, and steps 6 to 8 of part B |
+| K3: do SDD and CHAT need a signed entitlement file | No change of the approved text: each module needs one (D-070). The real key exists before the first release | A step of part C, and steps 6 to 8 of part B |
 | K4: one Gate 2 verdict or one for each package | DEC-676: each package gets its own verdict when its evidence is ready | Step 14 of part C |
 | K5: which GOD changes are in the release | DEC-677: the four changes of questions 14 to 17 come in the next build. DEC-647 (question 13) keeps its own due point, before the grant row of DEC-635 | A rule for the installations in part B |
 | K7: the form for a draft | DEC-679: Stephen redoes the whole interface before the first release. Our reading: this includes the form | Steps 5 and 7 of part C |
@@ -178,7 +178,7 @@ Push one tag at a time. The workflow runs one tag, holds one more, and cancels t
 
 ## Part B. The proof run on new real accounts
 
-Waits for K10 (one run). The run uses the frozen candidate, not candidate 1. It can start only when the frozen candidate holds the new interface and the public entitlement key, and when the signing tool exists. None of these exists at `74e891fe3`. The operator guide in the archive is the instruction. The table below adds the order, the evidence and the points that the guide does not cover. Names of screens can change with the new interface (DEC-679), so compare this part with the guide of the frozen candidate first.
+Waits for K10 (one run). The run uses the frozen candidate, not candidate 1. It also covers the simple CHAT: one conversation of a task, one room, one direct message between two persons, and a restore that keeps the messages (DEC-697, DEC-702). It can start only when the frozen candidate holds the new interface and the public entitlement key, and when the signing tool exists. None of these exists at `74e891fe3`. The operator guide in the archive is the instruction. The table below adds the order, the evidence and the points that the guide does not cover. Names of screens can change with the new interface (DEC-679), so compare this part with the guide of the frozen candidate first.
 
 On the installations of the first release, Stephen grants no GOD to an automatic job or an AI (DEC-677).
 
@@ -227,9 +227,9 @@ In the commands, `R` is the name with its candidate number, for example `R=2026.
 | 3 | Check the archive before anything runs from it. The installer gets the fingerprint by voice | "Check the archive" below | SHA-256 of the archive, the fingerprint, the line `Good "sdd-release" signature` |
 | 4 | Install | "Install" below | `install-report.json` and its SHA-256, the last line of the output, the exit code |
 | 5 | The first owner signs in. The second member signs in and is admitted | Guide section 5 | A picture of the People tab with names and addresses covered |
-| 6 | Read the installation id | "Entitlement" below | The output. SDD must read `off` before the file |
-| 7 | Stephen signs one file for this id that names `sdd` | The signing tool (it does not exist yet) | The serial, the end and the SHA-256 of the file. Not the file |
-| 8 | Install the file | "Entitlement" below | The output, with the line for SDD on |
+| 6 | Read the installation id | "Entitlement" below | The output. SDD and CHAT must read `off` before the file |
+| 7 | Stephen signs one file for this id that names `sdd` and the module id of CHAT (`chat-spec` sets the id) | The signing tool (it does not exist yet) | The serial, the end and the SHA-256 of the file. Not the file |
+| 8 | Install the file | "Entitlement" below | The output, with the lines for SDD and CHAT on |
 | 9 | Diagnostics | "Diagnostics" below | The JSON output and exit code 0 |
 | 10 | First project through both gates, with test text only | "The first project" below | The complete project archive, its SHA-256, and a picture of each verdict |
 | 11 | Backup: wait for one automatic export that started after step 10 | Vercel, Storage, Blob, `exports/` | The name of the export and the SHA-256 of its `manifest.json` |
@@ -296,7 +296,7 @@ Waits for K10. The drill follows plan section 3.5, `sdd/plan/ops/runbook.md` and
 
 1. **Canaries.** A person creates a project with the time in its name every 5 minutes, across at least one export. One attached file is stored before the last export and one after it.
 2. **Class (a), a bad release.** The incident is an Instant Rollback in Vercel to an earlier deployment. A new installation has only one deployment, so make a second production deployment first. After the rollback, promote the correct deployment again.
-3. **Class (b), damaged data.** An agent writes the statement that damages the test data, for the tables of the frozen candidate. Stephen runs it. Then start recovery mode, restore the newest export from before the incident, install an entitlement file for the new id, and switch SDD on. The time for that file is part of the recovery time. The drill of 2026-11-13 did not have this step.
+3. **Class (b), damaged data.** An agent writes the statement that damages the test data, for the tables of the frozen candidate. Stephen runs it. Then start recovery mode, restore the newest export from before the incident, install an entitlement file for the new id, and switch SDD and CHAT on. The time for that file is part of the recovery time. The drill of 2026-11-13 did not have this step.
 4. **Class (c), a lost file.** Delete one stored file. Upload the copy from `objects/` again, and check its SHA-256.
 5. **The timing sheet**, for each class: the incident, the detection, the decision, the export used, the end of the restore and the end of the last check. Also name the canaries that are present and the ones that are lost.
 
@@ -311,12 +311,12 @@ Put the files in a new folder under `sdd/records/evidence/dist/`, with a `SHA256
 3. Answers to the open choices K6, K8 and K10 to K13.
 4. The entitlement key, made on an offline machine, with one safe copy. Only the public line and its fingerprint go to the agent. Also the private repository of the signing tool (DEC-572).
 5. The design direction of the new interface: an agent researches one complete direction (DEC-680) and shows how it meets the criteria of DEC-685; Stephen chooses (DEC-679). Then Gate 1 of the revision for it.
-6. Answers to all open questions, then Stephen's approval of the canonical text, then the cut of the old records (DEC-650, DEC-658, DEC-683). Before the cut, an implementer changes the release-notes tool, because it reads today's records between two commits (`release-notes-after-cut`); each package without its Gate 2 is compared with the canonical text. Gate 1 of the revision that states SDD alone as the scope (DEC-671) and carries the answers that change approved text.
+6. Answers to all open questions, then Stephen's approval of the canonical text, then the cut of the old records (DEC-650, DEC-658, DEC-683). Before the cut, an implementer changes the release-notes tool, because it reads today's records between two commits (`release-notes-after-cut`); each package without its Gate 2 is compared with the canonical text. Gate 1 of the revision that states SDD, a simple CHAT, and the project state, brief and overview by rule as the scope (DEC-671, DEC-697, DEC-699), with the CHAT text (`chat-spec`), and carries the answers that change approved text.
 7. Approval of each dangerous pull request that must be in the frozen candidate: the repairs, the entitlement key with its migration, the parts of the new interface that are dangerous, and what the open choices bring in.
 8. The two old standing GOD statements on staging: revoke and grant again (PRG-5232). Step 10 builds the staging database again, so a GOD grant on staging must be made again after it, if it is still necessary. Also the query on the main database that is due before the next verdict question (`s1-main-alias-query`, PRG-4205).
 9. The word that no more dependency or product update goes in before the freeze (`pre-1-0-updates`, PRG-2239).
 10. Approval of the start schema that replaces the migrations (DEC-660). It comes after candidate 1 and before the frozen candidate, and it is the last change of the database. The installer refuses an upgrade of a database whose migrations are not the first part of the list in the release. So an installation of candidate 1 cannot be upgraded past this step. The restore also refuses a backup from before the start schema, because the backup was made at another migration than the last one of the release. So the commands `upgrade` and `restore` move no records to the new databases. This is true for an installation of candidate 1 and for the two CyberSkill databases. The two CyberSkill databases are built again, and Stephen pushes the main one. Before this step, Stephen decides if old records must be kept (`start-schema-old-records`). If they must, an agent first tests if `installer/restore-export.mjs` can load an export of the last old migration into the start schema. An installation of candidate 1 needs its own work.
-11. Before it, the archive, the signature and the installer texts take the name CyberOS (`release-file-rename`, DEC-687). The tag and the approval of the frozen candidate N. The month is not a limit any more, if candidate 1 was published.
+11. Before it, the archive, the signature and the installer texts take the name CyberOS (`release-file-rename`, DEC-687). Also before it: a lawyer reads the rules for messages between people (`chat-lawyer-review`, DEC-697, DEC-702), and the AI evaluation has its Gate 2 (DEC-695) after the constitution revision for cloud AI (DEC-696). The tag and the approval of the frozen candidate N. The month is not a limit any more, if candidate 1 was published.
 12. Accounts, secrets, the names of the persons and the signed entitlement files for the proof run (part B).
 13. The reading of the evidence of the proof run.
 14. The Gate 2 verdict of each package, one by one (DEC-676). A verdict can come as soon as the evidence of that package is ready, also before step 11. Code that merges after a verdict makes its evidence old. So the tests of all packages run again on the frozen candidate before step 15. If a fault needs a change of the code, go back to step 7 and make a new candidate.

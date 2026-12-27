@@ -1,10 +1,10 @@
-# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-693)
+# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-702)
 
 Tài liệu này viết lại các quyết định của dự án bằng ngôn ngữ kinh doanh, để bạn đọc và kiểm tra lại. Bản gốc có hiệu lực là sdd/records/decisions.md. Nếu hai bản khác nhau, bản gốc đúng. Bản này viết theo bản gốc ở commit ee23b8011, với DEC-512 đến DEC-525 thêm sau. Các DEC của các nhánh khác sẽ có số mới và có mục khi các nhánh đó được gộp. Mỗi DEC mới có một mục ở đây (DEC-515). Tài liệu này viết cho Stephen; "bạn" trong tài liệu là Stephen.
 
 Cách đọc: "Quy tắc" thay đổi cách người, agent hoặc sản phẩm hoạt động. "Bảo mật" là một quy tắc thay đổi rủi ro về bí mật, quyền hoặc tài khoản. "Ghi nhận" là kết quả review, phán quyết hoặc sự kiện, không có quy tắc mới. "Kỹ thuật nội bộ" không có ảnh hưởng mà người dùng thấy được. Bạn có thể bỏ qua hai loại sau.
 
-Số lượng: 445 quy tắc, 20 bảo mật, 182 ghi nhận, 46 kỹ thuật nội bộ. 326 mục còn hiệu lực, 226 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
+Số lượng: 454 quy tắc, 20 bảo mật, 182 ghi nhận, 46 kỹ thuật nội bộ. 331 mục còn hiệu lực, 226 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
 
 ## Nên xem lại trước (102 mục)
 
@@ -244,7 +244,7 @@ Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, n
 
 ### DEC-021 - Không chi tiền cho AI trả phí
 - Loại: Quy tắc
-- Trạng thái: Đã sửa bởi DEC-228
+- Trạng thái: Đã sửa bởi DEC-228; DEC-696 (hạn mức AI đám mây ở bản cài của CyberSkill)
 - Chuyện gì: Cần đặt trần chi tiêu cho AI trả phí và ngân sách đánh giá mô hình.
 - Đã quyết: Trần chi AI trả phí là 0 USD mỗi tháng; mọi yêu cầu trả phí bị chặn, và chỉ đánh giá mô hình chạy trên máy. Cơ chế hạn mức vẫn được xây và thử với hạn mức 0. DEC-228 làm rõ trần này chỉ áp dụng cho AI bên trong sản phẩm, không áp dụng cho công cụ AI viết mã bên ngoài.
 - Nếu muốn đổi: Cấp một ngân sách nhỏ cho AI đám mây. Lợi: chất lượng tốt hơn và so sánh được nhiều mô hình. Hại: tốn tiền, và dữ liệu đi ra ngoài công ty nên cần kiểm điều khoản nhà cung cấp.
@@ -2135,7 +2135,7 @@ Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, n
 
 ### DEC-330 - Định hướng các module sau và ba nguyên tắc của BRAIN
 - Loại: Quy tắc
-- Trạng thái: Còn hiệu lực
+- Trạng thái: Đã sửa bởi DEC-699 (phần đầu của module theo dõi vào bản đầu)
 - Chuyện gì: Bạn nêu hướng đi lâu dài: SDD là xương sống quy trình, EVOLVE để cải tiến, BRAIN lưu tri thức, sau đó OBSERVER (giám sát) và LUMI (trợ lý cho ban lãnh đạo).
 - Đã quyết: BRAIN theo ba nguyên tắc: chỉ suy ra từ hồ sơ của SDD và mọi câu trả lời truy được nguồn, không tự quyết; tri thức công việc và hồ sơ cá nhân tách riêng từ lúc thu thập, hồ sơ cá nhân xóa được khi người đó rời đi, không dùng để huấn luyện model; BRAIN đề xuất, con người quyết. Thu thập tính cách, thói quen nhân viên cần luật sư xem luật dữ liệu cá nhân Việt Nam trước. Chưa cho phép làm module nào sau.
 - Nếu muốn đổi: Cho BRAIN tự động làm một số việc ngay từ đầu. Lợi: tiết kiệm công sức nhanh hơn. Hại: rủi ro sai quyết định và rủi ro pháp lý về dữ liệu nhân viên.
@@ -2314,7 +2314,7 @@ Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, n
 
 ### DEC-359 - Làm xong SDD trước, CHAT sau, không đặt ngày
 - Loại: Quy tắc
-- Trạng thái: Đã sửa bởi DEC-407
+- Trạng thái: Đã sửa bởi DEC-407; DEC-697 (phần CHAT sau SDD)
 - Chuyện gì: Cần chốt thứ tự ưu tiên giữa các module và cách lập kế hoạch.
 - Đã quyết: Ưu tiên số một là làm xong module SDD nhanh nhất có thể. CHAT (nhắn tin giữa nhân viên, sau đó thêm trợ lý AI) là module mới, bắt đầu sau SDD; khi đó bạn mở các module khác song song. Kế hoạch chỉ là danh sách việc theo thứ tự, không ngày, không ước lượng số ngày. DEC-407 mở rộng phạm vi "xong SDD".
 
@@ -2592,7 +2592,7 @@ Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, n
 
 ### DEC-407 - "Xong SDD" gồm cả bản v0.26 và v0.27
 - Loại: Quy tắc
-- Trạng thái: Còn hiệu lực
+- Trạng thái: Đã sửa bởi DEC-697 (phần CHAT sau SDD)
 - Chuyện gì: Cần rõ "làm xong SDD" (DEC-359) gồm những gì.
 - Đã quyết: Xong SDD nghĩa là các gói của v0.26 và sáu gói nền tảng của v0.27 đều được nghiệm thu, mỗi gói một lần. CHAT vẫn bắt đầu sau đó. Bản EVOLVE sau v0.27 không nằm trong phạm vi này. DEC-563 thêm vào phạm vi: bản sửa đổi chuyển hiến chương ra thư mục chung và việc xây của nó.
 - Nếu muốn đổi: Chỉ tính v0.26 là xong SDD. Lợi: bắt đầu CHAT sớm hơn. Hại: các phần nền tảng (agent, bản quyền module) chưa xong khi mở module mới.
@@ -4939,7 +4939,7 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 
 ### DEC-671 - Bản đầu (2026.12.1) là SDD hoàn thiện; CHAT và EVOLVE xây song song sau đó
 - Loại: Quy tắc
-- Trạng thái: Còn hiệu lực
+- Trạng thái: Đã sửa bởi DEC-697 và DEC-699 (phạm vi bản đầu)
 - Chuyện gì: Ngày 29/11 bạn chọn bản phát hành đầu gồm hai module SDD và EVOLVE (DEC-329); EVOLVE chưa có mã nào.
 - Đã quyết: Ngày 27/12 lúc 02:24, bạn viết ở ô "Other": bạn đã đổi ý định; bản đầu (2026.12.1) là SDD hoàn thiện; bạn muốn gấp rút hoàn thiện trong vòng 1-2 ngày nữa; sau đó module CHAT và EVOLVE được xây song song tiếp. Thời gian là mong muốn của bạn, ghi bằng lời bạn. Điều này đổi phạm vi bản đầu của DEC-329; các phần khác của DEC-329 và thứ tự của DEC-359 giữ nguyên, CHAT và EVOLVE nay xây song song (theo cách đọc của chúng tôi).
 - Rủi ro: bản đầu không có EVOLVE; văn bản đã duyệt về phạm vi bản đầu phải sửa.
@@ -5011,7 +5011,7 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 
 ### DEC-679 - Làm lại giao diện trước bản đầu 2026.12.1
 - Loại: Quy tắc
-- Trạng thái: Còn hiệu lực
+- Trạng thái: Đã sửa bởi DEC-697 (phần phạm vi: thêm CHAT đơn giản)
 - Chuyện gì: Bạn muốn làm lại toàn bộ giao diện (DEC-678) nhưng chưa nói lúc nào.
 - Đã quyết: Ngày 27/12 lúc 03:23, bạn chọn "Trước bản đầu" (không phải phương án được đề xuất). Bản 2026.12.1 ra với giao diện mới, chỉ có SDD. Theo cách đọc của chúng tôi, lựa chọn này thay mong muốn 1-2 ngày ở Câu 29 (DEC-671); phạm vi của DEC-671 giữ nguyên. DEC-674 đặt hạn đổi số khi bản đầu còn dự kiến 1-2 ngày; lựa chọn đó chấp nhận văn bản trong bản đầu giữ số cũ. Bạn được hỏi lại ở Câu 30n. Một agent chuẩn bị các hướng thiết kế và bản mẫu để bạn chọn (đề xuất của chúng tôi).
 - Rủi ro: không kịp 1-2 ngày; bạn phải chọn hướng thiết kế trước, rồi mọi màn hình đổi; CHAT và EVOLVE bắt đầu muộn hơn.
@@ -5142,4 +5142,85 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 - Đã quyết: Ngày 27/12 lúc 15:37, bạn chọn "Cả hai, mỗi người tự chọn" (phương án được đề xuất). Giao diện mới có tiếng Việt và tiếng Anh, mỗi người tự chọn; tiếng Việt đủ ở bản đầu, tiếng Anh đủ trước bản cho khách đầu. Câu "màn hình giữ tiếng Anh" trong văn bản đã duyệt sẽ sửa.
 - Rủi ro: mỗi câu chữ viết và soát hai lần, cả về sau; lần làm lại dài hơn.
 - Nếu muốn đổi: Chỉ tiếng Việt. Lợi: dễ nhất cho nhóm hiện nay. Hại: khách và người đọc tiếng Anh chờ một lần sửa sau, khi đó mọi màn hình mở ra lần nữa.
+- Nên xem lại: không
+
+### DEC-694 - Lời quy tắc trên màn hình: một dòng, bấm để đọc đủ
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Văn bản bạn duyệt ngày 19/11 đòi mọi lời quy tắc luôn hiện đủ trên màn hình; màn hình nghiệm thu có khoảng 515 chữ.
+- Đã quyết: Ngày 27/12 lúc 15:45, bạn chọn "Một dòng, bấm để đọc đủ" (phương án được đề xuất). Mỗi lời quy tắc là một dòng ngắn, bấm vào thì hiện đủ; ở việc không hoàn tác được, lời vẫn hiện đủ. Bản sửa đổi mang danh sách các việc không hoàn tác được, bạn duyệt.
+- Rủi ro: một người có thể bỏ lỡ một quy tắc vì không mở ra.
+- Nếu muốn đổi: Hiện đủ như hiện nay. Lợi: không ai nói được là mình chưa được cho thấy. Hại: màn hình vẫn đầy chữ.
+- Nên xem lại: không
+
+### DEC-695 - Đánh giá AI được nghiệm thu trước bản đầu
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Ngày 3/11 bạn chọn: "xong" gồm cả việc đánh giá AI được nghiệm thu; việc đó còn dở.
+- Đã quyết: Ngày 27/12 lúc 16:06, bạn chọn "Xong trước bản đầu" (phương án được đề xuất). Việc đánh giá AI được nghiệm thu trước bản đầu, song song với lần làm lại giao diện; Câu 61 hỏi trước (DEC-696).
+- Rủi ro: nếu không mô hình nào đạt, bản đầu chờ bạn chọn lại; lần chạy có thể tốn tiền.
+- Nếu muốn đổi: Sau bản đầu, AI tắt. Lợi: bản đầu không chờ mô hình nào đạt. Hại: bản đầu chưa có phần AI dùng được.
+- Nên xem lại: không
+
+### DEC-696 - Bản cài của CyberSkill dùng AI đám mây, hạn mức 200 USD mỗi tháng
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Ngày 1/10 bạn chọn hạn mức chung cho AI trả tiền là 0 USD (DEC-021); phần AI của SDD đang tắt ở CyberSkill.
+- Đã quyết: Ngày 27/12 lúc 23:35, bạn chọn "Có, với hạn mức bạn đặt" (phương án được đề xuất). Bản cài của CyberSkill dùng AI đám mây trả tiền, hạn mức 200 USD mỗi tháng, ngoài hạn mức 200 USD chi mới của agent. Đảo lựa chọn 1/10. Hiến chương sửa trước; chưa chi gì trước khi bạn thông qua bản sửa đó.
+- Rủi ro: nội dung dự án của CyberSkill tới một nhà cung cấp AI; chi tiền hằng tháng.
+- Nếu muốn đổi: Không, giữ 0 USD. Lợi: không chi tiền; không dữ liệu nào rời máy. Hại: phần AI có thể tắt lâu dài ở CyberSkill.
+- Nên xem lại: không
+
+### DEC-697 - Bản đầu có SDD và toàn bộ CHAT đơn giản; EVOLVE vẫn sau
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Ở Câu 29 bạn viết: bản đầu là SDD hoàn thiện, sau đó CHAT và EVOLVE (DEC-671); ngày 3/12 bạn chọn CHAT là module sau SDD (DEC-359).
+- Đã quyết: Ngày 28/12 lúc 00:00, bạn chọn "Cả CHAT đơn giản ở bản đầu" (không phải phương án được đề xuất). Bản đầu có hai module: SDD và CHAT đơn giản; EVOLVE vẫn sau bản đầu. Đổi DEC-671, DEC-359 và điều lựa chọn ở Câu 30m nêu, chỉ phần CHAT. Cần văn bản CHAT bạn duyệt và luật sư xem trước bản đầu.
+- Rủi ro: bản đầu chờ lâu nhất; tin nhắn giữa người với người cần luật sư xem trước.
+- Nếu muốn đổi: Phần cạnh việc ở bản đầu. Lợi: bản đầu sớm hơn. Hại: nhóm chưa nhắn được ngoài việc.
+- Nên xem lại: không
+
+### DEC-698 - Người duyệt viết lý do bằng lời mình; số bằng chứng đã mở được ghi
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Ở Gate 2, người duyệt điền hai ô rồi bấm nút ở cuối trang; có thể nghiệm thu khi chưa mở bằng chứng nào.
+- Đã quyết: Ngày 28/12 lúc 00:06, bạn chọn "Lý do bằng lời mình" (phương án được đề xuất). Người duyệt chọn kết quả rồi viết lý do bằng lời mình (ô không có câu mẫu); mẫu ghi số bằng chứng đã mở, và số đó được ghi cùng quyết định.
+- Rủi ro: vẫn duyệt được mà không đọc; hiệu quả chưa đo.
+- Nếu muốn đổi: Phải mở hết bằng chứng. Lợi: không ai nghiệm thu khi chưa mở bằng chứng. Hại: mở chưa phải là đọc; chậm trên điện thoại.
+- Nên xem lại: không
+
+### DEC-699 - Bản đầu có tình hình dự án, bản tin sáng và toàn cảnh, theo quy tắc
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Chưa gì tự cảnh báo; hướng 29/11 (DEC-330) để module theo dõi về sau.
+- Đã quyết: Ngày 28/12 lúc 00:15, bạn chọn "Có, cả ba, theo quy tắc" (phương án được đề xuất). Bản đầu có tình hình dự án, bản tin sáng và toàn cảnh, tính theo quy tắc từ hồ sơ, không có chữ do AI viết. Cùng DEC-697, phạm vi bản đầu rộng thêm; khác Câu 29 và hướng 29/11. Phần này là phần đầu của module theo dõi (cách đọc của agent thiết kế).
+- Rủi ro: bản đầu muộn hơn; ai xem được gì ở toàn cảnh chờ quy tắc phân quyền mới; lúc đầu có cảnh báo sai.
+- Nếu muốn đổi: Một phần, chỉ tình hình dự án. Lợi: thêm ít hơn. Hại: lãnh đạo vẫn hỏi từng người.
+- Nên xem lại: không
+
+### DEC-700 - Trợ lý chỉ ngắt lời khi có tín hiệu đỏ, tối đa ba lần mỗi ngày
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Thiết kế mới có ba mức tín hiệu và hai bản tin; các ngưỡng chưa đo.
+- Đã quyết: Ngày 28/12 lúc 00:16, bạn chọn "Chỉ đỏ, tối đa ba mỗi ngày" (phương án được đề xuất). Trợ lý báo ngay chỉ khi có tín hiệu đỏ mà chính người đó gỡ được, trong giờ làm việc, nhiều nhất ba lần mỗi ngày; còn lại vào bản tin sáng hoặc bản tin tuần.
+- Rủi ro: tín hiệu vàng chờ tới sáng hôm sau; tín hiệu đỏ thứ tư trong ngày cũng chờ.
+- Nếu muốn đổi: Mọi tín hiệu, báo ngay. Lợi: không gì đến muộn. Hại: sau vài ngày người ta thôi đọc cảnh báo.
+- Nên xem lại: không
+
+### DEC-701 - CHAT đơn giản: người nhắn với người trước, AI sau
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Ngày 3/12 bạn chọn: nhắn tin giữa nhân viên trước, trợ lý AI sau (DEC-359); thiết kế mới cho AI vào CHAT ngay.
+- Đã quyết: Ngày 28/12 lúc 00:30, bạn chọn "Người trước, AI sau" (phương án được đề xuất). CHAT đơn giản chỉ có người nhắn với người; AI không đọc, không viết trong cuộc trao đổi, nhưng vẫn báo tiến độ ở trang của việc và gửi yêu cầu vào danh sách việc chờ. AI vào CHAT ở bản sau.
+- Rủi ro: chưa gọi được AI trong cuộc trao đổi.
+- Nếu muốn đổi: AI tham gia ngay. Lợi: người và AI làm việc ở một nơi. Hại: thêm quy tắc AI được đọc gì; bản đầu muộn hơn.
+- Nên xem lại: không
+
+### DEC-702 - CHAT đơn giản có tin nhắn riêng giữa hai người ngay ở bản đầu
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: CHAT đơn giản của bản đầu có ba nơi: trao đổi theo việc, phòng theo không gian, phòng chung cả công ty.
+- Đã quyết: Ngày 28/12 lúc 00:32, bạn chọn "Có, ngay ở bản đầu" (không phải phương án được đề xuất). Bản đầu có thêm tin nhắn riêng giữa hai người. Cần quy tắc ai đọc, xuất, xóa và luật sư xem trước; tin riêng có kín với cấp trên không sẽ được hỏi.
+- Rủi ro: tin riêng là dữ liệu cá nhân không gắn với việc; bản đầu muộn hơn.
+- Nếu muốn đổi: Chưa, sau khi luật sư xem. Lợi: bản đầu không muộn thêm. Hại: nhóm vẫn dùng hai công cụ.
 - Nên xem lại: không

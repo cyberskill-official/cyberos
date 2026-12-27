@@ -1,6 +1,6 @@
-# Messages and answers of Stephen of 2026-12-26 (evidence for DEC-597 to DEC-693)
+# Messages and answers of Stephen of 2026-12-26 (evidence for DEC-597 to DEC-702)
 
-This file gives Stephen's words exactly as he typed them in the chat of the coordinator session, and the text that he answered, and the questions of sixty-seven AskUserQuestion calls with their options and his answers. Text is verbatim; nothing is translated or shortened. One clause of the answer to Cau 25, and some clauses of other answers, messages and questions, are masked, each marked [one clause not published].
+This file gives Stephen's words exactly as he typed them in the chat of the coordinator session, and the text that he answered, and the questions of seventy-seven AskUserQuestion calls with their options and his answers. Text is verbatim; nothing is translated or shortened. One clause of the answer to Cau 25, and some clauses of other answers, messages and questions, are masked, each marked [one clause not published].
 
 ## Chat message, typed 00:30:22 +07 (17:30:22 UTC on 2026-12-25): DEC-597
 
@@ -1592,3 +1592,188 @@ Options:
 
 
 Answer: Cả hai, mỗi người tự chọn (Recommended)
+
+## AskUserQuestion toolu_017WVkJsBU2QmTHhofgKG1UE: shown 15:38:01, answered 15:45:03 +07 on 2026-12-27 (08:38:01 and 08:45:03 UTC on 2026-12-27)
+
+### Question (Chữ quy tắc): DEC-694
+
+Câu 83. Lời quy tắc trên màn hình: gọn một dòng, hay hiện đủ như hiện nay?
+Hiện nay: văn bản bạn duyệt ngày 19/11 đòi mọi lời quy tắc luôn hiện đủ trên màn hình, ví dụ "nộp bài chưa phải là nghiệm thu". Vì vậy vòng sửa trước chỉ dời chữ. Màn hình nghiệm thu hiện có 515 chữ, nút quyết định nằm gần cuối trang (agent lập kế hoạch đo).
+Ví dụ: người duyệt cuộn qua các đoạn quy tắc mới tới nút quyết định.
+Lời 30/11 (tự viết) "[...] quá nhiều chữ giải thích" ủng hộ lựa chọn đầu; lời 27/12 (tự viết) về bản mẫu mới "[...] nhiều chữ [...]" cùng hướng (cách đọc của chúng tôi).
+Khuyến nghị: lựa chọn đầu, vì đó là điều bạn nêu ngày 30/11 (cách đọc của chúng tôi); một người có thể bỏ lỡ một quy tắc.
+
+Options:
+
+- Một dòng, bấm để đọc đủ (Recommended): Mỗi lời quy tắc là một dòng ngắn; bấm vào thì hiện đủ. Ở việc không hoàn tác được, lời vẫn hiện đủ. Lợi: màn hình đọc được; nút quyết định trong tầm mắt. Hại: một người có thể bỏ lỡ một quy tắc vì không mở ra; phải sửa câu "luôn hiện đủ" của văn bản duyệt 19/11; cần một danh sách các việc không hoàn tác được, bạn duyệt trong bản sửa đổi.
+- Hiện đủ như hiện nay: Mọi lời quy tắc vẫn hiện đủ. Lợi: không ai nói được là mình chưa được cho thấy; không sửa văn bản đã duyệt. Hại: màn hình vẫn đầy chữ, là điều bạn nêu ngày 30/11; lần làm lại chỉ xếp lại được chữ, không bớt được.
+
+
+Answer: Một dòng, bấm để đọc đủ (Recommended)
+
+## AskUserQuestion toolu_01P4aLZasjqvDm5WgR1cu2wU: shown 15:45:22, answered 16:06:38 +07 on 2026-12-27 (08:45:22 and 09:06:38 UTC on 2026-12-27)
+
+### Question (Đánh giá AI): DEC-695
+
+Câu 30i. Phần đánh giá các mô hình AI có phải xong trước bản đầu không?
+Hiện nay: ngày 3/11 bạn chọn (theo khuyến nghị): "xong" gồm cả việc đánh giá AI được nghiệm thu; còn dở. Ngày 9-10/11 không mô hình trên máy nào đạt; AI đám mây chưa đánh giá vì hạn mức trả tiền 0 USD (1/10, theo khuyến nghị).
+Ví dụ: giao diện mới xong; bản đầu chờ một mô hình.
+Lựa chọn 3/11 ủng hộ lựa chọn đầu; lời 19/11 (tự viết) và lựa chọn 27/11 (theo khuyến nghị) có AI đám mây ở bản đầu, cùng hướng (cách đọc của chúng tôi).
+Khuyến nghị: lựa chọn đầu, vì lý do dời (1-2 ngày) không còn (cách đọc của chúng tôi); bản đầu chờ một mô hình đạt.
+
+Options:
+
+- Xong trước bản đầu (Recommended): Giữ lựa chọn 3/11: việc đánh giá AI được nghiệm thu trước bản đầu, chạy song song với lần làm lại giao diện. Lợi: "SDD hoàn thiện" đủ nghĩa; phần AI dùng được ngay. Hại: Câu 61 (có dùng AI đám mây trả tiền không) phải hỏi trước; một lần chạy và chấm mù các mô hình, có thể tốn tiền; nếu vẫn không mô hình nào đạt, bản đầu chờ bạn chọn lại.
+- Sau bản đầu, AI tắt: Bản đầu ra với phần trợ giúp AI tắt; ghi chú phát hành nói rõ. Việc đánh giá xong sau, cùng Câu 61. Lợi: bản đầu không chờ mô hình nào đạt; hai Gate chạy đủ khi AI tắt; cảnh báo theo quy tắc, nếu có, cũng vậy. Hại: khác lựa chọn 3/11 và 27/11; AI đám mây của lời 19/11 chưa dùng được; "SDD hoàn thiện" (Câu 29) ở bản đầu chưa có phần AI dùng được.
+
+
+Answer: Xong trước bản đầu (Recommended)
+
+## AskUserQuestion toolu_01VKsACDmnr3typs3Yz3MrtZ: shown 16:21:22, answered 23:35:31 +07 on 2026-12-27 (09:21:22 and 16:35:31 UTC on 2026-12-27)
+
+### Question (AI đám mây): DEC-696
+
+Câu 61. CyberSkill có dùng AI đám mây trả tiền trong bản cài của chính mình không?
+Hiện nay: ngày 1/10 bạn chọn (theo khuyến nghị): hạn mức chung cho AI trả tiền là 0 USD; mọi yêu cầu trả tiền bị chặn. Ngày 9 và 10/11 không mô hình chạy trên máy nào đạt đánh giá, nên phần AI của SDD đang tắt ở CyberSkill. Agent viết mã thì dùng dịch vụ đám mây theo gói bạn đã trả.
+Ví dụ: CyberSkill bán cho khách tính năng AI đám mây mà chính mình chưa dùng được ngày nào.
+Lựa chọn 1/10 ủng hộ lựa chọn thứ hai (cách đọc của chúng tôi).
+Khuyến nghị: lựa chọn đầu, vì người làm ra sản phẩm nên dùng tính năng mình bán (đề xuất của chúng tôi); có chi tiền và phải sửa hiến chương (bộ quy tắc gốc).
+
+Options:
+
+- Có, với hạn mức bạn đặt (Recommended): Bạn sửa hiến chương cho phép cấu hình AI đám mây ở bản cài của CyberSkill, với hạn mức 200 USD mỗi tháng (ngoài hạn mức 200 USD chi mới của agent). Lợi: CyberSkill dùng và thử đúng thứ khách dùng. Hại: chi tiền hằng tháng; nội dung dự án của CyberSkill tới một nhà cung cấp AI; đảo lựa chọn 1/10; cần một bản hiến chương mới.
+- Không, giữ 0 USD: Giữ như đã chọn; AI của SDD ở CyberSkill chờ một mô hình chạy trên máy đạt đánh giá. Lợi: không chi tiền; không dữ liệu nào rời máy. Hại: phần AI có thể tắt lâu dài ở CyberSkill; tính năng AI đám mây tới khách mà CyberSkill chưa tự dùng.
+
+
+Answer: Có, với hạn mức bạn đặt (Recommended)
+
+## AskUserQuestion toolu_01TqDGBwR7UYCUwprtCJNunQ: shown 23:41:19, answered 23:44:35 +07 on 2026-12-27 (16:41:19 and 16:44:35 UTC on 2026-12-27)
+
+### Question (Diện mạo): no decision row (design-role-criteria, ux-redesign)
+
+Câu 89. Giao diện mới lấy diện mạo nào trong ba phương án?
+Hiện nay: agent thiết kế thứ hai dựng ba phương án cho hai trang, Toàn cảnh và Hôm nay, dữ liệu giả; chữ ở màn hình đầu còn khoảng nửa (agent đo). Chưa ai dùng thử; các trang khác theo lựa chọn này. Hãy mở trang so sánh (đường dẫn gửi kèm). Không cái nào hợp: viết ở Other.
+Ví dụ: lãnh đạo mở trang, thấy ngay chỗ nghẽn nhất, đang chờ ai.
+Lời 27/12 (tự viết) về bản mẫu đầu "[...] nhìn khá thô và nhiều chữ, không trực quan sinh động [...]" cùng hướng với lựa chọn đầu, như với hai lựa chọn kia (cách đọc của chúng tôi).
+Khuyến nghị: lựa chọn đầu, vì không phải học hình: ô tối chỉ chỗ nghẽn nhất (đề xuất của agent thiết kế và chúng tôi).
+
+Options:
+
+- Bảng sống, thêm hai phần (Recommended): Phương án B: mỗi không gian một ô; ô nghẽn nhất to, tối nhất, một con số lớn. Thêm hành trình của một việc (từ A) cho việc đầu ở Hôm nay, và dải thời gian (từ C) làm cách xem thứ hai khi có hạn. Lợi: ít chữ nhất trên điện thoại; dùng hồ sơ đã có. Hại: dễ trượt thành bảng toàn số; trên khoảng 12 không gian thì bức tường ô dài; bản ghép chưa dựng.
+- Dòng chảy: Phương án A: một bản đồ; mỗi việc là một dấu đi qua năm giai đoạn; nơi dấu dồn lại là chỗ nghẽn, đuôi dài là chờ lâu. Lợi: thấy từng việc và đang chờ ai; hành trình của một việc rõ nhất. Hại: phải học sáu loại dấu; từ khoảng 60 việc thì chật; trên điện thoại mỗi cột rất hẹp; chỉ đánh dấu việc trễ hạn.
+- Bản tin: Phương án C: mọi thứ quanh một vạch chỉ ngày hiện tại; bên trái là đã chờ bao lâu, bên phải là hạn sắp tới. Lợi: việc đang chờ và hạn sắp tới trên một dải. Hại: giống biểu đồ kỹ thuật, ít ấm nhất trong ba; tên việc chỉ hiện khi trỏ hoặc chạm; chưa có hạn thì nửa phải trống; trên điện thoại nhiều nút quá nhỏ.
+
+
+Answer: có cách nào khắc phục được hại của cả ba dạng không?
+
+## AskUserQuestion toolu_01EMmFTYpA2zmbtPZtvbSv4s: shown 23:48:00, answered 00:00:44 +07 on 2026-12-27 and 2026-12-28 (16:48:00 and 17:00:44 UTC on 2026-12-27)
+
+### Question (CHAT lúc nào): DEC-697
+
+Câu 79. CHAT đơn giản đến lúc nào so với bản đầu?
+Hiện nay: ở Câu 29 bạn viết: bản đầu là SDD hoàn thiện, sau đó CHAT và EVOLVE. Ở Câu 30p, đáp điểm hại "gồm một phần của CHAT trước bản đầu", bạn viết câu dưới đây. Hướng "Việc ở giữa" có lời trao đổi cạnh mỗi việc; agent thiết kế xếp mọi tin nhắn sau bản đầu.
+Ví dụ: bản đầu có chỗ trao đổi cạnh việc, nhưng chưa nhắn được.
+Lời ở Câu 30p, 27/12 (tự viết) "Làm một phần của CHAT cũng đúng như dự định của tôi [...]" ủng hộ lựa chọn đầu; lời ở Câu 29 cùng hướng với lựa chọn cuối (cách đọc của chúng tôi).
+Khuyến nghị: lựa chọn đầu, vì nó theo cả hai lời bạn (cách đọc của chúng tôi); agent thiết kế khuyến nghị lựa chọn cuối; bản đầu muộn hơn.
+
+Options:
+
+- Phần cạnh việc ở bản đầu (Recommended): Bản đầu có lời trao đổi cạnh mỗi việc. Phần còn lại là module CHAT, ngay sau bản đầu. Lợi: bản đầu đủ ba lối vào; module CHAT vẫn sau, như Câu 29. Hại: agent thiết kế không xét lựa chọn này, chưa ai ước lượng; bản đầu muộn hơn (bản ghi tin nhắn, quyền đọc, bản xuất, sao lưu, văn bản bạn duyệt, luật sư xem trước); khác điều lựa chọn ở Câu 30m nêu.
+- Cả CHAT đơn giản ở bản đầu: Toàn bộ CHAT đơn giản (Câu 80) nằm trong bản đầu. Lợi: nhóm có đủ ngay, học một lần; hợp lời "[...] MVP đơn giản của CHAT để team nội bộ cùng dùng" (Câu 30p) nếu bạn muốn nó ở bản đầu. Hại: bản đầu chờ lâu nhất: thêm phòng, thay đổi ở lõi, thông báo, một văn bản CHAT bạn duyệt, luật sư xem trước; khác lời ở Câu 29 và điều lựa chọn ở Câu 30m nêu.
+- Ngay sau bản đầu, cùng EVOLVE: Bản đầu chỉ có chỗ dành cho lời trao đổi; mọi tin nhắn đến với module CHAT, việc đầu tiên sau bản đầu, song song với EVOLVE. Lợi: bản đầu không chờ; đúng lời ở Câu 29; agent thiết kế khuyến nghị. Hại: bản đầu có chỗ trao đổi mà chưa nhắn được; nhóm vẫn trao đổi về việc ở công cụ khác; không dùng điều bạn nêu ở Câu 30p.
+
+
+Answer: Cả CHAT đơn giản ở bản đầu
+
+## AskUserQuestion toolu_014HgXDkSKrxqkNz7xVW4zwq: shown 00:04:13, answered 00:06:58 +07 on 2026-12-28 (17:04:13 and 17:06:58 UTC on 2026-12-27)
+
+### Question (Mức cẩn thận): DEC-698
+
+Câu 82. Người duyệt phải làm bao nhiêu trước khi một quyết định được ghi?
+Hiện nay: ở Gate 2 (lời nghiệm thu) người duyệt điền hai ô, lý do và phần đã đổi, rồi bấm nút ở cuối trang (theo agent lập kế hoạch). Ở một công cụ AI khác, người dùng chấp nhận 93% câu hỏi xin phép (số của nhà làm công cụ đó). Chưa ai thử điểm này ở CyberOS.
+Ví dụ: người duyệt bấm nghiệm thu khi chưa mở bằng chứng nào.
+Lời 26/12 (tự viết) "[...] tôi vẫn chọn theo quán tính chưa đọc kỹ [...]", nói về loạt câu hỏi này, cùng hướng với hai lựa chọn đầu (cách đọc của chúng tôi).
+Khuyến nghị: lựa chọn đầu, vì nó không chặn ai mà quyết định vội thì thấy được (đề xuất của chúng tôi); vẫn duyệt được mà không đọc.
+
+Options:
+
+- Lý do bằng lời mình (Recommended): Người duyệt chọn kết quả, rồi viết lý do bằng lời mình (ô không có câu mẫu); mẫu ghi "bạn đã mở 1 trên 3 bằng chứng" và số đó được ghi cùng quyết định. Lợi: không chặn ai; quyết định vội thì thấy được. Hại: vẫn duyệt được mà không đọc; thêm một ô vào hồ sơ quyết định; gõ lý do trên điện thoại chậm, dễ thành "ok"; hiệu quả chưa đo.
+- Phải mở hết bằng chứng: Nút quyết định chỉ bấm được sau khi người duyệt mở từng bằng chứng. Lợi: không ai nghiệm thu khi chưa mở bằng chứng. Hại: người ta mở rồi đóng cho qua; chậm trên điện thoại; mở chưa phải là đọc.
+- Một lần bấm từ danh sách: Duyệt ngay từ danh sách việc chờ, một lần bấm. Lợi: nhanh nhất. Hại: lời duyệt thành thói quen; hồ sơ không cho thấy sự cẩn thận; trái văn bản đã duyệt (danh sách chỉ là lối vào; mỗi lời duyệt có một dòng lý do), nên phải sửa văn bản.
+
+
+Answer: Lý do bằng lời mình (Recommended)
+
+## AskUserQuestion toolu_01FronndjNMf5T2Q51jkBGY7: shown 00:08:01, answered 00:15:51 +07 on 2026-12-28 (17:08:01 and 17:15:51 UTC on 2026-12-27)
+
+### Question (Tự cảnh báo): DEC-699
+
+Câu 86. Tình hình dự án, toàn cảnh và cảnh báo có vào bản đầu không?
+Hiện nay: không gì tự cảnh báo; có danh sách việc chờ và một email không nội dung. Thiết kế mới: quy tắc (không phải AI) tính từ hồ sơ tình hình dự án, bản tin sáng, toàn cảnh. Hướng bạn ghi 29/11 để module theo dõi về sau, chưa cho phép việc nào; agent thiết kế coi phần này là phần đầu của module đó.
+Ví dụ: một việc chờ ba ngày; người duyệt được báo.
+Lời ở Câu 73 (tự viết) "[...] tự giác thông báo/cảnh báo [...]" cùng hướng với lựa chọn đầu; hướng 29/11 cùng hướng với lựa chọn cuối (cách đọc của chúng tôi).
+Khuyến nghị: lựa chọn đầu, vì ở Câu 30m, 30l, 73 bạn chọn bản đầu đủ hơn dù muộn hơn (cách đọc của chúng tôi).
+
+Options:
+
+- Có, cả ba, theo quy tắc (Recommended): Cả ba có trong bản đầu; không có chữ do AI viết. Lợi: lãnh đạo dùng được từ ngày đầu; hồ sơ mới của Câu 73 được dùng ngay. Hại: bản đầu muộn hơn (phần máy chủ, ba màn hình); ai xem được gì ở toàn cảnh còn chờ quy tắc phân quyền mới; ngưỡng chưa thử, lúc đầu có cảnh báo sai; khác lời ở Câu 29 (bản đầu là SDD hoàn thiện) và hướng 29/11.
+- Một phần: tình hình dự án: Bản đầu có tình hình từng dự án và việc theo từng vai của mỗi người; bản tin và toàn cảnh đến sau bản đầu. Lợi: thêm ít hơn lựa chọn đầu. Hại: quản lý dự án được phục vụ, lãnh đạo thì chưa: bạn vẫn hỏi từng người; cũng là một phần của module về sau.
+- Không, để module về sau: Bản đầu không có phần này; tất cả đến sau, cùng module theo dõi của hướng 29/11. Lợi: bản đầu không muộn thêm. Hại: lãnh đạo tiếp tục hỏi từng người; khác điều bạn nêu ở Câu 73 (cách đọc của chúng tôi).
+
+
+Answer: Có, cả ba, theo quy tắc (Recommended)
+
+## AskUserQuestion toolu_01AGRVrETNbZLEYahR65Mi4C: shown 00:16:12, answered 00:16:56 +07 on 2026-12-28 (17:16:12 and 17:16:56 UTC on 2026-12-27)
+
+### Question (Ngắt lời): DEC-700
+
+Câu 87. Khi nào trợ lý được ngắt lời một người?
+Hiện nay: chưa có cảnh báo nào; chỉ có một email không nội dung, nhiều nhất một trong 60 phút; chưa có thông báo đẩy. Thiết kế mới có ba mức tín hiệu: đang nghẽn (đỏ), có nguy cơ (vàng), để biết; và hai bản tin, buổi sáng và hằng tuần. Các ngưỡng là phán đoán của agent thiết kế, chưa đo.
+Ví dụ: một lời nghiệm thu chờ quá hạn; người duyệt được báo ngay.
+Lời ở Câu 73, 27/12 (tự viết) "[one clause not published]" cùng hướng với lựa chọn đầu và cuối (cách đọc của chúng tôi).
+Khuyến nghị: lựa chọn đầu, vì cảnh báo hiếm thì người ta còn đọc (đề xuất của chúng tôi); tín hiệu vàng chờ tới sáng hôm sau.
+
+Options:
+
+- Chỉ đỏ, tối đa ba mỗi ngày (Recommended): Báo ngay chỉ khi có tín hiệu đỏ mà chính người đó gỡ được, trong giờ làm việc, nhiều nhất ba lần mỗi ngày; còn lại vào bản tin sáng hoặc bản tin tuần. Lợi: cảnh báo hiếm nên được đọc; vẫn "tự giác [...] cảnh báo" như Câu 73. Hại: tín hiệu vàng chờ tới sáng hôm sau; tín hiệu đỏ thứ tư trong ngày cũng chờ.
+- Mọi tín hiệu, báo ngay: Mỗi tín hiệu được báo ngay khi có. Lợi: không gì đến muộn. Hại: sau vài ngày người ta thôi đọc cảnh báo; gần điều bạn nêu ở Câu 73: "[one clause not published]" (cách đọc của chúng tôi).
+- Không báo ngay, chỉ bản tin: Không ngắt lời ai; mọi tín hiệu vào bản tin. Lợi: không ai bị ngắt lời. Hại: một chỗ nghẽn đỏ có thể nằm qua đêm trước khi người gỡ được nó thấy; xa lời "tự giác thông báo/cảnh báo" ở Câu 73 hơn.
+
+
+Answer: Chỉ đỏ, tối đa ba mỗi ngày (Recommended)
+
+## AskUserQuestion toolu_01EytSFpYBTesJppSmwjsuJ5: shown 00:17:29, answered 00:30:04 +07 on 2026-12-28 (17:17:29 and 17:30:04 UTC on 2026-12-27)
+
+### Question (AI ở CHAT): DEC-701
+
+Câu 80b. Trong CHAT đơn giản, AI có tham gia ngay không?
+Hiện nay: 3/12 bạn chọn: nhắn tin giữa nhân viên trước, trợ lý AI để trò chuyện sau. Ở Câu 79 bạn đưa cả CHAT đơn giản vào bản đầu. Thiết kế mới cho AI vào CHAT ngay (lựa chọn thứ hai). AI không duyệt gì. Cảnh báo theo quy tắc (Câu 86) không thuộc câu này.
+Ví dụ: một người gọi AI tóm tắt bằng chứng.
+Lựa chọn 3/12 ủng hộ lựa chọn đầu về trò chuyện với AI (không nói về AI làm việc); lời ở Câu 30p, 27/12 (tự viết) "[...] làm việc với nhau và với AI [...]" cùng hướng với lựa chọn thứ hai (cách đọc của chúng tôi).
+Khuyến nghị: lựa chọn đầu, vì đó là thứ tự bạn chọn về trò chuyện với AI, và bản đầu không muộn thêm (cách đọc của chúng tôi).
+
+Options:
+
+- Người trước, AI sau (Recommended): CHAT đơn giản chỉ có người nhắn với người. AI vẫn báo tiến độ ở trang của việc và gửi yêu cầu vào danh sách việc chờ; nó không đọc, không viết trong cuộc trao đổi. AI vào CHAT ở bản sau. Lợi: đúng thứ tự 3/12; bản đầu không muộn thêm; chưa phải quyết AI được đọc gì. Hại: chưa gọi được AI trong cuộc trao đổi; khác đề xuất của agent thiết kế.
+- AI tham gia ngay: Một người gọi tên AI thì AI trả lời trong cuộc trao đổi; AI đang làm việc viết khi dừng, khi nộp, và hỏi khi kẹt. Nó chỉ đọc cuộc trao đổi đó và tài liệu người gọi chọn. Lợi: người và AI làm việc ở một nơi. Hại: khác thứ tự 3/12; thêm công cụ cho AI và quy tắc AI được đọc gì; bản đầu muộn hơn.
+
+
+Answer: Người trước, AI sau (Recommended)
+
+## AskUserQuestion toolu_01R9uBdt7r5rZGfy6FrAm9Fn: shown 00:30:23, answered 00:32:24 +07 on 2026-12-28 (17:30:23 and 17:32:24 UTC on 2026-12-27)
+
+### Question (Tin riêng): DEC-702
+
+Câu 80. CHAT đơn giản ở bản đầu có tin nhắn riêng giữa hai người không?
+Hiện nay: CHAT đơn giản của bản đầu (Câu 79), theo agent thiết kế, có ba nơi: một cuộc trao đổi cho mỗi việc, một phòng cho mỗi không gian (dự án hay mảng việc), một phòng chung cả công ty. Ai đọc mỗi nơi là câu hỏi về phân quyền.
+Ví dụ: hai người bàn một chuyện chưa thuộc việc nào; họ viết ở công cụ khác.
+Lựa chọn 3/12 (nhắn tin giữa nhân viên trước) cùng hướng với lựa chọn thứ hai; lời ở Câu 30p, 27/12 (tự viết) "[...] MVP đơn giản của CHAT [...]" cùng hướng với lựa chọn đầu (cách đọc của chúng tôi).
+Khuyến nghị: lựa chọn đầu, vì tin riêng cần luật sư và quy tắc riêng trước (đề xuất của agent thiết kế và chúng tôi).
+
+Options:
+
+- Chưa, sau khi luật sư xem (Recommended): Bản đầu có ba nơi trên; tin nhắn riêng thêm sau, khi luật sư đã xem và có quy tắc ai đọc, xuất, xóa. Lợi: mọi lời trao đổi thuộc một việc hoặc một không gian; bản đầu không muộn thêm. Hại: chuyện riêng và chuyện chưa thuộc việc nào vẫn ở công cụ khác, nên nhóm vẫn dùng hai công cụ; xa lựa chọn 3/12 hơn (cách đọc của chúng tôi).
+- Có, ngay ở bản đầu: Thêm tin nhắn riêng giữa hai người ngay ở bản đầu. Lợi: nhóm bớt một công cụ; gần lựa chọn 3/12 hơn. Hại: tin riêng là dữ liệu cá nhân không gắn với việc; cần quy tắc ai đọc, xuất, xóa, và luật sư xem trước; tin riêng có kín với cấp trên không là một câu về phân quyền, hỏi sau; bản đầu muộn hơn; khác đề xuất của agent thiết kế.
+
+
+Answer: Có, ngay ở bản đầu
