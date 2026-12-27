@@ -1,6 +1,6 @@
-# Messages and answers of Stephen of 2026-12-26 (evidence for DEC-597 to DEC-679)
+# Messages and answers of Stephen of 2026-12-26 (evidence for DEC-597 to DEC-693)
 
-This file gives Stephen's words exactly as he typed them in the chat of the coordinator session, and the text that he answered, and the questions of fifty-six AskUserQuestion calls with their options and his answers. Text is verbatim; nothing is translated or shortened. One clause of the answer to Cau 25 is masked.
+This file gives Stephen's words exactly as he typed them in the chat of the coordinator session, and the text that he answered, and the questions of sixty-seven AskUserQuestion calls with their options and his answers. Text is verbatim; nothing is translated or shortened. One clause of the answer to Cau 25, and some clauses of other answers, messages and questions, are masked, each marked [one clause not published].
 
 ## Chat message, typed 00:30:22 +07 (17:30:22 UTC on 2026-12-25): DEC-597
 
@@ -1343,3 +1343,252 @@ Options:
 
 
 Answer: Trước bản đầu
+
+## AskUserQuestion toolu_01XTFuXDJ7YY1PkGJN2Vizza: shown 10:50:49, answered 11:05:47 +07 on 2026-12-27 (03:50:49 and 04:05:47 UTC on 2026-12-27)
+
+### Question (Hướng): DEC-680
+
+Câu 30p. Giao diện mới đi theo hướng nào trong ba bản mẫu?
+Hiện nay: màn hình xếp theo loại hồ sơ, không theo việc; có hai danh sách việc chờ; người dùng phải gõ JSON (một dạng mã). Một agent dựng ba bản mẫu bấm được, chữ tiếng Việt, dữ liệu giả; chưa người nào dùng thử. A và B giữ quy tắc ai được làm gì. Hãy mở bản mẫu (đường dẫn gửi kèm câu hỏi) trước khi chọn.
+Ví dụ: người duyệt mở ứng dụng và thấy ngay việc chờ mình.
+Ngày 30/11 bạn chọn hướng A ở bản mẫu khi đó và nói "nhìn ổn hơn nhiều" (theo ghi chép): ủng hộ lựa chọn đầu (cách đọc của chúng tôi).
+Khuyến nghị: lựa chọn đầu, vì nó ít phải đổi nhất và có chỗ cho CHAT và EVOLVE (đề xuất của chúng tôi); màn hình nhiều thứ hơn hướng B.
+
+Options:
+
+- A: Bàn làm việc (Recommended): Thanh điều hướng cố định bên cạnh; một danh sách cho mọi việc chờ bạn; bản nháp là một mẫu ba câu hỏi; quyết định nằm cạnh bằng chứng. Lợi: dạng quen từ công cụ khác; thấy cả dự án; ít phải đổi nhất trong ba hướng; CHAT và EVOLVE có chỗ sẵn. Hại: nhiều thứ trên màn hình hơn hướng B; dự án nhiều việc cần bộ lọc.
+- B: Từng việc một: Ứng dụng đưa bạn việc kế tiếp; xong thì đưa việc sau; gần như không có điều hướng, tìm bằng ô tìm kiếm. Lợi: ít phải nghĩ nhất; tốt nhất trên điện thoại; người mới bắt đầu được ngay. Hại: khó thấy cả một dự án; ô tìm kiếm chưa có, phải xây cùng quy tắc quyền của nó; CHAT không có chỗ tự nhiên; bản đầu muộn hơn hướng A.
+- C: Dòng trao đổi: Mỗi dự án là một cuộc trao đổi; kế hoạch, bằng chứng và quyết định là các thẻ trong đó. Lợi: người và AI ở một nơi; dễ đọc lại vì sao có một quyết định; hợp CHAT nhất. Hại: nhiều việc nhất, gồm một phần của CHAT trước bản đầu; quyết định dễ trôi trong dòng tin; một tin nhắn có thể bị hiểu là lời duyệt, nên cần quy tắc mới; phụ thuộc nhiều vào AI.
+
+
+Answer: không cần quan tâm lựa chọn trong quá khứ (30/11) nữa, mỗi lựa chọn bạn vừa đưa ra đều có điểm hại nhất định, tôi nghĩ có lẽ bạn nên tạo thêm một sub session/agent phụ với model fable high để nghiên cứu giải pháp nhằm đưa ra một hướng thiết kế toàn diện và hoàn hảo (không có hại, hoặc ít nhất có thể khắc phục về lâu dài) nhất, vì mục đích của CyberOS vẫn là giúp con người làm việc với nhau và với AI một cách thuận tiện nhất (bắt họ gõ JSON là một cách tệ rồi). Trong quá trình nghiên cứu vẫn lưu ý dùng https://github.com/cyberskill-official/design và áp dụng https://github.com/cyberskill-official/dsaf để audit/review nếu cần thiết. Làm một phần của CHAT cũng đúng như dự định của tôi nên hãy thoải mái với chuyện đó (thậm chí tôi còn muốn có MVP đơn giản của CHAT để team nội bộ cùng dùng). Về vấn đề [one clause not published], tôi không đồng ý với câu "Việc nào là phần mềm thì liên kết sang dự án SDD.", vì SDD ban đầu tôi xây với ý định là một khung chung dành cho quy trình phát triển phần mềm có thể áp dụng cho mọi vai trò (không riêng gì làm phần mềm) và mọi công ty trong thời đại người và AI làm việc chung, nếu bạn nhận xét như vậy thì có thể SDD hiện tại chưa đủ mạnh/đa dụng cho ý định đó?
+
+## AskUserQuestion toolu_01HJivGySmaMNqvnx1nnmzzA: shown 11:07:37, answered 11:10:55 +07 on 2026-12-27 (04:07:37 and 04:10:55 UTC on 2026-12-27)
+
+### Question (Sao lưu): DEC-681
+
+Câu 30t. Có sao lưu cơ sở dữ liệu thử (staging) trước khi đưa các thay đổi cấu trúc mới lên không?
+Hiện nay: ngày 25/12 bạn chọn không sao lưu; câu hỏi khi đó chỉ nói lần đó. Staging chỉ chứa dữ liệu thử (theo hồ sơ). Các bước mới chạy thử trên một cơ sở dữ liệu nhỏ trên máy, dữ liệu giả, không phải bản sao staging. Một bước hỏng giữa chừng thì không có lối quay lại: các bước trước ở lại.
+Ví dụ: bước thứ mười hỏng; chín bước đầu ở lại, không gỡ được.
+Lựa chọn 25/12 (theo khuyến nghị) "Không cần sao lưu", cho lần trước, cùng hướng với hai lựa chọn đầu (cách đọc của chúng tôi).
+Khuyến nghị: lựa chọn đầu, vì staging không có dữ liệu thật (đề xuất của chúng tôi); nếu hỏng thì dữ liệu thử cũ mất.
+
+Options:
+
+- Không, tới Gate 2 cuối (Recommended): Không sao lưu staging, lần này và mọi lần sau, tới lời nghiệm thu (Gate 2) cuối của SDD. Lợi: không phải hỏi lại; việc đi tiếp ngay. Hại: nếu staging hỏng không sửa được, bạn tạo một cơ sở dữ liệu thử mới trong Supabase và dữ liệu thử cũ mất; bạn không xem lại từng lần; lỗi chỉ có trên staging vẫn có thể xảy ra, vì phép thử không chạy trên bản sao.
+- Không, chỉ lần này: Không sao lưu cho lần đưa lên này; lần sau hỏi lại. Lợi: bạn xem lại từng lần. Hại: mỗi lần sau chờ câu trả lời của bạn; rủi ro khi hỏng như lựa chọn đầu.
+- Sao lưu trước: Sao lưu staging trước khi đưa lên. Lợi: đọc lại được dữ liệu thử cũ nếu staging hỏng. Hại: cần một công cụ mới và một lần review riêng, nên việc đưa lên phải chờ; bản sao chỉ giữ dữ liệu thử, mà staging cũng được dựng lại trống khi có cấu trúc khởi đầu (Câu 18f).
+
+
+Answer: Không, tới Gate 2 cuối (Recommended)
+
+## Stephen's message of 2026-12-27 11:19 +07 (04:19:06 UTC): DEC-682
+
+The line on the internal work page, as he typed it, with one clause masked:
+
+[one clause not published], chúng ta sẽ làm việc đó sau release đầu khi mọi thứ đã hoàn chỉnh và sẵn sàng migrate toàn bộ
+
+## AskUserQuestion toolu_01LvcVk4CuX3YJdVamZHpu4E: shown 11:24:40, answered 13:07:16 +07 on 2026-12-27 (04:24:40 and 06:07:16 UTC on 2026-12-27)
+
+### Question (Bản chuẩn): DEC-683
+
+Câu 30l. Bản chuẩn và lần cắt hồ sơ cũ: trước hay sau bản đầu?
+Hiện nay: ở Câu 18 bạn chọn một bản chuẩn duy nhất và xóa lịch sử, sau khi trả lời hết câu hỏi. Ở Câu 18d bạn chọn cắt ngay khi duyệt bản chuẩn; lựa chọn đó nêu: bản đầu dựa trên bản chuẩn. Sau Câu 30m, lý do để dời bản chuẩn (1-2 ngày ở Câu 29) không còn. Bản chuẩn còn chờ các câu hỏi và lần viết lại.
+Ví dụ: giao diện mới xong, nhưng bản đầu còn chờ bạn duyệt bản chuẩn.
+Lời ở Câu 18 (tự viết) "[...] vì hiện tại vẫn chưa phát hành phiên bản đầu tiên" và lựa chọn 18d ủng hộ lựa chọn đầu (cách đọc của chúng tôi).
+Khuyến nghị: lựa chọn đầu, vì đó là lời bạn về đúng điểm này (cách đọc của chúng tôi); bản đầu chờ việc nào xong sau.
+
+Options:
+
+- Trước bản đầu (Recommended): Bạn trả lời hết câu hỏi, duyệt bản chuẩn, lần cắt diễn ra, rồi mới chốt bản đầu; song song với lần làm lại giao diện. Lợi: bản đầu ra với một văn bản sạch, như Câu 18d nêu. Hại: bản đầu chờ việc nào xong sau, giao diện mới hay bản chuẩn; mỗi gói chưa nghiệm thu so lại với bản chuẩn; công cụ viết ghi chú phát hành đọc hồ sơ hiện nay, phải sửa trước.
+- Sau bản đầu: Bản đầu ra khi giao diện mới xong, với văn bản và hồ sơ hiện nay; bản chuẩn và lần cắt làm sau, trước bản cho khách đầu. Lợi: bản đầu không chờ các câu hỏi còn lại; không gói nào của bản đầu so lại. Hại: trái lời ở Câu 18 và lựa chọn 18d; bản đầu mang văn bản còn những câu đã bị thay; hồ sơ cũ ở lại kho lâu hơn.
+
+
+Answer: Trước bản đầu (Recommended)
+
+## AskUserQuestion toolu_01Lo3yxggiFiwExgSRbSa8HU: shown 13:08:00, answered 13:11:24 +07 on 2026-12-27 (06:08:00 and 06:11:24 UTC on 2026-12-27)
+
+### Question (Độ sâu): DEC-684
+
+Câu 72. Một quy trình với ba độ sâu (nhẹ, định kỳ, đầy đủ) có dùng cho mọi loại việc không?
+Hiện nay: mọi việc đi một đường: Gate 1 duyệt kế hoạch và Gate 2 nghiệm thu kết quả, cho từng gói. Mức kiểm tra đổi theo số người, không theo rủi ro. Việc nhỏ và lớn tốn công như nhau. Việc lặp lại nộp được nhiều kết quả trên một kế hoạch đã duyệt, nhưng chưa có nhịp hay hạn.
+Ví dụ: một việc nhỏ một lần cần cả hai lời duyệt.
+Lời ở Câu 30p, 27/12 (tự viết) "[...] một khung chung [...] có thể áp dụng cho mọi vai trò (không riêng gì làm phần mềm) [...]" cùng hướng với lựa chọn đầu và hai (cách đọc của chúng tôi).
+Khuyến nghị: lựa chọn đầu, vì việc nhỏ nhanh, bằng chứng vẫn giữ (đề xuất của chúng tôi).
+
+Options:
+
+- Ba độ sâu (Recommended): Nhẹ cho việc nhỏ, định kỳ cho việc lặp lại, đầy đủ cho việc rủi ro; người duyệt chọn độ sâu ở Gate 1; luật, lương, hợp đồng, dữ liệu riêng luôn đầy đủ. Hai lời duyệt vẫn còn; một lời phủ được một nhóm. Lợi: việc nhỏ nhanh, bằng chứng vẫn giữ. Hại: thêm một câu vào hiến chương, bạn thông qua; giới hạn mỗi nhóm phải rõ.
+- Chỉ định kỳ và đầy đủ: Không có độ sâu nhẹ. Lợi: làm được theo quy tắc hiện nay (cách đọc của chúng tôi), không đổi hiến chương. Hại: việc nhỏ một lần vẫn nặng, nên người ta làm nó ngoài CyberOS.
+- Một độ sâu như nay: Lợi: không phải quyết gì. Hại: chỉ việc quan trọng vào SDD; ý định "cho mọi vai trò" khó đạt.
+
+
+Answer: Ba độ sâu (Recommended)
+
+## AskUserQuestion toolu_01C8HjkB8xjvp4hXefm1fk2w: shown 13:11:41, answered 13:19:12 +07 on 2026-12-27 (06:11:41 and 06:19:12 UTC on 2026-12-27)
+
+### Question (Phạm vi đầu): DEC-685
+
+Câu 73. Bản đầu 2026.12.1 phải làm được bao nhiêu cho việc không phải phần mềm?
+Hiện nay: bản đầu chỉ có SDD, với giao diện mới (Câu 29, 30m). SDD chưa có người phụ trách, hạn, thứ tự hay việc lặp lại; màn hình còn chữ của nghề phần mềm; bản nháp phải gõ JSON (một dạng mã); lời nghiệm thu bị từ chối nếu thiếu "đơn vị đã đổi"; tham chiếu có chữ tiếng Việt cũng bị từ chối. Mỗi phần thêm làm bản đầu muộn hơn.
+Ví dụ: một tờ khai thuế phải bịa một "đơn vị đã đổi" mới qua được nghiệm thu.
+Lời ở Câu 30p, 27/12 (tự viết) "bắt họ gõ JSON là một cách tệ rồi" cùng hướng với cả ba lựa chọn (cách đọc của chúng tôi).
+Khuyến nghị: lựa chọn đầu, vì các vai trò khác dùng được bản đầu (đề xuất của chúng tôi).
+
+Options:
+
+- Chữ, mẫu, hạn, lặp lại (Recommended): Chữ thường, mẫu theo loại việc, không JSON; với việc không phải phần mềm, bỏ hai quy tắc chỉ phần mềm đáp ứng được; thêm người phụ trách, hạn, thứ tự, chờ, dừng và việc lặp lại. Độ sâu nhẹ vào bản kế tiếp. Lợi: vai trò khác dùng được bản đầu. Hại: bản đầu muộn hơn.
+- Chỉ chữ và mẫu: Chữ thường và mẫu, không JSON; màn hình mới chừa chỗ cho phần còn lại. Lợi: bản đầu sớm hơn. Hại: bản đầu chưa giữ được việc hằng ngày.
+- Tất cả: Thêm cả độ sâu nhẹ và loại việc "quyết định". Lợi: đầy đủ ngay. Hại: chờ lâu nhất; không ai dùng thật trước khi xây xong.
+
+
+Answer: Tất cả. Ngoài ra tôi muốn hỏi thêm sau khi xem giao diện bạn đề xuất, nó có đáp ứng được tiêu chí để một người xem được đúng việc theo role (một hoặc nhiều) của họ không, quản lý ở mức độ dự án có nắm được tình hình tổng thể không, quản lý ở mức độ C-level có nắm được toàn bộ tổ chức đang vận hành như thế nào mà không phải đi hỏi từng người không, [one clause not published] chỗ nào đang (hay có nguy cơ) bị nghẽn, chỗ nào tối ưu được thêm, chỗ nào dư nguồn lực có cơ hội triển khai thêm,....nền tảng CyberOS cần đủ thông minh để làm trợ lý cá nhân cho từng người, tự giác thông báo/cảnh báo chứ không hoạt động đơn thuần như chatbot chỉ chờ câu hỏi
+
+## AskUserQuestion toolu_015JgECb4pe9ChCyP3FxiUUS: shown 13:20:15, answered 13:32:19 +07 on 2026-12-27 (06:20:15 and 06:32:19 UTC on 2026-12-27)
+
+### Question (Số văn bản): DEC-686
+
+Câu 30n. Văn bản nhận số mới lúc nào?
+Hiện nay: 4/12 bạn chọn số dạng năm.tháng.số cho cả văn bản; 6/12: số đổi cùng lần viết lại (nay là bản chuẩn), mỗi tệp sửa một lần. Ở Câu 30b bạn chọn (theo khuyến nghị) một lựa chọn nêu văn bản trong bản đầu giữ số cũ; khi đó bản đầu dự kiến 1-2 ngày, nay chờ giao diện mới. Không đổi: bản thử số 1 dựng thành công trước 07:00 ngày 1/1 giữ tên 2026.12.1.
+Ví dụ: bản đầu ra với văn bản số cũ.
+Lựa chọn 6/12 (theo khuyến nghị, qua lời chuyển) ủng hộ lựa chọn đầu; lời 4/12 (qua lời chuyển) cùng hướng với lựa chọn hai; Câu 30b cùng hướng với lựa chọn ba (cách đọc của chúng tôi).
+Khuyến nghị: lựa chọn đầu, vì mỗi tệp chỉ sửa một lần (đề xuất của chúng tôi).
+
+Options:
+
+- Cùng bản chuẩn (Recommended): Văn bản nhận số mới khi bạn duyệt bản chuẩn: trước bản đầu nếu ở Câu 30l bản chuẩn đi trước, sau bản đầu nếu không. Lợi: mỗi tệp sửa một lần; không đụng bản sửa đổi của giao diện mới và các nhánh đang mở. Hại: tới khi có bản chuẩn, văn bản giữ số cũ; nếu bản chuẩn đi sau bản đầu thì bản đầu mang số cũ, khác lời 4/12; đi trước thì khác Câu 30b.
+- Đổi riêng, ngay bây giờ: Một bản sửa đổi chỉ đổi số, bạn duyệt, làm trước cả bản chuẩn và bản đầu. Lợi: mọi nơi một dạng số sớm nhất, đúng lời 4/12. Hại: mỗi tệp sửa hai lần, nay và khi viết bản chuẩn; bản sửa đổi của giao diện mới và các nhánh đang mở trích số cũ phải sửa theo; khác lựa chọn 6/12; bạn duyệt thêm một bản sửa đổi.
+- Giữ số cũ ở bản đầu: Văn bản trong bản đầu giữ số cũ, như lựa chọn ở Câu 30b; số mới đến sau bản đầu. Lợi: đúng lựa chọn ở Câu 30b; bản sửa đổi của giao diện mới không đổi số giữa chừng. Hại: nếu bản chuẩn đi trước bản đầu, mỗi tệp sửa hai lần, khác lựa chọn 6/12; bản đầu mang số cũ, khác lời 4/12.
+
+
+Answer: Cùng bản chuẩn (Recommended)
+
+## AskUserQuestion toolu_01E1DKY8y3hNmjNEJLqqoAXa: shown 13:32:37, answered 14:44:45 +07 on 2026-12-27 (06:32:37 and 07:44:45 UTC on 2026-12-27)
+
+### Question (Tên gọi): DEC-687
+
+Câu 48. Tên nào dùng cho sản phẩm, và tên nào cho module?
+Hiện nay: "SDD" đang là tên của bốn thứ: ứng dụng, một module, bộ công cụ cho kho mã (kit), và phương pháp. Hướng dẫn vận hành nói ứng dụng là CyberOS và SDD là một module. Tệp phát hành và bản nháp hợp đồng lại gọi cả ứng dụng là "SDD".
+Ví dụ: một khách ký hợp đồng mua "SDD", rồi nhận một ứng dụng trong đó "SDD" tắt tới khi có tệp bản quyền.
+Lời 8/10 (tự viết) "CyberOS is not open source and we can monetize our modules in the future" ủng hộ lựa chọn đầu (cách đọc của chúng tôi).
+Khuyến nghị: lựa chọn đầu, vì đổi tên sau khi đã ký hợp đồng tốn hơn nhiều (đề xuất của chúng tôi); phải đổi tên tệp phát hành.
+
+Options:
+
+- CyberOS là sản phẩm (Recommended): Sản phẩm và ứng dụng tên CyberOS; SDD, EVOLVE và CHAT là module; bộ công cụ là "SDD kit"; phương pháp là "Spec-Driven Delivery". Hợp đồng và tệp phát hành đổi theo. Lợi: khách mua CyberOS và bật module; khớp hướng dẫn vận hành. Hại: đổi tên tệp phát hành và bản nháp hợp đồng; mã và hồ sơ cũ còn tên cũ.
+- SDD là sản phẩm: Sản phẩm bán ra tên SDD; CyberOS là tên nội bộ. Lợi: không đổi tệp phát hành và bản nháp hợp đồng. Hại: module SDD trùng tên sản phẩm; khi bán EVOLVE hay module khác, tên sản phẩm không còn đúng; trái hướng dẫn vận hành hiện nay.
+
+
+Answer: CyberOS là sản phẩm (Recommended)
+
+## AskUserQuestion toolu_01AEukAP6R4cr2j43vYw9feU: shown 14:45:31, answered 14:49:05 +07 on 2026-12-27 (07:45:31 and 07:49:05 UTC on 2026-12-27)
+
+### Question (Đọc sổ): DEC-688
+
+Câu 30k. Việc bạn tự đọc lại mọi quyết định cũ có còn là điều kiện trước bản đầu không?
+Hiện nay: hồ sơ có một việc của bạn: đọc lại mọi quyết định cũ; agent (không phải bạn) xếp nó trước lời nghiệm thu của một gói thuộc bản đầu. Từ 26/12, loạt câu hỏi này hỏi lại từng điểm; ở Câu 18 bạn chọn một bản chuẩn thay sổ đó, do bạn duyệt.
+Ví dụ: một lời nghiệm thu của bản đầu chờ bạn đọc hơn 670 dòng.
+Lời 14/12 (qua lời chuyển) "[...] kiểm tra/chỉnh lại sau này" cùng hướng với lựa chọn thứ hai; lời 26/12 (qua lời chuyển) "[...] duyệt lại một lần toàn bộ [...]" ủng hộ lựa chọn đầu (cách đọc của chúng tôi).
+Khuyến nghị: lựa chọn đầu, vì bạn chỉ đọc một lần, ở bản chuẩn (đề xuất của chúng tôi).
+
+Options:
+
+- Loạt câu hỏi này thay thế (Recommended): Việc đọc từng dòng thôi; loạt câu hỏi này và lần bạn duyệt bản chuẩn là lần kiểm lại. Lợi: bạn không đọc hơn 670 dòng sắp rời kho mã (Câu 18b); lời nghiệm thu không chờ. Hại: khác lời 14/12 (đọc mọi quyết định); một quyết định mà không câu hỏi nào chạm tới thì bạn chỉ gặp lại khi đọc bản chuẩn.
+- Vẫn đọc, trước lần cắt: Bạn vẫn đọc bản tóm tắt mọi quyết định, trước lần cắt hồ sơ, nhưng không lời nghiệm thu nào chờ việc đó. Lợi: giữ đúng lời 14/12; các lời nghiệm thu không chờ. Hại: bạn đọc hơn 670 dòng ngoài loạt câu hỏi này; phần lớn rời kho mã ngay sau đó.
+- Đọc trước lời nghiệm thu đó: Giữ hạn agent đã xếp. Lợi: bạn đọc lại mọi quyết định trước lời nghiệm thu đó. Hại: chỉ bạn làm được; lời nghiệm thu đó chờ bạn đọc hơn 670 dòng sắp rời kho mã.
+
+
+Answer: Loạt câu hỏi này thay thế (Recommended)
+
+## Stephen's message of 2026-12-27 14:47 +07 (07:47:57 UTC): DEC-689
+
+As he typed it:
+
+câu "Hiến chương quy định nội dung dự án chỉ thành viên được xem" không đúng, ý tôi là khi phân người cho vai trò, vai trò có quyền hạn như thế nào thì sẽ tuân theo quyền hạn đó, cấp cao hơn luôn thấy được việc của cấp thấp hơn (ví dụ C level > PM = team lead > engineer = qa = designer = ba), đó là lập luận của tôi, bạn xem xét và có thể chính nếu tôi sai hoặc chưa hợp lý nhé, có cơ chế phân quyền nào dễ tuỳ biến không?
+
+## Stephen's message of 2026-12-27 15:02 +07 (08:02:40 UTC): DEC-690
+
+The coordinator's message before it (14:49:59 +07, 07:49:59 UTC), its two sections on the proposal, as written (its first paragraph and the section on other progress are left out):
+
+```text
+## Bốn điểm mình đề nghị chỉnh
+1. **Cấp bậc cần đi kèm phạm vi.** Nếu chỉ xếp C-level > PM > engineer thì PM của dự án A cũng thấy hết dự án B. Nên gán vai trò tại một nơi: cả công ty, một mảng hoặc một dự án. Ai có quyền ở đâu thì thấy mọi thứ bên dưới chỗ đó, nên C-level tự nhiên thấy tất cả.
+2. **Thấy không có nghĩa là được quyết.** C-level xem được mọi việc, nhưng người duyệt của dự án vẫn là người ra quyết định, và không ai tự nghiệm thu việc mình làm.
+3. **"Luôn thấy" cần vài ngoại lệ.** Ví dụ: bảng lương, dữ liệu cá nhân, hồ sơ pháp lý, hoặc khiếu nại về chính một lãnh đạo. Lãnh đạo nên biết không gian đó tồn tại, nhưng chỉ người có tên trong danh sách mới đọc được nội dung.
+4. **AI và khách hàng không theo cấp.** AI chỉ thấy tối đa những gì người giao việc cho nó thấy. Khách chỉ thấy đúng dự án được mời.
+
+## Cơ chế dễ tùy biến
+Mình nghiêng về **vai trò theo phạm vi**:
+- Mỗi vai trò là một nhóm quyền chọn từ một danh sách cố định.
+- Có sẵn C-level, PM, team lead, engineer, QA, designer và BA. Bạn sao chép một vai trò rồi bật hoặc tắt từng quyền.
+- Trước khi lưu, bạn xem thử được "người này sẽ thấy gì" và ai được thêm hay mất quyền.
+
+Có cơ chế linh hoạt hơn, cho phép tự viết luật phân quyền, nhưng khó kiểm tra và dễ mở nhầm quyền. Agent thiết kế đang so sánh các cơ chế, tìm chỗ sai trong đề xuất này và vẽ vào bản mẫu. Đổi quyền đọc chạm tới nhiều phần của cơ sở dữ liệu, nên bản đầu có thể ra muộn hơn; mình sẽ báo khi biết quy mô.
+```
+
+As he typed it:
+
+tôi đồng ý với cơ chế phân quyền bạn khuyến nghị nhưng hãy soi logic thật kỹ để tránh bỏ sót (potential risks * unforeseen edge cases)
+
+## Stephen's message of 2026-12-27 15:07 +07 (08:07:18 UTC): a requirement of the redesign (design-role-criteria, DEC-685), no decision row
+
+As he typed it:
+
+Giao diện bạn đề xuất ổn về mặt đủ thông tin, nhưng vẫn nhìn khá thô và nhiều chữ, không trực quan sinh động, như vậy thì rất khó đưa vào thực tế
+
+## AskUserQuestion toolu_01AAcfMWikWHjJHscGEyX7XF: shown 15:09:03, answered 15:19:34 +07 on 2026-12-27 (08:09:03 and 08:19:34 UTC on 2026-12-27)
+
+### Question (Xóa lan): DEC-691
+
+Câu 53g. Ở sản phẩm, GOD xóa một bản ghi có kéo theo thứ dựa vào nó không?
+Hiện nay: theo văn bản đã duyệt, GOD (quyền cao nhất) xóa một bản ghi thì xóa cả bản ghi trỏ tới nó. Xóa phiên bản đã duyệt hiện hành thì cả gói mất (thử 27/12); xóa một người thì dự án, gói người đó tạo cũng mất (mới đọc mã). Lời báo kê từng dòng, không nói cả gói mất. Bỏ riêng phiên bản nay cần hai việc: gỡ khỏi gói, rồi xóa (đã thử).
+Ví dụ: bỏ một phiên bản sai, mất cả gói.
+Lời 2/12 (tự viết) "[...] không cần có hạn chế cho quyền GOD" cùng hướng với lựa chọn đầu và thứ ba (cách đọc của chúng tôi).
+Khuyến nghị: lựa chọn đầu, vì một việc, người duyệt biết thứ sẽ mất (đề xuất của chúng tôi); việc tự động không đọc.
+
+Options:
+
+- Một việc, báo rõ trước (Recommended): Vẫn một việc GOD, nhưng lời báo rủi ro nói trong một câu thứ gì sẽ mất, bao nhiêu, và người duyệt gõ một từ xác nhận. Lợi: không ai bất ngờ; không phải giới hạn GOD (cách đọc của chúng tôi), hợp lời 2/12. Hại: việc tự động không đọc (xóa hẳn chờ người từ bản kế tiếp, Câu 14); sửa văn bản và mã, theo Câu 30d ở bản kế tiếp; bản đầu như hiện nay.
+- Từ chối, gỡ ra trước: Việc xóa bị từ chối và nêu những gì sẽ mất; muốn xóa thì trước hết một việc khác gỡ phiên bản hoặc người đó khỏi gói. Lợi: không mất gì ngoài ý muốn; mỗi bước có lời báo riêng. Hại: hai việc thay vì một; là một giới hạn mới của GOD, khác lời 2/12; phải sửa văn bản kiến trúc đã duyệt; theo Câu 30d nó vào bản kế tiếp, nên bản đầu vẫn như hiện nay.
+- Giữ như văn bản: Một việc GOD xóa bản ghi và mọi thứ dẫn tới nó; lời báo liệt kê từng dòng như hiện nay. Lợi: không sửa gì; đúng lời 2/12. Hại: ai không biết gỡ trước thì mất cả gói; danh sách dòng dài, dễ đọc sót; không lấy lại được.
+
+
+Answer: Một việc, báo rõ trước (Recommended)
+
+## AskUserQuestion toolu_01L5F28XnPMUGr1HG4A7LuK5: shown 15:20:09, answered 15:25:44 +07 on 2026-12-27 (08:20:09 and 08:25:44 UTC on 2026-12-27)
+
+### Question (Diễn tập): DEC-692
+
+Câu 60. Diễn tập khôi phục dữ liệu phải làm lại khi nào?
+Hiện nay: ngày 1/10 bạn chọn: trước khi dùng thật, mỗi quý, và sau mỗi thay đổi cấu trúc dữ liệu, gói dịch vụ hoặc vùng. Lần đạt gần nhất là 13/11, với hai người; [one clause not published]. Kế hoạch đòi hai người cho lần bấm giờ; [one clause not published].
+Ví dụ: theo câu chữ cần khoảng 150 lần diễn tập; [one clause not published].
+Lựa chọn 1/10 ủng hộ lựa chọn thứ ba (cách đọc của chúng tôi).
+Khuyến nghị: lựa chọn đầu, vì một quy tắc không ai làm theo thì không bảo vệ gì (đề xuất của chúng tôi); lỗi có thể lộ muộn tới một quý.
+
+Options:
+
+- Trước mỗi bản, và mỗi quý (Recommended): Diễn tập trước mỗi bản phát hành của ứng dụng CyberOS (không phải SDD kit hay ứng dụng Apple), mỗi quý, và sau khi đổi gói dịch vụ hoặc vùng. Người thứ hai lúc bấm giờ là một agent, có báo cáo lưu lại. Lợi: một người làm được; mỗi bản phát hành đã qua diễn tập. Hại: thay đổi cấu trúc làm hỏng khôi phục có thể lộ muộn một quý; hẹp hơn lựa chọn 1/10.
+- Sau mỗi đợt thay đổi cấu trúc: Thêm vào lựa chọn đầu: diễn tập sau mỗi đợt thay đổi cấu trúc được gộp. Lợi: lỗi lộ sớm. Hại: rất nhiều lần diễn tập, mỗi lần cần bạn; công việc chậm.
+- Giữ đúng lựa chọn 1/10: Sau mỗi thay đổi cấu trúc là một lần diễn tập. Lợi: đúng chữ bạn chọn. Hại: [one clause not published]; quy tắc tiếp tục không được làm theo.
+
+
+Answer: Trước mỗi bản, và mỗi quý (Recommended)
+
+## AskUserQuestion toolu_01NWHAEB1qfrrp8dGVw9rE9t: shown 15:26:28, answered 15:37:28 +07 on 2026-12-27 (08:26:28 and 08:37:28 UTC on 2026-12-27)
+
+### Question (Ngôn ngữ): DEC-693
+
+Câu 78. Giao diện mới dùng ngôn ngữ nào?
+Hiện nay: văn bản đã duyệt ghi màn hình giữ tiếng Anh. Đó là đề xuất của vòng thiết kế giao diện, không phải một quyết định bằng lời bạn. Lần làm lại (Câu 30m) viết lại mọi câu chữ trên màn hình. Bản mẫu mới viết bằng tiếng Việt. Người dùng bản đầu là nhóm CyberSkill, ở Việt Nam (Câu 30); khách sau này có thể ở trong hoặc ngoài nước.
+Ví dụ: giao diện mới xong bằng một ngôn ngữ; về sau thêm ngôn ngữ kia thì mọi màn hình phải mở ra sửa lần nữa.
+Bạn chưa nói gì về điểm này.
+Khuyến nghị: lựa chọn đầu, vì chuẩn bị hai ngôn ngữ lúc làm lại thì rẻ, thêm về sau thì đắt (đề xuất của chúng tôi); mỗi câu chữ viết và soát hai lần.
+
+Options:
+
+- Cả hai, mỗi người tự chọn (Recommended): Tiếng Việt và tiếng Anh, mỗi người tự chọn; tiếng Việt đủ ở bản đầu, tiếng Anh đủ trước bản cho khách đầu (đề xuất của chúng tôi). Lợi: hợp nhóm hiện nay và khách ngoài nước; thêm một ngôn ngữ về sau chỉ là việc dịch. Hại: mỗi câu chữ viết và soát hai lần, cả về sau; lần làm lại dài hơn; phải sửa câu "màn hình giữ tiếng Anh" trong văn bản đã duyệt.
+- Chỉ tiếng Việt: Giao diện mới chỉ có tiếng Việt. Lợi: dễ nhất cho nhóm hiện nay; một bộ chữ để soát. Hại: khách và người đọc tiếng Anh chờ một lần sửa sau, khi đó mọi màn hình mở ra lần nữa; phải sửa văn bản đã duyệt; hướng dẫn vẫn bằng tiếng Anh, nên chữ trên màn hình khác chữ trong hướng dẫn.
+- Chỉ tiếng Anh: Giao diện mới chỉ có tiếng Anh, viết bằng lời đơn giản. Lợi: không sửa văn bản đã duyệt; khớp hướng dẫn. Hại: nhóm hiện nay đọc ngôn ngữ thứ hai mỗi ngày; khách Việt không quen tiếng Anh khó dùng; thêm tiếng Việt về sau thì mọi màn hình mở ra lần nữa.
+
+
+Answer: Cả hai, mỗi người tự chọn (Recommended)

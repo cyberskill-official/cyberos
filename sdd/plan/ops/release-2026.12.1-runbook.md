@@ -1,14 +1,14 @@
 ---
 id: OPS-RELEASE-2026.12.1
 kind: operational-plan
-status: draft; nothing here has run
+status: draft; part A is done (PRG-5677, PRG-5678, PRG-5689); parts B and C have not run
 date: 2026-12-27
-authority: DEC-671, DEC-673, DEC-674, DEC-676, DEC-677, DEC-679, DEC-660, DEC-663, DEC-641, DEC-305, DEC-242, C-15
+authority: DEC-671, DEC-673, DEC-674, DEC-676, DEC-677, DEC-679, DEC-680, DEC-685, DEC-683, DEC-686, DEC-687, DEC-692, DEC-660, DEC-663, DEC-641, DEC-305, DEC-242, C-15
 ---
 
 # Runbook for release 2026.12.1: candidate 1, the proof run and the release tag
 
-This file gives the steps from candidate 1 to the tag of release 2026.12.1. It authorizes nothing. Each tag, each approval, each paid service and each verdict is Stephen's own act (DEC-641, DEC-675). An agent guides him one step at a time and reads the result back.
+This file gives the steps from candidate 1 to the tag of release 2026.12.1. It authorizes nothing. Each tag, each approval, each paid service and each verdict is Stephen's own act (DEC-641, DEC-675). An agent guides Stephen one step at a time and reads the result back.
 
 Part A was read against main at `900c72c03`, the commit of candidate 1. Part B was read against `74e891fe3`, the head of pull request 752, which is now merged. If the release workflow or `sdd/tools/release_names.py` changes before a tag, compare this file with the new code first.
 
@@ -19,13 +19,14 @@ The plan of the release has the choices K1 to K13. This is their state on 2026-1
 | Choice | State | What this runbook does |
 |---|---|---|
 | K1: for whom is 2026.12.1 | DEC-673: CyberSkill's own and test installations. The first customer gets a later build with licence terms | No customer step is here. The archive keeps the placeholder notice |
-| K2: candidate 1 or the change of all document numbers first | DEC-674: candidate 1 in December, on the code as it is. The document numbers change after the first release. DEC-679 opens this second part again: Stephen is asked if the numbers change before or after (`calver-timing-ask`) | Written for DEC-674 as it stands: the change of numbers comes after the release in part C |
+| K2: candidate 1 or the change of all document numbers first | DEC-674: candidate 1 in December, on the code as it is. DEC-686 replaces its second part: the document numbers change with the canonical text, before the first release (DEC-683) | The change of numbers is part of the canonical text in step 6 of part C |
 | K3: does SDD need a signed entitlement file | No change of the approved text: each module needs one (D-070). The real key exists before the first release | A step of part C, and steps 6 to 8 of part B |
 | K4: one Gate 2 verdict or one for each package | DEC-676: each package gets its own verdict when its evidence is ready | Step 14 of part C |
 | K5: which GOD changes are in the release | DEC-677: the four changes of questions 14 to 17 come in the next build. DEC-647 (question 13) keeps its own due point, before the grant row of DEC-635 | A rule for the installations in part B |
 | K7: the form for a draft | DEC-679: Stephen redoes the whole interface before the first release. Our reading: this includes the form | Steps 5 and 7 of part C |
 | K9: one start schema in place of the migrations | DEC-660: yes, before the first release | Step 10 of part C |
-| K10: one proof run for the installation, the restore and the drill | Open | Written for the recommended option: one run by a person of CyberSkill. Marked "waits for K10" |
+| The canonical text and the cut of the old records | DEC-683: before the first release. The release waits for the later of the new interface and the canonical text | Step 6 of part C |
+| K10: one proof run for the installation, the restore and the drill | Open | Written for the recommended option: one run by a person of CyberSkill. Marked "waits for K10". The second person at the timing is an agent with a stored report (DEC-692) |
 | K6, K8, K11, K12, K13 | Open | They can add work before the frozen candidate. Step 3 of part C |
 
 ## Part A. Candidate 1
@@ -54,7 +55,7 @@ A run in December fixes the name 2026.12.1, and an early run leaves time for a r
 | `sdd release build` | `npm ci` and `vercel build`. Nothing is deployed | 30 minutes |
 | `sdd release archive` | Builds the archive and gives its SHA-256 | 30 minutes |
 | `sdd release sign` | Waits for the approval of the environment `release`, then signs | 5 minutes after the approval |
-| `sdd release verify` | Checks the signature against `app/installer/signer.pub` and keeps the archive and its signature for 90 days | 10 minutes |
+| `sdd release verify` | Checks the signature against `app/installer/signer.pub` and keeps the archive and its signature for 30 days (2027-01-26 for candidate 1) | 10 minutes |
 
 ### A4. What must be true first
 
@@ -63,14 +64,14 @@ These stop the push or the run if they are missing:
 1. The person who pushes is in the team `sdd-release`. Stephen is its only member (DEC-242).
 2. The tag, the commit, the message and the month obey A2.
 3. The release tests and `status.py --check` pass on the commit.
-4. The reviewer of the environment `release` approves. This is Stephen, and he can approve a run that he started (PRG-4503).
+4. The reviewer of the environment `release` approves. This is Stephen, who can approve a run that Stephen started (PRG-4503).
 5. The secret `SDD_RELEASE_SIGNING_KEY` is in that environment. Candidate 3 used it on 2026-11-13.
 
 These are rules that the workflow does not check. The script of act 2 checks the second and the third one:
 
 1. The decision row for the tag is DEC-674. The tag itself is Stephen's act (DEC-641).
-2. The admin bypass of `release` and `kit-release` is off (DEC-663). It was still on when the coordinator read it on 2026-12-27.
-3. Stephen can delete a failed tag. He read this on 2026-12-27: his right on the ruleset `lock-tags` is `always`.
+2. The admin bypass of `release` and `kit-release` is off (DEC-663). It is off since 2026-12-27 (PRG-5678).
+3. Stephen can delete a failed tag. Stephen read this on 2026-12-27: the right of `zintaen` on the ruleset `lock-tags` is `always`.
 4. Stephen has read each change under `.github/workflows/` and `sdd/tools/` since the last signed candidate. The workflow file asks for this, because a merged change there can reach the key.
 
 A code owner approval, a signature on the tag and a signing key on the Mac are not necessary.
@@ -79,7 +80,7 @@ A code owner approval, a signature on the tag and a signing key on the Mac are n
 
 - The tag, its message, and the name and address of the person who made it. A global git setting can put a private address in the tag. So the script sets Stephen's noreply address of GitHub.
 - The run, its logs and the SHA-256 of the archive.
-- The artifacts. The repository is public, so we expect that each person with a GitHub account can download them. The signed archive stays for 90 days. The unsigned archive, the application build and the inputs stay for one day.
+- The artifacts. The repository is public, so we expect that each person with a GitHub account can download them. The signed archive stays for 30 days (2027-01-26 for candidate 1). The unsigned archive, the application build and the inputs stay for one day.
 - The archive has a real release signature, so the installer accepts it. It says that it is a candidate, and it holds a placeholder notice in place of licence terms. No code limits a candidate to the installations of CyberSkill (DEC-245 is a rule).
 - There is no GitHub release, no package, no deployment and no transparency log. The workflow has no step for them.
 - If the repository becomes private later, copies that people made stay with them.
@@ -103,7 +104,7 @@ What the script does, in this order:
 
 1. It removes `GH_TOKEN` and `GITHUB_TOKEN` from its own environment. It stops if the window has the git settings of an agent.
 2. It checks that the login is `zintaen`.
-3. It checks that the admin bypass is off for both environments. It checks that `zintaen` is the only reviewer of `release` and can approve his own run.
+3. It checks that the admin bypass is off for both environments. It checks that `zintaen` is the only reviewer of `release` and can approve a run that this account started.
 4. It checks that Stephen can delete a failed tag, that it is not too late, and that the tag is not on GitHub.
 5. It makes the new folder `cyberos-release-2026.12.1-candidate.1` in the home folder of Stephen, with a clone in `repo`. It stops if the folder exists.
 6. It checks that the commit is on the first-parent line of main, writes the message, and asks the name tool.
@@ -139,7 +140,7 @@ A=../archive/sdd-2026.12.1-candidate.1.tar.gz
 python3 sdd/tools/sdd_release.py verify --archive "$A" --signature "$A.sig" --signer app/installer/signer.pub && shasum -a 256 "$A"
 ```
 
-Expected: a line that starts with `verified`, then the SHA-256 that the log of the job `verify` prints. Copy both files to a second safe place. GitHub deletes the artifact after 90 days, and until the release channel exists it is the only signed copy.
+Expected: a line that starts with `verified`, then the SHA-256 that the log of the job `verify` prints. Copy both files to a second safe place. GitHub deletes the artifact after 30 days (2027-01-26 for candidate 1), and until the release channel exists it is the only signed copy.
 
 The agent then writes one progress row: the tag object, the commit, the run, the attempt, the six jobs, the SHA-256 and the end of the artifact. The row closes `candidate1-tag` and `release-splits-candidate-run`.
 
@@ -291,7 +292,7 @@ The report has a step "GOD record receipt" that says if the receipt is confirmed
 
 ### B5. The recovery drill
 
-Waits for K10. The drill follows plan section 3.5, `sdd/plan/ops/runbook.md` and the method of `sdd/plan/ops/drill-script-2026-11-13.md`. Test data only. The targets are at most 1 hour of lost data and at most 4 hours to a usable application.
+Waits for K10. The drill follows plan section 3.5, `sdd/plan/ops/runbook.md` and the method of `sdd/plan/ops/drill-script-2026-11-13.md`. Test data only. The targets are at most 1 hour of lost data and at most 4 hours to a usable application. The second person at the timing is an agent with a stored report (DEC-692).
 
 1. **Canaries.** A person creates a project with the time in its name every 5 minutes, across at least one export. One attached file is stored before the last export and one after it.
 2. **Class (a), a bad release.** The incident is an Instant Rollback in Vercel to an earlier deployment. A new installation has only one deployment, so make a second production deployment first. After the rollback, promote the correct deployment again.
@@ -305,23 +306,23 @@ Put the files in a new folder under `sdd/records/evidence/dist/`, with a `SHA256
 
 ## Part C. The order of Stephen's acts, from candidate 1 to the release tag
 
-1. The admin bypass off for both release environments (DEC-663).
-2. Tag and approval of candidate 1 (part A, DEC-674), before the UTC limit of December.
+1. The admin bypass off for both release environments (DEC-663). Done (PRG-5678).
+2. Tag and approval of candidate 1 (part A, DEC-674), before the UTC limit of December. Done (PRG-5677, PRG-5689).
 3. Answers to the open choices K6, K8 and K10 to K13.
 4. The entitlement key, made on an offline machine, with one safe copy. Only the public line and its fingerprint go to the agent. Also the private repository of the signing tool (DEC-572).
-5. The design direction of the new interface, chosen from the directions and prototypes that an agent prepares (DEC-679). Then Gate 1 of the revision for it.
-6. Gate 1 of the revision that states SDD alone as the scope (DEC-671) and carries the answers that change approved text.
+5. The design direction of the new interface: an agent researches one complete direction (DEC-680) and shows how it meets the criteria of DEC-685; Stephen chooses (DEC-679). Then Gate 1 of the revision for it.
+6. Answers to all open questions, then Stephen's approval of the canonical text, then the cut of the old records (DEC-650, DEC-658, DEC-683). Before the cut, an implementer changes the release-notes tool, because it reads today's records between two commits (`release-notes-after-cut`); each package without its Gate 2 is compared with the canonical text. Gate 1 of the revision that states SDD alone as the scope (DEC-671) and carries the answers that change approved text.
 7. Approval of each dangerous pull request that must be in the frozen candidate: the repairs, the entitlement key with its migration, the parts of the new interface that are dangerous, and what the open choices bring in.
 8. The two old standing GOD statements on staging: revoke and grant again (PRG-5232). Step 10 builds the staging database again, so a GOD grant on staging must be made again after it, if it is still necessary. Also the query on the main database that is due before the next verdict question (`s1-main-alias-query`, PRG-4205).
 9. The word that no more dependency or product update goes in before the freeze (`pre-1-0-updates`, PRG-2239).
 10. Approval of the start schema that replaces the migrations (DEC-660). It comes after candidate 1 and before the frozen candidate, and it is the last change of the database. The installer refuses an upgrade of a database whose migrations are not the first part of the list in the release. So an installation of candidate 1 cannot be upgraded past this step. The restore also refuses a backup from before the start schema, because the backup was made at another migration than the last one of the release. So the commands `upgrade` and `restore` move no records to the new databases. This is true for an installation of candidate 1 and for the two CyberSkill databases. The two CyberSkill databases are built again, and Stephen pushes the main one. Before this step, Stephen decides if old records must be kept (`start-schema-old-records`). If they must, an agent first tests if `installer/restore-export.mjs` can load an export of the last old migration into the start schema. An installation of candidate 1 needs its own work.
-11. The tag and the approval of the frozen candidate N. The month is not a limit any more, if candidate 1 was published.
+11. Before it, the archive, the signature and the installer texts take the name CyberOS (`release-file-rename`, DEC-687). The tag and the approval of the frozen candidate N. The month is not a limit any more, if candidate 1 was published.
 12. Accounts, secrets, the names of the persons and the signed entitlement files for the proof run (part B).
 13. The reading of the evidence of the proof run.
 14. The Gate 2 verdict of each package, one by one (DEC-676). A verdict can come as soon as the evidence of that package is ready, also before step 11. Code that merges after a verdict makes its evidence old. So the tests of all packages run again on the frozen candidate before step 15. If a fault needs a change of the code, go back to step 7 and make a new candidate.
 15. The decision row that authorizes release 2026.12.1 for CyberSkill's own and test installations (C-15). It names the commit and the candidate.
 16. The release tag `sdd-v2026.12.1` and the approval of its signature.
-17. After the release: the repository becomes private (DEC-672), then the alert starts, and only then can the GOD grant to an AI come (DEC-675). The document numbers change with their own Gate 1 (DEC-674), if the answer to `calver-timing-ask` does not move this before the release. The four GOD changes come in the next build (DEC-677).
+17. After the release: the repository becomes private (DEC-672), then the alert starts, and only then can the GOD grant to an AI come (DEC-675). The document numbers already changed with the canonical text (DEC-686). The four GOD changes come in the next build (DEC-677).
 
 **Pictures and browser tests come after the new interface.** An agent makes the pictures of the guides, the pictures for the evidence and the browser tests again on the new screens. Pictures and results of the old interface are not evidence for the frozen candidate. The walk with new persons, if K8 keeps it, also uses the new screens.
 
@@ -350,10 +351,9 @@ After the run, the agent reads it back and records it. A tag under which a relea
 
 **Not checked:**
 
-- The settings on GitHub, by us. On 2026-12-27 the coordinator read the two environments: admin bypass on, reviewer `zintaen`, self-approval permitted, `release` only for tags `sdd-v*`. Stephen read his right on `lock-tags`. For the team, the secret, the ruleset `protect-sdd-release-tags` and the default branch, the text follows the records (PRG-1776, PRG-4503, PRG-4823).
+- The settings on GitHub, by us. On 2026-12-27 the coordinator read the two environments: reviewer `zintaen`, self-approval permitted, `release` only for tags `sdd-v*`. Stephen read the right of `zintaen` on `lock-tags`. For the team, the secret, the ruleset `protect-sdd-release-tags` and the default branch, the text follows the records (PRG-1776, PRG-4503, PRG-4823).
 - The names of buttons and settings in the web pages of GitHub, Vercel, Supabase and Google.
 - The `gh` and `git push` commands of acts 3 and 4 and of A7. They need the network. We read the script of act 2 and did not run it.
-- The jobs `build`, `archive` (with the application in it), `sign` and `verify`. The workflow with six jobs has not run on a tag (`release-splits-candidate-run` is open).
 - That "Re-run failed jobs" can read the artifacts of the first attempt, and who can download an artifact.
 - All of part B on real accounts.
 - The prices and limits of the plans, and the form of the signing tool.
