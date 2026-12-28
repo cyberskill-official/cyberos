@@ -454,7 +454,7 @@ authorized-packages: SDD-STATE-02 (T-STATE02-01 to -07) — DEC-415
 - **Security tests are on the dangerous list; reverses DEC-514; the three points of Cau 102 and the four of Cau 103 are each asked alone** (DEC-717; dangerous-list-points done - PRG-5707; open: security-test-list, github-settings-points).
 - **Agent reviews are posted only under the agent account; the permission of DEC-322 is withdrawn** (DEC-718).
 - **The dangerous list keeps all its kinds, every library change included** (DEC-719).
-- **In the rights catalog only a line that grants more rights waits for Stephen; not sure means wait** (DEC-720, DEC-721; open: catalog-grant-only, catalog-grant-text).
+- **In the rights catalog only a line that grants more rights waits for Stephen, after the tool and the text change; until then every catalog change waits; not sure means wait** (DEC-720, DEC-721; open: catalog-grant-only, catalog-grant-text).
 - **The agent reads the monthly bypass uses of the .github repository; Stephen reads the result; not yet in force before a revision** (DEC-722; open: bypass-read-right, bypass-read-text).
 - **A blocking finding is closed by its raiser or the approver, with the reason, the actor and the time** (DEC-723).
 - **Staging pushes authorized in advance to the last Gate 2 of the first release, the simple CHAT included** (DEC-724).

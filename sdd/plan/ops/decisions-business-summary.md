@@ -4,7 +4,7 @@ Tài liệu này viết lại các quyết định của dự án bằng ngôn n
 
 Cách đọc: "Quy tắc" thay đổi cách người, agent hoặc sản phẩm hoạt động. "Bảo mật" là một quy tắc thay đổi rủi ro về bí mật, quyền hoặc tài khoản. "Ghi nhận" là kết quả review, phán quyết hoặc sự kiện, không có quy tắc mới. "Kỹ thuật nội bộ" không có ảnh hưởng mà người dùng thấy được. Bạn có thể bỏ qua hai loại sau.
 
-Số lượng: 483 quy tắc, 21 bảo mật, 183 ghi nhận, 46 kỹ thuật nội bộ. 358 mục còn hiệu lực, 226 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
+Số lượng: 483 quy tắc, 21 bảo mật, 183 ghi nhận, 46 kỹ thuật nội bộ. 359 mục còn hiệu lực, 226 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
 
 ## Nên xem lại trước (102 mục)
 
@@ -3036,7 +3036,7 @@ Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, n
 
 ### DEC-477 - File danh mục quyền thành vùng nguy hiểm
 - Loại: Quy tắc
-- Trạng thái: Đã sửa bởi DEC-720 (chỉ dòng cấp thêm quyền chờ Stephen)
+- Trạng thái: Còn hiệu lực (DEC-720: sau khi sửa công cụ và văn bản, chỉ dòng cấp thêm quyền chờ Stephen)
 - Chuyện gì: Kiểm tra phát hành đọc file danh mục quyền, nhưng file nằm trong thư mục test nên ai cũng sửa được như thay đổi thường.
 - Đã quyết: File chuyển ra ngoài thư mục test và thành vùng nguy hiểm: mọi thay đổi cần bạn duyệt.
 - Nếu muốn đổi: Giữ file ở thư mục test. Lợi: ít PR nguy hiểm. Hại: agent có thể đổi điều mà kiểm tra bắt buộc chấm.
@@ -5382,7 +5382,7 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 - Loại: Quy tắc
 - Trạng thái: Còn hiệu lực
 - Chuyện gì: Ngày 10/12 (DEC-477) mỗi thay đổi danh mục quyền của agent chờ Stephen; đây là điểm (2) của Câu 102.
-- Đã quyết: Ngày 28/12 lúc 19:35, bạn chọn "Chỉ dòng cấp thêm quyền" (không phải phương án được đề xuất). Thu bớt quyền, thêm bảng chưa cấp cho ai, đổi tên là thay đổi thường; không chắc thì vẫn chờ. Đảo một phần lựa chọn 10/12.
+- Đã quyết: Ngày 28/12 lúc 19:35, bạn chọn "Chỉ dòng cấp thêm quyền" (không phải phương án được đề xuất). Thu bớt quyền, thêm bảng chưa cấp cho ai, đổi tên là thay đổi thường; không chắc thì vẫn chờ. Đảo một phần lựa chọn 10/12. Chưa có hiệu lực: tới khi sửa xong công cụ và văn bản, mọi thay đổi danh mục vẫn chờ Stephen.
 - Rủi ro: công cụ nhận sai một dòng cấp quyền thì quyền mới lọt qua; phải sửa công cụ.
 - Nếu muốn đổi: Mọi thay đổi chờ Stephen. Lợi: không quyền nào đổi mà Stephen không thấy. Hại: nhiều lần chờ, dễ duyệt theo quán tính.
 - Nên xem lại: không
