@@ -1,10 +1,10 @@
-# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-718)
+# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-724)
 
 Tài liệu này viết lại các quyết định của dự án bằng ngôn ngữ kinh doanh, để bạn đọc và kiểm tra lại. Bản gốc có hiệu lực là sdd/records/decisions.md. Nếu hai bản khác nhau, bản gốc đúng. Bản này viết theo bản gốc ở commit ee23b8011, với DEC-512 đến DEC-525 thêm sau. Các DEC của các nhánh khác sẽ có số mới và có mục khi các nhánh đó được gộp. Mỗi DEC mới có một mục ở đây (DEC-515). Tài liệu này viết cho Stephen; "bạn" trong tài liệu là Stephen.
 
 Cách đọc: "Quy tắc" thay đổi cách người, agent hoặc sản phẩm hoạt động. "Bảo mật" là một quy tắc thay đổi rủi ro về bí mật, quyền hoặc tài khoản. "Ghi nhận" là kết quả review, phán quyết hoặc sự kiện, không có quy tắc mới. "Kỹ thuật nội bộ" không có ảnh hưởng mà người dùng thấy được. Bạn có thể bỏ qua hai loại sau.
 
-Số lượng: 470 quy tắc, 20 bảo mật, 182 ghi nhận, 46 kỹ thuật nội bộ. 344 mục còn hiệu lực, 226 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
+Số lượng: 476 quy tắc, 20 bảo mật, 182 ghi nhận, 46 kỹ thuật nội bộ. 349 mục còn hiệu lực, 226 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
 
 ## Nên xem lại trước (102 mục)
 
@@ -2954,7 +2954,7 @@ Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, n
 
 ### DEC-464 - Cho phép trước việc đẩy thay đổi lên staging
 - Loại: Quy tắc
-- Trạng thái: Còn hiệu lực
+- Trạng thái: Còn hiệu lực (DEC-724: tới lần nghiệm thu cuối của bản đầu, gồm CHAT)
 - Chuyện gì: Mỗi lần đẩy thay đổi cơ sở dữ liệu lên staging cần lời của bạn, nên công việc chậm.
 - Đã quyết: Tới Gate 2, mọi lần đẩy lên staging được cho phép trước, nếu thay đổi đã merge, công cụ đã review, và có báo cáo sau mỗi lần. Production vẫn cần lời của bạn mỗi lần.
 - Nếu muốn đổi: Hỏi mỗi lần như trước. Lợi: Bạn kiểm soát từng bước. Hại: chậm.
@@ -3036,7 +3036,7 @@ Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, n
 
 ### DEC-477 - File danh mục quyền thành vùng nguy hiểm
 - Loại: Quy tắc
-- Trạng thái: Còn hiệu lực
+- Trạng thái: Đã sửa bởi DEC-720 (chỉ dòng cấp thêm quyền chờ Stephen)
 - Chuyện gì: Kiểm tra phát hành đọc file danh mục quyền, nhưng file nằm trong thư mục test nên ai cũng sửa được như thay đổi thường.
 - Đã quyết: File chuyển ra ngoài thư mục test và thành vùng nguy hiểm: mọi thay đổi cần bạn duyệt.
 - Nếu muốn đổi: Giữ file ở thư mục test. Lợi: ít PR nguy hiểm. Hại: agent có thể đổi điều mà kiểm tra bắt buộc chấm.
@@ -3123,7 +3123,7 @@ Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, n
 
 ### DEC-491 - Rà soát hằng tháng liệt kê mọi lần bỏ qua
 - Loại: Quy tắc
-- Trạng thái: Còn hiệu lực
+- Trạng thái: Còn hiệu lực (DEC-722: sau bản sửa, agent đọc thay Stephen)
 - Chuyện gì: Với chế độ "luôn luôn", có thể có hành động ngoài PR.
 - Đã quyết: Buổi rà soát hằng tháng liệt kê mọi lần bỏ qua, kể cả push và xóa. Mỗi lần bỏ qua ngoài PR mở một việc cần xử lý. Ghi nhận này không chặn được hành động.
 - Nếu muốn đổi: Chỉ ghi các lần merge. Lợi: ít việc. Hại: hành động ngoài PR không ai thấy.
@@ -3805,7 +3805,7 @@ Mỗi câu có ba phần. "Chuyện gì" nói ai làm gì. "Đã chọn" nói đ
 
 ### DEC-575 - Cho phép trước việc đẩy lên staging tới hết SDD
 - Loại: Quy tắc
-- Trạng thái: Còn hiệu lực (tới Gate 2 cuối cùng của SDD)
+- Trạng thái: Còn hiệu lực (DEC-724: tới lần nghiệm thu cuối của bản đầu, gồm CHAT)
 - Chuyện gì: DEC-464 cho phép trước mọi lần đẩy thay đổi cơ sở dữ liệu lên staging "cho tới Gate 2", với bốn điều kiện. Gate 2 đầu tiên đã qua, nên chưa rõ lời cho phép còn hiệu lực không.
 - Đã quyết: Ngày 24/12, lúc 17:56, bạn chọn "Còn hiệu lực tới hết SDD" (phương án được đề xuất). Lời cho phép áp dụng tới Gate 2 cuối cùng của SDD, giữ nguyên bốn điều kiện. Production vẫn cần lời của bạn mỗi lần.
 - Rủi ro: bạn chỉ biết sau khi staging đã thay đổi.
@@ -5367,4 +5367,58 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 - Đã quyết: Ngày 28/12 lúc 03:01, bạn chọn "Rút phép 28/11" (phương án được đề xuất). Bài review của agent chỉ đăng dưới tài khoản agent, có dòng đầu ghi không phải người, không phải lời duyệt.
 - Rủi ro: khi tài khoản agent không đăng được, bài review và thay đổi đó chờ.
 - Nếu muốn đổi: Giữ phép 28/11. Lợi: còn đường dự phòng. Hại: người đọc dễ tưởng bạn đã đọc mã.
+- Nên xem lại: không
+
+### DEC-719 - Danh sách thay đổi nguy hiểm giữ đủ, cả thư viện
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Ở Câu 102 bạn tách ba điểm ra hỏi riêng; đây là điểm (1).
+- Đã quyết: Ngày 28/12 lúc 19:33, bạn chọn "Giữ đủ, cả thư viện" (phương án được đề xuất). Mọi loại đang chạy, cả mọi thay đổi tệp kê thư viện, chờ Stephen duyệt.
+- Rủi ro: mỗi lần cập nhật thư viện chờ Stephen, kể cả bản vá bảo mật khi Stephen vắng; lời duyệt dễ thành hình thức.
+- Nếu muốn đổi: Chỉ thư viện mới chờ Stephen. Lợi: bản vá không chờ. Hại: một phiên bản bị cài mã độc vào được mà không người nào đọc.
+- Nên xem lại: không
+
+### DEC-720 - Danh mục quyền: chỉ dòng cấp thêm quyền chờ Stephen
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Ngày 10/12 (DEC-477) mỗi thay đổi danh mục quyền của agent chờ Stephen; đây là điểm (2) của Câu 102.
+- Đã quyết: Ngày 28/12 lúc 19:35, bạn chọn "Chỉ dòng cấp thêm quyền" (không phải phương án được đề xuất). Thu bớt quyền, thêm bảng chưa cấp cho ai, đổi tên là thay đổi thường; không chắc thì vẫn chờ. Đảo một phần lựa chọn 10/12.
+- Rủi ro: công cụ nhận sai một dòng cấp quyền thì quyền mới lọt qua; phải sửa công cụ.
+- Nếu muốn đổi: Mọi thay đổi chờ Stephen. Lợi: không quyền nào đổi mà Stephen không thấy. Hại: nhiều lần chờ, dễ duyệt theo quán tính.
+- Nên xem lại: không
+
+### DEC-721 - Công cụ không chắc thì thay đổi chờ Stephen
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Điểm (3) của Câu 102: công cụ xếp mỗi thay đổi của agent là thường hay nguy hiểm.
+- Đã quyết: Ngày 28/12 lúc 19:36, bạn chọn "Không chắc thì chờ bạn" (phương án được đề xuất). Không chắc, hoặc không chắc mọi phần là của agent, thì là nguy hiểm, chờ Stephen.
+- Rủi ro: có thay đổi vô hại chờ Stephen.
+- Nếu muốn đổi: Agent review quyết. Lợi: ít việc chờ. Hại: agent có thể bị dẫn sai lại quyết việc nào cần người.
+- Nên xem lại: không
+
+### DEC-722 - Agent đọc các lần dùng đường tắt ở kho .github mỗi tháng
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Văn bản đã duyệt ghi Stephen đọc ngày 15 mỗi tháng; đây là điểm (2) của Câu 103.
+- Đã quyết: Ngày 28/12 lúc 19:37, bạn chọn "Agent đọc, bạn xem kết quả" (phương án được đề xuất). Stephen cấp cho tài khoản agent quyền chỉ đọc; ngày 15 agent lập danh sách; mỗi lần dùng đường tắt ngoài một yêu cầu gộp mở một việc cho Stephen. Trước khi cấp, một agent kiểm GitHub có quyền chỉ đọc này không (đề xuất của chúng tôi). Chưa có hiệu lực: plan mục 31 và việc T-MERGE01-15 (Stephen đọc ngày 15) giữ nguyên tới khi Stephen duyệt bản sửa.
+- Rủi ro: thêm một quyền cho tài khoản agent; agent lỡ thì Stephen không biết.
+- Nếu muốn đổi: Stephen tự đọc như hiện nay. Lợi: không thêm quyền. Hại: Stephen vắng thì lần đọc lỡ.
+- Nên xem lại: không
+
+### DEC-723 - Người nêu hoặc người duyệt đóng lỗi chặn duyệt
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Đặc tả có đề xuất của agent về ai đóng một lỗi chặn; chưa ai hỏi Stephen riêng điểm này.
+- Đã quyết: Ngày 28/12 lúc 19:38, bạn chọn "Người nêu hoặc người duyệt" (phương án được đề xuất). Có ghi lý do, ai đóng, lúc nào; như mã đã xây.
+- Rủi ro: người duyệt đóng được lỗi về chính bản mình sắp duyệt.
+- Nếu muốn đổi: Người nêu, hoặc người thứ ba. Lợi: người duyệt không tự gạt. Hại: dự án dưới ba người không có người thứ ba.
+- Nên xem lại: không
+
+### DEC-724 - Phép đẩy trước lên môi trường thử gồm CHAT của bản đầu
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Ngày 24/12 (DEC-575) phép đẩy trước kéo dài tới lần nghiệm thu cuối của SDD; CHAT nay thuộc bản đầu.
+- Đã quyết: Ngày 28/12 lúc 19:44, bạn chọn "Gồm CHAT của bản đầu" (phương án được đề xuất). Bốn điều kiện như cũ; EVOLVE không gồm; môi trường thật không đổi.
+- Rủi ro: Stephen biết một thay đổi sau khi môi trường thử đã đổi.
+- Nếu muốn đổi: CHAT hỏi từng lần. Lợi: Stephen thấy từng thay đổi trước. Hại: bản đầu chậm hơn.
 - Nên xem lại: không

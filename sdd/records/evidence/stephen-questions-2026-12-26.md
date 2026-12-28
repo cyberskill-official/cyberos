@@ -1,6 +1,6 @@
-# Messages and answers of Stephen of 2026-12-26 (evidence for DEC-597 to DEC-718)
+# Messages and answers of Stephen of 2026-12-26 (evidence for DEC-597 to DEC-724)
 
-This file gives Stephen's words exactly as he typed them in the chat of the coordinator session, and the text that he answered, and the questions of ninety-six AskUserQuestion calls with their options and his answers. Text is verbatim; nothing is translated or shortened. One clause of the answer to Cau 25, and some clauses of other answers, messages and questions, are masked, each marked [one clause not published].
+This file gives Stephen's words exactly as he typed them in the chat of the coordinator session, and the text that he answered, and the questions of one hundred and two AskUserQuestion calls with their options and his answers. Text is verbatim; nothing is translated or shortened. One clause of the answer to Cau 25, and some clauses of other answers, messages and questions, are masked, each marked [one clause not published].
 
 ## Chat message, typed 00:30:22 +07 (17:30:22 UTC on 2026-12-25): DEC-597
 
@@ -2174,3 +2174,116 @@ Options:
 
 
 Answer: Tách điểm ra hỏi riêng
+
+## AskUserQuestion toolu_01S4emSD3hwokctUe62AX4XP: shown 18:21:16, answered 19:33:06 +07 on 2026-12-28 (11:21:16 and 12:33:06 UTC on 2026-12-28)
+
+### Question (Bộ nguy hiểm): DEC-719
+
+Câu 102c. Thay đổi nào của agent là nguy hiểm và chờ bạn duyệt?
+Hiện nay: 7/12 bạn chọn (qua lời chuyển): chờ bạn là quy tắc kiểm tra, .github, công cụ kiểm tra, sdd.toml, văn bản đã duyệt, hồ sơ việc của bạn, tệp chỉ dẫn agent, thứ kiểm tra chạy. Agent đọc điểm cuối: tệp chọn việc kiểm tra (gồm tệp kê thư viện), không là mã nguồn, kiểm thử ngoài bảo mật; agent thêm tệp công cụ gọi, tệp cấp quyền. Vậy mỗi lần nâng thư viện chờ bạn.
+Ví dụ: agent nâng thư viện vá lỗi bảo mật; bạn vắng ba ngày, bản vá chờ.
+Hai lựa chọn 7/12 ủng hộ lựa chọn đầu (cách đọc của chúng tôi).
+Khuyến nghị: lựa chọn đầu, vì thư viện là mã người ngoài, chạy cả trong bước kiểm tra (đề xuất của chúng tôi); việc chậm hơn.
+
+Options:
+
+- Giữ đủ, cả thư viện (Recommended): Như đang chạy: các loại trên, và mỗi thay đổi tệp kê thư viện, chờ bạn duyệt. Lợi: không mã ngoài nào vào mà bạn không thấy; không sửa công cụ. Hại: mỗi lần cập nhật thư viện chờ bạn, bạn vắng thì bản vá bảo mật cũng chờ; bạn khó tự đọc hết một bản cập nhật, nên lời duyệt dễ thành hình thức.
+- Chỉ thư viện mới chờ bạn: Thêm một thư viện mới (cả thư viện con) thì chờ bạn; nâng phiên bản thư viện đã có là thay đổi thường, gộp sau review và các bước kiểm tra. Lợi: bản vá không chờ bạn; bạn vẫn quyết từng nhà cung cấp mới. Hại: một phiên bản mới bị cài mã độc vào được mà không người nào đọc; phải sửa công cụ kiểm tra (bạn duyệt); hẹp hơn cách đọc lựa chọn 7/12.
+- Thư viện là thay đổi thường: Mọi thay đổi thư viện gộp sau bài review độc lập; các loại khác vẫn chờ bạn. Lợi: ít việc chờ bạn nhất. Hại: agent bị dẫn sai thêm được một thư viện xấu mà không ai thấy trước; thư viện chạy ngay trong bước kiểm tra, nên nó đổi được kết quả kiểm tra; khác lựa chọn 7/12 về thứ bước kiểm tra chạy.
+
+
+Answer: Giữ đủ, cả thư viện (Recommended)
+
+## AskUserQuestion toolu_01AdZnMMiFTxDHVJPosvr8sS: shown 19:34:07, answered 19:35:41 +07 on 2026-12-28 (12:34:07 and 12:35:41 UTC on 2026-12-28)
+
+### Question (Bảng quyền): DEC-720
+
+Câu 102d. Thay đổi nào ở danh mục quyền của cơ sở dữ liệu chờ bạn duyệt?
+Hiện nay: danh mục quyền là bảng kê vai trò nào được đọc, ghi bảng dữ liệu nào; bước kiểm tra trước khi phát hành so cơ sở dữ liệu với nó. 10/12 bạn chọn (qua lời chuyển, theo khuyến nghị): mỗi thay đổi của agent vào danh mục chờ bạn, kể cả thay đổi không cấp quyền nào. Trong 20 ngày trước đó danh mục đổi 62 lần. Lần quét đề xuất: chỉ dòng cấp thêm quyền chờ bạn.
+Ví dụ: agent thêm một bảng mới, chưa ai được đọc: thay đổi vẫn chờ bạn.
+Lựa chọn 10/12 ủng hộ lựa chọn đầu (cách đọc của chúng tôi).
+Khuyến nghị: lựa chọn đầu, vì đó là điều bạn chọn và nó không cần công cụ đoán đúng (đề xuất của chúng tôi); việc chậm hơn.
+
+Options:
+
+- Mọi thay đổi chờ bạn (Recommended): Giữ lựa chọn 10/12: thay đổi nào vào danh mục quyền cũng chờ bạn. Lợi: không quyền nào đổi mà bạn không thấy; quy tắc đơn giản, không cần đoán. Hại: nhiều lần chờ (62 lần ghi trong 20 ngày; số lần chờ ít hơn, chưa đếm); nhiều thay đổi không cấp quyền nào (chưa đếm), nên bạn dễ duyệt theo quán tính và sót dòng quan trọng.
+- Chỉ dòng cấp thêm quyền: Thay đổi cấp thêm quyền cho một vai trò thì chờ bạn; thu bớt quyền, thêm bảng chưa cấp cho ai, đổi tên là thay đổi thường. Lợi: bạn chỉ đọc dòng đáng đọc. Hại: công cụ phải nhận ra đúng dòng cấp quyền; nó sai thì một quyền mới lọt qua; khi không chắc vẫn chờ bạn (Câu 102e); phải sửa công cụ; đảo một phần lựa chọn 10/12.
+- Thường, như trước 10/12: Danh mục quyền là thay đổi thường, gộp sau bài review độc lập. Lợi: không lần chờ nào. Hại: bước kiểm tra phát hành tin vào danh mục, nên agent bị dẫn sai sửa danh mục là sửa luôn điều bước kiểm tra chấp nhận; đảo lựa chọn 10/12.
+
+
+Answer: Chỉ dòng cấp thêm quyền
+
+## AskUserQuestion toolu_01MRXMuNBqaaGCvGSkusJXcu: shown 19:35:58, answered 19:36:16 +07 on 2026-12-28 (12:35:58 and 12:36:16 UTC on 2026-12-28)
+
+### Question (Không chắc): DEC-721
+
+Câu 102e. Khi công cụ không chắc một thay đổi của agent có nguy hiểm không, ai quyết?
+Hiện nay: một công cụ đọc mỗi thay đổi của agent và xếp nó là thường (tự gộp sau review) hay nguy hiểm (chờ bạn). Agent đề xuất, mã đã xây: khi công cụ không chắc, hoặc không chắc mọi phần là của agent, thay đổi được coi là nguy hiểm và chờ bạn. Chưa ai đếm số lần.
+Ví dụ: công cụ không đọc được một tệp vô hại; thay đổi vẫn chờ bạn.
+Lời 7/10 (tự viết) "[...] need other human approval [...]" cùng hướng với lựa chọn đầu; Câu 26b giữ nó cho thay đổi nguy hiểm (cách đọc của chúng tôi).
+Khuyến nghị: lựa chọn đầu, vì nếu không, cách dễ nhất để tránh bạn là làm công cụ không đọc được (đề xuất của chúng tôi).
+
+Options:
+
+- Không chắc thì chờ bạn (Recommended): Như đang chạy: không chắc là nguy hiểm, chờ bạn duyệt. Lợi: không thay đổi nào lọt qua nhờ làm công cụ rối; lỗi của công cụ nghiêng về phía an toàn. Hại: có thay đổi vô hại chờ bạn; bạn vắng thì chúng chờ theo.
+- Agent review quyết: Khi không chắc, agent viết bài review độc lập quyết thay đổi là thường hay nguy hiểm, và ghi lý do. Lợi: ít việc chờ bạn. Hại: chính loại agent có thể bị dẫn sai lại quyết việc gì cần người; một bài review sai mở đường cho thay đổi nguy hiểm mà không ai thấy trước; phải sửa công cụ.
+- Không chắc thì là thường: Không chắc thì gộp như thay đổi thường, sau bài review độc lập. Lợi: không lần chờ nào vì công cụ. Hại: muốn tránh bạn chỉ cần viết thay đổi sao cho công cụ không đọc được; danh sách thay đổi nguy hiểm mất tác dụng.
+
+
+Answer: Không chắc thì chờ bạn (Recommended)
+
+## AskUserQuestion toolu_01Uzk3FUkUBEfGJDWE8NXQhV: shown 19:36:34, answered 19:37:15 +07 on 2026-12-28 (12:36:34 and 12:37:15 UTC on 2026-12-28)
+
+### Question (Lần đọc 15): DEC-722
+
+Câu 103b. Ai đọc các lần dùng đường tắt ở kho .github mỗi tháng?
+Hiện nay: kho .github chứa các bước kiểm tra của mọi kho. Người giữ đường tắt (Câu 20) bỏ qua được luật ở đó. 11/12 bạn chọn (qua lời chuyển): lần rà soát hằng tháng kê mọi lần dùng đường tắt; văn bản đã duyệt ghi: bạn đọc ngày 15 mỗi tháng. [one clause not published]
+Ví dụ: một người giữ đường tắt đẩy thẳng một thay đổi vào bước kiểm tra; [one clause not published].
+Lựa chọn 11/12 cùng hướng với hai lựa chọn đầu (cách đọc của chúng tôi).
+Khuyến nghị: lựa chọn đầu, [one clause not published] (đề xuất của chúng tôi).
+
+Options:
+
+- Agent đọc, bạn xem kết quả (Recommended): Bạn cấp cho tài khoản agent quyền chỉ đọc dữ liệu đó; ngày 15 agent lập danh sách, mỗi lần dùng đường tắt ngoài một yêu cầu gộp mở một việc cho bạn. Lợi: lần đọc không chờ bạn; bạn chỉ xem điều bất thường. Hại: thêm một quyền cho tài khoản agent (chưa thử GitHub có quyền chỉ đọc này không); phải sửa văn bản đã duyệt; agent lỡ thì bạn không biết.
+- Bạn tự đọc như hiện nay: Ngày 15 bạn chạy lệnh đọc trên máy mình; agent ghi kết quả vào hồ sơ. Lợi: không thêm quyền nào; đúng văn bản đã duyệt. Hại: bạn vắng hay bận thì lần đọc lỡ, [one clause not published].
+- Bỏ lần đọc định kỳ: Không có lần đọc hằng tháng; chỉ đọc khi có nghi ngờ. Lợi: không việc lặp lại. Hại: [one clause not published]; khác lựa chọn 11/12; phải sửa văn bản đã duyệt.
+
+
+Answer: Agent đọc, bạn xem kết quả (Recommended)
+
+## AskUserQuestion toolu_01TTBYnamzfMKbkLCAZaekZf: shown 19:37:32, answered 19:38:48 +07 on 2026-12-28 (12:37:32 and 12:38:48 UTC on 2026-12-28)
+
+### Question (Đóng lỗi): DEC-723
+
+Câu 105. Ai được đóng một lỗi chặn duyệt mà bài review nêu?
+Hiện nay: một bài review nêu được lỗi chặn; còn lỗi chặn mở thì bản đặc tả chưa duyệt được. Agent đề xuất trong đặc tả, mã đã xây: chỉ người nêu lỗi hoặc người duyệt của dự án đóng nó, có ghi lý do, ai đóng, lúc nào. Bạn duyệt đặc tả cả bản; chưa ai hỏi bạn riêng điểm này.
+Ví dụ: người review nêu một lỗi chặn rồi nghỉ phép; người duyệt đóng lỗi đó và duyệt luôn.
+Bạn chưa nói gì về điểm này.
+Khuyến nghị: lựa chọn đầu, vì việc không kẹt khi người nêu vắng, và mỗi lần đóng có ghi tên (đề xuất của chúng tôi).
+
+Options:
+
+- Người nêu hoặc người duyệt (Recommended): Như đã xây. Lợi: người nêu vắng thì việc không kẹt; mỗi lần đóng ghi tên và lý do. Hại: người duyệt đóng được lỗi mà người review nêu về chính bản mình sắp duyệt, nên bài review không buộc được người duyệt; ở dự án một người thì một người làm cả ba vai.
+- Chỉ người nêu: Chỉ người nêu lỗi đóng nó, sau khi thấy đã sửa. Lợi: bài review có sức nặng thật: người duyệt không gạt được. Hại: người nêu vắng hay rời dự án thì lần duyệt kẹt, chỉ quyền cao nhất gỡ được; phải sửa mã và văn bản đã duyệt.
+- Người nêu, hoặc người thứ ba: Người nêu, hoặc một thành viên khác không viết bản đó và không là người duyệt. Lợi: không kẹt khi người nêu vắng, mà người duyệt vẫn không tự gạt. Hại: dự án dưới ba người không có người thứ ba; phải sửa mã và văn bản đã duyệt; thêm một quy tắc phải học.
+
+
+Answer: Người nêu hoặc người duyệt (Recommended)
+
+## AskUserQuestion toolu_01VRAer6hfx4cY4gy9atiQwz: shown 19:43:20, answered 19:44:24 +07 on 2026-12-28 (12:43:20 and 12:44:24 UTC on 2026-12-28)
+
+### Question (Thử CHAT): DEC-724
+
+Câu 107. Phép đẩy trước lên môi trường thử có gồm CHAT không?
+Hiện nay: 24/12 bạn chọn (theo khuyến nghị): agent đẩy thay đổi cơ sở dữ liệu lên môi trường thử, tới lần nghiệm thu cuối của SDD, với bốn điều kiện (đã gộp; công cụ đã review; sai thì dừng; báo bạn sau mỗi lần). Bạn không chọn "Luôn cho phép", lựa chọn gồm cả CHAT. Môi trường thật không đổi.
+Ví dụ: agent xây xong bảng tin nhắn: đẩy ngay, hay chờ bạn.
+Lựa chọn 24/12 cùng hướng với lựa chọn thứ hai; lựa chọn ở Câu 79 (CHAT vào bản đầu, không theo khuyến nghị) cùng hướng với lựa chọn đầu (cách đọc của chúng tôi).
+Khuyến nghị: lựa chọn đầu, vì CHAT nay thuộc bản đầu (đề xuất của chúng tôi). Lựa chọn đầu rộng hơn lựa chọn 24/12.
+
+Options:
+
+- Gồm CHAT của bản đầu (Recommended): Phép kéo dài tới lần nghiệm thu cuối của bản đầu và gồm CHAT đơn giản, với bốn điều kiện như cũ; EVOLVE không gồm. Lợi: mỗi phần của CHAT chạy trên môi trường thử ngay khi xong; bản đầu không chờ thêm. Hại: bạn biết một thay đổi sau khi môi trường thử đã đổi; rộng hơn điều bạn chọn 24/12.
+- CHAT hỏi từng lần: Phép 24/12 giữ nguyên cho SDD; mỗi lần đẩy phần CHAT lên môi trường thử cần lời bạn trước. Lợi: bạn thấy từng thay đổi của CHAT trước khi nó chạy; đúng câu chữ 24/12. Hại: bản đầu chậm hơn; thêm một lần hỏi cho mỗi thay đổi cơ sở dữ liệu của CHAT.
+
+
+Answer: Gồm CHAT của bản đầu (Recommended)
