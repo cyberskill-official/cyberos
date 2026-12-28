@@ -12,8 +12,8 @@
 //   cli.mjs entitlement id [--config FILE]
 //       prints this installation's id (REQ-ENT-02), for the operator to ask the entitlement issuer for a file, and what the installation
 //       holds now: the file's serial, its end and the state of each module.
-// The release holds no entitlement key until the open item entitlement-issuer closes: entitlement-signer.pub then holds comment lines
-// only, and every file is refused `no_signer` (fail closed). Security-sensitive (key handling): reviewed at high effort.
+// scripts/entitlement-signer.mjs puts the issuer's public key into the release. While entitlement-signer.pub holds comment lines only,
+// every file is refused `no_signer` (fail closed). Security-sensitive (key handling): reviewed at high effort.
 // Exit codes: 0 done, 1 refused or failed (nothing stored), 2 usage.
 import { createHash } from "node:crypto";
 import { readFileSync, statSync } from "node:fs";
@@ -129,11 +129,16 @@ export function readEntitlementPath(path) {
   return readFileSync(path, "utf8");
 }
 
+/** Whether the database has the entitlement (REQ-ENT-02). The database answers, not the list of migrations: a release can bring the
+ *  entitlement in a migration of any name (DEC-660). */
+export async function hasEntitlement(c) {
+  return (await c.query("select to_regclass('public.installation') is not null as ok")).rows[0]?.ok === true;
+}
+
 /** This installation's id through a connection: the row's, else null (a database before the entitlement, or before the installer
  *  made it). */
 export async function installationIdOf(c) {
-  const has = (await c.query("select to_regclass('public.installation') is not null as ok")).rows[0]?.ok;
-  if (!has) return null;
+  if (!(await hasEntitlement(c))) return null;
   return (await c.query("select id::text as id from public.installation")).rows[0]?.id ?? null;
 }
 
