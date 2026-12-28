@@ -327,12 +327,14 @@ export async function main(argv, io = {}) {
     }
     const pending = compareMigrations(release.migrations, applied);
     if (opts.mode === "install" && applied.length) throw new PreflightError(`the database already holds ${applied.length} migrations; use upgrade`);
-    if (opts.mode === "install") {   // before apply, so a sign-in the first owner cannot complete changes nothing (dist01-run3 S4)
-      const signIn = await verifySignIn(values, fetchFn, { requireSignup: true });
-      if (!signIn.ok) throw new PreflightError(`sign-in: ${signIn.detail}; fix it in the Supabase project and run install again`);
-    }
     if (opts.mode === "restore" && applied.length) throw new PreflightError(`the database already holds ${applied.length} migrations; a backup is restored onto a new, empty project`);
     if (opts.mode === "upgrade" && !applied.length) throw new PreflightError("the database holds no migrations; use install");
+    // Before apply, so a sign-in that the check after apply refuses changes nothing (install: dist01-run3 S4; upgrade and restore too).
+    // After the refusals of the command itself: the operator does not repair a setting for a command that cannot run.
+    {
+      const signIn = await verifySignIn(values, fetchFn, { requireSignup: opts.mode === "install" });
+      if (!signIn.ok) throw new PreflightError(`sign-in: ${signIn.detail}; fix it in the Supabase project and run ${opts.mode} again`);
+    }
     const at = applied.length ? applied[applied.length - 1].version : "none";
     if (!pending.length) out(`database: at ${at}, the same migrations as this release; none pending`);
     else out(`database: at ${at}; ${pending.length} migrations of this release pending (${pending[0].version} to ${pending[pending.length - 1].version})`);

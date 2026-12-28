@@ -107,4 +107,15 @@ describe("sign-in configuration", () => {
     expect((await verifySignIn(values, answer(401))).detail).toBe("Auth settings answered HTTP 401");
     expect((await verifySignIn(values, (async () => { throw new TypeError("fetch failed"); }) as unknown as typeof fetch)).ok).toBe(false);
   });
+  it("fails and names each other way to sign in that is on: Google is the only one (REQ-ACC-01)", async () => {
+    const settings = (external: object, more: object = {}) => answer(200, { external: { google: true, ...external }, disable_signup: false, ...more });
+    expect(await verifySignIn(values, settings({ email: true, phone: false, anonymous_users: true }))).toEqual({ name: "sign-in", ok: false,
+      detail: "sign-in methods other than Google are on: anonymous_users, email; Google is the only permitted one, so turn off each other one in the project's Auth settings (Authentication, Sign In / Providers)" });
+    expect(await verifySignIn(values, settings({ azure: true }), { requireSignup: true })).toMatchObject({ ok: false, detail: expect.stringContaining("are on: azure;") });
+    // SAML and passkeys are not in `external`: the Auth service gives a value of its own for each
+    expect((await verifySignIn(values, settings({}, { saml_enabled: true, passkeys_enabled: true }))).detail).toContain("are on: passkeys, saml;");
+    expect((await verifySignIn(values, settings({ email: false, phone: false }, { saml_enabled: false, passkeys_enabled: false }))).ok).toBe(true);
+    // with Google off, that is the first thing to repair
+    expect((await verifySignIn(values, answer(200, { external: { google: false, email: true } }))).detail).toBe("Google sign-in is not enabled in the project's Auth providers");
+  });
 });

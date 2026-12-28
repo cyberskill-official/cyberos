@@ -80,7 +80,9 @@ describe("AC-39 catalog sweep", () => {
       const later = PRIVILEGE_CATALOG.filter((e) => !e.platform && (e.since ?? "") > "0025");
       // ...and what 0025 grants that a later migration revoked comes back: EXECUTE on is_current_member(uuid, uuid), replaced by
       // is_member_here(uuid) in 0047 (REC-AUDIT-004 F-037).
-      const revokedLater = [{ grantee: "authenticated", kind: "function", object: "public.is_current_member(uuid, uuid)", privilege: "EXECUTE", source: "acl" }];
+      const revokedLater = [{ grantee: "authenticated", kind: "function", object: "public.is_current_member(uuid, uuid)", privilege: "EXECUTE", source: "acl" },
+        // SELECT on the table inference_jobs, replaced in 0276 by a grant on the columns that do not name an AI key (REQ-KEY-10)
+        { grantee: "authenticated", kind: "table", object: "public.inference_jobs", privilege: "SELECT", source: "acl" }];
       expect(report(await sweep(db))).toEqual(report({ undeclared: revokedLater, missing: [...later].sort((x, y) => key(x).localeCompare(key(y))) }));
     });
   });

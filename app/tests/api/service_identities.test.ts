@@ -155,10 +155,11 @@ describe("the credential on the routes (ADR-016 point 1)", () => {
     // the device routes among them: the identity reaches each as its own connector (tests/api/service_device_routes.test.ts)
     for (const p of [...SIGN_IN_BY.device, ...SIGN_IN_BY.none]) expect(reached.some((x) => pathMatches(p, x.split(" ")[1])), p).toBe(true);
   });
-  it("the drafts read answers an identity 403 with the declared code (it has no session for the read under RLS)", async () => {
+  it("the drafts read answers an identity that is not a member 404, as each person who is not a member (0276)", async () => {
     const r = await asIdentity(credential, (h) => readDraft(new Request(`http://test.local/api/v1/projects/${state.project}/drafts/${randomUUID()}`, { headers: h }),
       ctx({ projectId: state.project, draftId: randomUUID() })));
-    expect(r).toMatchObject({ status: 403, body: { error: "FORBIDDEN", reason: "core:not_admitted" } });
+    expect(r).toMatchObject({ status: 404, body: { error: "NOT_FOUND" } });
+    expect(r.body.reason).toBeUndefined();
   });
   it("the header is removed from the request before the route runs", async () => {
     const request = post({ userId: U.demo, requestId: randomUUID() }, bearer(credential), "http://test.local/api/v1/admin/god/grants");

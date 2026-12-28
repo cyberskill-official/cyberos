@@ -247,9 +247,10 @@ describe("install with a deploy that fails", () => {
   });
 });
 
-describe("install with sign-up off (dist01-run3 S4)", () => {
-  it("is refused before apply: nothing pushed, nothing deployed", async () => {
-    const w = world({ signup: false });
+describe("install with sign-up off (dist01-run3 S4), or with another way to sign in on (REQ-ACC-01)", () => {
+  it.each([["sign-up off", { signup: false }, "\"Allow new users to sign up\" is off"], ["the Email provider on", { others: ["email"] }, "sign-in methods other than Google are on: email;"]])(
+    "%s: is refused before apply: nothing pushed, nothing deployed", async (_what, o, says) => {
+    const w = world(o);
     const dir = tmp();
     const archive = archiveOf(release());
     const a = join(dir, "sdd.tar.gz");
@@ -257,7 +258,7 @@ describe("install with sign-up off (dist01-run3 S4)", () => {
     writeFileSync(`${a}.sig`, sshsig(archive, SIGNER));
     w.io.signer = SIGNER.line;
     expect(await main(["install", "--archive", a, "--signature", `${a}.sig`, "--config", configFile(dir), "--operator", "Op", "--report", join(dir, "r.json")], w.io)).toBe(1);
-    expect(w.output()).toContain("refused: sign-in: \"Allow new users to sign up\" is off");
+    expect(w.output()).toContain(`refused: sign-in: ${says}`);
     expect([w.calls.cli.length, w.calls.vercel.length]).toEqual([0, 0]);   // a call holds the password or the token
     // the refusal comes before apply (dist01-run3-guide-fixes-lows): the database is only read, the first owner is not set and no
     // report is written, so the operator fixes the setting and runs install again on the same project

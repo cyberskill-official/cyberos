@@ -350,12 +350,16 @@ describe("a paired credential reaches the channel functions with its channel (AD
     expect(propose.length).toBe(1);
     expect(propose[0].args.p_channel).toBe("paired");
   });
-  it("the drafts read, which runs under a session, refuses a paired credential: core:not_admitted (review M5)", async () => {
-    const { credential } = await pair(U.demo, "drafts laptop");
-    const draftId = randomUUID();
-    const r = await asBearer(credential, () => readDraft(withBearer(credential, `http://test.local/api/v1/projects/${state.project}/drafts/${draftId}`),
-      ctx({ projectId: state.project, draftId })));
-    expect([r.status, r.body.reason]).toEqual([403, "core:not_admitted"]);
+  it("the drafts read answers a paired credential as its person: 200 for a member, 404 for a person who is not (0276; tests/api/access_rules.test.ts)", async () => {
+    const draftId = (await q<{ r: { draft_id: string } }>(`select create_draft($1, 'Paired read', $2, $3) as r`, [state.project, U.demo, randomUUID()]))[0].r.draft_id;
+    const outsider = randomUUID();
+    await q(`insert into users (id, email, admitted_at, admitted_by) values ($1, 'paired.outsider@example.test', now(), $2)`, [outsider, U.stephen]);
+    for (const [person, status] of [[U.demo, 200], [outsider, 404]] as const) {
+      const { credential } = await pair(person, "drafts laptop");
+      const r = await asBearer(credential, () => readDraft(withBearer(credential, `http://test.local/api/v1/projects/${state.project}/drafts/${draftId}`),
+        ctx({ projectId: state.project, draftId })));
+      expect([r.status, r.body.id]).toEqual([status, status === 200 ? draftId : undefined]);
+    }
   });
   it("a paired credential on a connector route is refused 401 channel:credential_wrong_route (review L3)", async () => {
     const { credential } = await pair(U.demo, "connector laptop");

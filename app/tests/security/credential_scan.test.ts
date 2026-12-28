@@ -272,13 +272,13 @@ describe("no raw credential, code or verifier is kept or written (AC-CH-04)", ()
   });
   it("each GET with an id in its path answered with a real record, so its success answer is in the scan (review L-3)", () => {
     expect(new Set(real.map(([route]) => route)).size).toBeGreaterThanOrEqual(20);
-    const DRAFT = "403 /api/v1/projects/[projectId]/drafts/[draftId]", SUBJECT = "403 /api/v1/god/subjects/[kind]/[id]";
+    const SUBJECT = "403 /api/v1/god/subjects/[kind]/[id]";
     const refusedTo = (who: string) => real.filter(([, w, status]) => w === who && status !== 200).map(([route, , status]) => `${status} ${route}`);
     expect({ session: refusedTo("session"), mcp: refusedTo("mcp"), cli: refusedTo("cli"), agent: refusedTo("agent") }).toEqual({
       session: [],
-      // by the rules of these routes: a draft is read in the browser only; a paired credential reads no GOD subject (C-26); U.demo is no
+      // by the rules of these routes: a paired credential reads no GOD subject (C-26); U.demo is no
       // party to the act and no approver of the project
-      agent: [DRAFT], mcp: [SUBJECT, DRAFT], cli: ["404 /api/v1/god/acts/[actId]", SUBJECT, DRAFT, "404 /api/v1/work-items/[workItemId]"] });
+      agent: [], mcp: [SUBJECT], cli: ["404 /api/v1/god/acts/[actId]", SUBJECT, "404 /api/v1/work-items/[workItemId]"] });
   });
   it("the three answers that give a value give it, so the scan has real values", () => {
     const hits = scan(given, secrets).join("\n");

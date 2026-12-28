@@ -441,7 +441,7 @@ describe("while SDD is off a member's own session reads no row of SDD's record k
   it("as an authenticated member: SDD on, the readable kinds return rows; off, every SDD kind returns none; on again, the same rows", async () => {
     const readable: string[] = [];
     for (const t of switchableKinds)
-      if ((await q<{ ok: boolean }>(`select has_table_privilege('authenticated', $1, 'select') as ok`, [`public.${t}`]))[0].ok) readable.push(t);
+      if ((await q<{ ok: boolean }>(`select has_any_column_privilege('authenticated', $1, 'select') as ok`, [`public.${t}`]))[0].ok) readable.push(t);
     expect(readable).toEqual(expect.arrayContaining(["projects", "memberships", "drafts", "packages", "inference_jobs", "devices"]));
     const counts = () => asRole(db, "authenticated", async () => {
       const out: Record<string, number> = {};
