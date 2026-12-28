@@ -1,6 +1,6 @@
-# Messages and answers of Stephen of 2026-12-26 (evidence for DEC-597 to DEC-724)
+# Messages and answers of Stephen of 2026-12-26 (evidence for DEC-597 to DEC-728)
 
-This file gives Stephen's words exactly as he typed them in the chat of the coordinator session, and the text that he answered, and the questions of one hundred and two AskUserQuestion calls with their options and his answers. Text is verbatim; nothing is translated or shortened. One clause of the answer to Cau 25, and some clauses of other answers, messages and questions, are masked, each marked [one clause not published].
+This file gives Stephen's words exactly as he typed them in the chat of the coordinator session, and the text that he answered, and the questions of one hundred and twelve AskUserQuestion calls with their options and his answers. Text is verbatim; nothing is translated or shortened. One clause of the answer to Cau 25, and some clauses of other answers, messages and questions, are masked, each marked [one clause not published].
 
 ## Chat message, typed 00:30:22 +07 (17:30:22 UTC on 2026-12-25): DEC-597
 
@@ -2287,3 +2287,222 @@ Options:
 
 
 Answer: Gồm CHAT của bản đầu (Recommended)
+
+## AskUserQuestion toolu_017tuAKfYpt6xok2MojQsp1C: shown 19:44:44, answered 19:47:23 +07 on 2026-12-28 (12:44:44 and 12:47:23 UTC on 2026-12-28)
+
+### Question (AI mở tin): DEC-725
+
+Câu 80g. Một AI giữ GOD có mở được tin riêng để đọc không?
+Hiện nay: 28/12 (tự viết): "[...] khi cần ai có quyền hạn vẫn mở được (GOD, chủ)"; người bị đọc không cần được báo. GOD là quyền cao nhất; AI giữ được nó. Mỗi lần mở vào hồ sơ GOD (cách đọc của chúng tôi). Bản đầu: AI chưa đọc cuộc trao đổi nào (Câu 80b); chỉ bạn cấp GOD.
+Ví dụ: có khiếu nại về tin riêng lúc bạn vắng; AI giữ GOD mở, hay chờ người.
+Lời 2/12 (tự viết) "[...] không cần có hạn chế cho quyền GOD" ủng hộ lựa chọn thứ hai; lựa chọn ở Câu 13, 80b (theo khuyến nghị) cùng hướng với lựa chọn đầu.
+Khuyến nghị: lựa chọn đầu, vì không ai được báo, AI đọc nhầm thì không ai thấy (đề xuất của chúng tôi). Lựa chọn đầu khác lời 2/12.
+
+Options:
+
+- Chỉ người mở để đọc (Recommended): Chủ và người giữ GOD mở được; một AI hay việc tự động giữ GOD bị từ chối. Việc rút bài học là Câu 80f. Lợi: không tin riêng nào tới nhà cung cấp AI; AI bị văn bản xấu dẫn dắt không đọc được tin của ai. Hại: thêm một giới hạn của GOD, khác lời 2/12; xây ở bản kế tiếp (Câu 30d); không người giữ GOD nào có mặt thì việc mở chờ.
+- AI giữ GOD cũng mở được: Như mọi bên giữ GOD, từ khi AI được đọc cuộc trao đổi (sau bản đầu, sau luật sư); AI không giữ lại gì đã đọc (agent thiết kế nêu, không khuyến nghị). Lợi: đúng lời 2/12; có bên mở khi bạn vắng. Hại: nội dung tin riêng tới nhà cung cấp AI, có thể ở nước ngoài; AI mở nhầm hay bị dẫn dắt thì chỉ hồ sơ GOD ghi lại, không ai được báo.
+
+
+Answer: AI giữ GOD cũng mở được
+
+## AskUserQuestion toolu_014z12PPy2Vw9KtAzgPskEjn: shown 20:08:28, answered 20:10:15 +07 on 2026-12-28 (13:08:28 and 13:10:15 UTC on 2026-12-28)
+
+### Question (Người rời): Cau 81b, first ask, WITHDRAWN (evidence only; DEC-726)
+
+Câu 81b. Khi một người rời công ty, tên của họ trên tin nhắn đã viết thì sao?
+Hiện nay: 28/12 bạn viết (tự viết): "[...] khi thay thế chỉ xoá thông tin cá nhân chứ không xoá kinh nghiệm/kiến thức đã trải qua [...]". Hướng bạn ghi 29/11: hồ sơ của một người để riêng, xóa được khi người đó rời. Mọi lựa chọn: tin nhắn ở lại; hồ sơ việc vẫn ghi tên người duyệt, người nộp như văn bản đã duyệt; luật sư nói thời hạn.
+Ví dụ: hai năm sau có tranh chấp với một khách; cần biết ai đã viết một lời hứa trong phòng dự án.
+Lời 28/12 và hướng 29/11 cùng hướng với lựa chọn đầu (cách đọc của chúng tôi).
+Khuyến nghị: lựa chọn đầu, vì kinh nghiệm thuộc về vai trò, tên thuộc về người (đề xuất của chúng tôi).
+
+Options:
+
+- Nội dung ở lại, tên đi (Recommended): Ảnh, liên lạc riêng được gỡ sau thời hạn luật sư nêu; tên, email công việc chỉ còn ở hồ sơ việc và bản lưu dự án (26/12); tin nhắn ghi vai trò lúc viết, không ghi tên. Lợi: đúng lời 28/12, hướng 29/11. Hại: hai năm sau, khi có tranh chấp, tin nhắn không cho biết ai đã viết một lời hứa; chữ trong tin vẫn có thể nhắc tên; phải xây.
+- Tên ở lại trên tin nhắn: Chỉ gỡ ảnh và liên lạc riêng; tên vẫn đứng cạnh mỗi tin đã viết. Lợi: khi có tranh chấp, tra được ai viết gì; sát lời "không bao giờ bị xóa". Hại: tên người đã rời nằm mãi cạnh lời họ viết; hẹp hơn lời 28/12 về thông tin cá nhân; luật sư phải nói có được giữ không.
+- Tên đi khi người đó yêu cầu: Tên ở lại; công ty gỡ tên khỏi tin nhắn khi người đã rời yêu cầu, hoặc khi luật đòi. Lợi: ít việc; tên còn khi cần tra. Hại: ai không biết quyền của mình thì tên nằm mãi; mỗi yêu cầu là một việc tay của chủ; hẹp hơn lời 28/12.
+
+
+Answer: Nội dung ở lại, tên đi (Recommended)
+
+## Stephen's message of 2026-12-28 20:10:32 +07 (13:10:32 UTC on 2026-12-28): withdrawal of the first ask of Cau 81b (DEC-726; queued while the coordinator worked; the time is the queue time)
+
+As he typed it:
+
+khoan tôi ấn nhầm, hỏi lại
+
+## Stephen's message of 2026-12-28 20:11:17 +07 (13:11:17 UTC on 2026-12-28): Cau 81b asked again (DEC-726; queued; the time is the queue time)
+
+As he typed it:
+
+hỏi lại 81b
+
+## AskUserQuestion toolu_01G486ztRdkYf2ek4zWuZCSg: shown 20:11:46, answered 20:12:11 +07 on 2026-12-28 (13:11:46 and 13:12:11 UTC on 2026-12-28)
+
+### Question (Người rời): Cau 81b, second ask, WITHDRAWN by the undo (evidence only; DEC-726)
+
+Câu 81b (hỏi lại). Khi một người rời công ty, tên của họ trên tin nhắn đã viết thì sao?
+Hiện nay: 28/12 bạn viết (tự viết): "[...] khi thay thế chỉ xoá thông tin cá nhân chứ không xoá kinh nghiệm/kiến thức đã trải qua [...]". Hướng bạn ghi 29/11: hồ sơ của một người để riêng, xóa được khi người đó rời. Mọi lựa chọn: tin nhắn ở lại; hồ sơ việc vẫn ghi tên người duyệt, người nộp như văn bản đã duyệt; luật sư nói thời hạn.
+Ví dụ: hai năm sau có tranh chấp với một khách; cần biết ai đã viết một lời hứa trong phòng dự án.
+Lời 28/12 và hướng 29/11 cùng hướng với lựa chọn đầu (cách đọc của chúng tôi).
+Khuyến nghị: lựa chọn đầu, vì kinh nghiệm thuộc về vai trò, tên thuộc về người (đề xuất của chúng tôi).
+
+Options:
+
+- Nội dung ở lại, tên đi (Recommended): Ảnh, liên lạc riêng được gỡ sau thời hạn luật sư nêu; tên, email công việc chỉ còn ở hồ sơ việc và bản lưu dự án (26/12); tin nhắn ghi vai trò lúc viết, không ghi tên. Lợi: đúng lời 28/12, hướng 29/11. Hại: hai năm sau, khi có tranh chấp, tin nhắn không cho biết ai đã viết một lời hứa; chữ trong tin vẫn có thể nhắc tên; phải xây.
+- Tên ở lại trên tin nhắn: Chỉ gỡ ảnh và liên lạc riêng; tên vẫn đứng cạnh mỗi tin đã viết. Lợi: khi có tranh chấp, tra được ai viết gì; sát lời "không bao giờ bị xóa". Hại: tên người đã rời nằm mãi cạnh lời họ viết; hẹp hơn lời 28/12 về thông tin cá nhân; luật sư phải nói có được giữ không.
+- Tên đi khi người đó yêu cầu: Tên ở lại; công ty gỡ tên khỏi tin nhắn khi người đã rời yêu cầu, hoặc khi luật đòi. Lợi: ít việc; tên còn khi cần tra. Hại: ai không biết quyền của mình thì tên nằm mãi; mỗi yêu cầu là một việc tay của chủ; hẹp hơn lời 28/12.
+
+
+Answer: Tên đi khi người đó yêu cầu
+
+## AskUserQuestion toolu_011CnW6oihqc9jt9gCGhPXWr: shown 20:12:33, answered 20:14:09 +07 on 2026-12-28 (13:12:33 and 13:14:09 UTC on 2026-12-28)
+
+### Question (Phòng nhóm): Cau 91, first ask, WITHDRAWN by the undo (evidence only; DEC-727)
+
+Câu 91. Cấp trên có đọc phòng trao đổi của một không gian không?
+Hiện nay: CHAT của bản đầu (Câu 79) cho mỗi không gian (dự án hay mảng việc) một phòng. Ở Câu 90 bạn chọn: cấp trên đọc cả bản nháp của cấp dưới. Mọi lựa chọn (agent thiết kế đề xuất): cấp trên đọc lời trao đổi cạnh từng việc.
+Ví dụ: một nhóm dùng phòng mỗi ngày: câu đùa, lời nặng về một khách. Giám đốc mở phòng đó.
+Lời 27/12 (tự viết) "[...] cấp cao hơn luôn thấy được việc của cấp thấp hơn [...]" và lựa chọn ở Câu 90 (không theo khuyến nghị) cùng hướng với lựa chọn đầu (cách đọc của chúng tôi).
+Khuyến nghị: lựa chọn đầu, vì đó là hướng bạn giữ ở lời 27/12 và Câu 90; agent thiết kế khuyến nghị lựa chọn thứ hai.
+
+Options:
+
+- Có, như cạnh việc (Recommended): Cấp trên đọc phòng như đọc cuộc trao đổi cạnh việc, từ ngày bắt đầu. Lợi: một quy tắc cho mọi lời trao đổi; đúng hướng lời 27/12 và Câu 90. Hại: nhóm không còn nơi nào của mình mà lãnh đạo không đọc; chuyện hằng ngày chuyển sang tin riêng hoặc công cụ khác, và CyberOS cho thấy ít hơn; luật sư phải cân nhiều tin nhắn của nhân viên hơn.
+- Không, chỉ thành viên: Phòng của một không gian chỉ thành viên đọc; cấp trên đọc cuộc trao đổi cạnh từng việc và các tín hiệu; bên giữ quyền cao nhất vẫn mở được phòng. Lợi: mỗi nhóm có một nơi cho chuyện hằng ngày. Hại: khác hướng lời 27/12 và Câu 90: bản nháp mở mà phòng lại đóng; việc bàn trong phòng nằm ngoài tầm lãnh đạo tới khi nó thành việc hoặc câu hỏi.
+
+
+Answer: Có, như cạnh việc (Recommended)
+
+## AskUserQuestion toolu_01B2nVkNjGoDGhm9Bg7p1ozM: shown 20:15:50, answered 20:17:19 +07 on 2026-12-28 (13:15:50 and 13:17:19 UTC on 2026-12-28)
+
+### Question (Vai trò nào): Cau 91b, first ask, WITHDRAWN by the undo (evidence only; DEC-728)
+
+Câu 91b. Phần nào của cơ chế phân quyền có ở bản đầu?
+Hiện nay: chỉ thành viên đọc một không gian (dự án, mảng việc). 27/12 bạn đồng ý cơ chế chúng tôi nêu: bảy vai trò có sẵn, sao chép, bật tắt từng quyền. Agent thiết kế đề xuất bản đầu: hai vai trò, Điều hành (cả công ty) và Người đọc (một không gian), và không gian hạn chế (nơi kín: lương, khiếu nại lãnh đạo).
+Ví dụ: trưởng mảng đọc năm dự án: chủ cấp năm lần.
+Lời 27/12 (tự viết) "[...] có cơ chế phân quyền nào dễ tuỳ biến không?" cùng hướng với lựa chọn thứ ba (cách đọc của chúng tôi).
+Khuyến nghị: lựa chọn đầu, vì ít thứ đặt sai nhất, cấp trên vẫn thấy việc (agent thiết kế, chúng tôi đề xuất). Lựa chọn đầu hẹp hơn lời đồng ý 27/12.
+
+Options:
+
+- Hai vai trò, có nơi kín (Recommended): Điều hành, Người đọc và không gian hạn chế; không có mảng. Lợi: theo ví dụ 27/12 của bạn (C level trên PM và team lead); thay đổi nhỏ nhất; không gì đặt sai được. Hại: lãnh đạo một phần công ty nhận Người đọc từng không gian, không gian mới không tự thêm; chưa có bảy vai trò và việc sao chép, bật tắt quyền bạn đồng ý 27/12.
+- Thêm mảng và trưởng mảng: Như lựa chọn đầu, thêm mảng (một nhóm không gian) và vai trò Trưởng mảng. Lợi: người đứng đầu một mảng thấy mọi không gian của mảng từ ngày đầu, kể cả không gian mới. Hại: phải xây thêm việc chuyển một không gian giữa các mảng và các bài kiểm tra; bản đầu muộn hơn; vẫn chưa có việc sao chép và bật tắt quyền.
+- Thêm trang sửa vai trò: Như lựa chọn thứ hai, thêm trang sửa vai trò: sao chép một vai trò, bật tắt từng quyền. Lợi: đủ cơ chế bạn đồng ý 27/12; mỗi khách tự chỉnh từ ngày đầu. Hại: phần lớn nhất, bản đầu muộn nhất; mỗi công tắc là một cách mới để đặt sai; 52 hàm ghi dữ liệu có kiểm tra thành viên phải đổi (agent thiết kế đếm).
+- Hai vai trò; nơi kín đến sau: Như lựa chọn đầu, nhưng không gian hạn chế đến ở bản sau (đề xuất của chúng tôi, không có trong văn bản thiết kế). Lợi: nhỏ nhất; bản đầu không thêm giới hạn nào cho quyền cao nhất, như Câu 30d. Hại: ở bản đầu vai trò Điều hành đọc mọi không gian, cả bản nháp, nên lương hay một khiếu nại phải ở ngoài CyberOS; chưa có ngoại lệ bạn đồng ý 27/12.
+
+
+Answer: Thêm trang sửa vai trò
+
+## AskUserQuestion toolu_01Ai8qevEsR7ncdpyUbXFrES: shown 20:17:44, answered 20:22:47 +07 on 2026-12-28 (13:17:44 and 13:22:47 UTC on 2026-12-28)
+
+### Question (Hạn mức máy): Cau 108 (the runner), first ask: Stephen asked a question in Other; no row
+
+Câu 108. Tiền AI của trình chạy việc có tính vào hạn mức AI chung của tổ chức không?
+Hiện nay: trình chạy việc chạy agent viết mã ngày đêm; chủ đặt hạn mức ngày và tháng cho nó. Agent đề xuất, 4/12 bạn nhận cả bản nền: tiền AI của nó còn tính vào hạn mức AI chung; chạm hạn mức chung thì nó và AI trong SDD cùng dừng. Ở CyberSkill hạn mức chung sẽ là 200 USD mỗi tháng (Câu 61), gồm lần đánh giá (Câu 101).
+Ví dụ: trình chạy việc viết mã ba đêm, hết 200 USD; AI trong SDD dừng tới tháng sau.
+Lời 4/12 (tự viết) ủng hộ lựa chọn đầu; lựa chọn ở Câu 101 (theo khuyến nghị) cùng hướng (cách đọc của chúng tôi).
+Khuyến nghị: lựa chọn đầu, vì một con số chặn mọi tiền AI (đề xuất của chúng tôi).
+
+Options:
+
+- Có, như văn bản đã duyệt (Recommended): Tiền AI của trình chạy việc tính vào hạn mức riêng của nó và vào hạn mức chung; chủ đặt hạn mức riêng thấp để AI trong SDD còn chỗ. Lợi: một con số chặn mọi tiền AI của tổ chức; không sửa văn bản hay mã. Hại: hạn mức riêng đặt cao thì trình chạy việc dùng hết phần chung, AI trong SDD dừng với mọi người; ở CyberSkill ba việc chia 200 USD.
+- Không, hai hạn mức tách nhau: Trình chạy việc chỉ tính vào hạn mức riêng; hạn mức chung chỉ cho AI trong ứng dụng. Xây sau bản đầu (đề xuất của chúng tôi). Lợi: AI của mọi người không dừng vì trình chạy việc. Hại: tổng tiền AI mỗi tháng là 200 USD cộng phần của trình chạy việc; chủ theo dõi hai nơi; phải sửa văn bản đã duyệt và mã; khác lời 4/12, lựa chọn 14/12.
+
+
+Answer: tôi có thắc mắc, ví dụ như kỹ sư phần mềm thì chúng ta cho phép họ tự dùng ai riêng để làm việc, còn AI của CyberOs là dùng cho cơ chế của chính CyberOS thôi đúng không? Hãy giải thích rõ hơn các việc dùng AI để tôi quyết định
+
+## AskUserQuestion toolu_01A6SUSFB4dywsZoS99QhXMJ: shown 20:23:22, answered 20:23:25 +07 on 2026-12-28 (13:23:22 and 13:23:25 UTC on 2026-12-28)
+
+### Question (Hạn mức máy): Cau 108 (the runner), second ask, WITHDRAWN by the undo (evidence only; no row)
+
+Câu 108 (hỏi lại, đã làm rõ). Tiền AI của trình chạy việc có tính vào hạn mức AI chung của tổ chức không?
+Trình chạy việc là một máy của tổ chức, tự cho agent viết mã ngày đêm bằng khóa AI của tổ chức. AI riêng của kỹ sư (Claude Code, Codex trên máy họ) nằm ngoài câu này: CyberOS không tính tiền đó, ở cả hai lựa chọn.
+Hiện nay: văn bản bạn nhận 4/12 tính tiền của trình chạy việc vào hạn mức riêng của nó và cả hạn mức chung. Hạn mức chung ở CyberSkill sẽ là 200 USD mỗi tháng (Câu 61), gồm AI trong SDD và lần đánh giá (Câu 101).
+Ví dụ: trình chạy việc viết mã ba đêm, hết 200 USD; AI trong SDD dừng tới tháng sau.
+Khuyến nghị: lựa chọn đầu, vì một con số chặn mọi tiền AI của tổ chức (đề xuất của chúng tôi).
+
+Options:
+
+- Có, tính vào hạn mức chung (Recommended): Như văn bản đã duyệt. Chủ đặt hạn mức riêng của trình chạy việc thấp để AI trong SDD còn chỗ. Lợi: tổ chức không bao giờ trả quá một con số; không sửa văn bản hay mã. Hại: hạn mức riêng đặt cao thì trình chạy việc dùng hết phần chung, AI trong SDD dừng với mọi người dùng khóa của tổ chức.
+- Không, hai hạn mức tách nhau: Trình chạy việc có hạn mức riêng; 200 USD chỉ cho AI trong ứng dụng. Xây sau bản đầu (đề xuất của chúng tôi). Lợi: AI trong SDD không dừng vì trình chạy việc. Hại: tổng tiền mỗi tháng là 200 USD cộng phần của trình chạy việc; chủ theo dõi hai nơi; phải sửa văn bản đã duyệt và mã; khác lời bạn nhận 4/12.
+
+
+Answer: Có, tính vào hạn mức chung (Recommended)
+
+## Stephen's message of 2026-12-28 20:23:55 +07 (13:23:55 UTC on 2026-12-28): the first part of the undo (DEC-726 to DEC-728; queued; the time is the queue time)
+
+As he typed it:
+
+tôi lại ấn nhầm, quay lại
+
+## AskUserQuestion toolu_01AL3tGMi3RrdbkHcNkmSthR: shown 20:25:31, answered 20:25:51 +07 on 2026-12-28 (13:25:31 and 13:25:51 UTC on 2026-12-28)
+
+### Question (Người rời): DEC-726 (third ask of Cau 81b)
+
+Câu 81b (hỏi lại). Khi một người rời công ty, tên của họ trên tin nhắn đã viết thì sao?
+Hiện nay: 28/12 bạn viết (tự viết): "[...] khi thay thế chỉ xoá thông tin cá nhân chứ không xoá kinh nghiệm/kiến thức đã trải qua [...]". Hướng bạn ghi 29/11: hồ sơ của một người để riêng, xóa được khi người đó rời. Mọi lựa chọn: tin nhắn ở lại; hồ sơ việc vẫn ghi tên người duyệt, người nộp như văn bản đã duyệt; luật sư nói thời hạn.
+Ví dụ: hai năm sau có tranh chấp với một khách; cần biết ai đã viết một lời hứa trong phòng dự án.
+Lời 28/12 và hướng 29/11 cùng hướng với lựa chọn đầu (cách đọc của chúng tôi).
+Khuyến nghị: lựa chọn đầu, vì kinh nghiệm thuộc về vai trò, tên thuộc về người (đề xuất của chúng tôi).
+
+Options:
+
+- Nội dung ở lại, tên đi (Recommended): Ảnh, liên lạc riêng được gỡ sau thời hạn luật sư nêu; tên, email công việc chỉ còn ở hồ sơ việc và bản lưu dự án (26/12); tin nhắn ghi vai trò lúc viết, không ghi tên. Lợi: đúng lời 28/12, hướng 29/11. Hại: hai năm sau, khi có tranh chấp, tin nhắn không cho biết ai đã viết một lời hứa; chữ trong tin vẫn có thể nhắc tên; phải xây.
+- Tên ở lại trên tin nhắn: Chỉ gỡ ảnh và liên lạc riêng; tên vẫn đứng cạnh mỗi tin đã viết. Lợi: khi có tranh chấp, tra được ai viết gì; sát lời "không bao giờ bị xóa". Hại: tên người đã rời nằm mãi cạnh lời họ viết; hẹp hơn lời 28/12 về thông tin cá nhân; luật sư phải nói có được giữ không.
+- Tên đi khi người đó yêu cầu: Tên ở lại; công ty gỡ tên khỏi tin nhắn khi người đã rời yêu cầu, hoặc khi luật đòi. Lợi: ít việc; tên còn khi cần tra. Hại: ai không biết quyền của mình thì tên nằm mãi; mỗi yêu cầu là một việc tay của chủ; hẹp hơn lời 28/12.
+
+
+Answer: Tên đi khi người đó yêu cầu
+
+## AskUserQuestion toolu_01CzqzHYbJixZ4GJy2bk9rcG: shown 20:26:50, answered 20:26:56 +07 on 2026-12-28 (13:26:50 and 13:26:56 UTC on 2026-12-28)
+
+### Question (Phòng nhóm): DEC-727 (second ask of Cau 91)
+
+Câu 91 (hỏi lại). Cấp trên có đọc phòng trao đổi của một không gian không?
+Hiện nay: CHAT của bản đầu (Câu 79) cho mỗi không gian (dự án hay mảng việc) một phòng. Ở Câu 90 bạn chọn: cấp trên đọc cả bản nháp của cấp dưới. Mọi lựa chọn (agent thiết kế đề xuất): cấp trên đọc lời trao đổi cạnh từng việc.
+Ví dụ: một nhóm dùng phòng mỗi ngày: câu đùa, lời nặng về một khách. Giám đốc mở phòng đó.
+Lời 27/12 (tự viết) "[...] cấp cao hơn luôn thấy được việc của cấp thấp hơn [...]" và lựa chọn ở Câu 90 (không theo khuyến nghị) cùng hướng với lựa chọn đầu (cách đọc của chúng tôi).
+Khuyến nghị: lựa chọn đầu, vì đó là hướng bạn giữ ở lời 27/12 và Câu 90; agent thiết kế khuyến nghị lựa chọn thứ hai.
+
+Options:
+
+- Có, như cạnh việc (Recommended): Cấp trên đọc phòng như đọc cuộc trao đổi cạnh việc, từ ngày bắt đầu. Lợi: một quy tắc cho mọi lời trao đổi; đúng hướng lời 27/12 và Câu 90. Hại: nhóm không còn nơi nào của mình mà lãnh đạo không đọc; chuyện hằng ngày chuyển sang tin riêng hoặc công cụ khác, và CyberOS cho thấy ít hơn; luật sư phải cân nhiều tin nhắn của nhân viên hơn.
+- Không, chỉ thành viên: Phòng của một không gian chỉ thành viên đọc; cấp trên đọc cuộc trao đổi cạnh từng việc và các tín hiệu; bên giữ quyền cao nhất vẫn mở được phòng. Lợi: mỗi nhóm có một nơi cho chuyện hằng ngày. Hại: khác hướng lời 27/12 và Câu 90: bản nháp mở mà phòng lại đóng; việc bàn trong phòng nằm ngoài tầm lãnh đạo tới khi nó thành việc hoặc câu hỏi.
+
+
+Answer: Có, như cạnh việc (Recommended)
+
+## AskUserQuestion toolu_013uY5MMQVsSVi1zgRfnAxV4: shown 20:27:19, answered 20:27:26 +07 on 2026-12-28 (13:27:19 and 13:27:26 UTC on 2026-12-28)
+
+### Question (Vai trò nào): DEC-728 (second ask of Cau 91b)
+
+Câu 91b (hỏi lại). Phần nào của cơ chế phân quyền có ở bản đầu?
+Hiện nay: chỉ thành viên đọc một không gian (dự án, mảng việc). 27/12 bạn đồng ý cơ chế chúng tôi nêu: bảy vai trò có sẵn, sao chép, bật tắt từng quyền. Agent thiết kế đề xuất bản đầu: hai vai trò, Điều hành (cả công ty) và Người đọc (một không gian), và không gian hạn chế (nơi kín: lương, khiếu nại lãnh đạo).
+Ví dụ: trưởng mảng đọc năm dự án: chủ cấp năm lần.
+Lời 27/12 (tự viết) "[...] có cơ chế phân quyền nào dễ tuỳ biến không?" cùng hướng với lựa chọn thứ ba (cách đọc của chúng tôi).
+Khuyến nghị: lựa chọn đầu, vì ít thứ đặt sai nhất, cấp trên vẫn thấy việc (agent thiết kế, chúng tôi đề xuất). Lựa chọn đầu hẹp hơn lời đồng ý 27/12.
+
+Options:
+
+- Hai vai trò, có nơi kín (Recommended): Điều hành, Người đọc và không gian hạn chế; không có mảng. Lợi: theo ví dụ 27/12 của bạn (C level trên PM và team lead); thay đổi nhỏ nhất; không gì đặt sai được. Hại: lãnh đạo một phần công ty nhận Người đọc từng không gian, không gian mới không tự thêm; chưa có bảy vai trò và việc sao chép, bật tắt quyền bạn đồng ý 27/12.
+- Thêm mảng và trưởng mảng: Như lựa chọn đầu, thêm mảng (một nhóm không gian) và vai trò Trưởng mảng. Lợi: người đứng đầu một mảng thấy mọi không gian của mảng từ ngày đầu, kể cả không gian mới. Hại: phải xây thêm việc chuyển một không gian giữa các mảng và các bài kiểm tra; bản đầu muộn hơn; vẫn chưa có việc sao chép và bật tắt quyền.
+- Thêm trang sửa vai trò: Như lựa chọn thứ hai, thêm trang sửa vai trò: sao chép một vai trò, bật tắt từng quyền. Lợi: đủ cơ chế bạn đồng ý 27/12; mỗi khách tự chỉnh từ ngày đầu. Hại: phần lớn nhất, bản đầu muộn nhất; mỗi công tắc là một cách mới để đặt sai; 52 hàm ghi dữ liệu có kiểm tra thành viên phải đổi (agent thiết kế đếm).
+- Hai vai trò; nơi kín đến sau: Như lựa chọn đầu, nhưng không gian hạn chế đến ở bản sau (đề xuất của chúng tôi, không có trong văn bản thiết kế). Lợi: nhỏ nhất; bản đầu không thêm giới hạn nào cho quyền cao nhất, như Câu 30d. Hại: ở bản đầu vai trò Điều hành đọc mọi không gian, cả bản nháp, nên lương hay một khiếu nại phải ở ngoài CyberOS; chưa có ngoại lệ bạn đồng ý 27/12.
+
+
+Answer: Thêm trang sửa vai trò
+
+## Stephen's message of 2026-12-28 20:25:03 +07 (13:25:03 UTC on 2026-12-28): the second part of the undo (DEC-726 to DEC-728), typed in Other of AskUserQuestion toolu_01CKKjbC5s2qEUv8XHMYf6bH; the question of that call is not published
+
+As he typed it:
+
+hoàn tác và quay lại từ lúc tôi trả lời câu 81B
+
+## The coordinator's chat message of 2026-12-28 20:42:06 +07 (13:42:06 UTC on 2026-12-28): DEC-728 (the number of functions to change)
+
+As written (quoted):
+
+> ## Một con số mình phải sửa ở Câu 91b
+>
+> Câu hỏi nói phải đổi 52 hàm ghi dữ liệu. Đếm lại thì là **82 hàm** (30 hàm kiểm tra thành viên qua một hàm trung gian), nên phần việc của "Thêm trang sửa vai trò" lớn hơn mình đã nói. Mình giữ lựa chọn của bạn; nếu con số này làm bạn đổi ý, hãy nói "đổi 91b". Thiết kế đầy đủ đã viết xong và đang được một agent khác tìm lỗi.

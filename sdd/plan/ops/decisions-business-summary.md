@@ -1,10 +1,10 @@
-# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-724)
+# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-728)
 
 Tài liệu này viết lại các quyết định của dự án bằng ngôn ngữ kinh doanh, để bạn đọc và kiểm tra lại. Bản gốc có hiệu lực là sdd/records/decisions.md. Nếu hai bản khác nhau, bản gốc đúng. Bản này viết theo bản gốc ở commit ee23b8011, với DEC-512 đến DEC-525 thêm sau. Các DEC của các nhánh khác sẽ có số mới và có mục khi các nhánh đó được gộp. Mỗi DEC mới có một mục ở đây (DEC-515). Tài liệu này viết cho Stephen; "bạn" trong tài liệu là Stephen.
 
 Cách đọc: "Quy tắc" thay đổi cách người, agent hoặc sản phẩm hoạt động. "Bảo mật" là một quy tắc thay đổi rủi ro về bí mật, quyền hoặc tài khoản. "Ghi nhận" là kết quả review, phán quyết hoặc sự kiện, không có quy tắc mới. "Kỹ thuật nội bộ" không có ảnh hưởng mà người dùng thấy được. Bạn có thể bỏ qua hai loại sau.
 
-Số lượng: 476 quy tắc, 20 bảo mật, 182 ghi nhận, 46 kỹ thuật nội bộ. 349 mục còn hiệu lực, 226 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
+Số lượng: 480 quy tắc, 20 bảo mật, 182 ghi nhận, 46 kỹ thuật nội bộ. 353 mục còn hiệu lực, 226 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
 
 ## Nên xem lại trước (102 mục)
 
@@ -5421,4 +5421,40 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 - Đã quyết: Ngày 28/12 lúc 19:44, bạn chọn "Gồm CHAT của bản đầu" (phương án được đề xuất). Bốn điều kiện như cũ; EVOLVE không gồm; môi trường thật không đổi.
 - Rủi ro: Stephen biết một thay đổi sau khi môi trường thử đã đổi.
 - Nếu muốn đổi: CHAT hỏi từng lần. Lợi: Stephen thấy từng thay đổi trước. Hại: bản đầu chậm hơn.
+- Nên xem lại: không
+
+### DEC-725 - AI giữ GOD cũng mở được tin riêng, sau bản đầu
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Ngày 28/12 Stephen viết người có quyền hạn (GOD, chủ) mở được tin riêng khi cần; GOD là quyền cao nhất, AI giữ được nó.
+- Đã quyết: Ngày 28/12 lúc 19:47, bạn chọn "AI giữ GOD cũng mở được" (không phải phương án được đề xuất). Từ khi AI được đọc cuộc trao đổi (sau bản đầu, sau luật sư); AI không giữ lại gì đã đọc; mỗi lần mở vào hồ sơ GOD.
+- Rủi ro: nội dung tin riêng tới nhà cung cấp AI, có thể ở nước ngoài; AI mở nhầm hay bị dẫn dắt thì chỉ hồ sơ GOD ghi lại, không ai được báo.
+- Nếu muốn đổi: Chỉ người mở để đọc. Lợi: không tin riêng nào tới nhà cung cấp AI. Hại: thêm một giới hạn của GOD; không người giữ GOD nào có mặt thì việc mở chờ.
+- Nên xem lại: không
+
+### DEC-726 - Tên người đã rời đi khỏi tin nhắn khi người đó yêu cầu
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Stephen viết khi thay người chỉ xóa thông tin cá nhân, không xóa kinh nghiệm; lần hỏi đầu và lần hỏi thứ hai được rút lại.
+- Đã quyết: Ngày 28/12 lúc 20:25, bạn chọn "Tên đi khi người đó yêu cầu" (không phải phương án được đề xuất). Tên ở lại; công ty gỡ tên khi người đã rời yêu cầu hoặc khi luật đòi; tin nhắn ở lại.
+- Rủi ro: người không biết quyền của mình thì tên nằm mãi; mỗi yêu cầu là một việc tay của chủ; hẹp hơn lời Stephen 28/12.
+- Nếu muốn đổi: Nội dung ở lại, tên đi. Lợi: đúng lời 28/12. Hại: khi có tranh chấp, tin nhắn không cho biết ai đã viết.
+- Nên xem lại: không
+
+### DEC-727 - Cấp trên đọc phòng trao đổi của một không gian
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Ở Câu 90 Stephen chọn cấp trên đọc cả bản nháp; mỗi không gian có một phòng trong CHAT.
+- Đã quyết: Ngày 28/12 lúc 20:26, bạn chọn "Có, như cạnh việc" (phương án được đề xuất). Cấp trên đọc phòng như đọc cuộc trao đổi cạnh việc, từ ngày đầu. Chưa có hiệu lực tới khi Stephen nhận bản sửa văn bản đã duyệt.
+- Rủi ro: nhóm không còn nơi nào của mình mà lãnh đạo không đọc; chuyện hằng ngày chuyển sang nơi khác.
+- Nếu muốn đổi: Không, chỉ thành viên. Lợi: mỗi nhóm có một nơi cho chuyện hằng ngày. Hại: bản nháp mở mà phòng lại đóng.
+- Nên xem lại: không
+
+### DEC-728 - Bản đầu có đủ cơ chế phân quyền, cả trang sửa vai trò
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Ngày 27/12 Stephen đồng ý cơ chế: bảy vai trò có sẵn, sao chép, bật tắt từng quyền.
+- Đã quyết: Ngày 28/12 lúc 20:27, bạn chọn "Thêm trang sửa vai trò" (không phải phương án được đề xuất). Vai trò Điều hành và Người đọc; mảng với Trưởng mảng; không gian hạn chế; trang sửa vai trò. Chưa có hiệu lực tới khi Stephen nhận bản sửa văn bản đã duyệt.
+- Rủi ro: phần lớn nhất, bản đầu muộn nhất; mỗi công tắc là một cách mới để đặt sai; 82 hàm ghi dữ liệu phải đổi (câu hỏi ghi 52; coordinator đã báo Stephen con số 82 trước khi ghi); bản thiết kế đã sửa đếm khoảng 88 hàm hiện có và 43 trên 48 chính sách đọc.
+- Nếu muốn đổi: Hai vai trò, có nơi kín. Lợi: thay đổi nhỏ nhất. Hại: chưa có việc sao chép và bật tắt quyền.
 - Nên xem lại: không

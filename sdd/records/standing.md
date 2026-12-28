@@ -445,7 +445,7 @@ authorized-packages: SDD-STATE-02 (T-STATE02-01 to -07) — DEC-415
 - **Light and dark themes, each person chooses** (DEC-708).
 - **The interface follows the direction 'Viec o giua' (the task in the middle)** (DEC-709; open: design-role-criteria).
 - **No separate test of form D with people who do not build software before the build** (DEC-710).
-- **When needed, a GOD holder and the owner open a direct message, with no notice to the two people; a real removal exists; the button keeps the word Xoa while it hides** (DEC-711; dm-manager-question done - PRG-5701; open: dm-open-ai-holder, dm-open-reason, real-removal-reasons, person-leaves).
+- **When needed, a GOD holder and the owner open a direct message, with no notice to the two people; a real removal exists; the button keeps the word Xoa while it hides** (DEC-711; dm-manager-question done - PRG-5701; dm-open-ai-holder and person-leaves done - PRG-5710; open: dm-open-reason, real-removal-reasons).
 - **The Mac and iPhone applications push a notice for a mention, a question or a direct message; changes D-037 and D-040** (DEC-712; open: chat-push).
 - **Data of CyberOS is never deleted; a delete in CHAT hides; direct messages are a source for learning; later the assistant learns for each role** (DEC-713; open: role-knowledge-design, dm-lesson-question, never-deleted-lawyer, never-deleted-scope).
 - **A manager reads unsubmitted drafts, and later the personal-assistant conversations after a lawyer; not yet in force: C-07 and D-013 stay until a revision that Stephen adopts** (DEC-714; open: draft-manager-read, assistant-manager-read-lawyer).
@@ -459,6 +459,9 @@ authorized-packages: SDD-STATE-02 (T-STATE02-01 to -07) — DEC-415
 - **A blocking finding is closed by its raiser or the approver, with the reason, the actor and the time** (DEC-723).
 - **Staging pushes authorized in advance to the last Gate 2 of the first release, the simple CHAT included** (DEC-724).
 - **The dependency audit exception of DEC-472 ends on 2027-02-16** (open: audit-exception-2027-02-16).
+- **An AI that holds GOD opens a direct message as every GOD holder, after the first release and the lawyer; it keeps nothing it read** (DEC-725; open: ai-dm-open-design).
+- **The name of a person who left stays on the messages until that person or the law asks** (DEC-726; open: name-removal-request).
+- **Leaders read the room of a space; the first release holds areas, the area lead, the restricted space and the role editor; not yet in force before a revision** (DEC-727, DEC-728; open: access-revision).
 - **Third one-time signed rebuild of the revision v0.29 branch** (b0af5e91f, by the coordinator under DEC-505): the message of row 7 of the commit map changed, each message ends in one newline again, the trees are the same; 105 of 105 commits signed and verified; both gitleaks scans of the CI step find 0; the coordinator's act until Stephen approves the push of this branch, which confirms it - DEC-506.
 - **Revision v0.29 answer Q32 A**: the limits that revisions v0.27.1 to v0.27.6 added go like every other limit (L1 and L8 stay; `cancel_owner_recovery` outside a GOD act); items agt01-inbox-setaside and ch01-session-setaside-mechanism close in SDD-GOD-03 - DEC-507.
 - **Stephen's answers given in advance** on the baseline v0.11 acceptance (confirmations 5 and 7), Gate 1 of revision v0.29 (confirmations 2, 4 and 6) and the adoption of constitution v0.16 after Gate 1; the acceptance, verdict and adoption rows come after his confirmation of the hashes in one question - DEC-508.
