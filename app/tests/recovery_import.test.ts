@@ -296,6 +296,9 @@ describe("AC-23 forged authority: imported assertions remain claims and never gr
       // T-NOTE01-01: the preview of an improvement note reads the text of the kinds that note_records() names, to flag a copied line.
       // The claim tables are not in note_records(). It decides no permission.
       note_content_lines: "the records of the declared kinds, compared with the lines of a note",
+      // 0277: it reads the key and the project of the rows on the two sides of each foreign key, and only says if a link joins two projects. A yes makes the
+      // check of a GOD act longer. It decides no permission and reads no content of a claim.
+      project_delete_reaches: "if a record of a project belongs to a record of another project",
     };
     const dynamic = (await db.query<{ proname: string }>(`select distinct p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
       where n.nspname = 'public' and p.prosrc ~* '\\mexecute\\M' and p.prosrc ~ '%I' order by 1`)).rows.map((r) => r.proname);

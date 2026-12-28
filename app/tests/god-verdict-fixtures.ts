@@ -198,3 +198,39 @@ export const STARTS: { name: string; make: (holder: string) => Promise<{ pkg: st
   { name: "a project with no approver, and an agent created the revision", make: async () => noApprover(await byAgent(await CASES[4].make(""))) },
   { name: "a project with no approver, and another person created the revision", make: async () => noApprover(await createdBy(await CASES[4].make(""), await f.person())) },
 ];
+/** The codes that an act must name: the act names C-26 only, and then each code that a refusal gives, until the act applies or a fact of the records refuses it. */
+export async function mustName(who: string, op: string, kind: string, subject: string, args: object): Promise<string[]> {
+  const codes: string[] = [];
+  for (let i = 0; i < 12; i++) {
+    const m = await refusal(() => act(who, op, ["C-26", ...codes], kind, subject, args));
+    if (m === null || (op === "god_change" && /\[core:invariant\]/.test(m))) return codes.sort();   // a delete ends only when it applies
+    const list = /sets aside rules that the act does not name; .* Detail: (.*)$/.exec(m)?.[1].split(", ") ?? (/ \(channel:approval_needs_session\)/.test(m) ? [SESSION] : [/\[([^\]]+)\]/.exec(m)?.[1] ?? ""]);
+    if (list.length === 1 && codes.includes(list[0])) return codes.sort();   // the act names the code and the change is still refused: a trigger asks for the new id
+    if (/ is not made in one GOD act\. | only to the row that its gate writes now\. /.test(m)) return ["core:input_shape"];
+    if (list.some((c) => !c || c === "core:input_shape" || codes.includes(c))) throw new Error(m);
+    codes.push(...list);
+  }
+  throw new Error("the act did not end");
+}
+/** Each table and each column that these functions read, and each function that they call. The walk stops at `stop`. `hidden`: what the walk cannot follow. */
+export async function readsOf(roots: string[], stop: string[]) {
+  const fns = await q<{ n: string; s: string; t: string | null }>(`select p.proname as n, string_agg(p.prosrc, E'\n') as s, max(c.relname) as t from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    left join pg_type y on y.oid = p.prorettype left join pg_class c on c.oid = y.typrelid and c.relkind = 'r' where n.nspname = 'public' group by p.proname`);
+  const body = new Map(fns.map((x) => [x.n, x.s.replace(/--[^\n]*/g, "").replace(/'(?:[^']|'')*'/g, "''")])); const gives = new Map(fns.map((x) => [x.n, x.t]));
+  const columns = new Map<string, string[]>();
+  for (const c of await q<{ t: string; c: string }>(`select table_name as t, column_name as c from information_schema.columns join information_schema.tables using (table_schema, table_name)
+    where table_schema = 'public' and table_type = 'BASE TABLE'`)) columns.set(c.t, [...(columns.get(c.t) ?? []), c.c]);
+  const views = (await q<{ t: string }>(`select table_name as t from information_schema.views where table_schema = 'public'`)).map((x) => x.t);
+  const hidden: string[] = []; const read = new Map<string, Set<string>>(); const seen = new Set(stop); const todo = [...roots];
+  for (let n = todo.pop(); n; n = todo.pop()) {
+    if (seen.has(n)) continue;
+    seen.add(n); const b = body.get(n)!; const calls = [...b.matchAll(/\b(\w+)\s*\(/g)].map((x) => x[1]).filter((x) => body.has(x)); todo.push(...calls);
+    const tables = new Set([...[...b.matchAll(/\b(?:from|join|update|into)\s+(?:only\s+)?(?:public\.)?(\w+)/gi)].map((x) => x[1]), ...calls.map((x) => gives.get(x) ?? "")]);
+    // what the walk cannot follow: a view, a second table after a comma, and SQL that a function makes as text
+    for (const v of views) if (tables.has(v)) hidden.push(`${n}: view ${v}`);
+    for (const x of b.matchAll(/\b(?:from|join)\s[^;]*?,\s*(?:lateral\s+)?(?:public\.)?(\w+)\s+(?:as\s+)?\w+/gi)) if (columns.has(x[1]) && !tables.has(x[1])) hidden.push(`${n}: comma ${x[1]}`);
+    if (/\bexecute\b/i.test(b)) hidden.push(`${n}: execute`);
+    for (const t of tables) if (columns.has(t)) for (const c of [...columns.get(t)!, ""]) if (!c || new RegExp(`\\b${c}\\b`).test(b)) read.set(t, (read.get(t) ?? new Set()).add(c));
+  }
+  return { read, columns, hidden };
+}

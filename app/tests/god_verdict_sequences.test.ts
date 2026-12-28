@@ -1,5 +1,7 @@
-// The general rule of migration god_direct_verdict_codes, by sequences of GOD acts (REQ-GOD-05): from each start state, each act on the records that Gate 1
+// The general rule of migration god_direct_verdict_codes, by sequences of GOD acts (REQ-GOD-05): from a start state, each act on the records that Gate 1
 // reads, and pairs of them. The codes that the acts name, with those of the approval at the end, hold each code that the approval needed at the start.
+// An ordinary run has one state, because CI gives 15 minutes to all tests. Before the merge of a migration that changes a function of these rules, run
+// SEQ_STATES=all (each state, about 25 minutes for the two files) and give the result in the progress row.
 // Security-sensitive: access rules. Synthetic data only.
 import { beforeAll, describe, expect, it } from "vitest";
 import { U, withRollback } from "./db";
@@ -41,8 +43,14 @@ async function steps(who: string, pkg: string, rev: Rev, x: { person: string; pr
       out.push({ op: "god_delete", kind: t, id: r });
     }
   }
+  // each record of the project that has a project of its own, moved to the other project: the pair with the delete of that project is always made
+  for (const { t } of await q<{ t: string }>(`select relname::text as t from pg_class c join pg_attribute a on a.attrelid = c.oid and a.attname = 'project_id' and not a.attisdropped where c.relkind = 'r' and c.relnamespace = 'public'::regnamespace and god_kind_named(relname::text) order by 1`))
+    for (const { k } of await q<{ k: string }>(`select god_row_id($2, to_jsonb(t)) as k from ${t} t where t.project_id = $1`, [project, t])) if (k && !out.some((o) => o.kind === t && o.id === k && o.fields?.project_id === x.project)) out.push({ op: "god_change", kind: t, id: k, fields: { project_id: x.project } });
+  out.push({ op: "god_delete", kind: "projects", id: x.project });
   return out;
 }
+/** The state of an ordinary run: it found the most faults, and CI gives 15 minutes to all tests together. SEQ_STATES=all makes each state, and SEQ_ALL=1 also each pair: hours. */
+const FULL = !!(process.env.SEQ_ALL || process.env.SEQ_STATES); const DAILY = /^a newer approved revision exists/;
 describe("the general rule, by sequences of acts", () => {
   /** Applies the step, naming only what a refusal asks for: the codes named; null when the records refuse the step. */
   const apply = async (who: string, s: Step): Promise<string[] | null> => {
@@ -78,7 +86,7 @@ describe("the general rule, by sequences of acts", () => {
   /** The tables and the functions that give or end a right to decide: they name the refusals of the ordinary function, so the codes of the right can go. */
   const gives = (s: Step) => ["memberships", "approver_assignments", "god_holders", "users"].includes(s.kind);
   const there = async (rev: string) => (await q(`select 1 from package_revisions where id = $1`, [rev])).length > 0;
-  it.each(STARTS)("$name", ({ make }) => withRollback(db, async () => {
+  it.each(STARTS.filter((x) => FULL || DAILY.test(x.name)))("$name", ({ make }) => withRollback(db, async () => {
     const t0 = performance.now(); const who = id["unattended AI"]; const { pkg, rev } = await make(who); const people = await persons(rev.id); const start = await needs(rev.id, who, people); expect(start.length).toBeGreaterThan(0);
     const findings = (await one<{ n: number }>(`select unresolved_blocking_findings($1, $2) as n`, [rev.id, rev.sha])).n; const starts = new Set(start.map(code));
     // the persons who carry the review of the team case: the approver at the start and each contributor; each person while the project has no approver
@@ -86,7 +94,7 @@ describe("the general rule, by sequences of acts", () => {
     const noApprover = async () => !(await q(`select 1 from approver_assignments z join package_revisions r on r.project_id = z.project_id where r.id = $1 and z.effective_to is null`, [rev.id])).length;
     let none = await noApprover(); const atStart = none;   // before the last act of the chain
     const o = await f.project(U.stephen, [await f.person()]); const x = { person: await f.person(), project: o.project, rev: (await f.revision(o.pkg, U.stephen)).id };
-    const all = await steps(who, pkg, rev, x); const bad: string[] = []; const first: { s: Step; named: string[]; loses: string; moves: string }[] = []; let pairs = 0;
+    const every1 = await steps(who, pkg, rev, x); const tables = new Set<string>(); const all = FULL ? every1 : every1.filter((y) => y.fields?.project_id !== x.project || (!tables.has(y.kind) && !!tables.add(y.kind))); const bad: string[] = []; const first: { s: Step; named: string[]; loses: string; moves: string }[] = []; let pairs = 0;
     const text = (s: Step) => `${s.op} ${s.kind} ${JSON.stringify(s.fields ?? {})}`;
     /** What the chain did not name and the approval does not need now. The approval itself is made too when `end`. */
     const check = async (chain: Step[], named: string[], end: boolean) => {
@@ -119,6 +127,10 @@ describe("the general rule, by sequences of acts", () => {
     // The first act of a pair moves a condition or the status: one act for each set of conditions. The second one takes a condition away, or moves the
     // status after an act that takes one away: one act for each table and set of conditions. SEQ_ALL=1 makes each pair, which takes an hour.
     const oneEach = (key: (x: (typeof first)[number]) => string) => { const seen = new Set<string>(); return first.filter((x) => every || ((x.moves || state(x.s)) && !seen.has(key(x)) && seen.add(key(x)))); };
+    const last = all.find((s) => s.kind === "projects")!;
+    for (const a of first.filter((y) => y.s.fields?.project_id === x.project)) {
+      await db.exec("savepoint two"); await apply(who, a.s); none = await noApprover(); const named = await apply(who, last); if (named && await there(rev.id)) { pairs++; await check([a.s, last], [...a.named, ...named], false); } await db.exec("rollback to savepoint two"); none = atStart;
+    }
     const second = oneEach((x) => `${x.s.kind} ${x.moves} ${state(x.s)}`);
     for (const a of oneEach((x) => `${x.moves} ${state(x.s)}`)) {
       await db.exec("savepoint two"); await apply(who, a.s); none = await noApprover();

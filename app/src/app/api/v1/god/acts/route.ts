@@ -15,7 +15,8 @@
 // `core:input_shape` for any other code no act sets aside;
 // 422 `core:input_shape` for a god_change or a god_delete that does not name each rule code that it sets aside (0275). This check is for a change of the
 // records that Gate 1 reads: the state, the content and the approved revision, who is counted, and who approves. It is also for an unattended AI
-// account in force. The detail lists the missing codes;
+// account in force. The detail lists the missing codes. The same check is for the records that Gate 2 reads (0277): the act names each code of an
+// acceptance that goes away with it. A release item that gets a delivery with no acceptance names `sdd:not_accepted`;
 // 422 `core:input_shape` for a god_change that approves and also changes another field. The same is true for one that moves or changes what is
 // approved now. The detail says which act comes first;
 // 422 `secret_in_input` when an input holds a secret value: a whole provider key (refused before the database is called), or a value
