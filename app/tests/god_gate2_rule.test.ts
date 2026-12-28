@@ -266,7 +266,7 @@ describe("what an act does not name", () => {
 describe("an accepted delivery", () => {
   it.each(WHO)("%s: a cause that an acceptance set aside is named when it goes, so a second acceptance does not lose it", (w) => withRollback(db, async () => {
     const who = id[w]; const b = await part(); const args = { p_submission_sha256: b.sub.sha, p_generated_scope: { ...HAND, coverage_version: await rpc("coverage_inventory_version", [b.project]) } }; const other = await f.person(); await rpc("add_member", [b.project, other, S, rid()]);
-    await act(who, "gate2_accept", [SESSION, "C-11"], "submissions", b.sub.id, args); 
+    await act(who, "gate2_accept", [SESSION, "C-11"], "submissions", b.sub.id, args);
     // the declaration itself is a part of the accepted delivery and stays; a review that is given to this delivery is not a part of it
     const s = await second(b); await f.deliveryReview(s, b.x); const review = await idOf("submission_reviews", "submission_id = $1", [s.id]); await set("submission_reviews", review, { subject_sha256: b.sub.sha });
     expect(await missing(() => change(who, [KEPT], "submission_reviews", review, { submission_id: b.sub.id }))).toEqual(["C-11"]);

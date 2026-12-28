@@ -18,7 +18,7 @@ Tests run on in-process PGlite: the script clears `STAGING_DATABASE_URL`, so it 
 
 ### Before the merge of a migration that changes the rules of a direct GOD act
 
-The two sequence tests of these rules have many start states. An ordinary run, and the gate on GitHub, use one state for each of the two gates of a revision and a delivery. A migration that changes a function that `god_act_conditions` or `god_run_guarded` calls needs each state. Before its merge, run this in `app/` (about 25 minutes) and give the result in the progress row:
+The two sequence tests of these rules have many start states. An ordinary run, and the gate on GitHub, use one start state for Gate 1 (a revision) and one for Gate 2 (a delivery). A migration that changes a function that `god_act_conditions` or `god_run_guarded` calls needs each state. Before its merge, run this in `app/` (about 25 minutes) and give the result in the progress row:
 
 ```sh
 SEQ_STATES=all npx vitest run tests/god_verdict_sequences.test.ts tests/god_gate2_sequences.test.ts
