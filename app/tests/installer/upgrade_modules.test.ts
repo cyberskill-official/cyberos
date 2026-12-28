@@ -17,11 +17,10 @@ import { join } from "node:path";
 import type { PGlite } from "@electric-sql/pglite";
 import { describe, expect, it } from "vitest";
 import { asRole, openLocalAt, seed, U } from "../db";
-import { PRIVILEGE_CATALOG } from "../../supabase/privilege-catalog";
 import { main } from "../../installer/cli.mjs";
 import { releaseName, type Manifest } from "../../installer/preflight.mjs";
 import { APP, RELEASE_MIGRATIONS, tableRows } from "./_installed";
-import { archiveOf, makeSigner, release, sshsig, type Release } from "./_release";
+import { archiveOf, catalogAt, makeSigner, release, sshsig, type Release } from "./_release";
 import { afterMigration, entitlementOptionsFor } from "./_entitlement";
 import { configFile, tmp, world, type World } from "./_world";
 
@@ -40,9 +39,7 @@ function realRelease(version: string, upTo?: string, extra?: [string, string]): 
   return release({ version, migrations: extra ? [...names, extra[0]] : names, edit: (x) => {
     for (const n of names) x.files.set(`migrations/${n}.sql`, readFileSync(join(MIG, `${n}.sql`)));
     if (extra) x.files.set(`migrations/${extra[0]}.sql`, Buffer.from(extra[1]));
-    // an older release's catalog: the entries a later migration brings (since) are not that release's
-    const catalog = PRIVILEGE_CATALOG.filter((e) => !upTo || !e.since || e.since <= upTo);
-    x.files.set("privilege-catalog.json", Buffer.from(JSON.stringify(catalog) + "\n"));
+    x.files.set("privilege-catalog.json", Buffer.from(JSON.stringify(catalogAt(upTo)) + "\n"));
     x.manifest.files = [...x.files].sort(([p], [q]) => (p < q ? -1 : 1)).map(([path, d]) => ({ path, sha256: createHash("sha256").update(d).digest("hex"), size: d.length }));
   } });
 }
@@ -61,6 +58,7 @@ async function installationAt(upTo: string): Promise<PGlite> {
 }
 /** The world, its database PGlite: the fake Supabase CLI applies the staged files' real SQL (as tests/installer/upgrade.test.ts). */
 function onPglite(db: PGlite, w: World) {
+  w.state.authDb = db;
   w.io.connect = () => ({ connect: async () => {}, query: (sql: string, params?: unknown[]) => db.query(sql, params) as never, end: async () => {} });
   w.io.runCli = async (args, { cwd }) => {
     await recordTable(db);

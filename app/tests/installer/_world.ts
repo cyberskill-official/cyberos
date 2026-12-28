@@ -7,6 +7,8 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { stripVTControlCharacters } from "node:util";
 import { afterEach } from "vitest";
+import type { PGlite } from "@electric-sql/pglite";
+import { AUTH_STAND_IN } from "../db";
 import { testDir } from "../support/test_dir";
 import type { Io } from "../../installer/cli.mjs";
 import type { Migration } from "../../installer/preflight.mjs";
@@ -116,17 +118,18 @@ export type World = {
     vercel: { args: string[]; env: Record<string, string>; cwd: string; built: boolean; release?: string }[] };
   state: { applied: Migration[]; firstOwner: string | null; deployed: boolean;
     /** The project's stored files by bucket path, and its Auth accounts by id (the fake Storage and Auth admin API). */
-    files: Map<string, Uint8Array>; accounts: Map<string, string> };
+    files: Map<string, Uint8Array>; accounts: Map<string, string>;
+    /** The database of the project, when a test has one: the Auth admin API puts its rows there. */ authDb?: PGlite };
   output: () => string;
 };
 
 /**
- * A world in which every HTTPS call answers `status` (Auth settings with Google sign-in `google`), the database holds
+ * A world in which every HTTPS call answers `status` (Auth settings with Google sign-in `google` and the `others` on), the database holds
  * `applied` and the first owner's email, and the Supabase CLI lists and "pushes" the files staged in its work directory.
  * Database queries are answered by what they read; anything else answers no rows.
  */
-export function world({ applied = [] as Migration[], status = 200, connectError, supabaseVersion = "2.119.0", vercelVersion = "58.5.1", google = true, signup = true, cli = {}, deploy = {}, production = "served" }:
-  { applied?: Migration[]; status?: number; connectError?: Error; supabaseVersion?: string; vercelVersion?: string; google?: boolean; signup?: boolean; deploy?: { status?: number };
+export function world({ applied = [] as Migration[], status = 200, connectError, supabaseVersion = "2.119.0", vercelVersion = "58.5.1", google = true, others = [], signup = true, cli = {}, deploy = {}, production = "served" }:
+  { applied?: Migration[]; status?: number; connectError?: Error; supabaseVersion?: string; vercelVersion?: string; google?: boolean; others?: string[]; signup?: boolean; deploy?: { status?: number };
     /** What the fake Vercel API says the production domains serve after a deploy (drill-d1): the new deployment, another
      *  one (after an Instant Rollback), or nothing readable. */
     production?: "served" | "other" | "unreadable";
@@ -148,7 +151,7 @@ export function world({ applied = [] as Migration[], status = 200, connectError,
     fetch: (async (url: string | URL, init?: RequestInit) => {
       calls.fetch.push(String(url));
       calls.headers.push({ ...(init?.headers as Record<string, string> | undefined) });
-      if (String(url).endsWith("/auth/v1/settings") && status === 200) return Response.json({ external: { google }, disable_signup: !signup });
+      if (String(url).endsWith("/auth/v1/settings") && status === 200) return Response.json({ external: { google, email: false, ...Object.fromEntries(others.map((o) => [o, true])) }, disable_signup: !signup });
       const u = new URL(String(url));
       if (u.hostname === "api.vercel.com" && u.pathname.startsWith("/v13/") && production === "unreadable") return new Response(null, { status: 403 });
       if (u.pathname === "/v13/deployments/sdd-example-abc123.vercel.app") return Response.json({ id: "dpl_new", target: "production", readyState: "READY" });
@@ -165,6 +168,10 @@ export function world({ applied = [] as Migration[], status = 200, connectError,
       if (account) return state.accounts.has(account[1]) ? Response.json({ id: account[1] }) : Response.json({ msg: "User not found" }, { status: 404 });
       if (u.pathname === "/auth/v1/admin/users" && init?.method === "POST") {
         const b = JSON.parse(String(init.body)) as { id: string; email: string };
+        // as the real server does (restored_accounts_auth.test.ts): a password that nobody knows, and an email identity
+        await state.authDb?.exec(AUTH_STAND_IN);
+        await state.authDb?.query(`insert into auth.users (id, email, email_confirmed_at, encrypted_password) values ($1, $2, now(), $3)`, [b.id, b.email, "$2a$10$" + "x".repeat(53)]);
+        await state.authDb?.query(`insert into auth.identities (provider_id, user_id, identity_data, provider) values ($1::text, $1::uuid, $2, 'email')`, [b.id, JSON.stringify({ email: b.email })]);
         state.accounts.set(b.id, b.email); return Response.json({ id: b.id });
       }
       return new Response(null, { status });

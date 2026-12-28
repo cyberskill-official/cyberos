@@ -17,6 +17,7 @@ export const INSTALLER_REFUSALS = Object.freeze({
   window_not_cleared: "The database did not end this upgrade's recovery window.",
   // the load of a backup (restore-export.mjs, upgrade.mjs)
   replica_role_refused: "The restore stopped before it wrote anything. The database role of SDD_DATABASE_URL may not set session_replication_role. The load of a backup needs this setting. Use the project's postgres role.",
+  sign_in_tables_refused: "The restore stopped before it wrote anything. The database role of SDD_DATABASE_URL may not change auth.users and auth.identities. The restore needs this right to make the sign-in accounts. Use the project's postgres role.",
   foreign_key_broken: "Some loaded rows name rows that the backup does not hold. The restore rolled everything back.",
 });
 

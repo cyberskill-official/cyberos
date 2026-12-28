@@ -12,7 +12,7 @@ import { randomUUID } from "node:crypto";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ApplyError, applyRelease, readAppliedMigrations } from "./apply.mjs";
-import { backupFiles, findFile, recreateAccounts, referencedFiles, restoredPeople, restoreFiles, saveFiles } from "./accounts-files.mjs";
+import { backupFiles, findFile, recreateAccounts, referencedFiles, restoredPeople, restoreFiles, saveFiles, signInTablesAllowed } from "./accounts-files.mjs";
 import { BackupError, changedTables, fingerprint, takeBackup } from "./backup.mjs";
 import { DeployError, deployBuild, deployedDetail, notServing } from "./deploy.mjs";
 import { releaseName } from "./preflight.mjs";
@@ -285,10 +285,12 @@ export async function restore({ release, values, catalog, connect, runCli, runVe
     steps.push({ step: "check backup", result: "failed", detail: e?.name === "RestoreRefused" ? e.message : `failed (${code(e) || "unexpected"})`, at: at() });
     return { steps, checks, lost: [...lost], unconfirmed, outcome: "restore refused before anything was written" };
   }
-  // the load sets session_replication_role; a role that may not is refused before the migrations use up the new project (N-3)
+  // the load sets session_replication_role, and the sign-in accounts need a change of the auth tables; a role that may not is refused
+  // before the migrations use up the new project (N-3)
   try {
-    if (!await withClient(replicaRoleAllowed)) {
-      steps.push({ step: "check role", result: "failed", detail: refusal("replica_role_refused"), at: at() });
+    const no = !await withClient(replicaRoleAllowed) ? "replica_role_refused" : !await withClient(signInTablesAllowed) ? "sign_in_tables_refused" : null;
+    if (no) {
+      steps.push({ step: "check role", result: "failed", detail: refusal(no), at: at() });
       return { steps, checks, lost: [...lost], unconfirmed, outcome: "restore refused before anything was written" };
     }
   } catch (e) {
@@ -319,8 +321,8 @@ export async function restore({ release, values, catalog, connect, runCli, runVe
   }
   // the sign-in accounts and the stored files the restored tables name (accounts-files.mjs); counts only, nothing personal
   try {
-    const a = await recreateAccounts({ values, fetch, people: await withClient(restoredPeople) });
-    steps.push({ step: "sign-in accounts", result: a.failed ? "failed" : "ok", detail: `${a.created} re-created with their ids, ${a.existing} already present, ${a.failed} refused by the Auth admin API${a.reasons.length ? ` (${a.reasons.join(", ")})` : ""}`, at: at() });
+    const a = await recreateAccounts({ values, fetch, withClient, people: await withClient(restoredPeople) });
+    steps.push({ step: "sign-in accounts", result: a.failed ? "failed" : "ok", detail: `${a.created} re-created with their ids, ${a.existing} already present (${a.kept} of these keep a password or an email identity${a.kept ? ": the restore does not change them, and they cannot take the owner role" : ""}), ${a.failed} refused by the Auth admin API${a.reasons.length ? ` (${a.reasons.join(", ")})` : ""}`, at: at() });
     const f = await restoreFiles({ values, fetch, files: (await withClient(referencedFiles)).filter((x) => !lost.has(x.sha256)), dirs });
     steps.push({ step: "stored files", result: f.missing || f.failed ? "failed" : "ok",
       detail: `${f.uploaded} uploaded, ${f.present} already present, ${f.missing} not found intact in the --objects directory or the backup's objects/, ${f.failed} refused by storage or not completed${lost.size ? `; ${lost.size} accepted as lost` : ""}`, at: at() });
