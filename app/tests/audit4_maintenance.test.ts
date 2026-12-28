@@ -21,7 +21,7 @@
 // Its guard stands in one statement with that condition, still first, and it logs through god_log_and_return.
 import { describe, it, expect, beforeAll } from "vitest";
 import { randomUUID } from "node:crypto";
-import { open, seed, U, REMOTE_SLOW, type Db } from "./db";
+import { open, seed, U, type Db } from "./db";
 
 let db: Db; let project: string;
 const rpc = async <T = Record<string, unknown>>(fn: string, args: unknown[]): Promise<T> => {
@@ -139,7 +139,7 @@ describe("DEC-126 maintenance flag (spec section 13 'Recovery in progress')", ()
     // definition above lists; it refuses too (review round 2, L-c)
     await expect(db.query(`select export_project_archive(null::uuid, null::uuid, null::uuid, null::jsonb, null::text[], null::boolean)`), "export_project_archive(uuid,uuid,uuid,jsonb,text[],boolean)").rejects.toThrow(/ERR_MAINTENANCE/);
     await expect(rpc("export_project_archive", [project, U.stephen, rid(), JSON.stringify({ source: "none" })]), "with real arguments").rejects.toThrow(/ERR_MAINTENANCE/);
-  }, REMOTE_SLOW);
+  });
 
   it("a function that writes for one input while it is set is named, and refuses each other input (AC-107)", async () => {
     const reach = (await db.query<{ f: string }>(`select proname as f from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public'

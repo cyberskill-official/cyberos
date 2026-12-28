@@ -4,14 +4,16 @@
 // Storage signed URLs (a fake URL carrying the path and TTL), and the small `from(...)` reads used by pages.
 import { stringToBase64URL } from "@supabase/ssr";
 import { asRole, open, seed, U, type Db } from "../db";
+import { live } from "../running_test";
 import { withChannel } from "../../src/db/channel";
 import { withRequestHash } from "../../src/db/requestHash";
 
+let actor: string | null = null;
 export const state: { db: Db | null; actor: string | null; project: string; blobs: Map<string, Uint8Array<ArrayBuffer>>;
   signedUploads: Map<string, { upsert?: boolean } | undefined>; blobTypes: Map<string, string>;
   /** The storage gives no answer to any call (an outage), as storage-js reports it. */ storageDown: boolean;
   /** The time that the health check's count of the unattended GOD acts reads. A shared database keeps the GOD entries of other
-   *  tests, so a test of another alert sets a time before them (T-GOD02-11). */ godCountAt?: string } = { db: null, actor: null, project: "", blobs: new Map(), signedUploads: new Map(), blobTypes: new Map(), storageDown: false };
+   *  tests, so a test of another alert sets a time before them (T-GOD02-11). */ godCountAt?: string } = { db: null, get actor() { live(); return actor; }, set actor(id) { live(); actor = id; }, project: "", blobs: new Map(), signedUploads: new Map(), blobTypes: new Map(), storageDown: false };
 const NO_ANSWER = { data: null, error: { name: "StorageUnknownError", message: "fetch failed" } };
 
 /** The browser's PUT to a signed upload URL (key bucket/path), modelled on storage-api: a path that was never signed is
