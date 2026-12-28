@@ -17,6 +17,7 @@ import { takeBackup } from "../../installer/backup.mjs";
 import { restore } from "../../installer/upgrade.mjs";
 import { confirmPending } from "../../installer/restore-export.mjs";
 import { checkGodRecord, installationIdentity, receiptPath } from "../../installer/god-anchor.mjs";
+import { releaseKeyFinal } from "./_entitlement";
 import { APP, RELEASE_MIGRATIONS } from "./_installed";
 import { archiveOf, makeSigner, release, sshsig, type Release } from "./_release";
 import { configFile, DB_PASSWORD, REF, tmp, values, world, type World, FIXTURE_DOMAIN } from "./_world";
@@ -39,6 +40,7 @@ const recordTable = (db: PGlite) => db.exec(`create schema if not exists supabas
   create table if not exists supabase_migrations.schema_migrations (version text primary key, statements text[], name text)`);
 /** The world, its database PGlite: the fake Supabase CLI applies the staged files' real SQL (as tests/installer/upgrade_god.test.ts). */
 function onPglite(db: PGlite, w: World) {
+  w.state.authDb = db;
   w.io.connect = () => ({ connect: async () => {}, query: (sql: string, params?: unknown[]) => db.query(sql, params) as never, end: async () => {} });
   w.io.runCli = async (args, { cwd }) => {
     await recordTable(db);
@@ -50,7 +52,7 @@ function onPglite(db: PGlite, w: World) {
       await db.exec(readFileSync(join(cwd, "supabase", "migrations", f), "utf8"));
       await db.query(`insert into supabase_migrations.schema_migrations (version, name) values ($1, $2)`, [f.slice(0, 4), f.slice(5, -4)]);
       // the release's key: the harness key that the backup's key rows hold (tests/db.ts), as the release migration adds it
-      if (f.endsWith("_entitlement.sql")) await db.query(`insert into entitlement_signers (fingerprint, release) values ($1, 'test')`, [TEST_SIGNER_FINGERPRINT]);
+      if (releaseKeyFinal(f)) await db.query(`insert into entitlement_signers (fingerprint, release) values ($1, 'test')`, [TEST_SIGNER_FINGERPRINT]);
     }
     return { status: 0, stdout: "Finished supabase db push." };
   };
