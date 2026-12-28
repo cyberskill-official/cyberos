@@ -1,10 +1,10 @@
-# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-715)
+# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-718)
 
 Tài liệu này viết lại các quyết định của dự án bằng ngôn ngữ kinh doanh, để bạn đọc và kiểm tra lại. Bản gốc có hiệu lực là sdd/records/decisions.md. Nếu hai bản khác nhau, bản gốc đúng. Bản này viết theo bản gốc ở commit ee23b8011, với DEC-512 đến DEC-525 thêm sau. Các DEC của các nhánh khác sẽ có số mới và có mục khi các nhánh đó được gộp. Mỗi DEC mới có một mục ở đây (DEC-515). Tài liệu này viết cho Stephen; "bạn" trong tài liệu là Stephen.
 
 Cách đọc: "Quy tắc" thay đổi cách người, agent hoặc sản phẩm hoạt động. "Bảo mật" là một quy tắc thay đổi rủi ro về bí mật, quyền hoặc tài khoản. "Ghi nhận" là kết quả review, phán quyết hoặc sự kiện, không có quy tắc mới. "Kỹ thuật nội bộ" không có ảnh hưởng mà người dùng thấy được. Bạn có thể bỏ qua hai loại sau.
 
-Số lượng: 467 quy tắc, 20 bảo mật, 182 ghi nhận, 46 kỹ thuật nội bộ. 343 mục còn hiệu lực, 226 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
+Số lượng: 470 quy tắc, 20 bảo mật, 182 ghi nhận, 46 kỹ thuật nội bộ. 344 mục còn hiệu lực, 226 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
 
 ## Nên xem lại trước (102 mục)
 
@@ -2080,7 +2080,7 @@ Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, n
 
 ### DEC-322 - Đăng review của agent cho mọi PR do agent làm
 - Loại: Quy tắc
-- Trạng thái: Còn hiệu lực
+- Trạng thái: Đã sửa bởi DEC-718 (rút phép)
 - Chuyện gì: Bạn phải đồng ý từng lần để đăng review của agent lên PR, rất chậm.
 - Đã quyết: Review độc lập của agent cho mọi PR do agent làm được đăng dưới tài khoản GitHub của bạn mà không hỏi, đến khi bạn rút lại. Nội dung nguyên văn, có tiêu đề "Agent review - không phải review của người, không phải phê duyệt". Phiên viết mã không bao giờ tự đăng review cho mình. Không bao gồm phê duyệt hay hợp nhất.
 - Nếu muốn đổi: Dùng một tài khoản riêng cho agent để đăng. Lợi: không có gì đăng dưới tên bạn mà bạn không đọc. Hại: phải tạo và quản lý thêm một tài khoản.
@@ -3270,7 +3270,7 @@ Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, n
 
 ### DEC-514 - Cập nhật dấu kiểm của bộ chặn xuất khóa
 - Loại: Kỹ thuật nội bộ
-- Trạng thái: Còn hiệu lực
+- Trạng thái: Đã sửa bởi DEC-717 (bài kiểm thử bảo mật chờ Stephen duyệt)
 - Chuyện gì: Một bài kiểm tra giữ dấu của đoạn code chặn việc xuất khóa AI. Khi đoạn code đó đổi, dấu phải đổi theo.
 - Đã quyết: Agent cập nhật dấu sau khi một review độc lập không còn lỗi nào trên đúng commit đó.
 - Nếu muốn đổi: Bạn tự cập nhật dấu. Lợi: thêm một lần người kiểm tra. Hại: chậm hơn.
@@ -4912,7 +4912,7 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 
 ### DEC-668 - Chỉ người bạn nêu tên giữ quyền ghi trên cyberos
 - Loại: Bảo mật
-- Trạng thái: Còn hiệu lực
+- Trạng thái: Còn hiệu lực (DEC-716: câu về người khác duyệt chỉ áp cho người Stephen nêu tên)
 - Chuyện gì: Quy tắc cũ cấm tài khoản khác ghi "cho tới khi" một điều kiện đạt; điều kiện đạt ngày 16/10, chưa có quy tắc tiếp theo.
 - Đã quyết: Ngày 27/12 lúc 02:12, bạn chọn "Chỉ người bạn nêu tên" (phương án được đề xuất). Chỉ tài khoản agent và người bạn nêu tên trong một dòng quyết định được ghi; mỗi thay đổi vẫn cần người khác duyệt; thành viên khác chỉ đọc và phân loại. Theo cách đọc của chúng tôi, hai chủ tổ chức giữ quyền quản trị theo vai trò.
 - Rủi ro: chủ tổ chức chưa nêu tên vẫn có quyền quản trị theo vai trò.
@@ -5340,4 +5340,31 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 - Đã quyết: Ngày 28/12 lúc 18:20, bạn chọn "Trong 200 USD mỗi tháng" (phương án được đề xuất). Lần đánh giá trước bản đầu dùng hạn mức đó, không có khoản riêng. Khác lựa chọn 1/10 (DEC-021) tách ngân sách đánh giá.
 - Rủi ro: lần chạy tốn hơn 200 USD thì dừng, chờ tháng sau, bản đầu muộn hơn.
 - Nếu muốn đổi: Khoản riêng, một lần. Lợi: lần chạy không chờ tháng sau. Hại: chi thêm tới 200 USD.
+- Nên xem lại: không
+
+### DEC-716 - Thay đổi thường của agent tự gộp sau review
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Hai điều bạn chọn ngược nhau: 7 và 9/12 (qua lời chuyển) thay đổi thường của agent tự gộp; Câu 26 ghi mỗi thay đổi của người có quyền ghi vẫn cần người khác duyệt.
+- Đã quyết: Ngày 28/12 lúc 02:44, bạn chọn "Agent tự gộp sau review" (phương án được đề xuất). Thay đổi thường của agent gộp khi có bài review độc lập không còn lỗi; thay đổi nguy hiểm chờ bạn. Câu về người khác duyệt của Câu 26 chỉ áp cho người bạn nêu tên.
+- Rủi ro: mã thường vào sản phẩm mà không ai đọc; bài review do agent đăng.
+- Nếu muốn đổi: Mỗi thay đổi cần một người. Lợi: mỗi thay đổi có một người đọc. Hại: việc dừng khi bạn vắng.
+- Nên xem lại: không
+
+### DEC-717 - Bài kiểm thử bảo mật là thay đổi nguy hiểm
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Ngày 14/12 (qua lời chuyển) bạn chọn agent tự đổi mã băm của bài chặn lộ khóa sau review không còn lỗi (DEC-514). Câu 102 để riêng điểm này.
+- Đã quyết: Ngày 28/12 lúc 03:00, bạn chọn "Nguy hiểm, chờ bạn" (phương án được đề xuất). Các bài kiểm thử bảo mật vào danh sách nguy hiểm; thay đổi của agent ở đó chờ bạn duyệt. Đảo lựa chọn 14/12. Ở Câu 102 bạn chọn hỏi riêng từng điểm mà không ghi số, nên ba điểm của Câu 102 và bốn điểm của Câu 103 đều được hỏi riêng.
+- Rủi ro: nhiều thay đổi chờ bạn hơn; kê thiếu bài nào thì bài đó lọt.
+- Nếu muốn đổi: Chỉ bài chặn lộ khóa. Lợi: ít thay đổi chờ hơn. Hại: các bài kiểm thử bảo mật khác không chờ bạn.
+- Nên xem lại: không
+
+### DEC-718 - Rút phép đăng review của agent dưới tài khoản Stephen
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Ngày 28/11 bạn cho agent đăng bài review dưới tài khoản của bạn (DEC-322); hiến chương sau đó ghi tài khoản ấy của riêng bạn.
+- Đã quyết: Ngày 28/12 lúc 03:01, bạn chọn "Rút phép 28/11" (phương án được đề xuất). Bài review của agent chỉ đăng dưới tài khoản agent, có dòng đầu ghi không phải người, không phải lời duyệt.
+- Rủi ro: khi tài khoản agent không đăng được, bài review và thay đổi đó chờ.
+- Nếu muốn đổi: Giữ phép 28/11. Lợi: còn đường dự phòng. Hại: người đọc dễ tưởng bạn đã đọc mã.
 - Nên xem lại: không

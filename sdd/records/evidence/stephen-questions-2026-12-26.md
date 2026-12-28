@@ -1,6 +1,6 @@
-# Messages and answers of Stephen of 2026-12-26 (evidence for DEC-597 to DEC-715)
+# Messages and answers of Stephen of 2026-12-26 (evidence for DEC-597 to DEC-718)
 
-This file gives Stephen's words exactly as he typed them in the chat of the coordinator session, and the text that he answered, and the questions of ninety-one AskUserQuestion calls with their options and his answers. Text is verbatim; nothing is translated or shortened. One clause of the answer to Cau 25, and some clauses of other answers, messages and questions, are masked, each marked [one clause not published].
+This file gives Stephen's words exactly as he typed them in the chat of the coordinator session, and the text that he answered, and the questions of ninety-six AskUserQuestion calls with their options and his answers. Text is verbatim; nothing is translated or shortened. One clause of the answer to Cau 25, and some clauses of other answers, messages and questions, are masked, each marked [one clause not published].
 
 ## Chat message, typed 00:30:22 +07 (17:30:22 UTC on 2026-12-25): DEC-597
 
@@ -2083,3 +2083,94 @@ Options:
 
 
 Answer: Trong 200 USD mỗi tháng (Recommended)
+
+## AskUserQuestion toolu_01HsaYwFhfyWQTbCsquWRXVM: shown 02:43:30, answered 02:44:01 +07 on 2026-12-28 (19:43:30 and 19:44:01 UTC on 2026-12-27)
+
+### Question (Agent tự gộp): DEC-716
+
+Câu 26b. Thay đổi thường của agent ở kho cyberos có cần người duyệt không?
+Hiện nay: hai điều bạn chọn ngược nhau. 7 và 9/12 (qua lời chuyển): thay đổi thường của agent tự gộp sau review độc lập; chỉ thay đổi nguy hiểm chờ bạn. Câu 26 (27/12, theo khuyến nghị): "[...] mỗi thay đổi của họ vẫn cần người khác duyệt [...]"; "họ" gồm tài khoản agent. Tới khi bạn trả lời, agent chờ bạn duyệt.
+Ví dụ: agent sửa lỗi chữ; tự gộp hay chờ bạn.
+Lời 7/10 (tự viết) "[...] everyone else (human or agent) [...] need other human approval [...]" ủng hộ lựa chọn thứ hai.
+Khuyến nghị: lựa chọn đầu, vì Câu 26 hỏi về quyền ghi, không về đường gộp (cách đọc của chúng tôi). Lựa chọn đầu khác lời 7/10, câu chữ Câu 26.
+
+Options:
+
+- Agent tự gộp sau review (Recommended): Giữ điều bạn chọn 7 và 9/12: thay đổi thường gộp khi có bài review độc lập không còn lỗi (Câu 24; [one clause not published]); thay đổi nguy hiểm chờ bạn. Câu chữ Câu 26 chỉ áp cho người bạn nêu tên. Lợi: việc không dừng chờ bạn. Hại: mã thường vào sản phẩm mà không ai đọc; khác lời 7/10 và câu chữ Câu 26; bài review do agent đăng, [one clause not published].
+- Mỗi thay đổi cần một người: Theo câu chữ ở Câu 26 và lời 7/10: mỗi thay đổi của agent, kể cả thường, chờ một người duyệt (nay là bạn). Lợi: mỗi thay đổi vào sản phẩm có một người đọc và chịu trách nhiệm. Hại: bạn duyệt mọi thay đổi của agent; việc dừng khi bạn vắng; đảo điều bạn chọn 7 và 9/12; bài review độc lập của Câu 24 không còn thay được lời duyệt của bạn.
+
+
+Answer: Agent tự gộp sau review (Recommended)
+
+## AskUserQuestion toolu_01UeVyfrorcrtkQzWwdkK8ut: shown 02:44:11, answered 02:46:57 +07 on 2026-12-28 (19:44:11 and 19:46:57 UTC on 2026-12-27)
+
+### Question (Nguy hiểm): no decision row (named in DEC-717; dangerous-list-points)
+
+Câu 102. Ba điểm về đường gộp của agent: nhận cả, hay hỏi riêng điểm nào?
+Hiện nay: thay đổi nguy hiểm chờ chính bạn (tới khi agent giữ quyền cao nhất). Ba điểm bạn chưa tự viết: (1) nguy hiểm là quy tắc, công cụ kiểm tra, văn bản đã duyệt, hồ sơ việc của bạn, tệp chỉ dẫn agent, .github, sdd.toml, tệp chọn việc kiểm tra (cả thư viện); (2) danh mục quyền của cơ sở dữ liệu (đã báo, Câu 24); (3) không chắc thì là nguy hiểm. Bài kiểm thử bảo mật, phép 28/11: hỏi riêng.
+Ví dụ: agent cập nhật thư viện: chờ bạn.
+Lựa chọn 10/12 (qua lời chuyển, theo khuyến nghị) ủng hộ lựa chọn đầu ở điểm (2) (cách đọc của chúng tôi).
+Khuyến nghị: lựa chọn đầu, vì kho mã đang chạy như vậy (đề xuất của chúng tôi).
+
+Options:
+
+- Nhận cả danh sách (Recommended): Ba điểm vào bản chuẩn như trên, điểm (1) với đủ các loại của bản nền; bạn đọc lại khi duyệt bản chuẩn. Lợi: một câu trả lời cho ba điểm; không đổi cách đang làm. Hại: ba quyết định qua một lần chọn, dễ theo quán tính; mỗi lần cập nhật thư viện và mỗi thay đổi danh mục quyền chờ bạn.
+- Tách điểm ra hỏi riêng: Ghi số của các điểm bạn muốn hỏi riêng ở ô "Other"; các điểm khác được nhận. Lợi: điểm bạn còn ngờ có đủ ngữ cảnh và lựa chọn. Hại: thêm tối đa ba câu hỏi.
+
+
+Answer: Tách điểm ra hỏi riêng
+
+## AskUserQuestion toolu_011xHJxQPbyUqvpAmxWe7ifU: shown 02:48:48, answered 03:00:56 +07 on 2026-12-28 (19:48:48 and 20:00:56 UTC on 2026-12-27)
+
+### Question (Kiểm bảo mật): DEC-717
+
+Câu 102b. Bài kiểm thử bảo mật: thay đổi thường hay nguy hiểm?
+Hiện nay: thay đổi nguy hiểm chờ chính bạn; thay đổi thường thì không (Câu 26b). Agent đề xuất: mọi bài kiểm thử là thay đổi thường. 14/12 (qua lời chuyển) bạn chọn: agent tự đổi mã băm bài chặn lộ khóa ghim, sau review không còn lỗi. [one clause not published].
+Ví dụ: [one clause not published].
+Lựa chọn 14/12 cùng hướng với lựa chọn thứ hai; lời 7/10 (tự viết) "[...] other human approval [...]" cùng hướng với lựa chọn đầu (cách đọc của chúng tôi).
+Khuyến nghị: lựa chọn đầu, vì các bài này canh mọi thay đổi khác (đề xuất của chúng tôi). Lựa chọn đầu đảo lựa chọn 14/12.
+
+Options:
+
+- Nguy hiểm, chờ bạn (Recommended): Các bài kiểm thử về bảo mật (chặn lộ khóa, kiểm quyền, kiểm ai đọc được gì; danh sách là đề xuất của chúng tôi) vào danh sách nguy hiểm: thay đổi của agent ở đó chờ bạn duyệt. Lợi: agent không tự nới được thứ canh mình. Hại: đảo lựa chọn 14/12; nhiều thay đổi chờ bạn hơn, chưa ai đếm; phải kê rõ bài nào là bài bảo mật, kê thiếu thì lọt.
+- Thường, như hiện nay: Giữ đề xuất của bản nền: mọi bài kiểm thử là thay đổi thường, và cách làm 14/12; bài review độc lập là lớp kiểm. Lợi: việc không dừng chờ bạn. Hại: [one clause not published]; [one clause not published]; bài review do agent đăng; khác lời 7/10.
+- Chỉ bài chặn lộ khóa: Chỉ bài kiểm thử chặn lộ khóa và phần mã nó canh là nguy hiểm; bài kiểm thử khác là thay đổi thường. Lợi: ít thay đổi chờ bạn; giữ chỗ nặng nhất. Hại: đảo lựa chọn 14/12; [one clause not published].
+
+
+Answer: Nguy hiểm, chờ bạn (Recommended)
+
+## AskUserQuestion toolu_01Diq7u1gGK9LQPZ4fLrysGT: shown 03:01:16, answered 03:01:47 +07 on 2026-12-28 (20:01:16 and 20:01:47 UTC on 2026-12-27)
+
+### Question (Phép 28/11): DEC-718
+
+Câu 23b. Agent có còn đăng bài review dưới tài khoản của bạn không?
+Hiện nay: 28/11 bạn cho agent đăng bài review dưới tài khoản của bạn, có dòng ghi không phải lời duyệt, tới khi bạn rút lại. Hiến chương (bộ quy tắc gốc) bạn nhận sau đó ghi: tài khoản ấy của riêng bạn, không phiên agent nào dùng. Nay agent có tài khoản riêng (28/11 chưa có).
+Ví dụ: người đọc thấy bình luận mang tên bạn, tưởng bạn đã đọc mã.
+Lựa chọn 28/11 (theo khuyến nghị) ủng hộ lựa chọn thứ hai; lựa chọn ở Câu 23 (theo khuyến nghị) cùng hướng với lựa chọn đầu (cách đọc của chúng tôi).
+Khuyến nghị: lựa chọn đầu, vì tên bạn chỉ nên đứng dưới điều bạn viết (đề xuất của chúng tôi). Lựa chọn đầu rút lời bạn 28/11.
+
+Options:
+
+- Rút phép 28/11 (Recommended): Bài review của agent chỉ đăng dưới tài khoản agent, vẫn có dòng đầu ghi rõ không phải người, không phải lời duyệt; bạn ghi một dòng rút phép 28/11. Lợi: tên bạn chỉ đứng dưới điều bạn tự viết; khớp hiến chương và Câu 23. Hại: rút lời bạn 28/11; khi tài khoản agent không đăng được, bài review chờ, và thay đổi đó chờ theo.
+- Giữ phép 28/11: Agent vẫn được đăng bài review dưới tài khoản của bạn, nguyên văn của bên review. Lợi: không đổi gì; còn đường dự phòng khi tài khoản agent hỏng. Hại: trái câu trong hiến chương, phải sửa nó; sau cài đặt của Câu 23, agent không còn đăng nhập sẵn tài khoản bạn, nên phép khó dùng; người đọc dễ tưởng bạn đã đọc; 24/12 phép bị dùng sai ở 13 thay đổi.
+
+
+Answer: Rút phép 28/11 (Recommended)
+
+## AskUserQuestion toolu_015jAWyn4Z7aBs8fRCyF5f65: shown 03:02:00, answered 03:03:33 +07 on 2026-12-28 (20:02:00 and 20:03:33 UTC on 2026-12-27)
+
+### Question (Cài GitHub): no decision row (named in PRG-5703; github-settings-points)
+
+Câu 103. Bốn điểm về cài đặt GitHub: nhận cả, hay hỏi riêng điểm nào?
+Hiện nay: bốn điểm bạn chọn 10 tới 12/12 (qua lời chuyển): (1) kho .github (chứa các bước kiểm tra): thay đổi cần người giữ mã duyệt; cấm xóa nhánh, đẩy đè; người giữ đường tắt (Câu 20) bỏ qua được các luật này; (2) ngày 15 mỗi tháng bạn đọc mọi lần dùng đường tắt (gộp, đẩy hay xóa không qua luật) ở đó; (3) GitHub Actions không tạo hay duyệt thay đổi; (4) ba môi trường GitHub không giữ bí mật.
+Ví dụ: người giữ đường tắt đẩy thẳng vào kho .github: lần đọc ngày 15 thấy.
+Các lựa chọn đó ủng hộ lựa chọn đầu (cách đọc của chúng tôi).
+Khuyến nghị: lựa chọn đầu, vì đó là cài đặt đang chạy (đề xuất của chúng tôi).
+
+Options:
+
+- Nhận cả danh sách (Recommended): Bốn điểm vào bản chuẩn như trên; bạn đọc lại khi duyệt bản chuẩn. Lợi: một câu trả lời cho bốn điểm; không đổi cài đặt đang chạy. Hại: bốn quyết định qua một lần chọn, dễ theo quán tính; [one clause not published].
+- Tách điểm ra hỏi riêng: Ghi số của các điểm bạn muốn hỏi riêng ở ô "Other"; các điểm khác được nhận. Lợi: điểm bạn còn ngờ có đủ ngữ cảnh và lựa chọn. Hại: thêm tối đa bốn câu hỏi.
+
+
+Answer: Tách điểm ra hỏi riêng
