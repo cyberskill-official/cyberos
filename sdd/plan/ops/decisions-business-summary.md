@@ -2080,7 +2080,7 @@ Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, n
 
 ### DEC-322 - Đăng review của agent cho mọi PR do agent làm
 - Loại: Quy tắc
-- Trạng thái: Đã sửa bởi DEC-718 (rút phép)
+- Trạng thái: Đã thay bằng DEC-718 (rút phép)
 - Chuyện gì: Bạn phải đồng ý từng lần để đăng review của agent lên PR, rất chậm.
 - Đã quyết: Review độc lập của agent cho mọi PR do agent làm được đăng dưới tài khoản GitHub của bạn mà không hỏi, đến khi bạn rút lại. Nội dung nguyên văn, có tiêu đề "Agent review - không phải review của người, không phải phê duyệt". Phiên viết mã không bao giờ tự đăng review cho mình. Không bao gồm phê duyệt hay hợp nhất.
 - Nếu muốn đổi: Dùng một tài khoản riêng cho agent để đăng. Lợi: không có gì đăng dưới tên bạn mà bạn không đọc. Hại: phải tạo và quản lý thêm một tài khoản.
@@ -3270,7 +3270,7 @@ Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, n
 
 ### DEC-514 - Cập nhật dấu kiểm của bộ chặn xuất khóa
 - Loại: Kỹ thuật nội bộ
-- Trạng thái: Đã sửa bởi DEC-717 (bài kiểm thử bảo mật chờ Stephen duyệt)
+- Trạng thái: Đã thay bằng DEC-717 (bài kiểm thử bảo mật chờ Stephen duyệt)
 - Chuyện gì: Một bài kiểm tra giữ dấu của đoạn code chặn việc xuất khóa AI. Khi đoạn code đó đổi, dấu phải đổi theo.
 - Đã quyết: Agent cập nhật dấu sau khi một review độc lập không còn lỗi nào trên đúng commit đó.
 - Nếu muốn đổi: Bạn tự cập nhật dấu. Lợi: thêm một lần người kiểm tra. Hại: chậm hơn.
@@ -5229,14 +5229,14 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 - Loại: Quy tắc
 - Trạng thái: Còn hiệu lực
 - Chuyện gì: Bản nền ghi 71 đề xuất của agent là "được xác nhận" khi bạn chấp nhận cả bản; đặc tả và kế hoạch có thêm; các quyết định trước 17/12 ghi từ lời chuyển.
-- Đã quyết: Ngày 28/12 lúc 00:57, bạn chọn "Hỏi các dòng đổi kết quả" (phương án được đề xuất). Các dòng được xếp loại; dòng nào đổi điều khách thấy, tiền, bảo mật, quyền hoặc pháp lý thành một câu hỏi; dòng khác vào bản chuẩn với nhãn "đề xuất của agent, kỹ sư được đổi". Bạn xem trọn danh sách đã xếp một lần.
+- Đã quyết: Ngày 28/12 lúc 00:57, bạn chọn "Hỏi các dòng đổi kết quả" (phương án được đề xuất). Các dòng được xếp loại; dòng nào đổi điều khách thấy, tiền, bảo mật hoặc pháp lý (chúng tôi hỏi cả dòng về quyền) thành một câu hỏi; dòng khác vào bản chuẩn với nhãn "đề xuất của agent, kỹ sư được đổi". Bạn xem trọn danh sách đã xếp một lần.
 - Rủi ro: việc xếp loại do agent làm; số câu hỏi chưa biết.
 - Nếu muốn đổi: Hỏi từng dòng. Lợi: không quy tắc nào vào bản chuẩn mà thiếu lời bạn. Hại: vài trăm câu hỏi, dễ trả lời theo quán tính.
 - Nên xem lại: không
 
 ### DEC-704 - Giao diện mới lấy dạng hợp nhất D
 - Loại: Quy tắc
-- Trạng thái: Còn hiệu lực
+- Trạng thái: Còn hiệu lực (DEC-707: ô lớn chỉ khi đang nghẽn)
 - Chuyện gì: Ở lần hỏi đầu của Câu 89 bạn hỏi lại có cách nào chữa điểm hại của cả ba dạng; agent thiết kế dựng dạng D.
 - Đã quyết: Ngày 28/12 lúc 01:24, bạn chọn "D, dạng hợp nhất" (phương án được đề xuất). Nền là Bảng sống, thêm hành trình một việc và kiểu xem theo thời gian; trang toàn cảnh có một ô lớn cho không gian cần để ý nhất và tới sáu ô nhỏ.
 - Rủi ro: nhiều chữ hơn B; có thể chưa đủ sinh động; chưa ai dùng thử.
@@ -5256,7 +5256,7 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 - Loại: Quy tắc
 - Trạng thái: Còn hiệu lực
 - Chuyện gì: Hai bản thiết kế nói khác nhau về việc quá hạn; ở Câu 87 bạn chọn chỉ tín hiệu đỏ được ngắt lời.
-- Đã quyết: Ngày 28/12 lúc 01:55, bạn chọn "Đỏ sau ngày hạn" (phương án được đề xuất). Vàng khi còn ba ngày làm việc mà việc chưa tới bước chứng minh; đỏ từ sau ngày hạn, ở mọi bước.
+- Đã quyết: Ngày 28/12 lúc 01:55, bạn chọn "Đỏ sau ngày hạn" (phương án được đề xuất). Vàng khi còn ba ngày làm việc mà việc chưa tới bước chứng minh; đỏ từ sau ngày hạn, ở mọi bước (cách đọc của chúng tôi).
 - Rủi ro: hạn đặt ẩu gây báo động giả và dùng hết ba lần ngắt lời mỗi ngày.
 - Nếu muốn đổi: Đỏ sau vài ngày quá hạn. Lợi: người ta có vài ngày tự gỡ. Hại: việc gấp thật bị báo muộn.
 - Nên xem lại: không
@@ -5301,7 +5301,7 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 - Loại: Quy tắc
 - Trạng thái: Còn hiệu lực
 - Chuyện gì: Câu 80e hỏi tin riêng có kín với cấp trên và GOD không. Câu trả lời đầu bạn rút lại vì chọn nhầm; lần hỏi lại bạn chưa chọn phương án nào.
-- Đã quyết: Ngày 28/12 lúc 02:42, bạn viết bằng lời mình (một số lời không công bố). Khi cần, người giữ GOD và chủ mở được tin riêng; hai người trong cuộc không được báo. Có một lối xóa thật. Nút trong CHAT vẫn ghi "Xóa" nhưng chỉ ẩn tin, không có dòng nhắc; tin đã ẩn vẫn còn. Hiến chương đã cho GOD đọc mọi thứ, nên không cần sửa hiến chương cho GOD (cách đọc của chúng tôi). Còn mở, mỗi điểm một câu hỏi: AI giữ GOD có mở được không; có ghi lý do khi mở không; ai được xóa thật và vì lý do gì; khi một người nghỉ thì sao.
+- Đã quyết: Ngày 28/12 lúc 02:42, bạn viết bằng lời mình (một số lời không công bố). Khi cần, người giữ GOD và chủ mở được tin riêng; hai người trong cuộc không được báo. Có một lối xóa thật. Nút trong CHAT vẫn ghi "Xóa" nhưng chỉ ẩn tin, không có dòng nhắc; tin đã ẩn vẫn còn. Hiến chương đã cho GOD đọc mọi thứ, và chủ cũng giữ GOD (D-065), nên không cần sửa hiến chương cho GOD và lần mở của chủ được ghi như một việc GOD (cách đọc của chúng tôi). Còn mở, mỗi điểm một câu hỏi: AI giữ GOD có mở được không; có ghi lý do khi mở không; ai được xóa thật và vì lý do gì; khi một người nghỉ thì sao.
 - Rủi ro: người dùng tin là tin đã xóa và không biết tin bị đọc; luật sư chưa đọc.
 - Nếu muốn đổi: Kín với mọi người khác. Lợi: có một nơi riêng. Hại: công ty không có lối vào khi có khiếu nại.
 - Nên xem lại: không
@@ -5319,7 +5319,7 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 - Loại: Quy tắc
 - Trạng thái: Còn hiệu lực
 - Chuyện gì: Câu 81 hỏi tin nhắn trong CHAT được giữ bao lâu. Bạn trả lời bằng một ý định và một câu hỏi lại, không chọn phương án nào.
-- Đã quyết: Ngày 28/12 lúc 02:06, bạn viết: sau này trợ lý AI có kho kiến thức, tự học và tiến hóa, nên mỗi vai trò ngày càng giỏi hơn; khi thay người chỉ xóa thông tin cá nhân. Sau đó bạn viết thêm: tin riêng vẫn dùng để học (khác khuyến nghị của chúng tôi), và dữ liệu không bao giờ bị xóa, người chat xóa thì tin chỉ chuyển sang ẩn, để làm kho kinh nghiệm. Lối xóa thật của DEC-711 là ngoại lệ.
+- Đã quyết: Ngày 28/12 lúc 02:06, bạn viết: sau này trợ lý AI có kho kiến thức, tự học và tiến hóa, nên mỗi vai trò ngày càng giỏi hơn; khi thay người chỉ xóa thông tin cá nhân. Sau đó bạn viết thêm: tin riêng vẫn dùng để học (khác khuyến nghị của chúng tôi), và dữ liệu không bao giờ bị xóa, người chat xóa thì tin chỉ chuyển sang ẩn, để làm kho kinh nghiệm. Lối xóa thật của DEC-711 là ngoại lệ. Chưa quyết: việc GOD xóa (DEC-691) và hồ sơ cá nhân xóa được (DEC-330); theo cách đọc của chúng tôi, quy tắc nói về việc người dùng xóa trong CHAT, và sẽ hỏi bạn.
 - Rủi ro: luật về dữ liệu cá nhân có thể đòi xóa thật; với nhóm nhỏ, bài học không nêu tên vẫn có thể khiến người ta đoán ra ai; luật sư chưa đọc.
 - Nếu muốn đổi: Theo việc; còn lại 1 năm. Lợi: ít dữ liệu cá nhân hơn. Hại: không còn tư liệu cho kho kinh nghiệm.
 - Nên xem lại: không
@@ -5328,7 +5328,7 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 - Loại: Quy tắc
 - Trạng thái: Còn hiệu lực
 - Chuyện gì: Thành viên của một không gian đọc mọi bản nháp ở đó; lãnh đạo ngoài không gian chưa đọc được gì; trợ lý riêng đến ở một bản sau.
-- Đã quyết: Ngày 28/12 lúc 03:05, bạn chọn "Mở cả hai" (không phải phương án được đề xuất). Cấp trên đọc bản nháp chưa nộp và cuộc trò chuyện của cấp dưới với trợ lý riêng; phần trợ lý có hiệu lực khi trợ lý riêng có, sau khi luật sư đọc.
+- Đã quyết: Ngày 28/12 lúc 03:05, bạn chọn "Mở cả hai" (không phải phương án được đề xuất). Cấp trên đọc bản nháp chưa nộp và cuộc trò chuyện của cấp dưới với trợ lý riêng; phần trợ lý có hiệu lực khi trợ lý riêng có, sau khi luật sư đọc. Chưa có hiệu lực: C-07 và D-013 giữ tới khi bạn thông qua một bản sửa đổi.
 - Rủi ro: người ta thôi hỏi trợ lý thật lòng; rủi ro pháp lý cao nhất.
 - Nếu muốn đổi: Kín cả hai. Lợi: người ta viết nháp và hỏi thật trong CyberOS. Hại: lãnh đạo chỉ thấy kế hoạch yếu khi nó được nộp.
 - Nên xem lại: không

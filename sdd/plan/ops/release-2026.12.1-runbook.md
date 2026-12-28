@@ -3,7 +3,7 @@ id: OPS-RELEASE-2026.12.1
 kind: operational-plan
 status: draft; part A is done (PRG-5677, PRG-5678, PRG-5689); parts B and C have not run
 date: 2026-12-27
-authority: DEC-671, DEC-673, DEC-674, DEC-676, DEC-677, DEC-679, DEC-680, DEC-685, DEC-683, DEC-686, DEC-687, DEC-692, DEC-695, DEC-696, DEC-697, DEC-699, DEC-702, DEC-711, DEC-712, DEC-713, DEC-715, DEC-660, DEC-663, DEC-641, DEC-305, DEC-242, C-15
+authority: DEC-671, DEC-673, DEC-674, DEC-676, DEC-677, DEC-679, DEC-680, DEC-685, DEC-683, DEC-686, DEC-687, DEC-692, DEC-695, DEC-696, DEC-697, DEC-699, DEC-702, DEC-704, DEC-707, DEC-709, DEC-711, DEC-712, DEC-713, DEC-715, DEC-660, DEC-663, DEC-641, DEC-305, DEC-242, C-15
 ---
 
 # Runbook for release 2026.12.1: candidate 1, the proof run and the release tag
@@ -178,7 +178,7 @@ Push one tag at a time. The workflow runs one tag, holds one more, and cancels t
 
 ## Part B. The proof run on new real accounts
 
-Waits for K10 (one run). The run uses the frozen candidate, not candidate 1. It also covers the simple CHAT: one conversation of a task, one room, one direct message between two persons, and a restore that keeps the messages (DEC-697, DEC-702). It can start only when the frozen candidate holds the new interface and the public entitlement key, and when the signing tool exists. None of these exists at `74e891fe3`. The operator guide in the archive is the instruction. The table below adds the order, the evidence and the points that the guide does not cover. Names of screens can change with the new interface (DEC-679), so compare this part with the guide of the frozen candidate first.
+Waits for K10 (one run). The run uses the frozen candidate, not candidate 1. It also covers the simple CHAT: one conversation of a task, one room, one direct message between two persons, one push notification on a Mac and one on an iPhone (DEC-712), and a restore that keeps the messages (DEC-697, DEC-702). It can start only when the frozen candidate holds the new interface and the public entitlement key, and when the signing tool exists. None of these exists at `74e891fe3`. The operator guide in the archive is the instruction. The table below adds the order, the evidence and the points that the guide does not cover. Names of screens can change with the new interface (DEC-679), so compare this part with the guide of the frozen candidate first.
 
 On the installations of the first release, Stephen grants no GOD to an automatic job or an AI (DEC-677).
 
@@ -310,7 +310,7 @@ Put the files in a new folder under `sdd/records/evidence/dist/`, with a `SHA256
 2. Tag and approval of candidate 1 (part A, DEC-674), before the UTC limit of December. Done (PRG-5677, PRG-5689).
 3. Answers to the open choices K6, K8 and K10 to K13.
 4. The entitlement key, made on an offline machine, with one safe copy. Only the public line and its fingerprint go to the agent. Also the private repository of the signing tool (DEC-572).
-5. The design direction of the new interface: an agent researches one complete direction (DEC-680) and shows how it meets the criteria of DEC-685; Stephen chooses (DEC-679). Then Gate 1 of the revision for it.
+5. The design direction is chosen: the task in the middle, form D (DEC-704, DEC-707, DEC-709). Gate 1 of the revision for it, which shows how it meets the criteria of DEC-685.
 6. Answers to all open questions, then Stephen's approval of the canonical text, then the cut of the old records (DEC-650, DEC-658, DEC-683). Before the cut, an implementer changes the release-notes tool, because it reads today's records between two commits (`release-notes-after-cut`); each package without its Gate 2 is compared with the canonical text. Gate 1 of the revision that states SDD, a simple CHAT, and the project state, brief and overview by rule as the scope (DEC-671, DEC-697, DEC-699), with the CHAT text (`chat-spec`), and carries the answers that change approved text.
 7. Approval of each dangerous pull request that must be in the frozen candidate: the repairs, the entitlement key with its migration, the parts of the new interface that are dangerous, and what the open choices bring in.
 8. The two old standing GOD statements on staging: revoke and grant again (PRG-5232). Step 10 builds the staging database again, so a GOD grant on staging must be made again after it, if it is still necessary. Also the query on the main database that is due before the next verdict question (`s1-main-alias-query`, PRG-4205).
