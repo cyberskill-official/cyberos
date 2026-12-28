@@ -1,6 +1,6 @@
-# Messages and answers of Stephen of 2026-12-26 (evidence for DEC-597 to DEC-728)
+# Messages and answers of Stephen of 2026-12-26 (evidence for DEC-597 to DEC-733)
 
-This file gives Stephen's words exactly as he typed them in the chat of the coordinator session, and the text that he answered, and the questions of one hundred and twelve AskUserQuestion calls with their options and his answers. Text is verbatim; nothing is translated or shortened. One clause of the answer to Cau 25, and some clauses of other answers, messages and questions, are masked, each marked [one clause not published].
+This file gives Stephen's words exactly as he typed them in the chat of the coordinator session, and the text that he answered, and the questions of one hundred and fifteen AskUserQuestion calls with their options and his answers. Text is verbatim; nothing is translated or shortened. One clause of the answer to Cau 25, and some clauses of other answers, messages and questions, are masked, each marked [one clause not published].
 
 ## Chat message, typed 00:30:22 +07 (17:30:22 UTC on 2026-12-25): DEC-597
 
@@ -2506,3 +2506,121 @@ As written (quoted):
 > ## Một con số mình phải sửa ở Câu 91b
 >
 > Câu hỏi nói phải đổi 52 hàm ghi dữ liệu. Đếm lại thì là **82 hàm** (30 hàm kiểm tra thành viên qua một hàm trung gian), nên phần việc của "Thêm trang sửa vai trò" lớn hơn mình đã nói. Mình giữ lựa chọn của bạn; nếu con số này làm bạn đổi ý, hãy nói "đổi 91b". Thiết kế đầy đủ đã viết xong và đang được một agent khác tìm lỗi.
+
+## AskUserQuestion toolu_01CVvDiVYVgBiwK3NDXAG7z2: shown 20:27:41, answered 20:28:00 +07 on 2026-12-28 (13:27:41 and 13:28:00 UTC on 2026-12-28)
+
+### Question (Hạn mức máy): Cau 108 (the runner), third ask: the same question again in Other; no row (DEC-729)
+
+Câu 108 (hỏi lại). Tiền AI của trình chạy việc có tính vào hạn mức AI chung của tổ chức không?
+Trình chạy việc là một máy của tổ chức, tự cho agent viết mã ngày đêm bằng khóa AI của tổ chức. AI riêng của kỹ sư (Claude Code, Codex trên máy họ) nằm ngoài câu này: CyberOS không tính tiền đó, ở cả hai lựa chọn.
+Hiện nay: văn bản bạn nhận 4/12 tính tiền của trình chạy việc vào hạn mức riêng của nó và cả hạn mức chung. Hạn mức chung ở CyberSkill sẽ là 200 USD mỗi tháng (Câu 61), gồm AI trong SDD và lần đánh giá (Câu 101).
+Ví dụ: trình chạy việc viết mã ba đêm, hết 200 USD; AI trong SDD dừng tới tháng sau.
+Khuyến nghị: lựa chọn đầu, vì một con số chặn mọi tiền AI của tổ chức (đề xuất của chúng tôi).
+
+Options:
+
+- Có, tính vào hạn mức chung (Recommended): Như văn bản đã duyệt. Chủ đặt hạn mức riêng của trình chạy việc thấp để AI trong SDD còn chỗ. Lợi: tổ chức không bao giờ trả quá một con số; không sửa văn bản hay mã. Hại: hạn mức riêng đặt cao thì trình chạy việc dùng hết phần chung, AI trong SDD dừng với mọi người dùng khóa của tổ chức.
+- Không, hai hạn mức tách nhau: Trình chạy việc có hạn mức riêng; 200 USD chỉ cho AI trong ứng dụng. Xây sau bản đầu (đề xuất của chúng tôi). Lợi: AI trong SDD không dừng vì trình chạy việc. Hại: tổng tiền mỗi tháng là 200 USD cộng phần của trình chạy việc; chủ theo dõi hai nơi; phải sửa văn bản đã duyệt và mã; khác lời bạn nhận 4/12.
+
+
+Answer: tôi có thắc mắc, ví dụ như kỹ sư phần mềm thì chúng ta cho phép họ tự dùng ai riêng để làm việc, còn AI của CyberOs là dùng cho cơ chế của chính CyberOS thôi đúng không? Hãy giải thích rõ hơn các việc dùng AI để tôi quyết định
+
+## Stephen's message of 2026-12-28 20:34:42 +07 (13:34:42 UTC on 2026-12-28): DEC-729 (intent: AI for each kind of work)
+
+As he typed it:
+
+chúng ta có thể cấu hình cho riêng từng loại việc không? Tất cả các loại đều là BYOK (bring your own key), nếu công ty bật lên và kết nối agent (provider hoặc tự host) của công ty thì người dùng được dùng, và bản thân nhân viên cũng có quyền gắn agent của họ
+
+## The coordinator's chat message of 2026-12-28 20:35:15 +07 (13:35:15 UTC on 2026-12-28): Cau 108b (DEC-730), the restatement and the question
+
+As written (quoted):
+
+> Được. Cách này trả lời Câu 108 tốt hơn hai lựa chọn mình đưa ra, vì mỗi loại việc có nguồn AI và hạn mức riêng. Mình hiểu ý bạn như sau:
+>
+> 1. Công ty có một trang cài đặt AI, mỗi loại việc là một dòng: AI trong SDD, đánh giá mô hình, trình chạy việc; sau này thêm trợ lý và EVOLVE.
+> 2. Ở mỗi dòng, công ty bật hoặc tắt, chọn AI nào (nhà cung cấp hay máy chủ của công ty), và đặt hạn mức tiền.
+> 3. Công ty đã bật thì nhân viên dùng được ngay.
+> 4. Nhân viên cũng gắn được AI của riêng họ. Họ tự trả tiền, và không tính vào hạn mức công ty.
+>
+> So với những gì đang có:
+>
+> | Phần | Hiện trạng |
+> |---|---|
+> | Khóa AI của công ty | Đã có |
+> | Khóa AI riêng của nhân viên | Đã có, mặc định tắt, chủ cho phép theo từng mô hình |
+> | AI tự host trên máy trạm của một người (LM Studio, Ollama) | Đã có |
+> | AI tự host trên máy chủ chung của công ty | Chưa có, phải xây |
+> | Bật tắt, chọn nguồn và đặt hạn mức theo từng loại việc | Phần lớn chưa có; hiện chỉ trình chạy việc có hạn mức riêng |
+>
+> Còn một điểm cần bạn quyết trước. **Câu 108b: nhân viên có được gắn AI của họ khi công ty chưa cho phép không?**
+>
+> 1. **Công ty bật theo từng loại việc, rồi nhân viên mới gắn được (mình khuyến nghị).**
+>    - Lợi: nội dung dự án chỉ tới tài khoản cá nhân ở những việc công ty đã đồng ý.
+>    - Hại: nhân viên phải chờ công ty bật.
+> 2. **Nhân viên luôn gắn được.**
+>    - Lợi: họ tự do nhất, không phải chờ ai.
+>    - Hại: nội dung của khách có thể tới một tài khoản cá nhân mà công ty không kiểm tra được cài đặt, ví dụ có dùng dữ liệu để huấn luyện hay không. Cách này cũng đổi điều bạn đã chọn ngày 19/11, là chủ cho phép trước.
+>
+> Sau câu này, mình sẽ hỏi riêng: 200 USD có còn là trần chung cho mọi loại việc không, và phần nào vào bản đầu.
+
+## Stephen's message of 2026-12-28 20:41:24 +07 (13:41:24 UTC on 2026-12-28): DEC-730 (answer 1 to Cau 108b) and DEC-729 (intent: each module and CyberOS itself)
+
+As he typed it:
+
+108b tôi chọn 1, tôi cũng đang hình dung rằng cơ chế chúng ta vừa thảo luận có thể áp dụng cho riêng từng module (ví dụ tôi bán riêng module cho khách thì vẫn được), và bản thân CyberOS cũng có riêng. Như vậy có hợp lý không, hãy phân tích thêm cho tôi.
+
+## The coordinator's chat message of 2026-12-28 20:42:06 +07 (13:42:06 UTC on 2026-12-28): Cau 108, the total ceiling (DEC-731)
+
+As written (quoted):
+
+> ## Câu 108: có một trần chung cho mọi loại việc không?
+>
+> 1. **Có trần chung, bên dưới là hạn mức từng module và từng loại việc (mình khuyến nghị).** Ở CyberSkill trần chung là 200 USD mỗi tháng.
+>    - Lợi: công ty không bao giờ trả quá một con số, và một việc tốn nhiều không ăn hết phần của việc khác.
+>    - Hại: nếu các hạn mức cộng lại vượt trần, việc chạy sau có thể dừng dù còn hạn mức riêng.
+> 2. **Chỉ có hạn mức riêng, không có trần chung.**
+>    - Lợi: các việc không ảnh hưởng nhau.
+>    - Hại: mỗi lần bật thêm một việc, tổng tiền tăng thêm và chủ phải tự cộng. Cách này cũng khác điều bạn chọn ở Câu 61.
+
+## Stephen's message of 2026-12-28 20:45:32 +07 (13:45:32 UTC on 2026-12-28): DEC-731 (answer 1 to Cau 108, the total ceiling)
+
+As he typed it:
+
+108 tôi chọn 1
+
+## AskUserQuestion toolu_01Nwrs25J69k75DQjGRzjYFa: shown 23:17:06, answered 23:41:08 +07 on 2026-12-28 (16:17:06 and 16:41:08 UTC on 2026-12-28)
+
+### Question (Máy chủ AI): DEC-732 (Cau 108c)
+
+Câu 108c. Máy chủ của công ty chạy mô hình AI cho cả nhóm: có ở bản đầu, hay sau?
+Hiện nay: công ty nối AI bằng khóa của một nhà cung cấp, hoặc từng người chạy mô hình trên máy mình, chỉ cho mình. Chưa có cách nối một máy chủ của công ty chạy mô hình cho cả nhóm.
+Ví dụ: một khách không cho dữ liệu rời công ty và có máy chủ mạnh; mỗi nhân viên vẫn phải tự chạy mô hình trên máy mình.
+Lời 28/12 (tự viết) "[...] kết nối agent (provider hoặc tự host) của công ty [...]" cùng hướng với lựa chọn thứ hai; chưa nêu bản nào (cách đọc của chúng tôi).
+Khuyến nghị: lựa chọn đầu, vì bản đầu là cho CyberSkill, nơi dùng khóa nhà cung cấp (đề xuất của chúng tôi). Lựa chọn đầu chậm hơn lời 28/12.
+
+Options:
+
+- Sau bản đầu (Recommended): Xây sau bản đầu và trước bản cho khách đầu; nối một lần ở phần lõi CyberOS, module nào cũng dùng. Lợi: bản đầu không muộn thêm; kịp cho khách không cho dữ liệu rời công ty. Hại: ở bản đầu "tự host" chỉ là máy của từng người, hẹp hơn lời 28/12; CyberSkill không tự thử phần này ở bản đầu; sửa văn bản đã duyệt sau đó.
+- Ở bản đầu: Bản đầu cho chủ nhập địa chỉ một máy chủ của công ty; mô hình ở đó được đánh giá rồi mới bật, như mọi mô hình. Lợi: đủ lời 28/12 ngay; một mô hình lớn trên máy chủ có thể đạt đánh giá mà mô hình trên máy trạm chưa đạt. Hại: bản đầu muộn hơn; CyberOS gọi tới một địa chỉ do chủ nhập là một lối mới, phải kiểm tra bảo mật kỹ; sửa văn bản đã duyệt.
+
+
+Answer: Sau bản đầu (Recommended)
+
+## AskUserQuestion toolu_01GR4vjSmG4sZsg8ShdmMUm9: shown 23:41:34, answered 23:43:03 +07 on 2026-12-28 (16:41:34 and 16:43:03 UTC on 2026-12-28)
+
+### Question (AI bản đầu): DEC-733 (Cau 108d)
+
+Câu 108d. Phần nào của cài đặt AI theo module và loại việc có ở bản đầu?
+Hiện nay: chủ bật tắt từng mô hình AI, đặt một trần chung; chỉ trình chạy việc (máy tự viết mã) có hạn mức riêng. Ngoài nó, bản đầu có hai loại việc dùng khóa công ty: AI trong SDD và lần đánh giá. Sổ chi tiêu AI thuộc module SDD.
+Ví dụ: lần đánh giá dùng hết 200 USD trong tuần đầu; AI trong SDD dừng tới tháng sau.
+Lời 28/12 (tự viết) "[...] cấu hình cho riêng từng loại việc [...]" và lời về từng module cùng hướng với lựa chọn cuối; chưa nêu bản nào (cách đọc của chúng tôi).
+Khuyến nghị: lựa chọn đầu, vì nó chặn rủi ro của ví dụ với phần xây nhỏ nhất (đề xuất của chúng tôi). Lựa chọn đầu hẹp hơn lời 28/12 và Câu 108b.
+
+Options:
+
+- Hạn mức hai loại đang có (Recommended): Bản đầu: hạn mức riêng cho hai loại đó, dưới trần chung (Câu 108). Sau bản đầu, trước bản cho khách đầu: trang mỗi loại việc một dòng theo module, công tắc cho nhân viên gắn AI riêng (Câu 108b), sổ chi tiêu về lõi. Lợi: ví dụ trên không xảy ra; xây ít. Hại: lời 28/12 chờ; bản đầu chủ cho gắn AI riêng theo mô hình, chưa theo loại việc như Câu 108b.
+- Chưa gì ở bản đầu: Bản đầu giữ như hiện nay: một trần chung; mọi phần theo module và loại việc đến sau bản đầu, trước bản cho khách đầu. Lợi: bản đầu không muộn thêm. Hại: ví dụ trên có thể xảy ra ở CyberSkill ngay tháng đầu, như Câu 101 đã nêu; hạn mức riêng của Câu 108, Câu 108b và lời 28/12 chờ bản sau.
+- Cả trang ở bản đầu: Bản đầu có trang cài đặt AI ở phần lõi: mỗi module một nhóm, mỗi loại việc một dòng với công tắc, nguồn AI, hạn mức và quyền gắn AI riêng; sổ chi tiêu về lõi. Lợi: đủ lời 28/12 và Câu 108, 108b ngay; sẵn cho việc bán riêng một module. Hại: phần xây lớn nhất, bản đầu muộn nhất; mỗi công tắc là một cách mới để đặt sai; sửa văn bản đã duyệt.
+
+
+Answer: Hạn mức hai loại đang có (Recommended)

@@ -1,10 +1,10 @@
-# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-728)
+# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-733)
 
 Tài liệu này viết lại các quyết định của dự án bằng ngôn ngữ kinh doanh, để bạn đọc và kiểm tra lại. Bản gốc có hiệu lực là sdd/records/decisions.md. Nếu hai bản khác nhau, bản gốc đúng. Bản này viết theo bản gốc ở commit ee23b8011, với DEC-512 đến DEC-525 thêm sau. Các DEC của các nhánh khác sẽ có số mới và có mục khi các nhánh đó được gộp. Mỗi DEC mới có một mục ở đây (DEC-515). Tài liệu này viết cho Stephen; "bạn" trong tài liệu là Stephen.
 
 Cách đọc: "Quy tắc" thay đổi cách người, agent hoặc sản phẩm hoạt động. "Bảo mật" là một quy tắc thay đổi rủi ro về bí mật, quyền hoặc tài khoản. "Ghi nhận" là kết quả review, phán quyết hoặc sự kiện, không có quy tắc mới. "Kỹ thuật nội bộ" không có ảnh hưởng mà người dùng thấy được. Bạn có thể bỏ qua hai loại sau.
 
-Số lượng: 480 quy tắc, 20 bảo mật, 182 ghi nhận, 46 kỹ thuật nội bộ. 353 mục còn hiệu lực, 226 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
+Số lượng: 483 quy tắc, 21 bảo mật, 183 ghi nhận, 46 kỹ thuật nội bộ. 358 mục còn hiệu lực, 226 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
 
 ## Nên xem lại trước (102 mục)
 
@@ -5457,4 +5457,49 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 - Đã quyết: Ngày 28/12 lúc 20:27, bạn chọn "Thêm trang sửa vai trò" (không phải phương án được đề xuất). Vai trò Điều hành và Người đọc; mảng với Trưởng mảng; không gian hạn chế; trang sửa vai trò. Chưa có hiệu lực tới khi Stephen nhận bản sửa văn bản đã duyệt.
 - Rủi ro: phần lớn nhất, bản đầu muộn nhất; mỗi công tắc là một cách mới để đặt sai; 82 hàm ghi dữ liệu phải đổi (câu hỏi ghi 52; coordinator đã báo Stephen con số 82 trước khi ghi); bản thiết kế đã sửa đếm khoảng 88 hàm hiện có và 43 trên 48 chính sách đọc.
 - Nếu muốn đổi: Hai vai trò, có nơi kín. Lợi: thay đổi nhỏ nhất. Hại: chưa có việc sao chép và bật tắt quyền.
+- Nên xem lại: không
+
+### DEC-729 - Ý định: AI theo từng loại việc, từng module và cho chính CyberOS
+- Loại: Ghi nhận
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Câu 108 về trình chạy việc không có lựa chọn nào; Stephen viết hai tin nhắn về cách cấu hình AI.
+- Đã quyết: Ngày 28/12 lúc 20:34 và 20:41, Stephen viết: mỗi loại việc AI công ty bật hay tắt, chọn nguồn AI (đều là khóa riêng của công ty) và đặt hạn mức; công ty đã bật thì người dùng dùng được, nhân viên cũng gắn được agent của họ; cơ chế áp dụng cho từng module riêng và cho chính CyberOS. Chưa có hiệu lực tới khi Stephen nhận bản sửa văn bản đã duyệt.
+- Rủi ro: phải xây trang cài đặt theo loại việc và máy chủ AI chung; phần nào vào bản đầu chưa quyết.
+- Nếu muốn đổi: Giữ một nguồn AI chung cho mọi việc. Lợi: ít phải xây. Hại: không chỉnh được từng việc, từng module.
+- Nên xem lại: không
+
+### DEC-730 - Nhân viên gắn AI riêng sau khi công ty bật loại việc đó
+- Loại: Bảo mật
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Câu 108b hỏi trong tin nhắn: nhân viên có gắn được AI của họ khi công ty chưa cho phép không.
+- Đã quyết: Ngày 28/12 lúc 20:41, Stephen chọn 1 (phương án được đề xuất). Công ty bật theo từng loại việc, rồi nhân viên mới gắn được AI của họ; giữ D-036 và DEC-288, nay theo từng loại việc.
+- Rủi ro: nhân viên phải chờ công ty bật.
+- Nếu muốn đổi: Nhân viên luôn gắn được. Lợi: tự do nhất. Hại: nội dung của khách có thể tới một tài khoản cá nhân mà công ty không kiểm tra được.
+- Nên xem lại: không
+
+### DEC-731 - Một trần AI chung, bên dưới là hạn mức từng module và từng loại việc
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Câu 108 hỏi trong tin nhắn: có một trần chung cho mọi loại việc không.
+- Đã quyết: Ngày 28/12 lúc 20:45, Stephen chọn 1 (phương án được đề xuất). Ở CyberSkill trần chung là 200 USD mỗi tháng (giữ DEC-696, DEC-715). Chưa có hiệu lực: trần vẫn là 0 USD (DEC-021) tới khi Stephen nhận bản sửa hiến chương cho AI đám mây.
+- Rủi ro: các hạn mức cộng lại vượt trần thì việc chạy sau có thể dừng dù còn hạn mức riêng.
+- Nếu muốn đổi: Chỉ có hạn mức riêng. Lợi: các việc không ảnh hưởng nhau. Hại: tổng tiền tăng mỗi lần bật thêm một việc; khác Câu 61.
+- Nên xem lại: không
+
+### DEC-732 - Máy chủ AI của công ty cho cả nhóm: sau bản đầu
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Công ty nối AI bằng khóa nhà cung cấp, hoặc từng người chạy mô hình trên máy mình; chưa có cách nối một máy chủ của công ty cho cả nhóm.
+- Đã quyết: Ngày 28/12 lúc 23:41, bạn chọn "Sau bản đầu" (phương án được đề xuất). Xây sau bản đầu và trước bản cho khách đầu; nối một lần ở phần lõi CyberOS, module nào cũng dùng. Ở bản đầu "tự host" chỉ là máy của từng người.
+- Rủi ro: ở bản đầu "tự host" hẹp hơn lời 28/12; CyberSkill không tự thử phần này ở bản đầu; văn bản đã duyệt phải sửa sau đó.
+- Nếu muốn đổi: Ở bản đầu. Lợi: đủ lời 28/12 ngay; mô hình lớn trên máy chủ có thể đạt đánh giá. Hại: bản đầu muộn hơn; một lối gọi mới tới địa chỉ do chủ nhập, phải kiểm tra bảo mật kỹ.
+- Nên xem lại: không
+
+### DEC-733 - Bản đầu: hạn mức riêng cho hai loại việc AI đang có
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Chủ bật tắt từng mô hình AI và đặt một trần chung; chỉ trình chạy việc có hạn mức riêng. Bản đầu có hai loại việc dùng khóa công ty: AI trong SDD và lần đánh giá.
+- Đã quyết: Ngày 28/12 lúc 23:43, bạn chọn "Hạn mức hai loại đang có" (phương án được đề xuất). Bản đầu có hạn mức riêng cho hai loại đó, dưới trần chung. Sau bản đầu, trước bản cho khách đầu: trang mỗi loại việc một dòng theo module, công tắc cho nhân viên gắn AI riêng theo loại việc, sổ chi tiêu về phần lõi.
+- Rủi ro: lời 28/12 chờ; ở bản đầu chủ cho gắn AI riêng theo mô hình, chưa theo loại việc.
+- Nếu muốn đổi: Cả trang ở bản đầu. Lợi: đủ lời 28/12 ngay; sẵn cho việc bán riêng một module. Hại: phần xây lớn nhất, bản đầu muộn nhất; mỗi công tắc là một cách mới để đặt sai.
 - Nên xem lại: không
