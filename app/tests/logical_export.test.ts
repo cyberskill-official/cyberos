@@ -487,6 +487,17 @@ describe("restore proof: export, restore into an empty database, compare every t
     expect(await emptyTarget(target)).toBe(true);
     expect(await brokenForeignKeys(target)).toEqual([]);
   });
+  it("a key that is not validated keeps the old rows of the source; a key that is validated reports the same rows", async () => {
+    const target = await openRestoreTarget();
+    await target.query("begin");
+    try {
+      await target.query("create table zz_parent (id int primary key)"); await target.query("create table zz_child (parent int)"); await target.query("insert into zz_child values (1)");
+      await target.query("alter table zz_child add constraint zz_fk foreign key (parent) references zz_parent (id) not valid");
+      expect(await brokenForeignKeys(target)).toEqual([]);
+      await target.query("update pg_constraint set convalidated = true where conname = 'zz_fk'");
+      expect(await brokenForeignKeys(target)).toEqual(["zz_child.zz_fk (1 rows)"]);
+    } finally { await target.query("rollback"); }
+  });
   // pr357-review-lows N-3: the check runs the load's own statement and rolls it back. A role that may not run it is refused before
   // anything is loaded.
   const REPLICA = /session_replication_role = replica/;

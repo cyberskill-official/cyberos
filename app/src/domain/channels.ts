@@ -223,8 +223,8 @@ export const RULE_TABLES_OUTSIDE: Record<string, string> = {
   entitlement_fetch_switches: "No GOD act names a row of it (god_kind_named).",
   // an approval of a person is session-only by its own sentence of REQ-CH-06 and is no act of S
   decisions: "A verdict of a gate. It is the approver's act, not an act of S.",
-  package_revisions: "The status of a revision after a verdict of Gate 1.",
-  packages: "The approved revision of a package after a verdict of Gate 1.",
+  package_revisions: "The status of a revision after a verdict of Gate 1. A direct GOD change to approved names the codes of gate1_rule_codes(), this rule's code among them. A change to ready names those of mark_ready (0275).",
+  packages: "The approved revision of a package after a verdict of Gate 1. A direct GOD change of it names the same codes. One that takes an approval back names sdd:status_forward_only.",
   approval_requests: "A request for a decision. The decision itself changes a record of this list, or it is a verdict.",
   request_grants: "The record of a grant or a decline.",
   god_record: "The log of the GOD acts and of the acts of S in it. It decides nothing, and no GOD act changes it (god:god_record_append_only).",

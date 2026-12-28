@@ -140,7 +140,7 @@ export const recordSubmissionReview = (db: SupabaseClient, submissionId: string,
     p_submission: submissionId, p_submission_sha256: requireSha(b.submissionSha256, "submissionSha256"), p_examined: text(b.examined, "examined"),
     p_actor: actorId, p_request_id: requireUuid(b.requestId, "requestId") });
 /** The generated-scope statement every Gate 2 decision carries (AC-42; T-EVID01-01, migration 0026). */
-export type GeneratedScope = { applies: boolean; condition: "proof" | "not_applicable" | "overridden"; coverage_version: string; changed_units: string[];
+export type GeneratedScope = { applies: boolean; condition: "proof" | "not_applicable" | "overridden" | "god_act"; coverage_version: string; changed_units: string[];
   generated_units: string[]; generated_changes: string[]; contract_id: string | null; run_manifest_id: string | null; proof_id: string | null;
   override_id: string | null; overridden_conditions: string[]; acknowledged_runs?: string[] };
 /** A machine path in a changed unit (W4, DEC-202; PR #425 review 5748356193 low 4); gate2_accept (0101) applies the same pattern

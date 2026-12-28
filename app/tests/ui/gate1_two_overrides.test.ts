@@ -44,7 +44,7 @@ describe("Gate 1 on a draft needing two overrides is off and says why (db-gates-
     const html = await page();
     expect(html).toContain(REASON);
     expect(html).toContain("make a new revision that can be marked ready, or ask the organization owner to appoint another approver");
-    expect(SRC).toMatch(/const twoOverrides = rev\.status === "draft" && needsReview;/);
+    expect(SRC).toMatch(/const twoOverrides = incomplete && needsReview;/);
     expect(SRC).toMatch(/<button disabled=\{busy \|\| !gateRationale\.trim\(\) \|\| twoOverrides\}/);
   });
   it("a recorded review override is not said to stand in on such a draft", async () => {
@@ -52,5 +52,45 @@ describe("Gate 1 on a draft needing two overrides is off and says why (db-gates-
     const html = await page();
     expect(html).not.toMatch(/a recorded override of that review by [^<]* stands in for it/);
     expect(html).toContain(REASON);
+  });
+});
+
+// A GOD act can make a revision ready with content that is not complete. gate1_approve refuses it (C-10), so the page does not
+// offer Approve, says why and gives the way on. A readiness override stands in for it, as on a draft.
+describe("Gate 1 on a ready revision whose content is not complete", () => {
+  const NOT = "This revision cannot be approved: its content is not complete. The readiness list above says what is missing.";
+  const WAY = "To go on, write a new revision with the missing content, or ask the organization owner to record an override of the readiness condition.";
+  const ready = async (declare: boolean) => {
+    const m = (await state.db!.query<{ id: string }>(`insert into users (id, email, display_name, admitted_at, admitted_by) values ($1, $2, 'Member', now(), $3) returning id`, [rid(), `${rid()}@example.org`, U.stephen])).rows[0].id;
+    pkg = (await q("create_package", [state.project, "Ready, not complete", U.stephen, rid()])).package_id;
+    rev = await q("create_revision", [pkg, null, declare ? content : JSON.stringify({ policy_version: "p", criteria: [{ id: "AC-1", check: "c" }], tasks: [{ id: "T-1" }] }), U.stephen, rid()]);
+    await q("add_member", [state.project, m, U.stephen, rid()]);
+    if (declare) await q("declare_contribution", [rev.revision_id, m, "authored", null, U.stephen, rid()]);
+    await state.db!.exec("set session_replication_role = replica");   // the state that a GOD act leaves
+    await state.db!.query(`update package_revisions set status = 'ready', ready_at = now(), ready_by = $2 where id = $1`, [rev.revision_id, m]);
+    await state.db!.exec("set session_replication_role = origin");
+  };
+  it("Approve is not offered, and the reason and the way on are there; the gate refuses the same verdict", async () => {
+    await ready(true); const html = await page();
+    expect(html).toContain(NOT); expect(html).toContain(WAY); expect(html).toContain("Write a new revision"); expect(html).not.toMatch(/Approve this plan/);
+    await expect(q("gate1_approve", [rev.revision_id, rev.content_sha256, U.stephen, rid()])).rejects.toThrow(/\[C-10\] .*content of the revision is not complete/);
+  });
+  it("with a readiness override, Approve cites it, and the gate takes it", async () => {
+    const o = (await overrideByAct(q, [state.project, "C-10", "revision", rev.revision_id, rev.content_sha256, "readiness waived for the test", U.stephen, rid()])).override_id;
+    const html = await page(); expect(html).not.toContain(NOT); expect(html).toMatch(/Approve this plan [0-9a-f]{12}… citing the override of /); expect(html).toMatch(/Not complete \(<!-- -->\d+<!-- --> blocker\(s\)\)|Not complete \(\d+ blocker/);
+    expect(await q("gate1_approve", [rev.revision_id, rev.content_sha256, U.stephen, rid(), o])).toMatchObject({ status: "approved", override_rule: "C-10" });
+  });
+  it("when the review is missing too, the page names only the new revision, because an override would not be sufficient", async () => {
+    await ready(true); await q("declare_contribution", [rev.revision_id, U.stephen, "authored", null, U.stephen, rid()]); const html = await page();
+    expect(html).toContain(`${NOT} To go on, write a new revision with the missing content.`); expect(html).not.toContain("record an override of the readiness condition");
+  });
+  it("a member who is not the approver has one primary action: the new revision, and not the review", async () => {
+    await ready(true); const m = (await state.db!.query<{ id: string }>(`select ready_by as id from package_revisions where id = $1`, [rev.revision_id])).rows[0].id;
+    as(m); try { const html = await page(); expect(html).toContain("Record review"); expect(html.match(/data-primary-action="true"/g)).toHaveLength(1); expect(html).toMatch(/data-primary-action="true"[^>]*>Write a new revision/); } finally { as(U.stephen); }
+  });
+  it("with no contributor, the page asks for the contribution, which no override replaces", async () => {
+    await ready(false); const html = await page();
+    expect(html).toContain("This revision cannot be approved: no contributor is declared. To go on, declare the contribution above."); expect(html).not.toMatch(/Approve this plan/);
+    await expect(q("gate1_approve", [rev.revision_id, rev.content_sha256, U.stephen, rid()])).rejects.toThrow(/\[sdd:attribution_missing\]/);
   });
 });

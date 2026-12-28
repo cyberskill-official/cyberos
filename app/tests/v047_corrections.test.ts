@@ -88,12 +88,12 @@ describe("the acts of S in the browser only (REQ-CH-06, revision v0.47)", () => 
 });
 
 describe("the effect of a GOD act decides if it names the session-only rule (REQ-CH-06, revision v0.47)", () => {
-  /** The act is refused without the code, and it is proposed with the code. */
-  const needs = async (go: (codes: string[]) => Promise<unknown>) => {
-    await undone(async () => { expect(await outcome(go(["C-26"]))).toMatch(NAME_THE_CODE); });
-    await undone(async () => { expect(await go(["C-26", CODE])).toMatchObject({ status: "proposed" }); });
+  /** The act is refused without the code, and it is proposed with the code. `more`: the other codes that the act names (0275). */
+  const needs = async (go: (codes: string[]) => Promise<unknown>, more: string[] = []) => {
+    await undone(async () => { expect(await outcome(go(["C-26", ...more]))).toMatch(NAME_THE_CODE); });
+    await undone(async () => { expect(await go(["C-26", CODE, ...more])).toMatchObject({ status: "proposed" }); });
   };
-  const free = (go: (codes: string[]) => Promise<unknown>) => undone(async () => { expect(await go(["C-26"])).toMatchObject({ status: "proposed" }); });
+  const free = (go: (codes: string[]) => Promise<unknown>, more: string[] = []) => undone(async () => { expect(await go(["C-26", ...more])).toMatchObject({ status: "proposed" }); });
 
   it("a change of an AI profile that enables it or moves its data; not a change of its price", async () => {
     const id = (await q<{ id: string }>(`insert into profiles (name, runtime, route_class, model_id) values ($1, 'r', 'local', 'm') returning id`, [`p-${rid()}`]))[0].id;
@@ -105,16 +105,17 @@ describe("the effect of a GOD act decides if it names the session-only rule (REQ
   });
   it("the end of a membership by a holder who is not the project's approver, by each way; the approver's own keeps the present way", async () => {
     const id = await membership(project, U.stephen);
-    await needs((c) => change("memberships", id, { effective_to: "2030-01-01T00:00:00Z", ended_by: U.demo }, c));
-    await needs((c) => propose("god_delete", "memberships", id, {}, c));
+    const removal = ["team:not_owner", "team:removal_lowers_case", "sdd:approver_removal"];   // S is the approver of this project
+    await needs((c) => change("memberships", id, { effective_to: "2030-01-01T00:00:00Z", ended_by: U.demo }, c), removal);
+    await needs((c) => propose("god_delete", "memberships", id, {}, c), removal);
     await needs((c) => propose("remove_member", "projects", project, { p_user: U.stephen }, c));
     const own = await membership(theirs, U.demo);
-    await free((c) => change("memberships", own, { effective_to: "2030-01-01T00:00:00Z", ended_by: U.demo }, c));
+    await free((c) => change("memberships", own, { effective_to: "2030-01-01T00:00:00Z", ended_by: U.demo }, c), ["team:removal_lowers_case", "sdd:approver_removal"]);
     await free((c) => propose("remove_member", "projects", theirs, { p_user: U.outsider }, c));
-    await needs((c) => change("memberships", own, { project_id: project }, c));   // a member of another project
+    await needs((c) => change("memberships", own, { project_id: project }, c), ["team:removal_lowers_case", "sdd:approver_removal", "sdd:not_approver"]);   // a member of another project
     // S who is the approver is not an approver only: the act of S names the code
     await needs((c) => propose("remove_member", "projects", project, { p_user: U.demo }, c, U.stephen));
-    await needs((c) => propose("god_delete", "memberships", id, {}, c, U.stephen));
+    await needs((c) => propose("god_delete", "memberships", id, {}, c, U.stephen), ["sdd:approver_removal"]);
   });
   it("an agent account added by a holder who is not the approver; not a person, and not the approver's own", async () => {
     await needs((c) => propose("add_member", "projects", project, { p_user: agent }, c));

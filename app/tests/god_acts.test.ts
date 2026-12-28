@@ -827,7 +827,7 @@ describe("refusals at proposal store nothing (REQ-GOD-04, REQ-GOD-05, REQ-GOD-11
       // another person's admission (L7), and another person's id and email, which REQ-GOD-05 does not refuse
       await refused({ op: "god_change", codes: ["C-26"], kind: "users", id: member, actor: holder, args: { p_fields: { admitted_at: null } } }, "user-admission");
       expect(await propose({ op: "god_change", codes: ["C-26"], kind: "users", id: member, actor: holder, args: { p_fields: { id: randomUUID(), email: "else@example.test" } } })).toMatchObject({ status: "proposed" });
-      expect(await propose({ op: "god_delete", codes: ["C-26"], kind: "users", id: member, actor: holder })).toMatchObject({ status: "proposed", operation: "god_delete", subject_id: member });
+      expect(await propose({ op: "god_delete", codes: ["C-26", "team:not_owner", "team:removal_lowers_case"], kind: "users", id: member, actor: holder })).toMatchObject({ status: "proposed", operation: "god_delete", subject_id: member });
     });
   });
   it("a person an override act or a direction token names is refused act-party at proposal, not a raw foreign-key error (review of 7977ca3a9, L-1)", async () => {

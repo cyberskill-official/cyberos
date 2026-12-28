@@ -133,7 +133,7 @@ describe("god_change: the named fields of the subject, inside the act that names
       expect(await approve(a)).toMatchObject({ status: "applied" });
       expect((await q<{ u: boolean }>(`select used_at is not null as u from shell_handovers where id = $1`, [h]))[0].u).toBe(true);
       await refused(() => propose("god_delete", ["C-26"], "users", member), notOwner("dependent"));
-      const d = await propose("god_delete", ["C-26", "god:not_owner"], "users", member);
+      const d = await propose("god_delete", ["C-26", "god:not_owner", "team:not_owner", "team:removal_lowers_case"], "users", member);
       expect(d).toMatchObject({ status: "proposed" });
       expect(d.statement).toContain(h);   // the handover is listed among the dependents
     });

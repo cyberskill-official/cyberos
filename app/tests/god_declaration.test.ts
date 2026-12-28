@@ -912,7 +912,11 @@ describe("the schema scan (DEC-385 S1 and S3; T-GOD02-04a)", () => {
       "propose_god_act#18": "god_acts",
       "propose_god_act#19": "service_identities",   // core:owner_lock_busy: the identity runs unattended only since the locks were chosen (T-OWNER01-03, revision v0.38)
       "propose_god_act#20": "god_acts",
-      "propose_god_act#21": "god_acts",   // the act has an effect of the session-only rule and does not name its code (revision v0.47)
+      "propose_god_act#21": "god_acts",   // the change of an approval is not an act of its own (0275)
+      "propose_god_act#22": "god_acts",   // the act does not name each rule code that its direct change sets aside (0275)
+      "god_act_try#1": "god_acts",   // no refusal: it undoes the try of an act (0275)
+      "god_run_guarded#1": "god_acts",   // the act takes away a condition of Gate 1 whose code it does not name (0275)
+      "propose_god_act#23": "god_acts",   // the act has an effect of the session-only rule and does not name its code (revision v0.47)
       "recover_owner#1": "org_admins",   // the owner recovery moved the address but not the role (revision v0.30, R22)
       "approve_god_act#1": "god_acts",
       "cancel_god_act#1": "god_acts",                     // revision v0.26.7: the act does not exist, split from who may cancel it
@@ -1243,7 +1247,7 @@ describe("the schema scan (DEC-385 S1 and S3; T-GOD02-04a)", () => {
       "owner_lock#1": "org_admins", "approve_god_act#2": "org_admins",   // T-OWNER01-03
       ...Object.fromEntries(["edit_note#1", "edit_note#2", "edit_note#3", "improvement_notes_send_fixed#1", "note_content_lines#1", "note_preview_guard#1", "note_preview_guard#2", "note_shape_check#1", "note_shape_check#2", "notes_view#1", "send_notes#1", "send_notes#2", "send_notes#3",
         "send_notes#4", "send_notes#5", "send_notes#6", "send_notes#7"].map((r) => [r, "improvement_notes"])), "record_object_lines#1": "object_line_digests",   // T-NOTE01-01
-      "record_archive_saved#1": "exports", "request_decide#1": "approval_requests", "request_decide#2": "approval_requests", "withdraw_request#1": "approval_requests",
+      "record_archive_saved#1": "exports", "request_decide#1": "approval_requests", "request_decide#2": "approval_requests", "withdraw_request#1": "approval_requests", "draft_view#1": "drafts",   // 0276
     };
     expect(notARuleOwnerProblems(snapshot, ABOUT)).toEqual([]);
     expect(Object.keys(ABOUT)).toContain("create_project#1");

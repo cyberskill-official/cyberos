@@ -10,6 +10,7 @@ import { buildBackup, changedTables, fingerprint, takeBackup } from "../../insta
 import { dirSource, restoreExport } from "../../installer/restore-export.mjs";
 import { restoredTableRows, tableRows } from "./_installed";
 import { tmp } from "./_world";
+import { teamFixtures } from "../team-fixtures";
 /** The restore's target in the tests: an identity as one derived from a project reference, and a directory of its own for the
  *  pending receipt file (revision v0.26.4 reading 2). */
 const RESTORE_TARGET = () => ({ identity: "0123456789abcdef", pendingDir: tmp() });
@@ -67,5 +68,22 @@ describe("the installer's backup holds no provider key", () => {
     await restoreExport({ ...RESTORE_TARGET(), source: dirSource(dir), db: target, log: () => {}, manifestSha256: b.manifestSha256 });
     expect((await target.query(`select count(*)::int as n from provider_keys`)).rows).toEqual([{ n: 0 }]);
     expect(await restoredTableRows(target, ["provider_keys", "installation"])).toEqual(await tableRows(db, ["provider_keys", "installation"]));   // the target's installation id is its own (REQ-ENT-02)
+  });
+  it("an old package that names a revision of another package is restored as it is", async () => {
+    // the key packages_current_of_package_fk is not validated, so an installation can have such a row from before 0275
+    const db = await openLocal();
+    await seed(db);
+    const g = teamFixtures(() => db as never);
+    const [x, y] = [await g.project(U.stephen), await g.project(U.stephen)];
+    const r = await g.revision(y.pkg, U.stephen);
+    const key = "alter table packages add constraint packages_current_of_package_fk foreign key (current_approved_revision, id) references package_revisions (id, package_id) not valid";
+    await db.exec("alter table packages drop constraint packages_current_of_package_fk");
+    await db.query("update packages set current_approved_revision = $1 where id = $2", [r.id, x.pkg]);
+    await db.exec(key);
+    const dir = join(tmp(), "backup-old-row");
+    const b = await takeBackup(db, { dir, migration: SCHEMA_MIGRATION });
+    const target = await openRestoreTarget();
+    await restoreExport({ ...RESTORE_TARGET(), source: dirSource(dir), db: target, log: () => {}, manifestSha256: b.manifestSha256 });
+    expect((await target.query("select current_approved_revision as r from packages where id = $1", [x.pkg])).rows).toEqual([{ r: r.id }]);
   });
 });

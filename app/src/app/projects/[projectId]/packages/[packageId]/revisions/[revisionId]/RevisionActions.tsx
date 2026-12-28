@@ -113,10 +113,15 @@ export function RevisionActions({ projectId, packageId, view: v, actorId, trace 
   const noReview = `No independent review of this exact content${otherNeeded ? " that does not name you" : ""}`;
   // an out-of-date revision is refused by gate1_approve through the same revision_out_of_date (0109), so it offers no Approve: the
   // panel says why and the way on instead (spec section 13 "reconciled resubmission path shown"; REC-AUDIT-005 db-gates-1#5)
-  const decidable = !rev.out_of_date && (rev.status === "ready" || (rev.status === "draft" && readinessOverride !== null));
+  // gate1_approve reads the content of a ready revision again (0275), so a ready one that is not complete needs the readiness override, as a draft does.
+  // No override stands in for a missing contribution
+  const undeclared = rev.status === "ready" && v.contributions.length === 0;
+  const incomplete = rev.status === "draft" || (rev.status === "ready" && !undeclared && v.readiness_blockers.length > 0);
+  const decidable = !rev.out_of_date && !undeclared && (rev.status === "ready" || rev.status === "draft") && (!incomplete || readinessOverride !== null);
+  const readyIncomplete = !rev.out_of_date && rev.status === "ready" && !decidable;
   // a draft the approver contributed to with no review by another member needs the readiness condition and the review overridden,
   // and a verdict names one override (spec section 6): gate1_approve refuses every verdict, so Approve is off (REC-AUDIT-005 db-gates-1#6)
-  const twoOverrides = rev.status === "draft" && needsReview;
+  const twoOverrides = incomplete && needsReview;
   const reviewedOnSubject = v.reviews.some((r) => r.subject_sha256 === subject);
   // The view counts the open blocking findings on this content as gate1_approve does, and says which findings they are
   // (blocks_gate1; REQ-J03-06). The list below gives the one that this person resolves first, and whether a member who raised one
@@ -135,7 +140,7 @@ export function RevisionActions({ projectId, packageId, view: v, actorId, trace 
   // a draft with readiness blockers (the queue's blockers item opens here; F-UX-01): the act that clears them is primary, declaring
   // the contribution when that is missing, else writing a new revision with the missing content (a revision's content never changes)
   // (an out-of-date revision has no primary act: mark_ready and Gate 1 refuse it; the way on is the package page, T-PILOT01-13)
-  const blocked = !rev.out_of_date && rev.status === "draft" && v.readiness_blockers.length > 0 && !approveIsPrimary && !firstOpen;
+  const blocked = !rev.out_of_date && (rev.status === "draft" || readyIncomplete) && v.readiness_blockers.length > 0 && !approveIsPrimary && !firstOpen;
   const declareIsPrimary = blocked && v.contributions.length === 0;
   const newRevisionIsPrimary = blocked && !declareIsPrimary;
   return (
@@ -176,7 +181,7 @@ export function RevisionActions({ projectId, packageId, view: v, actorId, trace 
           <input aria-label="What you examined" value={examined} onChange={(e) => setExamined(e.target.value)} placeholder="What you examined (files, sections, hashes)" className="app-w-md" />
           <label>Blocking findings, one per line (each blocks plan approval, Gate 1, until resolved)<br /><textarea value={blockingText} onChange={(e) => setBlockingText(e.target.value)} rows={2} className="app-w-md" /></label>
           <label>Other findings, one per line<br /><textarea value={otherText} onChange={(e) => setOtherText(e.target.value)} rows={2} className="app-w-md" /></label>
-          <button {...(!rev.out_of_date && !reviewedOnSubject && !approveIsPrimary ? PRIMARY : {})} onClick={() => void run({ url: `/api/v1/revisions/${rev.id}/reviews`, key: "review-record", body: { subjectSha256: subject, examined, findings: reviewFindings, blocking: findingLines(blockingText).length } }, "Review recorded.",
+          <button {...(!rev.out_of_date && !reviewedOnSubject && !approveIsPrimary && !readyIncomplete ? PRIMARY : {})} onClick={() => void run({ url: `/api/v1/revisions/${rev.id}/reviews`, key: "review-record", body: { subjectSha256: subject, examined, findings: reviewFindings, blocking: findingLines(blockingText).length } }, "Review recorded.",
             () => { setBlockingText(""); setOtherText(""); })} disabled={busy || !examined.trim()}>Record review</button></div>}
       </section>
       {/* the independent review (REQ-TEAM-05): listed wherever recorded; recorded by the approver while the case is one person */}
@@ -196,12 +201,14 @@ export function RevisionActions({ projectId, packageId, view: v, actorId, trace 
         {decides && decidable && (
           <p>{needsReview && !reviewOverride && <span>{otherNeeded ? `${noReview} is recorded: the organization owner records one first.` : oneCase ? `${noReview} is recorded: record one first.` : "You contributed to this content: a review by another member is required first."} </span>}
             {needsReview && reviewOverride && !twoOverrides && <span>{oneCase ? noReview : "You contributed to this content; no review by another member"} — a recorded override of that review by {reviewOverride.actor_email} stands in for it. </span>}
-            {rev.status === "draft" && readinessOverride && <span>Not ready ({v.readiness_blockers.length} blocker(s)); a recorded override of the readiness condition by {readinessOverride.actor_email} stands in for it. </span>}
+            {incomplete && readinessOverride && <span>{rev.status === "draft" ? "Not ready" : "Not complete"} ({v.readiness_blockers.length} blocker(s)); a recorded override of the readiness condition by {readinessOverride.actor_email} stands in for it. </span>}
             <label>Rationale (one line){" "}<input aria-label="Gate 1 rationale (one line)" value={gateRationale} onChange={(e) => setGateRationale(e.target.value.replace(/[\r\n]+/g, " "))} maxLength={500} className="app-w-md" /></label><br />
-            {(() => { const cite = rev.status === "draft" ? readinessOverride : (needsReview ? reviewOverride : null); return (
+            {(() => { const cite = incomplete ? readinessOverride : (needsReview ? reviewOverride : null); return (
               <button disabled={busy || !gateRationale.trim() || twoOverrides} {...(approveIsPrimary ? PRIMARY : {})} data-shown-value="subject to approve" onClick={() => void approve(cite?.id ?? null)}>{cite ? `Approve this plan ${subject.slice(0, 12)}… citing the override of ${ruleName(cite.rule_id)} (Gate 1)` : `Approve this plan ${subject.slice(0, 12)}… (Gate 1)`}</button>); })()}
             {twoOverrides && <small> This verdict would need two overrides, of the readiness condition and of the review by another member, and a verdict names one.
               To go on, make a new revision that can be marked ready, or ask the organization owner to appoint another approver.</small>}</p>)}
+        {readyIncomplete && <p>{undeclared ? "This revision cannot be approved: no contributor is declared. To go on, declare the contribution above."
+          : `This revision cannot be approved: its content is not complete. The readiness list above says what is missing. To go on, write a new revision with the missing content${needsReview ? "" : ", or ask the organization owner to record an override of the readiness condition"}.`}</p>}
         {!decides && decidable && <p>Awaiting the designated approver.</p>}
         {rev.out_of_date && <p>This revision cannot be approved: it builds on a revision that is no longer the current approved one.
           To go on, make a new revision from the current approved revision on the <a href={`/projects/${projectId}/packages/${packageId}`}>package page</a>.</p>}
