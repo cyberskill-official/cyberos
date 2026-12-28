@@ -1,6 +1,6 @@
-# Messages and answers of Stephen of 2026-12-26 (evidence for DEC-597 to DEC-702)
+# Messages and answers of Stephen of 2026-12-26 (evidence for DEC-597 to DEC-710)
 
-This file gives Stephen's words exactly as he typed them in the chat of the coordinator session, and the text that he answered, and the questions of seventy-seven AskUserQuestion calls with their options and his answers. Text is verbatim; nothing is translated or shortened. One clause of the answer to Cau 25, and some clauses of other answers, messages and questions, are masked, each marked [one clause not published].
+This file gives Stephen's words exactly as he typed them in the chat of the coordinator session, and the text that he answered, and the questions of eighty-five AskUserQuestion calls with their options and his answers. Text is verbatim; nothing is translated or shortened. One clause of the answer to Cau 25, and some clauses of other answers, messages and questions, are masked, each marked [one clause not published].
 
 ## Chat message, typed 00:30:22 +07 (17:30:22 UTC on 2026-12-25): DEC-597
 
@@ -1777,3 +1777,154 @@ Options:
 
 
 Answer: Có, ngay ở bản đầu
+
+## AskUserQuestion toolu_01GU4X5pyAKLThDtGVG2BhMJ: shown 00:35:01, answered 00:57:49 +07 on 2026-12-28 (17:35:01 and 17:57:49 UTC on 2026-12-27)
+
+### Question (Cách đọc): DEC-703
+
+Câu 52. Quy tắc sẽ vào bản chuẩn mà không đến từ lời của chính bạn: xử lý thế nào?
+Hiện nay: hai loại. (1) Đề xuất của agent: bản nền (văn bản gốc về sản phẩm) ghi 71 đề xuất là "được xác nhận" khi bạn chấp nhận cả bản; đặc tả và kế hoạch có thêm. (2) Quyết định ghi từ lời chuyển trước 17/12, không còn lời gốc. Từ nay điểm chưa hỏi thì hỏi bạn (Câu 3).
+Ví dụ: một người bị kết thúc quyền rồi được nhận lại không lấy lại được khóa đã ghép; đó là cách đọc của agent.
+Lời 26/12 (qua lời chuyển) "tôi muốn mọi thứ sẽ phải tuân theo ý định của mình [...]" ủng hộ hai lựa chọn đầu (cách đọc của chúng tôi).
+Khuyến nghị: lựa chọn đầu, vì nó đưa tới bạn đúng các dòng đổi kết quả (đề xuất của chúng tôi).
+
+Options:
+
+- Hỏi các dòng đổi kết quả (Recommended): Chúng tôi xếp loại: dòng nào đổi điều khách thấy, tiền, bảo mật hoặc pháp lý thành một câu hỏi; dòng khác vào bản chuẩn với nhãn "đề xuất của agent, kỹ sư được đổi". Bạn xem trọn danh sách đã xếp một lần. Lợi: bản chuẩn dẫn lời bạn ở chỗ quan trọng. Hại: việc xếp loại do agent làm; thêm câu hỏi, số câu chưa biết.
+- Hỏi từng dòng: Mỗi đề xuất và mỗi dòng lời chuyển thành một câu hỏi. Lợi: không quy tắc nào vào bản chuẩn mà thiếu lời bạn. Hại: vài trăm câu hỏi, phần lớn về chi tiết kỹ thuật; dễ trả lời theo quán tính.
+- Đưa vào, ghi nhãn: Tất cả vào bản chuẩn với nhãn "cách đọc của agent"; bạn duyệt cả bản. Lợi: không thêm câu hỏi. Hại: điều khách thấy có thể không phải ý bạn; sau lần cắt, nhãn là dấu vết duy nhất.
+
+
+Answer: Hỏi các dòng đổi kết quả (Recommended)
+
+## AskUserQuestion toolu_013CZXewK1BaqnRMEA4DAgn9: shown 01:16:15, answered 01:24:05 +07 on 2026-12-28 (18:16:15 and 18:24:05 UTC on 2026-12-27)
+
+### Question (Diện mạo): DEC-704 (second ask of Cau 89)
+
+Câu 89. Giao diện mới có lấy dạng hợp nhất D không?
+Hiện nay: lần trước bạn hỏi lại (câu dưới). Agent thiết kế dựng dạng D để đáp: nền là Bảng sống (B), thêm hành trình một việc (A) và kiểu xem theo thời gian (C). Agent đo: mười điểm hại cũ được chữa, điểm nào cũng còn một phần; D có 16 điểm hại riêng. Hãy mở trang so sánh (gửi kèm).
+Ví dụ: lãnh đạo mở trang: một ô lớn chỉ không gian cần để ý nhất, đang chờ ai, ba việc gấp nhất.
+Lời 27/12 (tự viết) "có cách nào khắc phục được hại của cả ba dạng không?" cùng hướng với lựa chọn đầu (cách đọc của chúng tôi).
+Khuyến nghị: lựa chọn đầu, vì chỉ D được dựng để chữa từng điểm hại, và điểm yếu của nó đã đo (agent thiết kế và chúng tôi đề xuất).
+
+Options:
+
+- D, dạng hợp nhất (Recommended): Trang toàn cảnh: một ô lớn cho không gian cần để ý nhất, tới sáu ô nhỏ; mỗi ô mở ra các việc; có kiểu xem theo thời gian. Lợi: việc, người đang chờ, hạn hiện cạnh con số. Hại: nhiều chữ hơn B (132 so với 117); tên dài lấy lại gần hết phần chữ đã giảm; không sinh động hơn B, có thể chưa đạt lời 27/12 (tự viết) "sinh động"; chưa ai dùng thử.
+- Bảng sống (B) như đã dựng: Mỗi không gian một ô; ô nghẽn nhất to và tối nhất, một con số lớn; không ghép thêm phần nào. Lợi: ít chữ hơn D (117 so với 132), ít nhất trên điện thoại; một kiểu xem, phải xây ít hơn D. Hại: các điểm hại đã nêu còn nguyên: dễ thành bảng toàn số; quá khoảng 12 không gian thì không có lời đáp; đếm việc mà không cho thấy việc; ô tối yếu ở nền tối.
+- Dòng chảy (A) như đã dựng: Một bản đồ; mỗi việc là một dấu đi qua năm giai đoạn; nơi dấu dồn lại là chỗ nghẽn. Lợi: thấy từng việc và đang chờ ai; hành trình của một việc rõ nhất. Hại: phải học sáu loại dấu; từ khoảng 60 việc thì chật; trên điện thoại mỗi cột rất hẹp; chỉ đánh dấu việc trễ hạn.
+- Bản tin (C) như đã dựng: Mọi thứ quanh một vạch chỉ ngày hiện tại; bên trái là đã chờ bao lâu, bên phải là hạn sắp tới. Lợi: việc đang chờ và hạn sắp tới trên một dải. Hại: giống biểu đồ kỹ thuật, ít ấm nhất; tên việc chỉ hiện khi trỏ hoặc chạm; chưa có hạn thì nửa phải trống; trên điện thoại nhiều nút quá nhỏ.
+
+
+Answer: D, dạng hợp nhất (Recommended)
+
+## AskUserQuestion toolu_014ptJNHhuXU3TJWqYxDMykN: shown 01:24:49, answered 01:35:27 +07 on 2026-12-28 (18:24:49 and 18:35:27 UTC on 2026-12-27)
+
+### Question (Nút Hỏi): DEC-705
+
+Câu 89b. Trên trang toàn cảnh, lãnh đạo hỏi người đang được chờ bằng cách nào?
+Hiện nay: dạng D đặt nút "Hỏi" cạnh tên người đang được chờ: 5 nút ở một ngày bận, 25 nút khi có 200 việc (agent đếm). Agent dựng D chưa thiết kế nút đó gửi gì. Bản thiết kế hướng có sẵn một cách: người đọc theo vai trò viết câu hỏi cạnh việc, có nhãn "Hỏi theo vai trò"; đó không bao giờ là lời duyệt.
+Ví dụ: giám đốc bấm "Hỏi" ở năm ô trong một buổi sáng; năm người nhận câu hỏi từ giám đốc.
+Bạn chưa nói gì về điểm này.
+Khuyến nghị: lựa chọn đầu, vì câu hỏi nằm cạnh việc, cả nhóm thấy, không thành lời nhắn riêng từ cấp trên (đề xuất của chúng tôi).
+
+Options:
+
+- Hỏi cạnh việc, có nhãn (Recommended): Nút "Hỏi" mở cuộc trao đổi cạnh việc đó và ghi câu hỏi với nhãn "Hỏi theo vai trò"; thành viên đều thấy; người được hỏi được báo như khi được nhắc tên. Lợi: một lần bấm; câu hỏi và câu trả lời ở lại với việc. Hại: nhiều nút trên một trang dễ thành sức ép từ cấp trên; người ta dễ coi câu hỏi của giám đốc là mệnh lệnh.
+- Không nút; mở việc rồi hỏi: Trang toàn cảnh chỉ cho thấy đang chờ ai; muốn hỏi, lãnh đạo mở việc và viết ở đó, cùng nhãn. Lợi: lãnh đạo đọc việc trước khi hỏi; ít sức ép hơn. Hại: thêm một bước; ô không còn việc làm được ngay, là cách D chữa điểm "bảng toàn số".
+- Nút mở tin riêng: Nút "Hỏi" mở tin riêng với người đó (Câu 80). Lợi: nhanh, quen như công cụ nhắn tin. Hại: câu hỏi rời khỏi việc, nhóm không thấy; một tin riêng từ cấp trên nặng hơn một câu hỏi công khai; nếu tin riêng kín (Câu 80e), không ai khác biết lãnh đạo đã hỏi gì.
+
+
+Answer: Hỏi cạnh việc, có nhãn (Recommended)
+
+## AskUserQuestion toolu_01JsFbRnLnptmzpfUeydREC4: shown 01:54:13, answered 01:55:09 +07 on 2026-12-28 (18:54:13 and 18:55:09 UTC on 2026-12-27)
+
+### Question (Quá hạn): DEC-706
+
+Câu 89c. Một việc quá hạn nộp là đang nghẽn (đỏ) hay có nguy cơ (vàng)?
+Hiện nay: hai bản thiết kế nói khác nhau. Bản thiết kế hướng: vàng khi còn ba ngày làm việc mà việc chưa tới bước chứng minh; đỏ sau hạn. Bản dựng D: quá hạn là vàng ở mọi bước. Cả hai là phán đoán của agent, chưa đo. Ở Câu 87 bạn chọn: trợ lý chỉ ngắt lời vì tín hiệu đỏ, tối đa ba lần mỗi ngày.
+Ví dụ: một báo cáo quá hạn nộp hai ngày. Đỏ: người chịu trách nhiệm được báo ngay, không gian hiện "đang nghẽn" trên trang của lãnh đạo. Vàng: nó vào bản tin sáng.
+Bạn chưa nói gì về điểm này.
+Khuyến nghị: lựa chọn đầu, vì hạn đã qua mà không ai được báo ngay thì hạn mất nghĩa (đề xuất của chúng tôi); hạn đặt ẩu gây báo động giả.
+
+Options:
+
+- Đỏ sau ngày hạn (Recommended): Như bản thiết kế hướng: vàng khi còn ba ngày làm việc mà việc chưa tới bước chứng minh; đỏ từ sau ngày hạn. Lợi: hạn có nghĩa; người chịu trách nhiệm được báo ngay (Câu 87). Hại: hạn đặt ẩu gây báo động giả và dùng hết ba lần ngắt lời mỗi ngày; lúc mới dùng, nhiều không gian đỏ cùng lúc; bản dựng D phải sửa.
+- Vàng, kể cả khi đã quá hạn: Như bản dựng D: quá hạn là có nguy cơ ở mọi bước; chỉ việc chờ quá lâu mới đỏ. Lợi: ít báo động; màu đỏ dành cho chỗ thật sự kẹt. Hại: một việc quá hạn nhiều ngày vẫn chỉ nằm trong bản tin sáng; khi nhiều không gian cùng vàng thì màu vàng nói ít (agent dựng D đếm: 12 trên 30 không gian vàng với 60 việc giả).
+- Đỏ sau vài ngày quá hạn: Vàng từ ngày hạn; đỏ khi đã quá hạn ba ngày làm việc (con số khởi đầu, đề xuất của chúng tôi). Lợi: người ta có vài ngày tự gỡ trước khi bị báo động. Hại: thêm một ngưỡng phải giải thích; việc gấp thật bị báo muộn ba ngày.
+
+
+Answer: Đỏ sau ngày hạn (Recommended)
+
+## AskUserQuestion toolu_01Rmx1VRGj2usefpkCUCN14V: shown 03:11:01, answered 03:12:00 +07 on 2026-12-28 (20:11:01 and 20:12:00 UTC on 2026-12-27)
+
+### Question (Ô lớn): DEC-707
+
+Câu 89d. Ngày chỉ có nguy cơ nhỏ, trang toàn cảnh có ô lớn không?
+Hiện nay: ở trang mẫu D bạn chọn, ngày nào có không gian cần để ý cũng có ô lớn. Agent dựng D ghi: với 30 không gian, ô lớn là một không gian có một việc chờ 3 ngày, to bằng ô của ngày năm việc chờ một người; cỡ ô nói "đứng đầu", không nói "nặng tới đâu".
+Ví dụ: ô lớn, lãnh đạo tưởng có nghẽn; thật ra một việc chờ 3 ngày.
+Lựa chọn D ở Câu 89 (28/12, theo khuyến nghị) cùng hướng với lựa chọn thứ hai; lựa chọn Câu 87 (chỉ đỏ ngắt lời, theo khuyến nghị) cùng hướng với lựa chọn đầu (cách đọc của chúng tôi).
+Khuyến nghị: lựa chọn đầu, vì ô lớn hiếm thì còn nghĩa báo động (đề xuất của chúng tôi). Lựa chọn đầu khác trang mẫu bạn xem.
+
+Options:
+
+- Chỉ khi đang nghẽn (Recommended): Ô lớn chỉ cho không gian "Đang nghẽn" (đỏ); ngày chỉ có nguy cơ (vàng), các không gian cần để ý là ô nhỏ. Lợi: thấy ô lớn là có nghẽn thật. Hại: khác trang mẫu bạn đã chọn ở Câu 89; ngày vàng không có chỗ nhìn trước, lãnh đạo tự chọn ô nào đọc trước; agent dựng D sửa các trang; chưa ai thử.
+- Luôn có khi cần để ý: Như trang mẫu: không gian đứng đầu thành ô lớn, dù chỉ có nguy cơ nhỏ. Lợi: luôn có một chỗ để nhìn trước; đúng trang bạn đã xem. Hại: nguy cơ nhỏ trông như báo động; thấy mỗi ngày thì ô lớn mất nghĩa (điểm yếu agent dựng D tự ghi).
+
+
+Answer: Chỉ khi đang nghẽn (Recommended)
+
+## AskUserQuestion toolu_01UeAEXcUFjVx7chZG9exVon: shown 03:06:14, answered 03:06:26 +07 on 2026-12-28 (20:06:14 and 20:06:26 UTC on 2026-12-27)
+
+### Question (Nền tối): DEC-708
+
+Câu 84. Giao diện mới có cả nền sáng và nền tối, hay chỉ nền sáng?
+Hiện nay: ngày 3/11 và 27/12 bạn viết: dùng bộ thiết kế của CyberSkill. Bộ đó có một diện mạo, mực và vàng, với nền sáng và nền tối. Hồ sơ của lựa chọn 19/11 (theo khuyến nghị) ghi: ứng dụng lấy diện mạo mặc định, nền sáng; ứng dụng hiện chỉ có nền sáng. Trang mẫu dạng D chạy ở cả hai nền.
+Ví dụ: một người làm việc buổi tối muốn nền tối.
+Lựa chọn 19/11 cùng hướng với lựa chọn thứ hai; lời 3/11 (tự viết) "Use CyberSkill Design System" hợp cả hai (cách đọc của chúng tôi).
+Khuyến nghị: lựa chọn đầu, vì nền tối đã có trong bộ thiết kế và trong trang mẫu dạng D (đề xuất của chúng tôi); số ảnh màn hình phải soát tăng gấp đôi.
+
+Options:
+
+- Hai nền, mỗi người tự chọn (Recommended): Nền sáng và nền tối, mỗi người tự chọn. Lợi: không cần việc thiết kế mới; hợp người thích nền tối. Hại: mỗi màn hình phải soát ở hai nền, nên số ảnh kiểm tra gấp đôi; lần làm lại dài hơn lựa chọn thứ hai; rộng hơn điều hồ sơ của lựa chọn 19/11 ghi (nền sáng).
+- Chỉ nền sáng: Chỉ nền sáng, như hồ sơ của lựa chọn 19/11 ghi. Lợi: ít phải soát nhất; bản đầu sớm hơn lựa chọn đầu. Hại: không có nền tối cho người muốn; thêm về sau thì phải soát lại mọi màn hình.
+
+
+Answer: Hai nền, mỗi người tự chọn (Recommended)
+
+## AskUserQuestion toolu_017FrVzcYVv7xZNMnWMvWrea: shown 03:06:46, answered 03:08:19 +07 on 2026-12-28 (20:06:46 and 20:08:19 UTC on 2026-12-27)
+
+### Question (Hướng mới): DEC-709
+
+Câu 77. Giao diện mới có theo hướng "Việc ở giữa" không?
+Hiện nay: các câu bạn đã trả lời về giao diện dựa trên hướng này: mỗi việc một trang, ba lối vào, lời trao đổi cạnh việc. Chưa ai hỏi bạn về chính hướng đó. Bảng của agent thiết kế (chúng tôi đếm): 33 điểm hại cũ, 19 gỡ, 11 giảm, 3 còn; 39 điểm hại riêng, 3 điểm màn hình không sửa được.
+Ví dụ: việc chờ bạn và bằng chứng trên một trang.
+Lời ở Câu 30p, 27/12 (tự viết) "[...] thuận tiện nhất [...]" cùng hướng với lựa chọn đầu; "không có hại, hoặc ít nhất có thể khắc phục về lâu dài" chưa đạt hẳn (cách đọc của chúng tôi).
+Khuyến nghị: lựa chọn đầu, vì các câu bạn đã trả lời dựa trên nó (đề xuất của chúng tôi); xây nhiều nhất, chưa ai thử.
+
+Options:
+
+- Có, Việc ở giữa (Recommended): Giữ hướng này; các câu bạn đã trả lời giữ nguyên. Lợi: việc kế tiếp, cả dự án, cả tổ chức và lời trao đổi ở một nơi; không câu nào phải hỏi lại. Hại: phải xây nhiều nhất, cả CHAT đơn giản ở bản đầu (Câu 79); 3 giới hạn màn hình không sửa được, khác lời ở Câu 30p; ba lối vào phải học; chưa ai dùng thử; CyberOS chỉ thấy việc được ghi trong nó.
+- Bàn làm việc, CHAT riêng: Thanh điều hướng cố định, một danh sách việc chờ, mẫu thay JSON; CHAT là một mục riêng trong menu. Lợi: phải xây ít nhất; dạng quen từ công cụ khác. Hại: lời trao đổi ở xa việc và bằng chứng; ngoài danh sách, không gì chỉ ra việc kế tiếp; các điểm hại của hướng A ở Câu 30p còn đó; các câu về giao diện bạn đã trả lời (Câu 78 tới 89) phải tính lại.
+- Trợ lý AI ở phía trước: Bạn nói điều mình muốn với một trợ lý AI; mẫu và quyết định là các thẻ trong cuộc trao đổi đó. Lợi: đường ngắn nhất để nêu một mong muốn. Hại: AI tắt thì khó dùng, trái hiến chương theo agent (AI ngừng thì mọi việc bằng tay vẫn làm được); một tin nhắn dễ bị hiểu là lời duyệt; khác Câu 80b (AI vào CHAT sau); Câu 78 tới 89 phải tính lại.
+
+
+Answer: Có, Việc ở giữa (Recommended)
+
+## AskUserQuestion toolu_01JyvtJT5uWRnDDQ6ebsMGcP: shown 03:08:35, answered 03:10:41 +07 on 2026-12-28 (20:08:35 and 20:10:41 UTC on 2026-12-27)
+
+### Question (Dùng thử): DEC-710
+
+Câu 76. Có thử trang mẫu dạng D với người không làm phần mềm trước khi xây không?
+Hiện nay: chưa ai dùng SDD cho một vai trò ngoài phát triển; 29/11 agent (không phải bạn) xếp việc thử đó sau bản đầu. [one clause not published]; chưa hỏi người làm việc đó. Dạng D mới có vài trang, dữ liệu giả; chưa ai dùng. Agent thiết kế nêu mười điều chỉ dùng thật mới cho biết.
+Ví dụ: màn hình xây xong mới thấy người làm kế toán không dùng được.
+Lời ở Câu 30p, 27/12 (tự viết) "[...] thuận tiện nhất [...]" cùng hướng với lựa chọn đầu (cách đọc của chúng tôi).
+Khuyến nghị: lựa chọn đầu, vì thấy vấn đề thật trước khi xây (đề xuất của chúng tôi); việc xây màn hình chờ lần thử.
+
+Options:
+
+- Thử trước khi xây (Recommended): Agent dựng thêm trang việc ở dạng D. Người làm việc đó thử một lần nộp hằng tháng và một hợp đồng; một lãnh đạo thử tìm chỗ nghẽn nhất trên Toàn cảnh. Lợi: thấy vấn đề thật trước khi xây; các số agent tự đặt (sáu ô, các ngưỡng) được thử. Hại: việc xây màn hình chờ lần thử, bản đầu muộn hơn; cần một người ngoài nhóm phát triển; dữ liệu thử là giả.
+- Sau bản đầu: Như agent xếp 29/11: thử trên bản đầu đã xây. Lợi: không chờ; thử trên ứng dụng thật. Hại: có thể xây sai màn hình cho vai trò khác; sửa sau khi xây thì tốn hơn.
+- Không thử: Không có lần thử riêng; vấn đề lộ ra khi nhóm dùng. Lợi: nhanh nhất. Hại: lời ở Câu 30p, 27/12 (tự viết) "[...] cho mọi vai trò [...]" không có bằng chứng.
+
+
+Answer: Không thử

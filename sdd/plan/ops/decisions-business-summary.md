@@ -1,10 +1,10 @@
-# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-702)
+# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-710)
 
 Tài liệu này viết lại các quyết định của dự án bằng ngôn ngữ kinh doanh, để bạn đọc và kiểm tra lại. Bản gốc có hiệu lực là sdd/records/decisions.md. Nếu hai bản khác nhau, bản gốc đúng. Bản này viết theo bản gốc ở commit ee23b8011, với DEC-512 đến DEC-525 thêm sau. Các DEC của các nhánh khác sẽ có số mới và có mục khi các nhánh đó được gộp. Mỗi DEC mới có một mục ở đây (DEC-515). Tài liệu này viết cho Stephen; "bạn" trong tài liệu là Stephen.
 
 Cách đọc: "Quy tắc" thay đổi cách người, agent hoặc sản phẩm hoạt động. "Bảo mật" là một quy tắc thay đổi rủi ro về bí mật, quyền hoặc tài khoản. "Ghi nhận" là kết quả review, phán quyết hoặc sự kiện, không có quy tắc mới. "Kỹ thuật nội bộ" không có ảnh hưởng mà người dùng thấy được. Bạn có thể bỏ qua hai loại sau.
 
-Số lượng: 454 quy tắc, 20 bảo mật, 182 ghi nhận, 46 kỹ thuật nội bộ. 331 mục còn hiệu lực, 226 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
+Số lượng: 462 quy tắc, 20 bảo mật, 182 ghi nhận, 46 kỹ thuật nội bộ. 338 mục còn hiệu lực, 226 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
 
 ## Nên xem lại trước (102 mục)
 
@@ -1901,7 +1901,7 @@ Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, n
 
 ### DEC-293 - Bỏ kiểu giao diện cũ, dùng giao diện mặc định
 - Loại: Quy tắc
-- Trạng thái: Còn hiệu lực
+- Trạng thái: Còn hiệu lực (DEC-708 thêm nền tối, mỗi người tự chọn)
 - Chuyện gì: Hệ thống thiết kế bản 3 không còn các kiểu màu riêng cũ.
 - Đã quyết: Ứng dụng dùng giao diện mặc định của hệ thống thiết kế, nền sáng. Tên nhận diện vẫn giữ, nhưng chỉ là tên. Ảnh màn hình chỉ khác về màu.
 - Nếu muốn đổi: Tự dựng lại kiểu màu cũ trong ứng dụng. Lợi: giữ nét nhận diện cũ. Hại: thêm việc và phải tự bảo trì ngoài hệ thống thiết kế.
@@ -5020,7 +5020,7 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 
 ### DEC-680 - Chưa chọn hướng giao diện; nghiên cứu một hướng toàn diện; SDD cho mọi vai trò
 - Loại: Ghi nhận
-- Trạng thái: Còn hiệu lực
+- Trạng thái: Đã sửa bởi DEC-709 (hướng giao diện đã chọn)
 - Chuyện gì: Câu 30p đưa ba bản mẫu giao diện để chọn.
 - Đã quyết: Ngày 27/12 lúc 11:05, bạn viết ở ô "Other": không chọn bản mẫu nào, bỏ qua lựa chọn 30/11; một agent nghiên cứu một hướng thiết kế toàn diện, không có hại hoặc khắc phục được về lâu dài, dùng kho design và DSAF để soát. Làm một phần CHAT đúng ý bạn; bạn còn muốn một CHAT MVP đơn giản cho nhóm nội bộ. Bạn không đồng ý rằng chỉ việc phần mềm mới liên kết sang SDD: SDD là khung chung cho mọi vai trò và mọi công ty. Điểm chưa giải quyết: DEC-671 xây CHAT sau bản đầu; sẽ hỏi bạn.
 - Rủi ro: việc chọn hướng giao diện chờ kết quả nghiên cứu; CHAT MVP trước hay sau bản đầu chưa rõ.
@@ -5223,4 +5223,76 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 - Đã quyết: Ngày 28/12 lúc 00:32, bạn chọn "Có, ngay ở bản đầu" (không phải phương án được đề xuất). Bản đầu có thêm tin nhắn riêng giữa hai người. Cần quy tắc ai đọc, xuất, xóa và luật sư xem trước; tin riêng có kín với cấp trên không sẽ được hỏi.
 - Rủi ro: tin riêng là dữ liệu cá nhân không gắn với việc; bản đầu muộn hơn.
 - Nếu muốn đổi: Chưa, sau khi luật sư xem. Lợi: bản đầu không muộn thêm. Hại: nhóm vẫn dùng hai công cụ.
+- Nên xem lại: không
+
+### DEC-703 - Quy tắc không đến từ lời Stephen: chỉ hỏi các dòng đổi kết quả
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Bản nền ghi 71 đề xuất của agent là "được xác nhận" khi bạn chấp nhận cả bản; đặc tả và kế hoạch có thêm; các quyết định trước 17/12 ghi từ lời chuyển.
+- Đã quyết: Ngày 28/12 lúc 00:57, bạn chọn "Hỏi các dòng đổi kết quả" (phương án được đề xuất). Các dòng được xếp loại; dòng nào đổi điều khách thấy, tiền, bảo mật, quyền hoặc pháp lý thành một câu hỏi; dòng khác vào bản chuẩn với nhãn "đề xuất của agent, kỹ sư được đổi". Bạn xem trọn danh sách đã xếp một lần.
+- Rủi ro: việc xếp loại do agent làm; số câu hỏi chưa biết.
+- Nếu muốn đổi: Hỏi từng dòng. Lợi: không quy tắc nào vào bản chuẩn mà thiếu lời bạn. Hại: vài trăm câu hỏi, dễ trả lời theo quán tính.
+- Nên xem lại: không
+
+### DEC-704 - Giao diện mới lấy dạng hợp nhất D
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Ở lần hỏi đầu của Câu 89 bạn hỏi lại có cách nào chữa điểm hại của cả ba dạng; agent thiết kế dựng dạng D.
+- Đã quyết: Ngày 28/12 lúc 01:24, bạn chọn "D, dạng hợp nhất" (phương án được đề xuất). Nền là Bảng sống, thêm hành trình một việc và kiểu xem theo thời gian; trang toàn cảnh có một ô lớn cho không gian cần để ý nhất và tới sáu ô nhỏ.
+- Rủi ro: nhiều chữ hơn B; có thể chưa đủ sinh động; chưa ai dùng thử.
+- Nếu muốn đổi: Bảng sống (B) như đã dựng. Lợi: ít chữ hơn, xây ít hơn. Hại: các điểm hại cũ còn nguyên.
+- Nên xem lại: không
+
+### DEC-705 - Nút "Hỏi" ghi câu hỏi cạnh việc, có nhãn
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Dạng D đặt nút "Hỏi" cạnh tên người đang được chờ, nhưng chưa thiết kế nút đó gửi gì.
+- Đã quyết: Ngày 28/12 lúc 01:35, bạn chọn "Hỏi cạnh việc, có nhãn" (phương án được đề xuất). Nút mở cuộc trao đổi cạnh việc và ghi câu hỏi với nhãn "Hỏi theo vai trò"; thành viên đều thấy; người được hỏi được báo như khi được nhắc tên; câu hỏi không bao giờ là lời duyệt.
+- Rủi ro: nhiều nút dễ thành sức ép từ cấp trên.
+- Nếu muốn đổi: Không nút; mở việc rồi hỏi. Lợi: ít sức ép hơn. Hại: thêm một bước.
+- Nên xem lại: không
+
+### DEC-706 - Việc quá hạn là đỏ từ sau ngày hạn
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Hai bản thiết kế nói khác nhau về việc quá hạn; ở Câu 87 bạn chọn chỉ tín hiệu đỏ được ngắt lời.
+- Đã quyết: Ngày 28/12 lúc 01:55, bạn chọn "Đỏ sau ngày hạn" (phương án được đề xuất). Vàng khi còn ba ngày làm việc mà việc chưa tới bước chứng minh; đỏ từ sau ngày hạn, ở mọi bước.
+- Rủi ro: hạn đặt ẩu gây báo động giả và dùng hết ba lần ngắt lời mỗi ngày.
+- Nếu muốn đổi: Đỏ sau vài ngày quá hạn. Lợi: người ta có vài ngày tự gỡ. Hại: việc gấp thật bị báo muộn.
+- Nên xem lại: không
+
+### DEC-707 - Ô lớn chỉ khi đang nghẽn
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Ở trang mẫu D, ngày nào có không gian cần để ý cũng có ô lớn, dù chỉ có nguy cơ nhỏ.
+- Đã quyết: Ngày 28/12 lúc 03:12, bạn chọn "Chỉ khi đang nghẽn" (phương án được đề xuất). Ô lớn chỉ cho không gian đang nghẽn (đỏ); ngày chỉ có nguy cơ (vàng) thì các không gian cần để ý là ô nhỏ.
+- Rủi ro: ngày vàng không có chỗ nhìn trước; khác trang mẫu đã chọn.
+- Nếu muốn đổi: Luôn có khi cần để ý. Lợi: luôn có một chỗ để nhìn trước. Hại: nguy cơ nhỏ trông như báo động.
+- Nên xem lại: không
+
+### DEC-708 - Giao diện có nền sáng và nền tối, mỗi người tự chọn
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Hồ sơ của lựa chọn 19/11 (DEC-293) ghi ứng dụng lấy diện mạo mặc định, nền sáng; bộ thiết kế của CyberSkill có cả hai nền.
+- Đã quyết: Ngày 28/12 lúc 03:06, bạn chọn "Hai nền, mỗi người tự chọn" (phương án được đề xuất). Rộng hơn hồ sơ 19/11.
+- Rủi ro: số ảnh màn hình phải soát gấp đôi; lần làm lại dài hơn.
+- Nếu muốn đổi: Chỉ nền sáng. Lợi: bản đầu sớm hơn. Hại: thêm về sau thì soát lại mọi màn hình.
+- Nên xem lại: không
+
+### DEC-709 - Giao diện mới theo hướng "Việc ở giữa"
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Các câu bạn đã trả lời về giao diện dựa trên hướng này, nhưng chưa ai hỏi bạn về chính hướng đó; DEC-680 để ngỏ hướng giao diện.
+- Đã quyết: Ngày 28/12 lúc 03:08, bạn chọn "Có, Việc ở giữa" (phương án được đề xuất). Mỗi việc một trang, ba lối vào, lời trao đổi cạnh việc; các câu đã trả lời về giao diện giữ nguyên.
+- Rủi ro: phải xây nhiều nhất; ba giới hạn màn hình không sửa được; chưa ai dùng thử.
+- Nếu muốn đổi: Bàn làm việc, CHAT riêng. Lợi: xây ít nhất. Hại: lời trao đổi xa việc và bằng chứng.
+- Nên xem lại: không
+
+### DEC-710 - Không thử trang mẫu dạng D với người không làm phần mềm trước khi xây
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Chưa ai dùng SDD cho một vai trò ngoài phát triển; ngày 29/11 một agent xếp việc thử sau bản đầu.
+- Đã quyết: Ngày 28/12 lúc 03:10, bạn chọn "Không thử" (không phải phương án được đề xuất). Không có lần thử riêng; vấn đề lộ ra khi nhóm dùng.
+- Rủi ro: có thể xây sai màn hình cho vai trò khác; lời "cho mọi vai trò" chưa có bằng chứng.
+- Nếu muốn đổi: Thử trước khi xây. Lợi: thấy vấn đề thật trước khi xây. Hại: bản đầu muộn hơn.
 - Nên xem lại: không
