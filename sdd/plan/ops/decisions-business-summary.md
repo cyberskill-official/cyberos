@@ -1,10 +1,10 @@
-# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-710)
+# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-715)
 
 Tài liệu này viết lại các quyết định của dự án bằng ngôn ngữ kinh doanh, để bạn đọc và kiểm tra lại. Bản gốc có hiệu lực là sdd/records/decisions.md. Nếu hai bản khác nhau, bản gốc đúng. Bản này viết theo bản gốc ở commit ee23b8011, với DEC-512 đến DEC-525 thêm sau. Các DEC của các nhánh khác sẽ có số mới và có mục khi các nhánh đó được gộp. Mỗi DEC mới có một mục ở đây (DEC-515). Tài liệu này viết cho Stephen; "bạn" trong tài liệu là Stephen.
 
 Cách đọc: "Quy tắc" thay đổi cách người, agent hoặc sản phẩm hoạt động. "Bảo mật" là một quy tắc thay đổi rủi ro về bí mật, quyền hoặc tài khoản. "Ghi nhận" là kết quả review, phán quyết hoặc sự kiện, không có quy tắc mới. "Kỹ thuật nội bộ" không có ảnh hưởng mà người dùng thấy được. Bạn có thể bỏ qua hai loại sau.
 
-Số lượng: 462 quy tắc, 20 bảo mật, 182 ghi nhận, 46 kỹ thuật nội bộ. 338 mục còn hiệu lực, 226 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
+Số lượng: 467 quy tắc, 20 bảo mật, 182 ghi nhận, 46 kỹ thuật nội bộ. 343 mục còn hiệu lực, 226 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
 
 ## Nên xem lại trước (102 mục)
 
@@ -244,7 +244,7 @@ Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, n
 
 ### DEC-021 - Không chi tiền cho AI trả phí
 - Loại: Quy tắc
-- Trạng thái: Đã sửa bởi DEC-228; DEC-696 (hạn mức AI đám mây ở bản cài của CyberSkill)
+- Trạng thái: Đã sửa bởi DEC-228; DEC-696 (hạn mức AI đám mây ở bản cài của CyberSkill); DEC-715 (lần đánh giá trả trong 200 USD mỗi tháng)
 - Chuyện gì: Cần đặt trần chi tiêu cho AI trả phí và ngân sách đánh giá mô hình.
 - Đã quyết: Trần chi AI trả phí là 0 USD mỗi tháng; mọi yêu cầu trả phí bị chặn, và chỉ đánh giá mô hình chạy trên máy. Cơ chế hạn mức vẫn được xây và thử với hạn mức 0. DEC-228 làm rõ trần này chỉ áp dụng cho AI bên trong sản phẩm, không áp dụng cho công cụ AI viết mã bên ngoài.
 - Nếu muốn đổi: Cấp một ngân sách nhỏ cho AI đám mây. Lợi: chất lượng tốt hơn và so sánh được nhiều mô hình. Hại: tốn tiền, và dữ liệu đi ra ngoài công ty nên cần kiểm điều khoản nhà cung cấp.
@@ -5164,7 +5164,7 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 
 ### DEC-696 - Bản cài của CyberSkill dùng AI đám mây, hạn mức 200 USD mỗi tháng
 - Loại: Quy tắc
-- Trạng thái: Còn hiệu lực
+- Trạng thái: Còn hiệu lực (DEC-715: lần đánh giá trả trong 200 USD)
 - Chuyện gì: Ngày 1/10 bạn chọn hạn mức chung cho AI trả tiền là 0 USD (DEC-021); phần AI của SDD đang tắt ở CyberSkill.
 - Đã quyết: Ngày 27/12 lúc 23:35, bạn chọn "Có, với hạn mức bạn đặt" (phương án được đề xuất). Bản cài của CyberSkill dùng AI đám mây trả tiền, hạn mức 200 USD mỗi tháng, ngoài hạn mức 200 USD chi mới của agent. Đảo lựa chọn 1/10. Hiến chương sửa trước; chưa chi gì trước khi bạn thông qua bản sửa đó.
 - Rủi ro: nội dung dự án của CyberSkill tới một nhà cung cấp AI; chi tiền hằng tháng.
@@ -5218,7 +5218,7 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 
 ### DEC-702 - CHAT đơn giản có tin nhắn riêng giữa hai người ngay ở bản đầu
 - Loại: Quy tắc
-- Trạng thái: Còn hiệu lực
+- Trạng thái: Còn hiệu lực (DEC-711: khi cần, người giữ GOD và chủ mở được tin riêng)
 - Chuyện gì: CHAT đơn giản của bản đầu có ba nơi: trao đổi theo việc, phòng theo không gian, phòng chung cả công ty.
 - Đã quyết: Ngày 28/12 lúc 00:32, bạn chọn "Có, ngay ở bản đầu" (không phải phương án được đề xuất). Bản đầu có thêm tin nhắn riêng giữa hai người. Cần quy tắc ai đọc, xuất, xóa và luật sư xem trước; tin riêng có kín với cấp trên không sẽ được hỏi.
 - Rủi ro: tin riêng là dữ liệu cá nhân không gắn với việc; bản đầu muộn hơn.
@@ -5295,4 +5295,49 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 - Đã quyết: Ngày 28/12 lúc 03:10, bạn chọn "Không thử" (không phải phương án được đề xuất). Không có lần thử riêng; vấn đề lộ ra khi nhóm dùng.
 - Rủi ro: có thể xây sai màn hình cho vai trò khác; lời "cho mọi vai trò" chưa có bằng chứng.
 - Nếu muốn đổi: Thử trước khi xây. Lợi: thấy vấn đề thật trước khi xây. Hại: bản đầu muộn hơn.
+- Nên xem lại: không
+
+### DEC-711 - Khi cần, người giữ GOD và chủ mở được tin riêng; nút "Xóa" chỉ ẩn
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Câu 80e hỏi tin riêng có kín với cấp trên và GOD không. Câu trả lời đầu bạn rút lại vì chọn nhầm; lần hỏi lại bạn chưa chọn phương án nào.
+- Đã quyết: Ngày 28/12 lúc 02:42, bạn viết bằng lời mình (một số lời không công bố). Khi cần, người giữ GOD và chủ mở được tin riêng; hai người trong cuộc không được báo. Có một lối xóa thật. Nút trong CHAT vẫn ghi "Xóa" nhưng chỉ ẩn tin, không có dòng nhắc; tin đã ẩn vẫn còn. Hiến chương đã cho GOD đọc mọi thứ, nên không cần sửa hiến chương cho GOD (cách đọc của chúng tôi). Còn mở, mỗi điểm một câu hỏi: AI giữ GOD có mở được không; có ghi lý do khi mở không; ai được xóa thật và vì lý do gì; khi một người nghỉ thì sao.
+- Rủi ro: người dùng tin là tin đã xóa và không biết tin bị đọc; luật sư chưa đọc.
+- Nếu muốn đổi: Kín với mọi người khác. Lợi: có một nơi riêng. Hại: công ty không có lối vào khi có khiếu nại.
+- Nên xem lại: không
+
+### DEC-712 - Ứng dụng Mac và iPhone gửi thông báo đẩy khi được nhắc tên
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Văn bản đã duyệt ghi hai ứng dụng không có thông báo đẩy (D-037, D-040).
+- Đã quyết: Ngày 28/12 lúc 02:00, bạn chọn "Đẩy khi được nhắc tên" (phương án được đề xuất). Hai ứng dụng gửi thông báo đẩy khi một người được nhắc tên, được hỏi hoặc nhận tin riêng; tin khác chỉ hiện dấu; mỗi người tắt được; lời báo không chứa nội dung tin. Sửa văn bản đã duyệt.
+- Rủi ro: bản đầu muộn hơn, chưa ai ước lượng; lời báo qua dịch vụ của Apple với khóa của CyberSkill, cả ở bản cài của khách.
+- Nếu muốn đổi: Như văn bản đã duyệt. Lợi: không thêm việc xây. Hại: câu hỏi gấp có thể nằm tới một giờ.
+- Nên xem lại: không
+
+### DEC-713 - Dữ liệu không bao giờ bị xóa; tin riêng dùng để học; trợ lý học cho từng vai trò
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Câu 81 hỏi tin nhắn trong CHAT được giữ bao lâu. Bạn trả lời bằng một ý định và một câu hỏi lại, không chọn phương án nào.
+- Đã quyết: Ngày 28/12 lúc 02:06, bạn viết: sau này trợ lý AI có kho kiến thức, tự học và tiến hóa, nên mỗi vai trò ngày càng giỏi hơn; khi thay người chỉ xóa thông tin cá nhân. Sau đó bạn viết thêm: tin riêng vẫn dùng để học (khác khuyến nghị của chúng tôi), và dữ liệu không bao giờ bị xóa, người chat xóa thì tin chỉ chuyển sang ẩn, để làm kho kinh nghiệm. Lối xóa thật của DEC-711 là ngoại lệ.
+- Rủi ro: luật về dữ liệu cá nhân có thể đòi xóa thật; với nhóm nhỏ, bài học không nêu tên vẫn có thể khiến người ta đoán ra ai; luật sư chưa đọc.
+- Nếu muốn đổi: Theo việc; còn lại 1 năm. Lợi: ít dữ liệu cá nhân hơn. Hại: không còn tư liệu cho kho kinh nghiệm.
+- Nên xem lại: không
+
+### DEC-714 - Cấp trên đọc bản nháp và cuộc trò chuyện với trợ lý riêng
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Thành viên của một không gian đọc mọi bản nháp ở đó; lãnh đạo ngoài không gian chưa đọc được gì; trợ lý riêng đến ở một bản sau.
+- Đã quyết: Ngày 28/12 lúc 03:05, bạn chọn "Mở cả hai" (không phải phương án được đề xuất). Cấp trên đọc bản nháp chưa nộp và cuộc trò chuyện của cấp dưới với trợ lý riêng; phần trợ lý có hiệu lực khi trợ lý riêng có, sau khi luật sư đọc.
+- Rủi ro: người ta thôi hỏi trợ lý thật lòng; rủi ro pháp lý cao nhất.
+- Nếu muốn đổi: Kín cả hai. Lợi: người ta viết nháp và hỏi thật trong CyberOS. Hại: lãnh đạo chỉ thấy kế hoạch yếu khi nó được nộp.
+- Nên xem lại: không
+
+### DEC-715 - Lần đánh giá AI trả trong 200 USD mỗi tháng
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Câu 61 (DEC-696) đặt hạn mức 200 USD mỗi tháng cho AI đám mây nhưng không nói lần đánh giá có nằm trong đó không.
+- Đã quyết: Ngày 28/12 lúc 18:20, bạn chọn "Trong 200 USD mỗi tháng" (phương án được đề xuất). Lần đánh giá trước bản đầu dùng hạn mức đó, không có khoản riêng. Khác lựa chọn 1/10 (DEC-021) tách ngân sách đánh giá.
+- Rủi ro: lần chạy tốn hơn 200 USD thì dừng, chờ tháng sau, bản đầu muộn hơn.
+- Nếu muốn đổi: Khoản riêng, một lần. Lợi: lần chạy không chờ tháng sau. Hại: chi thêm tới 200 USD.
 - Nên xem lại: không

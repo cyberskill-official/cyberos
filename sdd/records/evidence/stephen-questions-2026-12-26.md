@@ -1,6 +1,6 @@
-# Messages and answers of Stephen of 2026-12-26 (evidence for DEC-597 to DEC-710)
+# Messages and answers of Stephen of 2026-12-26 (evidence for DEC-597 to DEC-715)
 
-This file gives Stephen's words exactly as he typed them in the chat of the coordinator session, and the text that he answered, and the questions of eighty-five AskUserQuestion calls with their options and his answers. Text is verbatim; nothing is translated or shortened. One clause of the answer to Cau 25, and some clauses of other answers, messages and questions, are masked, each marked [one clause not published].
+This file gives Stephen's words exactly as he typed them in the chat of the coordinator session, and the text that he answered, and the questions of ninety-one AskUserQuestion calls with their options and his answers. Text is verbatim; nothing is translated or shortened. One clause of the answer to Cau 25, and some clauses of other answers, messages and questions, are masked, each marked [one clause not published].
 
 ## Chat message, typed 00:30:22 +07 (17:30:22 UTC on 2026-12-25): DEC-597
 
@@ -1928,3 +1928,158 @@ Options:
 
 
 Answer: Không thử
+
+## AskUserQuestion toolu_01JFHsS6o98hgoaNjNdNWGyU: shown 01:55:36, answered 01:59:09 +07 on 2026-12-28 (18:55:36 and 18:59:09 UTC on 2026-12-27)
+
+### Question (Mở tin riêng): DEC-711 (first ask of Cau 80e, answer withdrawn)
+
+Câu 80e. Tin riêng giữa hai người có kín với cấp trên và GOD không?
+Hiện nay: hiến chương cho việc GOD (quyền cao nhất) đọc mọi thứ. Mọi lựa chọn (agent thiết kế đề xuất): không bản xuất nào có tin riêng; người vận hành máy chủ đọc được dữ liệu; nếu đó là chủ, lời hứa kín là lời của chủ.
+Ví dụ: có khiếu nại về một tin riêng; công ty cần đọc.
+Lời 27/12 (tự viết) "[...] luôn thấy được việc của cấp thấp hơn [...]" cùng hướng với lựa chọn cuối; lời 2/12 (tự viết) "[...] không cần có hạn chế cho quyền GOD" ủng hộ lựa chọn thứ ba (cách đọc của chúng tôi).
+Khuyến nghị: lựa chọn đầu, vì đã đọc thì không rút lại được; về sau mở thêm được, chỉ cho tin viết sau đó (agent thiết kế và chúng tôi đề xuất).
+
+Options:
+
+- Kín với mọi người khác (Recommended): Trong ứng dụng chỉ hai người đọc; không vai trò, không việc GOD nào mở được. Khi có khiếu nại, một trong hai đưa tin ra làm chứng. Lợi: có một nơi riêng; rủi ro pháp lý thấp nhất. Hại: khi cả hai cùng giấu, công ty không có lối vào từ ứng dụng; cấp trên không thấy việc bàn ở đó; giới hạn GOD ở bản đầu, trái lời 2/12, khác Câu 30d; sửa hiến chương.
+- Chỉ chủ, mở có ghi: Không vai trò nào đọc; chỉ chủ mở được, bằng một lần mở có ghi: lý do bằng chữ, xác minh lần hai, báo ngay cho hai người, chỉ xem, hết sau một ngày làm việc. Lợi: công ty xem được việc nghiêm trọng khi không ai báo. Hại: ai cũng biết chủ đọc được, nên chuyện nhạy cảm về lại công cụ khác; vẫn là giới hạn GOD ở bản đầu, trái lời 2/12, khác Câu 30d.
+- GOD mở được như hiện nay: Không vai trò nào đọc; một việc GOD mở được như hiến chương hiện nay, và hai người trong cuộc được báo ngay (đề xuất của chúng tôi). Lợi: có lối vào khi có khiếu nại; đúng lời 2/12, không sửa hiến chương. Hại: mọi người giữ GOD đọc được, kể cả một AI giữ GOD, nên chuyện thật sự riêng vẫn ở công cụ khác; agent thiết kế không đề xuất lựa chọn này.
+- Cấp trên đọc được: Vai trò cấp trên đọc tin riêng của cấp dưới như đọc việc, từ một ngày bắt đầu có báo trước. Lợi: không gì nằm ngoài tầm lãnh đạo; sát lời 27/12 nhất nếu coi tin riêng là việc. Hại: không còn nơi riêng nào, nhóm giữ công cụ cũ; rủi ro pháp lý cao nhất: thư từ riêng của nhân viên bị cấp trên đọc thường xuyên.
+
+
+Answer: Kín với mọi người khác (Recommended)
+
+## AskUserQuestion toolu_01GRq2fnWSd6ZXPs1W9rdebe: shown 01:59:33, answered 02:00:01 +07 on 2026-12-28 (18:59:33 and 19:00:01 UTC on 2026-12-27)
+
+### Question (Báo tin mới): DEC-712
+
+Câu 80c. CHAT ở bản đầu báo tin mới bằng cách nào?
+Hiện nay: ứng dụng Mac, iPhone thuộc bản đầu; văn bản bạn đã duyệt ghi: chúng không có thông báo đẩy (lời báo hiện cả khi ứng dụng đóng). Agent thiết kế đề xuất chưa đẩy ở bản đầu, dù khi đó CHAT chưa thay được công cụ nhắn tin nhanh. Lời báo ngoài ứng dụng không chứa nội dung tin.
+Ví dụ: người được hỏi gấp chỉ biết khi mở ứng dụng hoặc email.
+Văn bản đã duyệt ủng hộ lựa chọn cuối; lời ở Câu 73, 27/12 (tự viết) "[...] tự giác thông báo/cảnh báo [...]" cùng hướng với lựa chọn đầu (cách đọc của chúng tôi).
+Khuyến nghị: lựa chọn đầu, vì thiếu nó nhóm giữ công cụ cũ cho việc gấp (đề xuất của chúng tôi, khác agent thiết kế); bản đầu muộn hơn.
+
+Options:
+
+- Đẩy khi được nhắc tên (Recommended): Hai ứng dụng gửi thông báo đẩy khi một người được nhắc tên, được hỏi, hoặc nhận tin riêng; tin khác chỉ hiện dấu. Mỗi người tắt được. Lợi: việc gấp tới người nhận ngay. Hại: bản đầu muộn hơn, chưa ai ước lượng; sửa văn bản đã duyệt; lời báo qua dịch vụ của Apple, với khóa của CyberSkill, cả ở bản cài của khách; khác đề xuất của agent thiết kế.
+- Chưa đẩy, email nhanh hơn: Như agent thiết kế đề xuất: dấu trong ứng dụng; email cho lời nhắc tên và tin riêng đi ngay, nhiều nhất một lần mỗi 10 phút; đẩy là phần thêm đầu tiên sau bản đầu. Lợi: nhanh hơn, không thêm phần mới, bản đầu không muộn thêm. Hại: thêm email; vẫn chậm, nên nhóm giữ công cụ cũ cho việc gấp; sửa giới hạn email đã duyệt.
+- Như văn bản đã duyệt: Chỉ dấu trong ứng dụng và email hiện có, nhiều nhất một email mỗi 60 phút; không đẩy. Lợi: không thêm việc xây; đúng văn bản đã duyệt. Hại: một câu hỏi gấp có thể nằm tới một giờ; nhóm giữ công cụ nhắn tin cũ cho việc gấp, nên vẫn hai công cụ.
+
+
+Answer: Đẩy khi được nhắc tên (Recommended)
+
+## AskUserQuestion toolu_01H4xLhqgUHJuyGmCt11UM2F: shown 02:00:26, answered 02:06:15 +07 on 2026-12-28 (19:00:26 and 19:06:15 UTC on 2026-12-27)
+
+### Question (Giữ tin nhắn): DEC-713
+
+Câu 81. Tin nhắn trong CHAT được giữ bao lâu?
+Hiện nay: chưa có quy tắc; sau Câu 79 nó cần có trước bản đầu. Luật sư chưa đọc: câu trả lời là ý muốn của bạn, có thể đổi theo luật. Trong mọi lựa chọn (agent thiết kế đề xuất): điều đã thành việc hoặc bằng chứng là một bản sao trong hồ sơ, ở lại; mỗi người sửa, xóa được tin của mình; tin riêng đã xóa hay sửa còn giữ chữ cũ 30 ngày (không ai đọc) để người kia kịp giữ làm chứng; bản sao lưu có mọi tin.
+Ví dụ: hai năm sau, một người muốn biết vì sao một việc được quyết vậy.
+Bạn chưa nói gì về điểm này.
+Khuyến nghị: lựa chọn đầu, vì lý do của một quyết định ở lại với việc, chuyện cũ thì đi (đề xuất của chúng tôi); hai quy tắc phải giải thích.
+
+Options:
+
+- Theo việc; còn lại 1 năm (Recommended): Cuộc trao đổi của một việc được giữ lâu như việc đó; tin ở phòng và tin riêng được giữ 12 tháng rồi tự xóa. Lợi: câu chuyện của một quyết định ở lại với việc; chuyện cũ không tích mãi. Hại: hai quy tắc phải giải thích; tin ở phòng và tin riêng mất sau 12 tháng dù có người còn cần; việc tự xóa phải được xây và thử kỹ.
+- Giữ tới khi có người xóa: Mọi tin nhắn, kể cả tin riêng, ở lại tới khi người viết xóa. Lợi: đơn giản; đọc lại được rất xa. Hại: mỗi năm thêm dữ liệu cá nhân trong bản sao lưu; nếu lộ thì lộ nhiều hơn.
+- Mọi tin một hạn ngắn: Mọi tin nhắn, kể cả cạnh việc và tin riêng, tự xóa sau một hạn ngắn, ví dụ 90 ngày. Lợi: ít dữ liệu nhất. Hại: lý do đằng sau việc cũ mất, trừ phần đã thành việc hoặc bằng chứng.
+
+
+Answer: Sau này CyberOS sẽ có trợ ý AI, trợ lý đó knowledge base, cơ chế tự học và tiến hoá theo thời gian, vì vậy mỗi vai trò cũng sẽ ngày càng giỏi hơn trong quá trình học (dù người được gán có thể thay thế - khi thay thế chỉ xoá thông tin cá nhân chứ không xoá kinh nghiệm/kiến thức đã trải qua). Nếu tôi muốn làm ý tưởng này thì có cần thiết phải xoá tin nhắn không?
+
+## Stephen's message of 2026-12-28 02:12:09 +07 (19:12:09 UTC on 2026-12-27): DEC-713
+
+The coordinator's message before it (2026-12-28 02:06:55 +07, 19:06:55 UTC) recommended three points on keeping messages; point 3, as written:
+
+3. Tin riêng: không dùng để học, vì bạn vừa chọn kín với mọi người khác. Tự xóa sau 12 tháng.
+
+As he typed it:
+
+tôi muốn tin riêng vẫn dùng để học
+
+## Stephen's message of 2026-12-28 02:13:19 +07 (19:13:19 UTC on 2026-12-27): DEC-711 (withdrawal of the first answer of Cau 80e)
+
+As he typed it:
+
+không tôi 80e tôi chọn nhầm đấy
+
+## AskUserQuestion toolu_015vLgAd8Bo5oxvbo5gwXYbN: shown 02:13:40, answered 02:19:41 +07 on 2026-12-28 (19:13:40 and 19:19:41 UTC on 2026-12-27)
+
+### Question (Mở tin riêng): DEC-711 and DEC-713 (second ask of Cau 80e)
+
+Câu 80e (hỏi lại, vì bạn báo chọn nhầm). Tin riêng giữa hai người có kín với cấp trên và GOD không?
+Hiện nay: hiến chương cho việc GOD (quyền cao nhất) đọc mọi thứ. Mọi lựa chọn (agent thiết kế đề xuất): không bản xuất nào có tin riêng; người vận hành máy chủ đọc được dữ liệu; nếu đó là chủ, lời hứa kín là lời của chủ.
+Ví dụ: có khiếu nại về một tin riêng; công ty cần đọc.
+Lời 27/12 (tự viết) "[...] luôn thấy được việc của cấp thấp hơn [...]" cùng hướng với lựa chọn cuối; lời 2/12 (tự viết) "[...] không cần có hạn chế cho quyền GOD" ủng hộ lựa chọn thứ ba (cách đọc của chúng tôi).
+Khuyến nghị: lựa chọn đầu, vì đã đọc thì không rút lại được; về sau mở thêm được, chỉ cho tin viết sau đó (agent thiết kế và chúng tôi đề xuất).
+
+Options:
+
+- Kín với mọi người khác (Recommended): Trong ứng dụng chỉ hai người đọc; không vai trò, không việc GOD nào mở được. Khi có khiếu nại, một trong hai đưa tin ra làm chứng. Lợi: có một nơi riêng; rủi ro pháp lý thấp nhất. Hại: khi cả hai cùng giấu, công ty không có lối vào từ ứng dụng; cấp trên không thấy việc bàn ở đó; giới hạn GOD ở bản đầu, trái lời 2/12, khác Câu 30d; sửa hiến chương.
+- Chỉ chủ, mở có ghi: Không vai trò nào đọc; chỉ chủ mở được, bằng một lần mở có ghi: lý do bằng chữ, xác minh lần hai, báo ngay cho hai người, chỉ xem, hết sau một ngày làm việc. Lợi: công ty xem được việc nghiêm trọng khi không ai báo. Hại: ai cũng biết chủ đọc được, nên chuyện nhạy cảm về lại công cụ khác; vẫn là giới hạn GOD ở bản đầu, trái lời 2/12, khác Câu 30d.
+- GOD mở được như hiện nay: Không vai trò nào đọc; một việc GOD mở được như hiến chương hiện nay, và hai người trong cuộc được báo ngay (đề xuất của chúng tôi). Lợi: có lối vào khi có khiếu nại; đúng lời 2/12, không sửa hiến chương. Hại: mọi người giữ GOD đọc được, kể cả một AI giữ GOD, nên chuyện thật sự riêng vẫn ở công cụ khác; agent thiết kế không đề xuất lựa chọn này.
+- Cấp trên đọc được: Vai trò cấp trên đọc tin riêng của cấp dưới như đọc việc, từ một ngày bắt đầu có báo trước. Lợi: không gì nằm ngoài tầm lãnh đạo; sát lời 27/12 nhất nếu coi tin riêng là việc. Hại: không còn nơi riêng nào, nhóm giữ công cụ cũ; rủi ro pháp lý cao nhất: thư từ riêng của nhân viên bị cấp trên đọc thường xuyên.
+
+
+Answer: tôi đang phân vân cả 3, bạn gợi ý thêm, nhưng dữ liệu không bao giờ bịxoá (người chat xoá chỉ là chuyển trạng thái ẩn đi) để có thể dựa vào đó làm kho kinh nghiệm [one clause not published]
+
+## Stephen's message of 2026-12-28 02:42:59 +07 (19:42:59 UTC on 2026-12-27): DEC-711
+
+An earlier message of the coordinator (2026-12-28 02:20:52 +07, 19:20:52 UTC) proposed, one line as written:
+
+- **Nút phải ghi "Ẩn", không ghi "Xóa".** Người dùng phải biết công ty vẫn giữ tin.
+
+The coordinator's message before it (2026-12-28 02:39:31 +07, 19:39:31 UTC), its three points as written:
+
+1. **Tin riêng:** chỉ người giữ GOD mở được, có ghi lý do. Hai người trong cuộc được báo sau khi mở. AI không tự mở để đọc.
+2. **Ẩn, không xóa:** chỉ xóa thật khi luật buộc hoặc khi lỡ gửi mật khẩu, giấy tờ cá nhân.
+3. **Khi một người nghỉ:** giữ nội dung và kinh nghiệm, gỡ tên và thông tin cá nhân.
+
+Two clauses of Stephen's message are masked.
+
+As he typed it:
+
+tôi muốn làm như sau, [one clause not published], vẫn có một lối xoá thật, nhưng vẫn để Xoá [one clause not published], khi cần ai có quyền hạn vẫn mở được (GOD, chủ)
+
+## Stephen's message of 2026-12-28 02:47:06 +07 (19:47:06 UTC on 2026-12-27): DEC-711 (queued while the coordinator worked; the time is the queue time)
+
+As he typed it:
+
+về việc người có quyền hạn đọc tin nhắn: không cần thông báo cho người bị đọc, nút ẩn cũng không cần dòng nhắc
+
+## AskUserQuestion toolu_01APcs6pLxoz7DoCKapsd8Up: shown 03:04:01, answered 03:05:50 +07 on 2026-12-28 (20:04:01 and 20:05:50 UTC on 2026-12-27)
+
+### Question (Bản nháp): DEC-714
+
+Câu 90. Bản nháp chưa nộp và cuộc trò chuyện với trợ lý riêng có kín với cấp trên không?
+Hiện nay: thành viên của một không gian (dự án hay mảng việc) đọc mọi bản nháp ở đó; lãnh đạo ngoài không gian chưa đọc được gì. Trợ lý riêng của từng người đến ở một bản sau. Tin riêng là Câu 80e.
+Ví dụ: một người viết nháp một kế hoạch buổi tối, biết ngân sách trong đó còn sai; sáng hôm sau giám đốc đã đọc và nêu trong cuộc họp.
+Lời 27/12 (tự viết) "[...] cấp cao hơn luôn thấy được việc của cấp thấp hơn [...]" cùng hướng với lựa chọn cuối (cách đọc của chúng tôi).
+Khuyến nghị: lựa chọn đầu, vì người ta chỉ viết nháp và hỏi thật ở nơi cấp trên chưa đọc (đề xuất của agent thiết kế và chúng tôi).
+
+Options:
+
+- Kín cả hai (Recommended): Bản nháp chưa nộp, cùng cuộc trao đổi với AI tạo ra nó, kín với cấp trên; cấp trên thấy có bản nháp, của ai, từ khi nào. Thành viên đọc như hiện nay. Cuộc trò chuyện với trợ lý riêng cũng kín. Lợi: người ta viết nháp và hỏi thật ngay trong CyberOS. Hại: lãnh đạo chỉ thấy một kế hoạch yếu khi nó được nộp; khác nguyên văn lời 27/12.
+- Bản nháp mở, trợ lý kín: Cấp trên đọc bản nháp như đọc việc; cuộc trò chuyện với trợ lý riêng vẫn kín. Lợi: lãnh đạo giúp được sớm; sát lời 27/12 hơn. Hại: người ta viết nháp ở công cụ khác, và CyberOS khi đó cho thấy ít hơn hiện nay.
+- Mở cả hai: Cấp trên đọc cả bản nháp và cuộc trò chuyện của cấp dưới với trợ lý riêng. Lợi: tầm nhìn đầy đủ; đúng nguyên văn lời 27/12. Hại: người ta thôi hỏi trợ lý thật lòng; rủi ro pháp lý cao nhất, và luật sư phải đọc trước.
+
+
+Answer: Mở cả hai
+
+## AskUserQuestion toolu_01PEHQAxju8mW8TiNRBvhfuD: shown 03:12:34, answered 18:20:29 +07 on 2026-12-28 (20:12:34 and 11:20:29 UTC on 2026-12-27 and 2026-12-28)
+
+### Question (Phí đánh giá): DEC-715
+
+Câu 101. Lần đánh giá các mô hình AI trước bản đầu trả từ khoản tiền nào?
+Hiện nay: ở Câu 30i bạn chọn đánh giá xong trước bản đầu; ở Câu 61, hạn mức 200 USD mỗi tháng cho AI đám mây ở CyberSkill. Câu 61 không nói lần đánh giá có nằm trong đó không. Chưa ai ước lượng chi phí lần chạy.
+Ví dụ: lần chạy tốn hơn 200 USD; nó dừng giữa chừng.
+Lựa chọn 1/10 (theo khuyến nghị) tách ngân sách đánh giá khỏi hạn mức; Câu 61 chỉ đảo hạn mức: cùng hướng với lựa chọn thứ hai (cách đọc của chúng tôi).
+Khuyến nghị: lựa chọn đầu, vì không thêm khoản chi và hạn mức đó chưa ai dùng (đề xuất của chúng tôi). Lựa chọn đầu khác lựa chọn 1/10; vượt 200 USD thì bản đầu muộn hơn.
+
+Options:
+
+- Trong 200 USD mỗi tháng (Recommended): Lần đánh giá dùng hạn mức 200 USD mỗi tháng của Câu 61; không có khoản riêng. Lợi: một giới hạn, không thêm tiền; tới khi một mô hình đạt thì chưa việc nào khác dùng hạn mức. Hại: lần chạy tốn hơn 200 USD thì dừng, chờ tháng sau, bản đầu muộn hơn; chạy lại trong cùng tháng thì có thể hết tiền; khác cách lựa chọn 1/10 tách ngân sách đánh giá.
+- Khoản riêng, một lần: Một khoản riêng cho lần đánh giá trước bản đầu, trần 200 USD (đề xuất của chúng tôi; số khác: viết ở Other), ngoài hạn mức tháng. Vượt trần thì dừng và hỏi bạn. Lợi: lần chạy không chờ tháng sau; hạn mức tháng còn nguyên khi phần AI bật; theo cách tách của lựa chọn 1/10. Hại: chi thêm tới 200 USD; số trần chưa dựa trên ước lượng nào.
+
+
+Answer: Trong 200 USD mỗi tháng (Recommended)
