@@ -1099,10 +1099,18 @@ describe("the GOD role's own rows as subjects of god_change and god_delete (T-GO
         /^ERR_CONFLICT: \[core:invariant\] This would break an internal invariant of the records, which no act changes: the not-null rule of \S+ of .+ does not hold after this change; nothing changed$/);
     });
   });
-  it("a change of a person's id fails on the foreign keys that name it: core:invariant names the key, and nothing changes", async () => {
+  it("a GOD change that breaks a foreign key fails with core:invariant, which names the key, and nothing changes", async () => {
+    await withRollback(db, async () => {
+      const identity = (await rpc("register_service_identity", ["Agent of the key", U.stephen, false, "agent", new Date(Date.now() + 3_600_000).toISOString(), "e".repeat(64), U.stephen, rid(), "session"])).identity_id as string;
+      await refusedAt(await propose({ op: "god_change", codes: ["C-26", "god:not_owner"], kind: "service_identities", id: identity, actor: holder, args: { p_fields: { answerable_user_id: randomUUID() } } }),
+        /^ERR_CONFLICT: \[core:invariant\] This would break an internal invariant of the records, which no act changes: the foreign key \S+ of .+ does not hold after this change; nothing changed$/);
+      expect(await q(`select answerable_user_id from service_identities where user_id = $1`, [identity])).toEqual([{ answerable_user_id: U.stephen }]);
+    });
+  });
+  it("a change of a person's id is refused with core:invariant, and nothing changes", async () => {
     await withRollback(db, async () => {
       const a = await propose({ op: "god_change", codes: ["C-26"], kind: "users", id: member, actor: holder, args: { p_fields: { id: randomUUID() } } });
-      await refusedAt(a, /^ERR_CONFLICT: \[core:invariant\] This would break an internal invariant of the records, which no act changes: the foreign key \S+ of .+ does not hold after this change; nothing changed$/);
+      await refusedAt(a, /^ERR_CONFLICT: \[core:invariant\] This would break an internal invariant of the records, which no act changes: an account keeps its id, because a sign-in names it$/);   // users_id_fixed (0278)
       expect(await q(`select 1 from users where id = $1`, [member])).toHaveLength(1);
       expect((await actRow(a.act_id)).state).toBe("proposed");
     });

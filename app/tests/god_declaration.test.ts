@@ -125,10 +125,10 @@ describe("the declaration equals the database (AC-89 declaration part; DEC-248 c
     expect(await checkValues("god_record_holder_kind_check")).toEqual([...GOD_HOLDER_KINDS].sort());
   });
   it("the GOD refusal codes are the nine of REQ-GOD-11 (act_not_usable with revision v0.26.2), the act path's own (revision v0.26.7) and the five of revision v0.26.8 (T-GOD02-09), each with its plain sentence and who clears it", () => {
-    expect(Object.keys(GOD_CODES).sort()).toEqual(["act_not_proposed", "act_not_usable", "approver_missing", "credential_expired", "direction_expiry_too_far", "direction_missing",
-      "direction_not_admitted", "god_record_append_only", "holder_not_admitted", "identity_retired", "identity_unattended",
+    expect(Object.keys(GOD_CODES).sort()).toEqual(["act_not_proposed", "act_not_usable", "approver_missing", "credential_change_person_only", "credential_expired", "direction_expiry_too_far", "direction_missing",
+      "direction_not_admitted", "god_record_append_only", "holder_not_admitted", "identity_change_person_only", "identity_retired", "identity_unattended",
       "not_act_party", "not_answerable_changer", "not_corrector", "not_direction_maker", "not_god_holder", "not_owner", "not_token_revoker",
-      "owner_identity_unattended", "recovery_cancel_not_owner", "secret_in_input", "session_only", "standing_statement_missing", "statement_not_approved", "statement_not_for_person",
+      "owner_identity_unattended", "pairing_own_account_only", "recovery_cancel_not_owner", "secret_in_input", "session_only", "standing_statement_missing", "statement_not_approved", "statement_not_for_person",
       "statement_stale", "subject_stale", "token_created_fixed"]);
     for (const [code, c] of Object.entries(GOD_CODES)) {
       expect(c.sentence, code).toMatch(/^[A-Z].*\.$/);
@@ -189,10 +189,11 @@ describe("the declaration equals the database (AC-89 declaration part; DEC-248 c
     expect(isGodCoreCode("not_god_holder")).toBe(false);
   });
   it("the codes never set aside are the act's own mechanism, the record's own, credential_expired, token_created_fixed and the cancel's code, qualified as god: codes (revision v0.29, DEC-427, DEC-429; T-GOD03-01)", () => {
-    expect([...GOD_NEVER_SET_ASIDE].sort()).toEqual(["god:act_not_proposed", "god:act_not_usable", "god:approver_missing", "god:credential_expired", "god:direction_missing",
-      "god:direction_not_admitted", "god:god_record_append_only", "god:holder_not_admitted", "god:identity_retired", "god:identity_unattended",
+    expect([...GOD_NEVER_SET_ASIDE].sort()).toEqual(["god:act_not_proposed", "god:act_not_usable", "god:approver_missing", "god:credential_change_person_only", "god:credential_expired", "god:direction_missing",
+      "god:direction_not_admitted", "god:god_record_append_only", "god:holder_not_admitted", "god:identity_change_person_only", "god:identity_retired", "god:identity_unattended",
       "god:not_act_party", "god:not_direction_maker", "god:not_god_holder",
       "god:owner_identity_unattended",   // the audit of SDD-GOD-02, GO-6
+      "god:pairing_own_account_only",
       // queue_holder_not_identity went with T-GOD03-05 (DEC-422 option 2, under DEC-427)
       "god:recovery_cancel_not_owner", "god:secret_in_input", "god:standing_statement_missing", "god:statement_not_approved",
       "god:statement_not_for_person", "god:statement_stale", "god:subject_stale", "god:token_created_fixed"]);
@@ -252,8 +253,8 @@ describe("the declaration equals the database (AC-89 declaration part; DEC-248 c
     expect([...named.matchAll(/'([a-z_]+)'/g)].map((m) => m[1])).toEqual([...GOD_KINDS_NEVER_NAMED]);
     expect([...fnBody("service_credential_state").matchAll(/(?:then|else) '([a-z_]+)'/g)].map((m) => m[1])).toEqual(Object.keys(SERVICE_CREDENTIAL_STATES));
     // the sign-in and the Organization screen read that one function
-    expect(fnBody("resolve_service_credential")).toContain("service_credential_state(c.ended_at, c.expires_at, s.retired_at) = 'usable'");
-    expect(fnBody("org_admin_view")).toContain("service_credential_state(c.ended_at, c.expires_at, s.retired_at)");
+    expect(fnBody("resolve_service_credential")).toContain("service_credential_state(c.ended_at, c.expires_at, s.retired_at, s.user_id) = 'usable'");
+    expect(fnBody("org_admin_view")).toContain("service_credential_state(c.ended_at, c.expires_at, s.retired_at, s.user_id)");
   });
   it("the holding's states are granted and revoked", () => {
     expect([...GOD_HOLDING_STATES]).toEqual(["granted", "revoked"]);
@@ -689,11 +690,11 @@ describe("the act path's own refusals are never set aside (REQ-GOD-05, REQ-GOD-1
     expect([...sessionRaisers].sort()).toEqual(SESSION_CODE_RAISERS);
     // each code of the never list is raised by one of them, but statement_stale, which the approval answers in its status form and
     // godActs.ts raises (approveGodAct), credential_expired, which only the credential lookup raises (identities.ts), the cancel's
-    // code, which cancel_owner_recovery raises, token_created_fixed, which a trigger function raises (0178, T-GOD03-03), and the three codes of a
+    // code, which cancel_owner_recovery raises, token_created_fixed, identity_change_person_only, credential_change_person_only and pairing_own_account_only, which a trigger function raises (0178, T-GOD03-03; 0278), and the three codes of a
     // grant's statement, which grant_god raises: from revision v0.29 a declared operation, no longer a function of the act path
     // (T-GOD03-02); a GOD act names none of the three, as each is on the never list
     expect(GOD_NEVER_SET_ASIDE.filter((c) => !raised.has(c))).toEqual(["god:standing_statement_missing", "god:statement_stale",
-      "god:holder_not_admitted", "god:statement_not_for_person", "god:credential_expired", "god:token_created_fixed", "god:recovery_cancel_not_owner"]);
+      "god:holder_not_admitted", "god:statement_not_for_person", "god:credential_expired", "god:token_created_fixed", "god:recovery_cancel_not_owner", "god:identity_change_person_only", "god:credential_change_person_only", "god:pairing_own_account_only"]);
     // create_direction_token's two codes before revision v0.26.7 are raised by none of them
     expect([...raised].filter((c) => c.startsWith("core:") && !Object.hasOwn(GOD_NOT_A_RULE_CODES, c))).toEqual([]);
   });
@@ -803,6 +804,7 @@ describe("the schema scan (DEC-385 S1 and S3; T-GOD02-04a)", () => {
       "rotate_service_credential#1": "service_credentials",
       "rotate_service_credential#2": "service_credentials",
       "rotate_service_credential#3": "service_credentials",
+      "rotate_service_credential#4": "service_credentials",
       "create_direction_token#1": "service_identities",   // the identity named does not exist (revision v0.26.7, split from its retirement)
       "create_direction_token#2": "god_direction_tokens",
       "create_direction_token#3": "god_direction_tokens",
@@ -1100,6 +1102,10 @@ describe("the schema scan (DEC-385 S1 and S3; T-GOD02-04a)", () => {
       "module_event_trigger#1": "module_events",
       "module_event_trigger#2": "module_events",
       "module_record_guard#1": "module_record_kinds",
+      "module_declaration_fixed#1": "module_core_writers",   // an act does not change what a licence covers (0278)
+      "service_identities_user_fixed#1": "service_identities",   // no act gives an identity another account (0278)
+      "users_id_fixed#1": "users",   // no act changes the id of an account (0278)
+      "shell_handovers_fixed#1": "shell_handovers",   // an act does not change the person, the verifier or the code of a sign-in handover (0278)
       "package_deliveries#1": "packages",
       "package_handoffs#1": "packages",
       "package_view#1": "packages",

@@ -269,6 +269,15 @@ export const GOD_CODES = {
       clears: "The person the recovery names signs in, or the organization owner cancels the recovery." }] },
   token_created_fixed: { sentence: "The time when a direction token was made is never changed, also not by a GOD act.",
     clears: "Nobody: revoke the token, and make a new one." },
+  // migration god_kind_guards: a trigger of users and one of service_identities raise it for an act whose holder is an identity (is_identity)
+  identity_change_person_only: { sentence: "A GOD act changes whether an account is a person or an identity, or registers, changes or retires an agent or service identity, only when a person holds the act.",
+    clears: "The organization owner does it, or a person who is a current GOD holder does it in an act of their own." },
+  // the same migration: a trigger of service_credentials raises it for such an act
+  credential_change_person_only: { sentence: "Only a GOD act of a person issues a credential of an agent or service identity, changes whom one names or its fingerprint, or makes one valid for longer or valid again.",
+    clears: "The organization owner does it, or a person who is a current GOD holder does it in an act of their own." },
+  // the same migration: the triggers of the pairings, the paired credentials and the registered clients raise it for an act of each holder, and pair_device for a code of one
+  pairing_own_account_only: { sentence: "A GOD act issues a pairing or a paired credential only for the account of its own holder. It moves none to another account, and it changes no value that decides who can use one of another account, and no address of a registered client.",
+    clears: "The person who owns the account pairs it, signed in in the browser. A registered client registers again with its new address." },
   // the audit of SDD-GOD-02, GO-6 (migration 0240): the owner holds GOD with no standing statement, so nobody approved the act that an
   // identity that runs unattended proposes as the owner. propose_god_act raises it; no GOD act sets it aside
   owner_identity_unattended: { sentence: "An agent or service identity that runs unattended proposes no GOD act while it is the organization owner: no person approved a standing statement for that.",
@@ -306,7 +315,7 @@ export const GOD_ACT_PATH_FUNCTIONS = ["propose_god_act", "approve_god_act", "ca
 /** The codes no GOD act ever sets aside (REQ-GOD-05, REQ-GOD-11; revision v0.29, DEC-427, DEC-429; T-GOD03-01). Only these stay:
  *  the codes of the act's own mechanism (who proposes and who approves, the statement and the standing statement, the act's state,
  *  its staleness and once-only use, the direction token); god_record_append_only (D-066); credential_expired, a fact that only the
- *  credential lookup raises (identities.ts resolveCredential); token_created_fixed; owner_identity_unattended; approver_missing;
+ *  credential lookup raises (identities.ts resolveCredential); token_created_fixed; identity_change_person_only; credential_change_person_only; pairing_own_account_only; owner_identity_unattended; approver_missing;
  *  secret_in_input; and the cancel's own code. Qualified, so
  *  team:not_owner and module:not_owner are not among them. god_set_aside never answers yes for these (migration god_core_guards).
  *  queue_holder_not_identity went with T-GOD03-05: a person may hold a queuing act (DEC-422 option 2, under DEC-427). The
@@ -318,6 +327,10 @@ export const GOD_NEVER_SET_ASIDE = ["god:statement_not_approved", "god:god_recor
   "god:credential_expired",
   // revision v0.29 (DEC-429; T-GOD03-01)
   "god:token_created_fixed", "god:recovery_cancel_not_owner",
+  // migration god_kind_guards
+  "god:identity_change_person_only",
+  "god:credential_change_person_only",
+  "god:pairing_own_account_only",
   // the audit of SDD-GOD-02, GO-6 (migration 0240)
   "god:owner_identity_unattended",
   // T-GOD02-10 (revision v0.44, migration 0242)
@@ -1399,7 +1412,7 @@ export const GOD_STATEMENT_LINE_PREFIXES = {
 export const GOD_KINDS_NEVER_NAMED = ["god_record", "installation", "entitlement_signers", "entitlement_files",
   "entitlement_fetch_switches"] as const;
 /** The state of an agent or service identity's credential (REQ-GOD-02; state audit of T-GOD02-08, L-6), in the order the database's
- *  service_credential_state() decides them: retired (its identity is retired); ended (rotated out); expired; else usable. Only a
+ *  service_credential_state() decides them: retired (its identity is retired); ended (rotated out, or the kind of its account is person); expired; else usable. Only a
  *  usable credential signs in (resolve_service_credential). Each with its plain words for the Organization screen. */
 export const SERVICE_CREDENTIAL_STATES = {
   retired: "not usable: the identity is retired",

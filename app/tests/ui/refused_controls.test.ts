@@ -178,7 +178,7 @@ const STATE_CODES = [
   "core:statement_not_confirmed", "core:user_row_missing", "entitlement:append_only", "entitlement:entitlement_missing", "entitlement:file_malformed",
   "entitlement:key_not_current", "entitlement:no_installation", "entitlement:no_signer", "entitlement:serial_not_newer", "entitlement:signature_invalid",
   "entitlement:wrong_installation", "god:act_not_proposed", "god:act_not_usable", "god:approver_missing", "god:credential_expired", "god:direction_expiry_too_far",
-  "god:direction_missing", "god:direction_not_admitted", "god:god_record_append_only", "god:holder_not_admitted", "god:identity_retired",
+  "god:credential_change_person_only", "god:pairing_own_account_only", "god:direction_missing", "god:direction_not_admitted", "god:god_record_append_only", "god:holder_not_admitted", "god:identity_change_person_only", "god:identity_retired",
   "god:identity_unattended", "god:not_act_party", "god:not_answerable_changer", "god:not_corrector", "god:not_direction_maker", "god:not_god_holder",
   "god:not_owner", "god:not_token_revoker", "god:owner_identity_unattended", "god:recovery_cancel_not_owner", "god:secret_in_input", "god:session_only", "god:statement_not_approved", "god:statement_stale",
   "god:subject_stale", "god:token_created_fixed", "inference:agent_needs_god", "inference:identity_unattested", "job:scheduler_only", "module:module_off",

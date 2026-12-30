@@ -73,7 +73,7 @@ describe.skipIf(REMOTE)("an entry that a GOD act makes names the act's approver 
   let i: Awaited<ReturnType<typeof installation>> | undefined;
   afterEach(async () => { await i?.close(); i = undefined; });
 
-  it("grant_god, revoke_god, rotate_service_credential and retire_service_identity: an unattended agent's act names its approver of record", async () => {
+  it("grant_god and revoke_god: an unattended agent's act names its approver of record; only a person's act rotates a credential or retires an identity", async () => {
     i = await installation();
     const { first, unattended } = i;
     const other = await i.signedIn("other");
@@ -86,11 +86,13 @@ describe.skipIf(REMOTE)("an entry that a GOD act makes names the act's approver 
     expect(await i.act(unattended, "revoke_god", ["god:not_owner", "god:session_only"], "users", other.id)).toMatchObject({ status: "applied" });
     expect(await i.entries(seq)).toEqual([{ entry_kind: "revocation", operation: "revoke_god", holder_id: other.id, granter_id: unattended, approver_id: first.id, subject_kind: "god_holders" }]);
     seq = await i.head();
-    expect(await i.act(unattended, "rotate_service_credential", ["god:not_owner", "core:not_owner", "god:session_only", "channel:approval_needs_session"], "service_identities", spare,
-      { p_expires_at: later(86_400_000), p_credential_sha256: sha(randomUUID()) })).toMatchObject({ status: "applied" });
+    const rotated = { p_expires_at: later(86_400_000), p_credential_sha256: sha(randomUUID()) };
+    await expect(i.act(unattended, "rotate_service_credential", ["god:not_owner", "core:not_owner", "god:session_only", "channel:approval_needs_session"], "service_identities", spare, rotated)).rejects.toThrow(/\[god:credential_change_person_only\]/); expect(await i.entries(seq)).toEqual([]);
+    expect(await i.act(first.id, "rotate_service_credential", ["god:not_owner", "core:not_owner", "god:session_only", "channel:approval_needs_session"], "service_identities", spare, rotated)).toMatchObject({ status: "applied" });
     expect(await i.entries(seq)).toEqual([{ entry_kind: "credential", operation: "rotate_service_credential", holder_id: spare, granter_id: first.id, approver_id: first.id, subject_kind: "service_credentials" }]);
     seq = await i.head();
-    expect(await i.act(unattended, "retire_service_identity", ["god:not_owner", "core:not_owner", "god:session_only", "channel:approval_needs_session"], "service_identities", spare)).toMatchObject({ status: "applied" });
+    await expect(i.act(unattended, "retire_service_identity", ["god:not_owner", "core:not_owner", "god:session_only", "channel:approval_needs_session"], "service_identities", spare)).rejects.toThrow(/\[god:identity_change_person_only\]/); expect(await i.entries(seq)).toEqual([]);
+    expect(await i.act(first.id, "retire_service_identity", ["god:not_owner", "core:not_owner", "god:session_only", "channel:approval_needs_session"], "service_identities", spare)).toMatchObject({ status: "applied" });
     expect(await i.entries(seq)).toEqual([{ entry_kind: "revocation", operation: "retire_service_identity", holder_id: spare, granter_id: first.id, approver_id: first.id, subject_kind: "god_holders" }]);
   });
   it("end_admission and revoke_god: a directed agent's act names its person, who approved it", async () => {
@@ -118,18 +120,13 @@ describe.skipIf(REMOTE)("an entry that a GOD act makes names the act's approver 
       .toEqual([{ entry_kind: "correction", approver_id: first.id }]);
   });
   // tasks v0.44 names both kinds of agent for each function: these are the pairs that the cases above leave out
-  it("a directed agent's act of grant_god, rotate_service_credential, retire_service_identity and correct_god_entry names its person; an unattended agent's end_admission names the person who granted it", async () => {
+  it("a directed agent's act of grant_god and correct_god_entry names its person; an unattended agent's end_admission names the person who granted it", async () => {
     i = await installation();
     const { first, person, directed, unattended } = i;
     const other = await i.signedIn("other");
-    const spare = (await i.xr("register_service_identity", ["Spare", person.id, true, later(86_400_000), sha(randomUUID()), first.id, rid()])).identity_id as string;
-    await i.xr("grant_god", [spare, "Standing statement: spare (R-54).", first.id, rid(), "session"]);
-    const IDENTITY = ["god:not_owner", "core:not_owner", "god:session_only", "channel:approval_needs_session"];
     const here = (await i.xq<{ id: string }>(`select god_installation_id()::text as id`))[0].id;
     const cases: Array<[string, string, string[], string, string, Json, string, string]> = [
       [directed, "grant_god", ["god:not_owner", "god:session_only"], "users", other.id, {}, "grant", person.id],
-      [directed, "rotate_service_credential", IDENTITY, "service_identities", spare, { p_expires_at: later(86_400_000), p_credential_sha256: sha(randomUUID()) }, "credential", person.id],
-      [directed, "retire_service_identity", IDENTITY, "service_identities", spare, {}, "revocation", person.id],
       [directed, "correct_god_entry", ["god:not_corrector", "god:session_only"], "installation", here, { p_seq: await i.head(), p_reason: "The drill corrects an entry.", p_fields: { operation: "grant_god" } }, "correction", person.id],
       [unattended, "end_admission", ["god:not_owner", "core:not_owner", "channel:approval_needs_session"], "users", other.id, { p_reason: "Left" }, "revocation", first.id],
     ];

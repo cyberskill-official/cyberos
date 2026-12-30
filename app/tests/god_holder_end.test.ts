@@ -111,15 +111,14 @@ describe("a GOD act that ends a holder ends the holding, with its entry (REQ-GOD
     await act("god_change", ["god:not_owner"], "users", x, { p_fields: { admitted_at: later(-3_600_000) } });
     expect(await entries(before, "revocation")).toEqual([]); expect(await isGod(x)).toBe(true);
   }));
-  it("a change that gives an agent account to another user ends the holding of the first one", () => withRollback(db, async () => {
+  it("no act gives an agent account to another user, and the holding stays", () => withRollback(db, async () => {
     const a = await register("Agent A"); await rpc("grant_god", [a, "Standing A", U.stephen, rid(), "session"]);
-    const [h] = await holdings(a); const before = await head();
+    const before = await holdings(a);
     const other = (await q<{ id: string }>(`insert into users (id, email, display_name, kind) values ($1, $2, 'Other Agent', 'service') returning id`, [randomUUID(), `other.${randomUUID()}@example.test`]))[0].id;
     // the credentials name the account, so they go first
     for (const { id } of await q<{ id: string }>(`select id from service_credentials where identity = $1`, [a])) await act("god_delete", ["god:not_owner", "core:record_immutable"], "service_credentials", id);
-    await act("god_change", ["god:not_owner"], "service_identities", a, { p_fields: { user_id: other } });
-    expect(await holdings(a)).toEqual([{ id: h.id, live: false, revoked_by: holder }]);
-    expect((await entries(before, "revocation")).map((e) => [e.operation, e.holder_id, e.subject_id])).toEqual([["god_change", a, h.id]]);
+    await db.exec("savepoint m"); await expect(act("god_change", ["god:not_owner"], "service_identities", a, { p_fields: { user_id: other } })).rejects.toThrow(/\[core:invariant\].*keeps its account/); await db.exec("rollback to savepoint m");   // 0278
+    expect(await holdings(a)).toEqual(before); expect(before).toMatchObject([{ live: true }]);
   }));
   it("the act of an agent: the revocation names the agent as the one who revoked, and the approver of the act as approver", () => withRollback(db, async () => {
     const a = await register("Agent A"); await rpc("grant_god", [a, "Standing A", U.stephen, rid(), "session"]);

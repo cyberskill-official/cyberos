@@ -115,3 +115,86 @@ The pilot runs on a deployed preview, never a laptop development server (AC-56).
 - **Bad deploy:** Vercel → Instant Rollback on `cyberos-preview` (§2). **Bad pilot data:** freeze writes (§1 step 3) and ask Stephen how to restore; the 30-minute export does not cover `pilot` yet (T-PLAN02-06).
 - **AC-56 run:** the pilot members (Stephen, Demo) each sign in on the preview and complete one change end to end in the GUI; the run is recorded in a progress row with the preview URL, the commit deployed and the records created.
 
+## 10. Check for the upgrade that carries migration `god_kind_guards` (T-V052-01)
+One question, and one action when the answer is yes. Do this directly after the migration, when its rules hold. Run each query in a session of the database owner. The upgrade is complete only when the result of this check is in the record of the upgrade.
+
+1. Ask if the GOD record holds an act that is about a sign-in, whoever holds the act. The query also counts each act whose own entry in `god_acts` is gone.
+
+```sql
+select r.operation, r.subject_kind, count(*)::int as acts, min(r.occurred_at) as first_at, max(r.occurred_at) as last_at
+  from god_record r left join god_acts a on a.id = r.act_id
+ where r.entry_kind = 'act'
+   and (a.id is null
+     or r.subject_kind in ('shell_handovers', 'pairing_codes', 'pairing_authorizations', 'devices', 'paired_credentials', 'mcp_clients', 'service_identities', 'service_credentials', 'god_direction_tokens', 'god_acts')
+     or r.operation in ('create_pairing_code', 'approve_pairing', 'register_service_identity', 'create_direction_token')
+     or (r.subject_kind = 'users' and r.operation = 'god_change' and a.args->'p_fields' ?| array['id', 'kind']))
+ group by r.operation, r.subject_kind order by r.operation, r.subject_kind;
+```
+
+2. No row: there is nothing to do. Write that and the time in the record of the upgrade, and stop here. One row or more: do steps 3 to 9. Do not judge single rows.
+3. The organization owner makes sure that Google sign-in works, and tells the people and the operators of the runners that they must sign in and pair again in step 9. If `select id from users where is_org_admin(id);` gives no row, there is no current owner: the operator does this step, and the owner recovery is in step 6.
+4. End everything in one transaction. The first statement stops the transaction before it writes when the role does not reach each row of `auth.sessions`. After an error, run `rollback;` (nothing changed) and do this step one more time, with the `postgres` role of the project. If it fails again, stop and give the error to the implementer. No run on a hosted project has shown this step yet.
+
+```sql
+begin;
+set local timezone to 'UTC';
+do $$ begin
+  if not (has_table_privilege('auth.sessions', 'SELECT') and has_table_privilege('auth.sessions', 'DELETE')) or row_security_active('auth.sessions') then
+    raise exception 'Stop: this role cannot delete each row of auth.sessions.';
+  end if;
+end $$;
+alter table pairing_codes disable trigger pairing_codes_module_guard;
+alter table devices disable trigger devices_module_guard;
+delete from auth.sessions;
+delete from mcp_clients;
+update pairing_codes set created_at = least(created_at, clock_timestamp() - interval '1 second'), expires_at = clock_timestamp() where used_at is null and expires_at > clock_timestamp();
+update pairing_authorizations set created_at = least(created_at, clock_timestamp() - interval '1 second'), expires_at = clock_timestamp() where used_at is null and expires_at > clock_timestamp();
+update shell_handovers set created_at = least(created_at, clock_timestamp() - interval '1 second'), expires_at = clock_timestamp() where used_at is null and expires_at > clock_timestamp();
+update devices set revoked_at = now(), revoked_by = (select id from users where is_org_admin(id)) where revoked_at is null;
+update paired_credentials set revoked_at = now(), revoked_by = coalesce((select id from users where is_org_admin(id)), user_id) where revoked_at is null and expires_at > now();
+update god_direction_tokens set revoked_at = now(), revoked_by = coalesce((select id from users where is_org_admin(id)), person) where revoked_at is null and expires_at > now();
+update service_credentials set ended_at = now() where ended_at is null and expires_at > now();
+alter table pairing_codes enable trigger pairing_codes_module_guard;
+alter table devices enable trigger devices_module_guard;
+commit;
+```
+
+   The rows name the organization owner as the person who ended them. With no current owner, a paired credential names its own account, a direction token names its own person, and a device names nobody. The remote MCP clients must register again. The list of paired credentials then shows the id of such a client, not its name. The waiting requests of the agents close, because their credentials ended.
+5. Count directly after step 4. If a value is not 0, do step 4 again. A sign-in after this count is not an error, so do not count again later.
+
+```sql
+select (select count(*) from auth.sessions)::int as sessions,
+       (select count(*) from mcp_clients)::int as mcp_clients,
+       (select count(*) from devices where revoked_at is null)::int as devices,
+       (select count(*) from paired_credentials where revoked_at is null and expires_at > now())::int as paired_credentials,
+       (select count(*) from god_direction_tokens where revoked_at is null and expires_at > now())::int as direction_tokens,
+       (select count(*) from service_credentials where ended_at is null and expires_at > now())::int as service_credentials,
+       (select count(*) from pairing_codes where used_at is null and expires_at > now())::int
+       + (select count(*) from pairing_authorizations where used_at is null and expires_at > now())::int
+       + (select count(*) from shell_handovers where used_at is null and expires_at > now())::int as open_codes;
+```
+
+6. Wait until each issued access token has ended, because one can still read at the data API. The time is the value "JWT expiry" of the authentication service of the project (3600 seconds in `app/supabase/config.toml`). Then the organization owner signs in first, for steps 7 and 8. If there is no current owner, do the owner recovery first (`docs/guide/operator.md`, "When no owner can sign in").
+7. Find each identity whose account is a person now. While its row exists, the application refuses a rotation of its credential, and the rules for an act of an agent or service identity apply to each GOD act of the account. If the account is an agent, a person who holds GOD sets its `kind` back to `service`, and its `admitted_at` and `admitted_by` to empty, in one GOD act. As an alternative, the owner registers a new identity. If a person signs in with the account, a person who holds GOD deletes the service credentials of the row and then the row, by GOD acts.
+
+```sql
+select s.user_id as account, s.name, s.retired_at from service_identities s join users u on u.id = s.user_id where u.kind = 'person' order by s.name;
+```
+
+8. Compare each admitted account with its sign-in. Keep the output out of the records and out of GitHub, because it holds email addresses. If `sees_all_rows` is `false`, use the `postgres` role. For `different` and `no sign-in`, the owner ends the admission, or first confirms with the person outside the application. `not signed in yet` is not wrong. Then the owner reads the list one time and confirms that each address belongs to the person that the row names, because an act can change both addresses.
+
+```sql
+select not row_security_active('auth.users') as sees_all_rows, u.id as account, u.display_name as name, u.email as address, au.email as sign_in_address,
+       case when au.id is null then 'no sign-in' when lower(btrim(au.email)) is distinct from lower(btrim(u.email)) then 'different'
+            when au.last_sign_in_at is null then 'not signed in yet' else 'same' end as state
+  from users u left join auth.users au on au.id = u.id where u.admitted_at is not null order by state, u.email;
+```
+
+9. Now the other people sign in and pair again. The owner rotates the credential of each identity that is in use and gives it to its operator by a private channel. An identity without a new credential does no work. Three things start again by hand: the agents raise their closed requests again, a person who directs an agent makes a new direction token, and the holder proposes an act again when it waited on an ended token. Write in the record of the upgrade: the rows of step 1, the time of step 4, the counts of step 5, how many admissions ended in step 8, and, when there was no current owner, that the operator ended the rows. The application itself keeps no record of step 4.
+
+This check does not see:
+- a change that somebody made directly in the database, or before the GOD record started. If you suspect one, do steps 3 to 9 also when step 1 gives no row;
+- what somebody did with a device, a credential or a session before step 4. Read the records of the account for it;
+- a change in the authentication service itself.
+
+The tests in `app/tests/god_kind_guards.test.ts` read the queries from this file and run them.

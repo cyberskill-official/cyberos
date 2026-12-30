@@ -545,27 +545,30 @@ describe("the upgrade with a package that names a revision of another package", 
 });
 
 describe.each(WHO)("%s: a direct change that puts an unattended AI account in force names agent:agent_unattended", (w) => {
-  const named = ["god:not_owner", SESSION];
+  const named = ["god:not_owner", SESSION]; const identity = (codes: string[], subject: string, fields: object) => change(id[w], codes, "service_identities", subject, fields);
+  /** An act of a person applies. One of an identity is refused, also when it names each code (identity_change_person_only, 0278); then a person makes the change. */
+  const applies = async (codes: string[], subject: string, fields: object) => {
+    if (w !== "person holder") expect(await refusal(() => identity(codes, subject, fields))).toContain("[god:identity_change_person_only]");
+    expect(await change(id["person holder"], codes, "service_identities", subject, fields)).toMatchObject({ state: "applied" });
+  };
   it("the mark, the purpose and the end of a retirement", () => withRollback(db, async () => {
-    const who = id[w]; const a = await agent(); const job = await agent("job", true);
+    const a = await agent(); const job = await agent("job", true);
     const now = new Date().toISOString();
     for (const [subject, fields] of [[a, { unattended: true }], [a, { unattended: "yes" }], [job, { purpose: "agent" }]] as const) {
-      expect(await missing(() => change(who, named, "service_identities", subject, fields))).toEqual([UNATTENDED]);
-      expect(await refusal(async () => expect(await change(who, [...named, UNATTENDED], "service_identities", subject, fields)).toMatchObject({ state: "applied" }))).toBeNull();
+      expect(await missing(() => identity(named, subject, fields))).toEqual([UNATTENDED]);
+      expect(await refusal(() => applies([...named, UNATTENDED], subject, fields))).toBeNull();
     }
     // a retired account is not in force: the act that ends the retirement names the code
-    await change(who, named, "service_identities", a, { retired_at: now, retired_by: U.stephen });
-    expect(await change(who, named, "service_identities", a, { unattended: true })).toMatchObject({ state: "applied" });
-    expect(await missing(() => change(who, named, "service_identities", a, { retired_at: null, retired_by: null }))).toEqual([UNATTENDED]);
+    await applies(named, a, { retired_at: now, retired_by: U.stephen }); await applies(named, a, { unattended: true });
+    expect(await missing(() => identity(named, a, { retired_at: null, retired_by: null }))).toEqual([UNATTENDED]);
   }));
   it("a change with another result does not name it", () => withRollback(db, async () => {
     const who = id[w]; const a = await agent(); const job = await agent("job", false);
     // a value that is not of its type names no code: the change itself fails
     expect((await one<{ c: string[] }>(`select god_act_unnamed_codes('god_change', 'service_identities', $1, '{"p_fields": {"unattended": "maybe"}}', $2, '{}') as c`, [a, who])).c).toEqual([]);
-    for (const [subject, fields] of [[job, { unattended: true }], [a, { name: "Other name" }], [a, { unattended: false }]] as const)
-      expect(await change(who, named, "service_identities", subject, fields)).toMatchObject({ state: "applied" });
-    await change(who, [...named, UNATTENDED], "service_identities", a, { unattended: true });
-    expect(await change(who, named, "service_identities", a, { name: "New name" })).toMatchObject({ state: "applied" });
-    expect(await change(who, named, "service_identities", a, { unattended: false })).toMatchObject({ state: "applied" });
+    for (const [subject, fields] of [[job, { unattended: true }], [a, { name: "Other name" }]] as const)
+      await applies(named, subject, fields);
+    expect(await identity(named, a, { unattended: false })).toMatchObject({ state: "applied" });   // it changes no value, so it stays for each holder
+    await applies([...named, UNATTENDED], a, { unattended: true }); await applies(named, a, { name: "New name" }); await applies(named, a, { unattended: false });
   }));
 });
