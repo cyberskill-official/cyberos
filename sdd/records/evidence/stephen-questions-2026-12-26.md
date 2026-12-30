@@ -3089,3 +3089,291 @@ As written (quoted, the part about the question):
 As he typed it:
 
 22e khi tôi quyết định, vì hiện tại chưa đưa CyberOS vào sử dụng nên cũng chưa ai dùng
+
+## Records batch of 2026-12-30 (DEC-751 to DEC-760)
+
+Each answer below is a chat answer to a question that the coordinator asked as text. Each typed message was compared with the session record, word for word. Clauses that this public file does not carry read "[one clause not published]".
+
+## The coordinator's chat message of 2026-12-30 16:52:07 +07 (09:52:07 UTC on 2026-12-30): Cau 109 (DEC-751)
+
+As written (quoted, the part about the question):
+
+> **Câu 109. Sau khi AI được cấp GOD ở kho mã, thay đổi nguy hiểm nào của nó còn chờ bạn duyệt?**
+>
+> Hiện nay, mọi thay đổi nguy hiểm của agent đều chờ bạn. Ngày 12 và 13/12 bạn từng chọn: khi AI giữ GOD, thay đổi nguy hiểm được gộp nếu bài review do chính nó đăng báo 0 lỗi. Chỉ ba thứ chờ bạn: dòng về GOD, việc nới quyền của khóa, và tệp cấu hình SDD.
+>
+> Ví dụ: AI bị dẫn sai, nới bài chặn lộ khóa, tự review 0 lỗi rồi gộp.
+>
+> 1. Thứ canh gác vẫn chờ bạn (mình khuyến nghị). Gồm: hiến chương, quy tắc, công cụ kiểm tra, cài đặt GitHub trong kho, kiểm thử bảo mật, thư viện, cấp quyền cơ sở dữ liệu, tệp cấu hình SDD, chỉ dẫn cho agent, dòng GOD. AI tự gộp hồ sơ công việc, và văn bản đã duyệt khi có đủ bản ghi hỏi đáp với bạn.
+>    - Lợi: AI không tự nới được thứ canh nó.
+>    - Hại: hẹp hơn lựa chọn ngày 12/12. Các việc này dừng khi bạn vắng.
+> 2. Như đã chọn ngày 12/12.
+>    - Lợi: việc không dừng khi bạn vắng, đúng lời bạn ở Câu 2.
+>    - Hại: AI bị dẫn sai có thể nới bước kiểm tra rồi tự đăng review. Lựa chọn của bạn ở Câu 102b và 102c chỉ còn hiệu lực tới ngày cấp.
+> 3. Mọi thay đổi nguy hiểm chờ bạn.
+>    - Lợi: một quy tắc trước và sau khi cấp.
+>    - Hại: AI giữ GOD gần như không được thêm gì, kể cả văn bản đã duyệt cũng chờ bạn. Việc dừng khi bạn vắng.
+>
+> Mình khuyến nghị 1 vì thứ canh AI không nên để chính nó nới.
+>
+> Bước tiếp theo của bạn: gõ "1", "2" hoặc "3" cho Câu 109.
+
+## Stephen's message of 2026-12-30 16:56:31 +07 (09:56:31 UTC on 2026-12-30): DEC-751 (answer 1 to Cau 109)
+
+As he typed it (the session took it as a queued message):
+
+1
+
+## The coordinator's chat message of 2026-12-30 16:56:47 +07 (09:56:47 UTC on 2026-12-30): Cau 110 (DEC-752)
+
+As written (quoted, the part about the question; asked again in short form at 16:58:44, 17:00:38, 17:02:42, 17:03:02 and 17:03:12 +07 with the same two options):
+
+> **Câu 110. Ở kho cyberos, ai được đi đường tắt qua ba bộ luật của GitHub?**
+>
+> Ba bộ luật này bảo vệ nhánh chính, các nhánh lâu dài và các tệp chạy bước kiểm tra. "Đường tắt" là gộp hay đẩy thẳng mà không qua luật. Hiện nay mọi chủ tổ chức trên GitHub đều có đường tắt. Ngày 12 và 13/12 bạn chọn: AI giữ GOD sẽ thành chủ tổ chức, và chỉ có quy tắc bằng chữ cấm nó dùng đường tắt. Bạn cũng chọn thêm AI vào đường tắt của bộ luật thứ ba, việc này chưa làm.
+>
+> Ví dụ: AI bị dẫn sai và đẩy thẳng mã vào nhánh lâu dài.
+>
+> 1. Theo tên người, như bạn đã chọn cho kho .github ở Câu 20 (mình khuyến nghị). Chỉ bạn và các chủ là người có đường tắt, AI không có.
+>    - Lợi: GitHub tự chặn AI, và mọi bộ luật theo cùng một cách.
+>    - Hại: đổi lựa chọn ngày 12 và 13/12. Bạn phải thêm tên khi có chủ mới. Chưa biết bộ luật thứ ba có nhận tên người không, phải thử. Một chủ tổ chức, kể cả AI, vẫn sửa lại được danh sách, nên đây là rào chắn chứ không phải khóa.
+> 2. Giữ như đã chọn ngày 12 và 13/12.
+>    - Lợi: không phải đổi cài đặt. Khi bạn vắng, một chủ khác sửa gấp được.
+>    - Hại: không có máy nào chặn AI bị dẫn sai. Bạn chỉ thấy sau đó, ở lần đọc theo lịch.
+>
+> Mình khuyến nghị 1 vì máy chặn chắc hơn quy tắc bằng chữ, và cùng hướng với Câu 109 bạn vừa chọn.
+>
+> Bước tiếp theo của bạn: gõ "1" hoặc "2" cho Câu 110.
+
+## Stephen's message of 2026-12-30 17:03:18 +07 (10:03:18 UTC on 2026-12-30): DEC-752 (answer 1 to Cau 110)
+
+As he typed it:
+
+110 chọn 1
+
+## The coordinator's chat message of 2026-12-30 17:03:29 +07 (10:03:29 UTC on 2026-12-30): Cau 110b (DEC-753)
+
+As written (quoted, the part about the question):
+
+> **Câu 110b. Trên GitHub, tài khoản AI giữ GOD có là chủ tổ chức không?**
+>
+> Ngày 12/12 bạn chọn: trước khi được cấp GOD, tài khoản AI thành chủ tổ chức trên GitHub. [one clause not published]
+>
+> Ví dụ: AI bị dẫn sai và gỡ bạn khỏi danh sách chủ của tổ chức CyberSkill. GitHub không chặn.
+>
+> 1. Không, AI chỉ là thành viên, có quyền quản trị ở các kho nó làm việc (mình khuyến nghị).
+>    - Lợi: AI không gỡ được bạn, và không sửa lại được các bộ luật chung của tổ chức mà bạn vừa chọn ở Câu 110.[one clause not published]
+>    - Hại: đổi lựa chọn ngày 12/12. Việc chỉ chủ tổ chức làm được, như thêm thành viên, sửa bộ luật của tổ chức hay thanh toán, sẽ chờ bạn. Mình chưa kê hết các việc này, và phải thử xem quyền còn lại có đủ cho việc hằng ngày không.
+> 2. Có, như đã chọn ngày 12/12.
+>    - Lợi: không việc nào chờ bạn vì thiếu quyền, và không phải đổi gì.
+>    - Hại: AI bị dẫn sai gỡ được bạn, và bạn chỉ thấy sau khi đã xảy ra. Muốn lấy lại tổ chức thì phải nhờ GitHub. AI cũng tự sửa lại được danh sách đường tắt ở Câu 110.
+>
+> Mình khuyến nghị 1 [one clause not published]
+>
+> Bước tiếp theo của bạn: gõ "1" hoặc "2" cho Câu 110b.
+
+## Stephen's message of 2026-12-30 17:03:52 +07 (10:03:52 UTC on 2026-12-30): DEC-753 (answer 1 to Cau 110b)
+
+As he typed it:
+
+1
+
+## The coordinator's chat message of 2026-12-30 17:11:52 +07 (10:11:52 UTC on 2026-12-30): a fact added to Cau 110b (DEC-753)
+
+As written (quoted, the part about Cau 110b):
+
+> Mình bổ sung một điểm cho Câu 110b sau khi đọc cài đặt thật trên GitHub:
+>
+> - Hai bộ luật bảo vệ nhánh thuộc tổ chức, nên AI không sửa được, đúng như mình đã nói. Bộ luật thứ ba, về tệp chạy bước kiểm tra, mình chưa đọc được trực tiếp. Hồ sơ ghi nó cũng thuộc tổ chức.
+> - Có năm bộ luật khác thuộc riêng kho cyberos, trong đó có bộ bảo vệ **thẻ phát hành**. AI có quyền quản trị kho thì sửa được chúng.
+>
+> Cách sửa giữ nguyên lựa chọn của bạn: trước lần cấp GOD, chuyển các bộ luật bảo vệ thẻ lên cấp tổ chức. Đó là việc của bạn trên GitHub, mình sẽ đưa hướng dẫn khi tới lúc. Bây giờ bạn chưa cần làm gì.
+
+## The coordinator's chat message of 2026-12-30 17:08:51 +07 (10:08:51 UTC on 2026-12-30): Cau 59 (DEC-754)
+
+As written (quoted, the part about the question; only the rule is quoted; asked again in short form at 17:09:13 and 17:09:22 +07):
+
+> **Câu 59. Nếu bạn không làm việc được trong thời gian dài, ai mở được máy chủ và các tài khoản để công ty chạy tiếp?**
+>
+> [one clause not published]
+>
+> 1. Phong bì niêm phong, [one clause not published] (mình khuyến nghị). [one clause not published] Chỉ mở sau 30 ngày không liên lạc được với bạn.
+>    [one clause not published]
+> [one clause not published]
+
+## Stephen's message of 2026-12-30 17:10:47 +07 (10:10:47 UTC on 2026-12-30): DEC-754 (answer 1 to Cau 59)
+
+As he typed it:
+
+đã duyệt #759, câu 59 chọn 1
+
+## The coordinator's chat message of 2026-12-30 15:49:40 +07 (08:49:40 UTC on 2026-12-30): Cau 91c (DEC-755)
+
+As written (quoted, the part about the question; asked again in short form at 15:50:08 and 15:50:25 +07):
+
+> **Câu 91c.** Có bốn việc hiện chỉ người duyệt của một không gian làm được: thêm bớt thành viên, đổi cài đặt, xuất dữ liệu, đặt quyền cho tài khoản agent. Trang sửa vai trò có cho chủ bật bốn việc này cho vai trò khác không?
+>
+> Ví dụ: người duyệt nghỉ hai tuần, và người quản lý dự án không thêm được người mới.
+>
+> 1. Giữ ở người duyệt (mình khuyến nghị).
+>    - Lợi: người quyết một việc không tự thêm người đọc hay tự xuất dữ liệu của việc đó. Bản đầu không muộn thêm.
+>    - Hại: người duyệt vắng thì bốn việc chờ tới khi chủ nêu người duyệt khác. Chưa đủ ý "bật tắt từng quyền" bạn chọn ở Câu 91b.
+> 2. Thành công tắc ngay ở bản đầu.
+>    - Lợi: việc không dừng khi người duyệt vắng. Đúng đủ Câu 91b.
+>    - Hại: phải sửa hiến chương và soát lại 23 hàm, nên bản đầu muộn hơn. Vai trò được bật thì tự thêm người đọc và tự xuất dữ liệu được.
+> 3. Thành công tắc, nhưng ở bản sau.
+>    - Lợi: bản đầu không muộn thêm, ý ở Câu 91b vẫn được làm đủ sau đó.
+>    - Hại: ở bản đầu vẫn phải chờ khi người duyệt vắng. Cái hại của lựa chọn 2 chỉ lùi lại, không mất.
+>
+> Mình khuyến nghị 1 vì một vai trò tự thêm người đọc cho việc của mình là hại nặng.[one clause not published]
+>
+> Bước tiếp theo của bạn: gõ "1", "2" hoặc "3" cho Câu 91c.
+
+## Stephen's message of 2026-12-30 15:50:30 +07 (08:50:30 UTC on 2026-12-30): DEC-755 (answer 2 to Cau 91c)
+
+As he typed it:
+
+2
+
+## The coordinator's chat message of 2026-12-30 15:50:43 +07 (08:50:43 UTC on 2026-12-30): Cau 91d (DEC-756)
+
+As written (quoted, the part about the question; asked again in short form at 15:50:59 +07):
+
+> **Câu 91d.** Ngoài chủ, có một người thứ hai làm được các việc quản trị công ty không? Đó là nhận người vào, cho rời, bật tắt module, nhập khóa AI và đặt hạn mức.
+>
+> Ví dụ: nhân viên mới bắt đầu thứ Hai còn chủ đang đi công tác.[one clause not published]
+>
+> 1. Chỉ chủ, ở bản đầu (mình khuyến nghị). Vai trò "Quản trị hệ thống" vẫn hiện trên trang vai trò, kèm dòng "Có ở bản sau".
+>    - Lợi: ít tài khoản chạm được vào khóa AI, hạn mức và danh sách người. Bản đầu không thêm việc này.
+>    - Hại: [one clause not published] Chỉ sáu trên bảy vai trò bạn đã đồng ý chạy ở bản đầu.
+> 2. Có, ngay ở bản đầu: chủ trao vai trò "Quản trị hệ thống" cho một người.
+>    - Lợi: công ty không dừng khi chủ vắng[one clause not published]. Đủ bảy vai trò, đúng hướng Câu 91b.
+>    - Hại: phải sửa một phần trong 42 hàm đang giữ quyền của chủ và một điều của hiến chương, nên bản đầu muộn thêm. Nếu tài khoản đó bị lấy cắp, kẻ lấy cắp cho người rời hoặc đổi khóa AI được.
+>
+> Mình khuyến nghị 1 vì đây là các quyền lõi của công ty[one clause not published]. Lựa chọn 2 hợp với hướng của bạn ở Câu 91b và 91c hơn.
+>
+> Bước tiếp theo của bạn: gõ "1" hoặc "2" cho Câu 91d.
+
+## Stephen's message of 2026-12-30 15:51:14 +07 (08:51:14 UTC on 2026-12-30): DEC-756 (answer 1 to Cau 91d)
+
+As he typed it:
+
+1
+
+## The coordinator's chat message of 2026-12-30 15:51:29 +07 (08:51:29 UTC on 2026-12-30): Cau 93 (DEC-757)
+
+As written (quoted, the part about the question; asked again in short form at 15:51:43 and 15:53:10 +07):
+
+> **Câu 93.** Cấp trên có biết một nơi kín tồn tại không? Nơi kín là không gian hạn chế: chỉ người có tên trong danh sách mới đọc được[one clause not published].
+>
+> Ngày 27/12 bạn đồng ý câu của mình: lãnh đạo biết nơi đó tồn tại, nhưng không đọc được nội dung. Sau đó lần soát thấy câu đó sai với trường hợp khiếu nại, vì chỉ cần biết là có thì đã đủ để đoán.
+>
+> Ví dụ: một người khiếu nại trưởng nhóm. Giám đốc là bạn của trưởng nhóm, thấy xuất hiện thêm một nơi kín và đoán ra. Ngược lại, nếu ba người đang làm việc trong một nơi kín mà lãnh đạo không biết, họ bị giao thêm việc.
+>
+> 1. Theo loại (mình khuyến nghị). Nơi kín về lương, nhân sự, pháp lý, thỏa thuận bảo mật thì cấp trên thấy là có. Vụ việc về một người (khiếu nại, kỷ luật, điều tra) thì ẩn.
+>    - Lợi: giải quyết được cả hai ví dụ.
+>    - Hại: chủ phải chọn đúng loại khi tạo. Khác một phần điều bạn đồng ý ngày 27/12.
+> 2. Cấp trên luôn biết là có: thấy loại, người giữ, số người đọc và việc ở đó chờ bao lâu.
+>    - Lợi: không gì giấu được lãnh đạo, số về tải công việc trung thực. Đúng điều bạn đồng ý ngày 27/12.
+>    - Hại: người bị khiếu nại hoặc bạn của họ có thể đoán ra, và người khiếu nại bị lộ.
+> 3. Chỉ người trong cuộc biết. Chủ chỉ thấy một con số cho cả công ty.
+>    - Lợi: bảo vệ người khiếu nại tốt nhất.
+>    - Hại: lãnh đạo không biết ba người kia đang bận. Về sau, khi người khác ngoài chủ tạo được nơi kín, việc thường có thể bị giấu vào đó.
+>
+> Mình khuyến nghị 1 vì lộ người khiếu nại là hại nặng, còn các nơi kín khác thì lãnh đạo vẫn nên biết.
+>
+> Bước tiếp theo của bạn: gõ "1", "2" hoặc "3" cho Câu 93.
+
+## Stephen's message of 2026-12-30 15:53:15 +07 (08:53:15 UTC on 2026-12-30): DEC-757 (answer 1 to Cau 93)
+
+As he typed it:
+
+1
+
+## The coordinator's chat message of 2026-12-30 15:55:42 +07 (08:55:42 UTC on 2026-12-30): Cau 91f (DEC-758)
+
+As written (quoted, the part about the question; asked again in short form at 15:56:32 +07):
+
+> **Câu 91f.** Trưởng mảng có được giao việc trong một không gian thuộc mảng của mình, khi không phải là thành viên ở đó không? (Mảng là một nhóm không gian, có một trưởng mảng trông coi.)
+>
+> Trước đây bạn nói cấp cao hơn luôn thấy việc của cấp thấp hơn. Còn giao việc thì bạn chưa nói gì.
+>
+> Ví dụ: trưởng mảng thấy một việc nghẽn ba ngày và giao nó cho người khác. Nhưng người quản lý dự án đã xếp người đó vào việc khác rồi.
+>
+> 1. Có: trưởng mảng giao việc, đặt hạn và thứ tự ở mọi không gian thường của mảng, trừ nơi kín (mình khuyến nghị).
+>    - Lợi: chỗ nghẽn được gỡ ngay, không phải chờ người quản lý dự án.
+>    - Hại: hai người cùng điều một người, như ví dụ trên. Kế hoạch dự án có thể đổi mà người dẫn nó không quyết.
+> 2. Không: trưởng mảng chỉ thấy và đặt câu hỏi, còn giao việc là của người trong không gian.
+>    - Lợi: mỗi không gian có một nơi điều việc, kế hoạch không bị đổi từ ngoài.
+>    - Hại: trưởng mảng thấy việc nghẽn mà vẫn phải nhờ người khác. Người quản lý dự án vắng thì việc đứng.
+>
+> Mình khuyến nghị 1 vì người thấy chỗ nghẽn gỡ được nó ngay. Nếu bạn chọn 1, câu tiếp theo sẽ là: khi hai người đặt khác nhau thì theo ai.
+>
+> Bước tiếp theo của bạn: gõ "1" hoặc "2" cho Câu 91f.
+
+## Stephen's message of 2026-12-30 15:56:44 +07 (08:56:44 UTC on 2026-12-30): DEC-758 (answer 1 to Cau 91f)
+
+As he typed it:
+
+1
+
+## The coordinator's chat message of 2026-12-30 15:56:55 +07 (08:56:55 UTC on 2026-12-30): Cau 91g (DEC-759)
+
+As written (quoted, the part about the question):
+
+> **Câu 91g.** Khi trưởng mảng và người quản lý dự án đặt khác nhau cho cùng một việc, theo lần đặt của ai?
+>
+> Ví dụ: người quản lý dự án đặt hạn thứ Sáu, trưởng mảng đổi thành thứ Tư, rồi người quản lý dự án đổi lại. Người làm thấy hạn thay đổi liên tục.
+>
+> 1. Theo lần đặt sau cùng, và người đặt trước được báo (mình khuyến nghị).
+>    - Lợi: không ai bị khóa, việc gấp sửa được ngay, và người đặt trước biết để trao đổi lại.
+>    - Hại: hai người có thể đổi qua đổi lại. Sản phẩm không nói ai có tiếng nói cuối. Thêm một loại tin báo.
+> 2. Theo lần đặt sau cùng, không báo.
+>    - Lợi: không ai bị khóa, xây ít nhất.
+>    - Hại: người quản lý dự án chỉ biết kế hoạch đã đổi khi mở việc đó ra. Vẫn có thể đổi qua đổi lại.
+> 3. Theo trưởng mảng: người quản lý dự án muốn đổi thì phải hỏi.
+>    - Lợi: có một tiếng nói cuối, theo cấp.
+>    - Hại: người dẫn dự án không sửa được một phần kế hoạch của chính mình. Trưởng mảng vắng thì việc đứng. Phải xây thêm phần khóa.
+> 4. Theo người quản lý dự án: điều trưởng mảng đặt chỉ là đề nghị, chờ người quản lý dự án nhận.
+>    - Lợi: mỗi không gian có một nơi điều việc.
+>    - Hại: chỗ nghẽn vẫn phải chờ, khác điều bạn vừa chọn ở Câu 91f. Phải xây thêm bước nhận.
+>
+> Mình khuyến nghị 1 vì không việc nào bị đứng, và hai người biết ngay khi đặt khác nhau để nói chuyện với nhau.
+>
+> Bước tiếp theo của bạn: gõ "1", "2", "3" hoặc "4" cho Câu 91g.
+
+## Stephen's message of 2026-12-30 15:57:13 +07 (08:57:13 UTC on 2026-12-30): DEC-759 (answer 1 to Cau 91g)
+
+As he typed it:
+
+1
+
+## The coordinator's chat message of 2026-12-30 17:04:04 +07 (10:04:04 UTC on 2026-12-30): Cau 36 (DEC-760)
+
+As written (quoted, the part about the question):
+
+> **Câu 36. Khi chủ xuất một dự án mà chủ không là thành viên, các thành viên có biết không?**
+>
+> Ngày 25/12 bạn chọn: khi bản quyền đã hết, chủ xuất được mọi dự án mà không cần hỏi thành viên. Lần xuất có được ghi lại, nhưng thành viên chưa xem được bản ghi đó.
+>
+> Ví dụ: bản quyền hết, chủ xuất toàn bộ dự án của một nhóm, và nhóm không biết.
+>
+> 1. Có một dòng trong hồ sơ dự án: ai xuất, lúc nào, gồm gì (mình khuyến nghị). Không gửi thông báo.
+>    - Lợi: ai muốn biết thì mở ra xem được. Giống mọi lần xuất khác, và cùng hướng với Câu 99c.
+>    - Hại: không mở hồ sơ thì không biết. Phải xây để hồ sơ vẫn đọc được khi module đã tắt vì hết bản quyền.
+> 2. Báo cho từng thành viên trong ứng dụng.
+>    - Lợi: nhóm luôn biết khi nội dung mình làm rời khỏi hệ thống.
+>    - Hại: khác hướng "không báo" bạn đã chọn ở Câu [one clause not published], 99b và 99c. Phải xây thêm.
+> 3. Không báo, cũng không cho thành viên xem.
+>    - Lợi: không phải xây gì.
+>    - Hại: nhóm không có cách nào biết. Khác với mọi lần xuất khác. Luật sư phải đọc điểm này trước lần bán đầu tiên.
+>
+> Mình khuyến nghị 1 vì nó giữ được dấu vết mà không làm phiền ai.
+>
+> Bước tiếp theo của bạn: gõ "1", "2" hoặc "3" cho Câu 36.
+
+## Stephen's message of 2026-12-30 17:08:25 +07 (10:08:25 UTC on 2026-12-30): DEC-760 (answer 1 to Cau 36)
+
+As he typed it (the session took it as a queued message):
+
+36 1

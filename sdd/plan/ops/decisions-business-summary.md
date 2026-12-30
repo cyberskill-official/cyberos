@@ -1,12 +1,12 @@
-# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-750)
+# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-760)
 
 Tài liệu này viết lại các quyết định của dự án bằng ngôn ngữ kinh doanh, để bạn đọc và kiểm tra lại. Bản gốc có hiệu lực là sdd/records/decisions.md. Nếu hai bản khác nhau, bản gốc đúng. Bản này viết theo bản gốc ở commit ee23b8011, với DEC-512 đến DEC-525 thêm sau. Các DEC của các nhánh khác sẽ có số mới và có mục khi các nhánh đó được gộp. Mỗi DEC mới có một mục ở đây (DEC-515). Tài liệu này viết cho Stephen; "bạn" trong tài liệu là Stephen.
 
 Cách đọc: "Quy tắc" thay đổi cách người, agent hoặc sản phẩm hoạt động. "Bảo mật" là một quy tắc thay đổi rủi ro về bí mật, quyền hoặc tài khoản. "Ghi nhận" là kết quả review, phán quyết hoặc sự kiện, không có quy tắc mới. "Kỹ thuật nội bộ" không có ảnh hưởng mà người dùng thấy được. Bạn có thể bỏ qua hai loại sau.
 
-Số lượng: 499 quy tắc, 22 bảo mật, 183 ghi nhận, 46 kỹ thuật nội bộ. 368 mục còn hiệu lực, 226 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
+Số lượng: 505 quy tắc, 26 bảo mật, 183 ghi nhận, 46 kỹ thuật nội bộ. 377 mục còn hiệu lực, 226 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
 
-## Nên xem lại trước (109 mục)
+## Nên xem lại trước (110 mục)
 
 Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, nghĩa vụ pháp lý hoặc người nắm quyền.
 
@@ -119,6 +119,7 @@ Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, n
 - DEC-738 - Sản phẩm không có lời báo nào trước khi một người bị đọc hay bị đo
 - DEC-741 - Không điểm nào về dữ liệu nhân viên chờ luật sư
 - DEC-745 - Chữ trong nơi kín cũng được dùng để rút bài học
+- DEC-755 - Bốn việc của người duyệt thành công tắc ở bản đầu
 
 ## Tất cả quyết định, theo thứ tự
 
@@ -3172,7 +3173,7 @@ Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, n
 
 ### DEC-498 - Câu trả lời cho các bước của task đọc lại cài đặt
 - Loại: Quy tắc
-- Trạng thái: Đã sửa bởi DEC-501
+- Trạng thái: Đã sửa bởi DEC-501 và DEC-752 (AI không có đường tắt)
 - Chuyện gì: Task kiểm tra cài đặt GitHub có sáu câu hỏi.
 - Đã quyết: Xóa bí mật khỏi ba môi trường nếu có. Bạn thêm tài khoản agent vào danh sách được vượt luật "chỉ owner sửa workflow".
 - Nếu muốn đổi: Không cho agent vượt luật đó. Lợi: agent không sửa được workflow cấp tổ chức. Hại: Bạn phải làm thủ công.
@@ -3180,7 +3181,7 @@ Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, n
 
 ### DEC-499 - Hai mươi câu trả lời về quyền GOD ngang bạn
 - Loại: Quy tắc
-- Trạng thái: Đã sửa bởi DEC-503 và DEC-643
+- Trạng thái: Đã sửa bởi DEC-503, DEC-643, DEC-751 (thứ canh gác vẫn chờ bạn) và DEC-753 (AI không là chủ tổ chức)
 - Chuyện gì: Bản sửa đổi v0.29 hỏi 20 câu để định nghĩa quyền GOD ngang bạn.
 - Đã quyết: Quyền áp dụng cho cả cài đặt của CyberSkill và sản phẩm. Tài khoản được cấp là owner tổ chức, dùng token có hạn và không có quyền thanh toán. Giới hạn chi tiêu 200 USD mỗi tháng, trên mức đó phải hỏi bạn. Chỉ bạn cấp và thu GOD. Đẩy lên production và phát hành phải hỏi bạn. Luôn có ít nhất một owner là người thật không giữ GOD. Mỗi lần cấp hết hạn ở buổi rà soát hằng tháng nếu không gia hạn.
 - Nếu muốn đổi: Giới hạn chi tiêu thấp hơn, hoặc không cho quyền owner tổ chức. Lợi: thiệt hại tối đa nhỏ hơn. Hại: agent phải hỏi nhiều hơn.
@@ -3206,7 +3207,7 @@ Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, n
 
 ### DEC-503 - Mười một câu trả lời tiếp theo về quyền GOD
 - Loại: Quy tắc
-- Trạng thái: Còn hiệu lực (Q25 đã thay bằng DEC-652)
+- Trạng thái: Đã sửa bởi DEC-652 (Q25) và DEC-752 (Q27: đường tắt chỉ theo tên người)
 - Chuyện gì: Bản sửa đổi v0.29 còn 11 câu hỏi sau DEC-499.
 - Đã quyết: Ở mọi cài đặt sản phẩm, người giữ GOD làm được việc của owner và được ghi tên. Chỉ khoản phí mới tính vào 200 USD. Mỗi token hết hạn không muộn hơn buổi rà soát tháng sau. Một lần đọc định kỳ trạng thái tổ chức mở việc cho mỗi thay đổi. Code owner vẫn phải duyệt. Lượt duyệt GitHub của người giữ GOD không thay review độc lập.
 - Nếu muốn đổi: Token sống lâu hơn. Lợi: ít phải tạo lại. Hại: token bị lộ dùng được lâu hơn.
@@ -5662,4 +5663,94 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 - Đã quyết: Ngày 30/12 lúc 16:51, bạn trả lời bằng lời của mình (không phải một lựa chọn có sẵn): "22e khi tôi quyết định, vì hiện tại chưa đưa CyberOS vào sử dụng nên cũng chưa ai dùng". Kho chỉ chuyển riêng tư khi bạn quyết; bản phát hành SDD không còn đặt mốc (cách hiểu của chúng tôi). Theo cách hiểu của chúng tôi, lần cấp GOD cho AI cần cả hai điều: sau bản đầu (DEC-675) và kho đã riêng tư có cảnh báo, nay theo lời bạn.
 - Rủi ro: các phần để bán và bảng số về nhân viên vẫn đọc và sao chép được khi kho còn công khai; đã bị sao chép thì không thu lại được.
 - Nếu muốn đổi: Chuyển riêng tư ngay trước lần gộp đầu tiên của [one clause not published], CHAT hoặc bảng số. Lợi: các phần để bán không công khai. Hại: khoảng 180 đến 190 USD mỗi tháng cho các bước kiểm tra, và phải thay bước duyệt phát hành.
+- Nên xem lại: không
+
+### DEC-751 - Sau khi AI được cấp GOD ở kho mã, các thứ canh gác vẫn chờ bạn duyệt
+- Loại: Bảo mật
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Câu 109 hỏi sau khi AI được cấp GOD ở kho mã, thay đổi nguy hiểm nào của nó còn chờ bạn duyệt.
+- Đã quyết: Ngày 30/12 lúc 16:56, bạn chọn 1 (phương án được đề xuất). Hiến chương, quy tắc, công cụ kiểm tra, cài đặt GitHub trong kho, kiểm thử bảo mật, thư viện, cấp quyền cơ sở dữ liệu, tệp cấu hình SDD, chỉ dẫn cho agent và dòng GOD vẫn chờ bạn. AI tự gộp hồ sơ công việc, và văn bản đã duyệt khi có đủ bản ghi hỏi đáp với bạn. Điều này hẹp hơn lựa chọn ngày 12/12 (DEC-499).
+- Rủi ro: các việc này dừng khi bạn vắng.
+- Nếu muốn đổi: Như đã chọn ngày 12/12. Lợi: việc không dừng khi bạn vắng. Hại: AI bị dẫn sai có thể nới bước kiểm tra rồi tự đăng review.
+- Nên xem lại: không
+
+### DEC-752 - Ở kho cyberos, chỉ người có tên giữ đường tắt; AI thì không
+- Loại: Bảo mật
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Câu 110 hỏi ở kho cyberos, ai được đi đường tắt qua ba bộ luật của GitHub (nhánh chính, các nhánh lâu dài, các tệp chạy bước kiểm tra).
+- Đã quyết: Ngày 30/12 lúc 17:03, bạn chọn 1 (phương án được đề xuất): chỉ bạn và các chủ là người có đường tắt, như ở kho .github (DEC-662). Đổi lựa chọn ngày 12 và 13/12. Mỗi lần đổi danh sách có dòng quyết định trước (DEC-670).
+- Rủi ro: bạn phải thêm tên khi có chủ mới; chưa biết bộ luật thứ ba có nhận tên người không, phải thử; một chủ tổ chức vẫn sửa lại được danh sách, nên đây là rào chắn chứ không phải khóa.
+- Nếu muốn đổi: Giữ như ngày 12 và 13/12. Lợi: không phải đổi cài đặt. Hại: không có máy nào chặn AI bị dẫn sai.
+- Nên xem lại: không
+
+### DEC-753 - Trên GitHub, tài khoản AI giữ GOD không là chủ tổ chức
+- Loại: Bảo mật
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Câu 110b hỏi trên GitHub, tài khoản AI giữ GOD có là chủ tổ chức không.
+- Đã quyết: Ngày 30/12 lúc 17:03, bạn chọn 1 (phương án được đề xuất): AI chỉ là thành viên, có quyền quản trị ở các kho nó làm. Đổi lựa chọn ngày 12/12 (DEC-499). Sau đó điều phối đọc cài đặt thật: năm bộ luật thuộc riêng kho cyberos, trong đó có bộ bảo vệ thẻ phát hành. Cách sửa của điều phối, đã báo bạn lúc 17:11 (cách hiểu của chúng tôi): trước lần cấp GOD, bạn chuyển các bộ luật bảo vệ thẻ lên cấp tổ chức, theo hướng dẫn của agent.
+- Rủi ro: việc chỉ chủ tổ chức làm được (thêm thành viên, sửa bộ luật của tổ chức, thanh toán) chờ bạn; danh sách các việc này chưa đủ, agent thử trước lần cấp.
+- Nếu muốn đổi: AI là chủ tổ chức, như ngày 12/12. Lợi: không việc nào chờ vì thiếu quyền. Hại: AI bị dẫn sai gỡ được bạn và sửa được danh sách đường tắt.
+- Nên xem lại: không
+
+### DEC-754 - Phong bì niêm phong để công ty chạy tiếp khi bạn vắng lâu
+- Loại: Bảo mật
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Câu 59 hỏi nếu bạn không làm việc được trong thời gian dài, ai mở được máy chủ và các tài khoản để công ty chạy tiếp.
+- Đã quyết: Ngày 30/12 lúc 17:10, bạn chọn 1 (phương án được đề xuất): một phong bì niêm phong, chỉ mở sau 30 ngày không liên lạc được với bạn. Hồ sơ công khai chỉ ghi quy tắc. Agent viết hướng dẫn làm phong bì. Hạn trước bản đầu là cách hiểu của chúng tôi.
+- Rủi ro: không ghi ở hồ sơ công khai.
+- Nếu muốn đổi: không ghi ở hồ sơ công khai.
+- Nên xem lại: không
+
+### DEC-755 - Bốn việc của người duyệt thành công tắc ở bản đầu
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Câu 91c hỏi trang sửa vai trò có cho chủ bật bốn việc của người duyệt (thành viên, cài đặt, xuất dữ liệu, quyền của tài khoản agent) cho vai trò khác không.
+- Đã quyết: Ngày 30/12 lúc 15:50, bạn chọn 2 (không phải phương án được đề xuất): thành công tắc ngay ở bản đầu. Hiến chương sửa theo. Cách hiểu của chúng tôi, đã báo bạn lúc 17:22: người do người làm bản sửa đổi thêm vào không được tính là người đánh giá độc lập của bản đó; người đang đánh giá chỉ bị gỡ bởi người không làm phần nào của bản đó. Chưa có hiệu lực tới khi bạn duyệt một bản sửa đổi.
+- Rủi ro: bản đầu muộn hơn; vai trò được bật tự thêm người đọc và tự xuất dữ liệu được.
+- Nếu muốn đổi: Giữ ở người duyệt. Lợi: người quyết một việc không tự thêm người đọc. Hại: người duyệt vắng thì bốn việc chờ.
+- Nên xem lại: có
+
+### DEC-756 - Ở bản đầu, chỉ chủ làm các việc quản trị công ty
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Câu 91d hỏi ngoài chủ, có người thứ hai làm được các việc quản trị công ty (nhận người, cho rời, bật tắt module, khóa AI, hạn mức) không.
+- Đã quyết: Ngày 30/12 lúc 15:51, bạn chọn 1 (phương án được đề xuất). Vai trò "Quản trị hệ thống" vẫn hiện trên trang vai trò, kèm dòng "Có ở bản sau". Chưa có hiệu lực tới khi bạn duyệt một bản sửa đổi.
+- Rủi ro: chỉ sáu trên bảy vai trò chạy ở bản đầu.
+- Nếu muốn đổi: Có người thứ hai ngay ở bản đầu. Lợi: công ty không dừng khi chủ vắng. Hại: bản đầu muộn thêm; tài khoản đó bị lấy cắp thì kẻ lấy cắp đổi được khóa AI.
+- Nên xem lại: không
+
+### DEC-757 - Cấp trên biết một nơi kín tồn tại tùy theo loại
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Câu 93 hỏi cấp trên có biết một nơi kín tồn tại không.
+- Đã quyết: Ngày 30/12 lúc 15:53, bạn chọn 1 (phương án được đề xuất). Nơi kín về lương, nhân sự, pháp lý, thỏa thuận bảo mật thì cấp trên thấy là có. Vụ việc về một người (khiếu nại, kỷ luật, điều tra) thì ẩn. Chưa có hiệu lực tới khi bạn duyệt một bản sửa đổi.
+- Rủi ro: chủ phải chọn đúng loại khi tạo; khác một phần điều bạn đồng ý ngày 27/12.
+- Nếu muốn đổi: Cấp trên luôn biết là có. Lợi: không gì giấu được lãnh đạo. Hại: người khiếu nại có thể bị lộ.
+- Nên xem lại: không
+
+### DEC-758 - Trưởng mảng giao việc được ở mọi không gian thường của mảng
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Câu 91f hỏi trưởng mảng có được giao việc ở một không gian của mảng khi không là thành viên ở đó không.
+- Đã quyết: Ngày 30/12 lúc 15:56, bạn chọn 1 (phương án được đề xuất): giao việc, đặt hạn và thứ tự, trừ nơi kín. Chưa có hiệu lực tới khi bạn duyệt một bản sửa đổi.
+- Rủi ro: hai người cùng điều một người; kế hoạch dự án có thể đổi mà người dẫn nó không quyết.
+- Nếu muốn đổi: Chỉ thấy và đặt câu hỏi. Lợi: mỗi không gian có một nơi điều việc. Hại: việc nghẽn vẫn phải nhờ người khác.
+- Nên xem lại: không
+
+### DEC-759 - Khi hai người đặt khác nhau, theo lần đặt sau cùng và báo người đặt trước
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Câu 91g hỏi khi trưởng mảng và người quản lý dự án đặt khác nhau cho cùng một việc, theo ai.
+- Đã quyết: Ngày 30/12 lúc 15:57, bạn chọn 1 (phương án được đề xuất): theo lần đặt sau cùng, người đặt trước được báo; hồ sơ ghi ai đặt và lúc nào (cách hiểu của chúng tôi). Đề xuất của chúng tôi, đã báo bạn lúc 17:22: việc trễ chỉ tính cho một người từ lúc họ nhận việc hoặc nhận hạn mới; không đổi hạn thành một ngày đã qua; ngày nghỉ đã báo không tính. Chưa có hiệu lực tới khi bạn duyệt một bản sửa đổi.
+- Rủi ro: hai người có thể đổi qua đổi lại; sản phẩm không nói ai có tiếng nói cuối.
+- Nếu muốn đổi: Theo trưởng mảng. Lợi: có một tiếng nói cuối. Hại: người dẫn dự án không sửa được kế hoạch của mình.
+- Nên xem lại: không
+
+### DEC-760 - Chủ xuất một dự án thì hồ sơ dự án ghi một dòng
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Câu 36 hỏi khi chủ xuất một dự án mà chủ không là thành viên, các thành viên có biết không.
+- Đã quyết: Ngày 30/12 lúc 17:08, bạn chọn 1 (phương án được đề xuất): một dòng trong hồ sơ dự án (ai xuất, lúc nào, gồm gì), không gửi thông báo. Hồ sơ vẫn đọc được khi module đã tắt vì hết bản quyền (cách hiểu của chúng tôi). Chưa có hiệu lực tới khi bạn duyệt một bản sửa đổi.
+- Rủi ro: không mở hồ sơ thì không biết.
+- Nếu muốn đổi: Báo cho từng thành viên. Lợi: nhóm luôn biết. Hại: khác hướng "không báo" bạn đã chọn.
 - Nên xem lại: không
