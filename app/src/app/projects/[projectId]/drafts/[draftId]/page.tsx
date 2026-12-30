@@ -1,4 +1,4 @@
-import { currentUserId, sessionClient } from "@/db/server";
+import { currentUserId, sessionClient, transitionClient } from "@/db/server";
 import { readDraft } from "@/domain/drafts";
 import { DraftEditor } from "./DraftEditor";
 import { notFound } from "next/navigation";
@@ -20,12 +20,12 @@ export default async function DraftPage({ params, searchParams }: { params: Prom
   if (!actorId) return <Gate state="signed-out" />;
   const frame = await frameData();   // the frame: account and the Organization link (REQ-UI-03 (1))
   let draft;
-  const db = await sessionClient();   // member-scoped read under RLS
-  try { draft = await readDraft(db, projectId, draftId, actorId); }
-  // missing, or not readable under RLS (not a member): 404 either way (denial-page-status, 1A); a failed read reaches the error
+  try { draft = await readDraft(transitionClient(), projectId, draftId, actorId); }
+  // missing, or the reader is not a member (draft_view): 404 either way (denial-page-status, 1A); a failed read reaches the error
   // boundary, never "not found" (REC-AUDIT-005 ui-server-1#1)
   catch (e) { if (e instanceof DomainError && e.code === "NOT_FOUND") notFound(); throw e; }
   const names = await trailNames(projectId);
+  const db = await sessionClient();   // member-scoped read under RLS
   // the draft's discoveries, newest first (the conversations the project screen already lists under each draft)
   const { data: convs, error: convError } = await db.from("conversations").select("id, intent, status, created_at").eq("draft_id", draftId).eq("project_id", projectId).order("created_at", { ascending: false });
   if (convError) console.error("draft page: the discoveries could not be read:", convError.message);

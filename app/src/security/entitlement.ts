@@ -14,9 +14,9 @@ export { canonicalBytes, ENTITLEMENT_FILE_MAX_BYTES, ENTITLEMENT_FORMAT, ENTITLE
 
 /** The release's entitlement key: the one `ssh-ed25519` line of installer/entitlement-signer.pub (ADR-018 point 1), held here as a
  *  value since the application's build does not read the installer's files (tests/entitlement_verify.test.ts keeps the two equal).
- *  Null until the open item entitlement-issuer closes: the issuer makes the key in its own repository, and only its public half comes
- *  here, with the release migration that adds its fingerprint to entitlement_signers. While it is null, every file is refused
- *  `no_signer`. */
+ *  The issuer makes the key offline, and only its public half comes here. scripts/entitlement-signer.mjs writes this value, that line
+ *  and the migration that adds the fingerprint to entitlement_signers; do not change one of them by hand. While the value is null,
+ *  every file is refused `no_signer`. */
 export const ENTITLEMENT_SIGNER: string | null = null;
 
 /** The file read and its signature verified with the release's key; throws EntitlementFileError (`no_signer`, `file_malformed`,

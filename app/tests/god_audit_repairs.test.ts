@@ -36,8 +36,8 @@ const propose = async (op: string, codes: string[], kind: string, id: string, ar
   const [{ s }] = await q<{ s: string }>(`select god_act_subject_sha256($1, $2, $3, god_operation_input($1, $4::jsonb, $3)) as s`, [op, kind, id, JSON.stringify(args)]);
   return rpc("propose_god_act", [op, JSON.stringify(await withSessionCode(q, op, codes, kind, id, args, who)), kind, id, s, JSON.stringify(args), ...direction, who, rid()]);
 };
-const change = async (kind: string, id: string, fields: object, who: string) => {
-  const p = await propose("god_change", id === U.stephen ? ["god:not_owner", "core:person_is_approver", "core:person_is_evidence_reviewer", "core:person_is_answerable"] : ["god:not_owner"], kind, id, { p_fields: fields }, who);
+const change = async (kind: string, id: string, fields: object, who: string, more: string[] = []) => {
+  const p = await propose("god_change", id === U.stephen ? ["god:not_owner", "core:person_is_approver", "core:person_is_evidence_reviewer", "core:person_is_answerable"] : ["god:not_owner", ...more], kind, id, { p_fields: fields }, who);
   expect(await rpc("approve_god_act", [p.act_id, p.statement_sha256, who, rid()])).toMatchObject({ status: "applied" });
   return p.act_id as string;
 };
@@ -164,13 +164,13 @@ describe("L-4: a direction token does not direct an agent that runs unattended",
     const [{ hash }] = await q<{ hash: string }>(`select token_sha256 as hash from god_direction_tokens where id = $1`, [t]);
     const p = await propose("god_change", ["god:not_owner"], "users", holder, { p_fields: { display_name: "By the agent" } }, a, [hash, "session-1"]);
     expect(await tokenState()).toBe("valid");
-    await change("service_identities", a, { unattended: true }, holder);
+    await change("service_identities", a, { unattended: true }, holder, ["agent:agent_unattended"]);
     expect(await tokenState()).toBe("not_directable");
     expect(await refused(() => rpc("approve_god_act", [p.act_id, p.statement_sha256, U.stephen, rid()]))).toMatch(/\[god:direction_missing\] .*the direction token is not_directable$/);
     const html = await admin(); expect(html).toContain('data-token-state="not_directable"'); expect(html).toContain(`data-waiting-act="${p.act_id}"`);
     expect(await refused(() => token(a))).toMatch(/\[god:identity_unattended\]/);   // the answer of the write stays
     await change("service_identities", a, { unattended: false }, holder); expect(await tokenState()).toBe("valid");
-    await change("service_identities", a, { unattended: true }, holder);
+    await change("service_identities", a, { unattended: true }, holder, ["agent:agent_unattended"]);
     expect(await rpc("cancel_god_act", [p.act_id, U.stephen, rid()])).toMatchObject({ status: "cancelled" });
   }));
 });

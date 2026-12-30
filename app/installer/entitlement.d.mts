@@ -22,6 +22,7 @@ export declare function readEntitlementFile(text: string): EntitlementFile;
 export declare function signedBytes(file: EntitlementFile): Buffer;
 export declare function verifyEntitlementFile(text: string, signer: string | null): VerifiedEntitlement;
 export declare function readEntitlementPath(path: string): string;
+export declare function hasEntitlement(c: Query): Promise<boolean>;
 export declare function installationIdOf(c: Query): Promise<string | null>;
 export declare function makeInstallation(c: Query, id?: string | null): Promise<string>;
 export declare function installVerified(c: Query, verified: VerifiedEntitlement, source?: "installer" | "fetch"): Promise<{ status: "installed"; serial: number; installed_at: string; not_after: string; modules: string[] }>;

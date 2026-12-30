@@ -57,8 +57,9 @@ describe("draft and discovery pages: the shared gate, and a failed read is an er
   });
   it("a failed read of an existing draft or conversation reaches the error boundary", async () => {
     as(U.demo);
-    broken.table = "drafts";
+    broken.rpc = "draft_view";
     await expect(render(DraftPage(p({ projectId: state.project, draftId: draft })))).rejects.toThrow(/database error: connection terminated/);
+    broken.rpc = "";
     broken.table = "conversations";
     await expect(render(DiscoveryPage(p({ projectId: state.project, conversationId: conversation })))).rejects.toThrow(/could not be read: connection terminated/);
   });
@@ -80,7 +81,7 @@ describe("draft and discovery pages: the shared gate, and a failed read is an er
       expect((await render(DiscoveryPage(p({ projectId: state.project, conversationId: id })))).digest).toBe(NOT_FOUND);
     }
     expect((await res(getDraft(req("GET"), ctx({ projectId: state.project, draftId: "not-a-uuid" })))).status).toBe(404);
-    broken.table = "drafts";
+    broken.rpc = "draft_view";
     expect((await res(getDraft(req("GET"), ctx({ projectId: state.project, draftId: draft })))).status).toBe(500);
   });
 });

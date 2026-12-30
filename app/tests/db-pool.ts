@@ -32,8 +32,10 @@ export type RemoteConnections = {
   query(sql: string, params?: unknown[]): Promise<QueryResult>;
 };
 
-export function remoteConnections(pool: Pool, opts: { idleCheckMs?: number; waitMs?: number } = {}): RemoteConnections {
-  const { idleCheckMs = IDLE_CHECK_MS, waitMs = WAIT_MS } = opts;
+/** `ready` runs when a connection is open, before the caller gets it. When it throws, the caller gets the error and no connection: a test
+ *  can reach its time limit while its connection opens (tests/running_test.ts). */
+export function remoteConnections(pool: Pool, opts: { idleCheckMs?: number; waitMs?: number; ready?: () => unknown } = {}): RemoteConnections {
+  const { idleCheckMs = IDLE_CHECK_MS, waitMs = WAIT_MS, ready } = opts;
   const releasedAt = new WeakMap<object, number>();
   const note = (what: string, e: unknown) => console.warn(`[remote database] ${what}: ${(e as { code?: string }).code ?? (e as Error).message}`);
   pool.on("error", () => { /* the listener of the connection wrote the warning; without this one, Node ends the process */ });
@@ -50,6 +52,7 @@ export function remoteConnections(pool: Pool, opts: { idleCheckMs?: number; wait
         client = await pool.connect();
         const since = releasedAt.get(client);
         if (since !== undefined && Date.now() - since >= idleCheckMs) await client.query("select 1");
+        ready?.();
         return client;
       } catch (e) {
         client?.release(e as Error);

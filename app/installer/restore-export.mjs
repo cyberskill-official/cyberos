@@ -102,13 +102,14 @@ export async function replicaRoleAllowed(db) {
 
 /** The foreign keys of schema public that the loaded rows break: the load runs with session_replication_role = replica, so no
  *  foreign key is checked row by row; this reads each one once after the load (pr357-review-lows N-4). A key with a null column
- *  is not checked (MATCH SIMPLE). → ["<table>.<constraint> (<n> rows)"], empty when none. */
+ *  is not checked (MATCH SIMPLE). A key that is not validated is not checked: the source kept its old rows on purpose (0275), and the
+ *  database still checks each new value. → ["<table>.<constraint> (<n> rows)"], empty when none. */
 export async function brokenForeignKeys(db) {
   const keys = (await db.query(`select c.conname as name, cc.relname as child, pc.relname as parent,
       array(select a.attname::text from unnest(c.conkey) with ordinality k(n, i) join pg_attribute a on a.attrelid = c.conrelid and a.attnum = k.n order by k.i) as ccols,
       array(select a.attname::text from unnest(c.confkey) with ordinality k(n, i) join pg_attribute a on a.attrelid = c.confrelid and a.attnum = k.n order by k.i) as pcols
     from pg_constraint c join pg_class cc on cc.oid = c.conrelid join pg_class pc on pc.oid = c.confrelid join pg_namespace n on n.oid = cc.relnamespace
-    where c.contype = 'f' and n.nspname = 'public' and pc.relnamespace = n.oid order by cc.relname, c.conname`)).rows;
+    where c.contype = 'f' and c.convalidated and n.nspname = 'public' and pc.relnamespace = n.oid order by cc.relname, c.conname`)).rows;
   const out = [];
   for (const k of keys) {
     const set = k.ccols.map((col) => `c.${ident(col)} is not null`).join(" and ");

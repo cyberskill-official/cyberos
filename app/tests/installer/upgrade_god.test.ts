@@ -10,12 +10,11 @@ import { join } from "node:path";
 import type { PGlite } from "@electric-sql/pglite";
 import { describe, expect, it } from "vitest";
 import { openLocalAt, seed, U } from "../db";
-import { PRIVILEGE_CATALOG } from "../../supabase/privilege-catalog";
 import { main } from "../../installer/cli.mjs";
 import { releaseName, type Manifest } from "../../installer/preflight.mjs";
 import { GOD_CARRIED_STATEMENT } from "@/domain/god";
 import { APP, RELEASE_MIGRATIONS, tableRows } from "./_installed";
-import { archiveOf, makeSigner, release, sshsig, type Release } from "./_release";
+import { archiveOf, catalogAt, makeSigner, release, sshsig, type Release } from "./_release";
 import { afterMigration, entitlementOptionsFor } from "./_entitlement";
 import { configFile, tmp, world, type World } from "./_world";
 
@@ -31,8 +30,7 @@ function realRelease(version: string, upTo?: string): Release {
   const names = NAMES.filter((n) => !upTo || n.slice(0, 4) <= upTo);
   return release({ version, migrations: names, edit: (x) => {
     for (const n of names) x.files.set(`migrations/${n}.sql`, readFileSync(join(MIG, `${n}.sql`)));
-    const catalog = PRIVILEGE_CATALOG.filter((e) => !upTo || !e.since || e.since <= upTo);
-    x.files.set("privilege-catalog.json", Buffer.from(JSON.stringify(catalog) + "\n"));
+    x.files.set("privilege-catalog.json", Buffer.from(JSON.stringify(catalogAt(upTo)) + "\n"));
     x.manifest.files = [...x.files].sort(([p], [q]) => (p < q ? -1 : 1)).map(([path, d]) => ({ path, sha256: createHash("sha256").update(d).digest("hex"), size: d.length }));
   } });
 }

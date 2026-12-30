@@ -11,7 +11,7 @@ const rpc = async <T = Record<string, string>>(fn: string, args: unknown[]): Pro
   const ph = args.map((_, i) => `$${i + 1}`).join(",");
   return (await db.query<{ r: T }>(`select ${fn}(${ph}) as r`, args)).rows[0].r;
 };
-const READERS = ["apply_adapter_migration", "rollback_adapter_migration", "current_authorization", "delivery_generated_scope", "generated_scope_proof"];
+const READERS = ["apply_adapter_migration", "rollback_adapter_migration", "current_authorization", "delivery_generated_scope", "generation_proof_newest"];
 
 beforeAll(async () => {
   db = await open(); ({ project } = await seed(db));

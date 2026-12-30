@@ -53,15 +53,15 @@ type View = { delivery: { id: string; project_id: string; title: string; created
   for_owner?: boolean; reader_member?: boolean };
 // Generated scope (AC-42, T-EVID01-01): the condition Gate 2 checks, shown before the decision (inventory version, generated units,
 // the revision's generation contracts, the regeneration runs for this exact output and their independent assessment) and, once
-// decided, the statement the decision recorded — proof, not applicable (with the inventory version) or overridden by GOD.
+// decided, the statement the decision recorded — proof, not applicable (with the inventory version), overridden by GOD, or set aside by a GOD act (0275).
 function GeneratedScopeInfo({ gs, decided, outputRef }: { gs: GeneratedScopeContext; decided: GeneratedScope | null; outputRef: string }) {
   return (
     <div>
       <div><strong>Generated scope</strong> — coverage inventory version {sha(gs.coverage_version, "inventory fingerprint")}; generated units: {gs.generated_units.length === 0 ? <em>none</em> : gs.generated_units.map((u) => <code key={u}>{u} </code>)}</div>
-      {decided ? <div>Decision recorded generated scope as <strong>{decided.condition === "not_applicable" ? "not applicable" : decided.condition === "proof" ? "applicable — proved" : "applicable — evidence sufficiency overridden"}</strong>{" "}
+      {decided ? <div>Decision recorded generated scope as <strong>{decided.condition === "not_applicable" ? "not applicable" : decided.condition === "proof" ? "applicable — proved" : decided.condition === "god_act" ? "applicable — evidence sufficiency set aside by an override act" : "applicable — evidence sufficiency overridden"}</strong>{" "}
           against inventory {sha(decided.coverage_version, "inventory fingerprint")}; changed units: {decided.changed_units.join(", ")}
-          {decided.applies && <> · generated: {decided.generated_changes.join(", ")} · <details className="app-inline-block"><summary>manifest and run</summary><code>manifest {decided.contract_id ?? "—"} · run {decided.run_manifest_id ?? "—"}</code></details></>}
-          {decided.overridden_conditions.length > 0 && <> · overridden: <Plain text={decided.overridden_conditions.join("; ")} /></>}</div>
+          {decided.applies && <> · generated: {(decided.generated_changes ?? []).join(", ")} · <details className="app-inline-block"><summary>manifest and run</summary><code>manifest {decided.contract_id ?? "—"} · run {decided.run_manifest_id ?? "—"}</code></details></>}
+          {(decided.overridden_conditions ?? []).length > 0 && <> · {decided.condition === "god_act" ? "set aside" : "overridden"}: <Plain text={decided.overridden_conditions.join("; ")} /></>}</div>
         : <p><em><Term offered={OWN_MODULE_SCREEN}>Delivery acceptance (Gate 2)</Term> is refused unless the decision states the units this delivery changes against this inventory version. When any of them is generated scope,
           it needs the revision&apos;s generation contract and a regeneration run for the exact output <code>{outputRef}</code> that produced every changed generated unit,
           with all deciding checks passing and assessed by someone who is neither a contributor nor the submitter; otherwise the decision records &quot;not applicable&quot;.</em></p>}

@@ -349,8 +349,9 @@ describe("only the declared writers set the mark, and only the acceptance and th
     // fields of a change with a row of one of the three declared kinds of god_audit_trail_kinds(), its values passed through USING
     // T-NOTE01-01: note_content_lines reads each table that note_records() declares, for the project-content rule of a note; the
     // projects, the lines and the person are passed through USING (no caller input in the text)
+    // 0277: project_delete_reaches reads the two tables of each foreign key, by their names in the catalog; the project is passed through USING
     const dynamic = ["agent_has_runner", "export_snapshot", "god_act_subject_lock", "god_change", "god_change_loses_audit_value", "god_delete", "god_delete_files", "god_delete_row", "god_key_record", "god_row_id",
-      "god_run_operation", "god_set_aside_record", "god_subject_project", "god_subject_row", "god_subject_sha256", "note_content_lines"];
+      "god_run_operation", "god_set_aside_record", "god_subject_project", "god_subject_row", "god_subject_sha256", "note_content_lines", "project_delete_reaches"];
     expect(functionDefs.filter((d) => /\bexecute\b/i.test(sql(d.body))).map((d) => d.name).sort()).toEqual(dynamic);
     for (const n of dynamic) for (const d of functionDefs.filter((x) => x.name === n)) expect(d.header, n).toMatch(/\bSECURITY DEFINER\b/);   // why none can change the role
     // the scan is not blind
@@ -441,7 +442,7 @@ describe("while SDD is off a member's own session reads no row of SDD's record k
   it("as an authenticated member: SDD on, the readable kinds return rows; off, every SDD kind returns none; on again, the same rows", async () => {
     const readable: string[] = [];
     for (const t of switchableKinds)
-      if ((await q<{ ok: boolean }>(`select has_table_privilege('authenticated', $1, 'select') as ok`, [`public.${t}`]))[0].ok) readable.push(t);
+      if ((await q<{ ok: boolean }>(`select has_any_column_privilege('authenticated', $1, 'select') as ok`, [`public.${t}`]))[0].ok) readable.push(t);
     expect(readable).toEqual(expect.arrayContaining(["projects", "memberships", "drafts", "packages", "inference_jobs", "devices"]));
     const counts = () => asRole(db, "authenticated", async () => {
       const out: Record<string, number> = {};

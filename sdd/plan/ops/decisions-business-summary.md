@@ -1,10 +1,10 @@
-# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-702)
+# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-733)
 
 Tài liệu này viết lại các quyết định của dự án bằng ngôn ngữ kinh doanh, để bạn đọc và kiểm tra lại. Bản gốc có hiệu lực là sdd/records/decisions.md. Nếu hai bản khác nhau, bản gốc đúng. Bản này viết theo bản gốc ở commit ee23b8011, với DEC-512 đến DEC-525 thêm sau. Các DEC của các nhánh khác sẽ có số mới và có mục khi các nhánh đó được gộp. Mỗi DEC mới có một mục ở đây (DEC-515). Tài liệu này viết cho Stephen; "bạn" trong tài liệu là Stephen.
 
 Cách đọc: "Quy tắc" thay đổi cách người, agent hoặc sản phẩm hoạt động. "Bảo mật" là một quy tắc thay đổi rủi ro về bí mật, quyền hoặc tài khoản. "Ghi nhận" là kết quả review, phán quyết hoặc sự kiện, không có quy tắc mới. "Kỹ thuật nội bộ" không có ảnh hưởng mà người dùng thấy được. Bạn có thể bỏ qua hai loại sau.
 
-Số lượng: 454 quy tắc, 20 bảo mật, 182 ghi nhận, 46 kỹ thuật nội bộ. 331 mục còn hiệu lực, 226 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
+Số lượng: 483 quy tắc, 21 bảo mật, 183 ghi nhận, 46 kỹ thuật nội bộ. 359 mục còn hiệu lực, 226 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
 
 ## Nên xem lại trước (102 mục)
 
@@ -244,7 +244,7 @@ Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, n
 
 ### DEC-021 - Không chi tiền cho AI trả phí
 - Loại: Quy tắc
-- Trạng thái: Đã sửa bởi DEC-228; DEC-696 (hạn mức AI đám mây ở bản cài của CyberSkill)
+- Trạng thái: Đã sửa bởi DEC-228; DEC-696 (hạn mức AI đám mây ở bản cài của CyberSkill); DEC-715 (lần đánh giá trả trong 200 USD mỗi tháng)
 - Chuyện gì: Cần đặt trần chi tiêu cho AI trả phí và ngân sách đánh giá mô hình.
 - Đã quyết: Trần chi AI trả phí là 0 USD mỗi tháng; mọi yêu cầu trả phí bị chặn, và chỉ đánh giá mô hình chạy trên máy. Cơ chế hạn mức vẫn được xây và thử với hạn mức 0. DEC-228 làm rõ trần này chỉ áp dụng cho AI bên trong sản phẩm, không áp dụng cho công cụ AI viết mã bên ngoài.
 - Nếu muốn đổi: Cấp một ngân sách nhỏ cho AI đám mây. Lợi: chất lượng tốt hơn và so sánh được nhiều mô hình. Hại: tốn tiền, và dữ liệu đi ra ngoài công ty nên cần kiểm điều khoản nhà cung cấp.
@@ -1901,7 +1901,7 @@ Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, n
 
 ### DEC-293 - Bỏ kiểu giao diện cũ, dùng giao diện mặc định
 - Loại: Quy tắc
-- Trạng thái: Còn hiệu lực
+- Trạng thái: Còn hiệu lực (DEC-708 thêm nền tối, mỗi người tự chọn)
 - Chuyện gì: Hệ thống thiết kế bản 3 không còn các kiểu màu riêng cũ.
 - Đã quyết: Ứng dụng dùng giao diện mặc định của hệ thống thiết kế, nền sáng. Tên nhận diện vẫn giữ, nhưng chỉ là tên. Ảnh màn hình chỉ khác về màu.
 - Nếu muốn đổi: Tự dựng lại kiểu màu cũ trong ứng dụng. Lợi: giữ nét nhận diện cũ. Hại: thêm việc và phải tự bảo trì ngoài hệ thống thiết kế.
@@ -2080,7 +2080,7 @@ Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, n
 
 ### DEC-322 - Đăng review của agent cho mọi PR do agent làm
 - Loại: Quy tắc
-- Trạng thái: Còn hiệu lực
+- Trạng thái: Đã thay bằng DEC-718 (rút phép)
 - Chuyện gì: Bạn phải đồng ý từng lần để đăng review của agent lên PR, rất chậm.
 - Đã quyết: Review độc lập của agent cho mọi PR do agent làm được đăng dưới tài khoản GitHub của bạn mà không hỏi, đến khi bạn rút lại. Nội dung nguyên văn, có tiêu đề "Agent review - không phải review của người, không phải phê duyệt". Phiên viết mã không bao giờ tự đăng review cho mình. Không bao gồm phê duyệt hay hợp nhất.
 - Nếu muốn đổi: Dùng một tài khoản riêng cho agent để đăng. Lợi: không có gì đăng dưới tên bạn mà bạn không đọc. Hại: phải tạo và quản lý thêm một tài khoản.
@@ -2954,7 +2954,7 @@ Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, n
 
 ### DEC-464 - Cho phép trước việc đẩy thay đổi lên staging
 - Loại: Quy tắc
-- Trạng thái: Còn hiệu lực
+- Trạng thái: Còn hiệu lực (DEC-724: tới lần nghiệm thu cuối của bản đầu, gồm CHAT)
 - Chuyện gì: Mỗi lần đẩy thay đổi cơ sở dữ liệu lên staging cần lời của bạn, nên công việc chậm.
 - Đã quyết: Tới Gate 2, mọi lần đẩy lên staging được cho phép trước, nếu thay đổi đã merge, công cụ đã review, và có báo cáo sau mỗi lần. Production vẫn cần lời của bạn mỗi lần.
 - Nếu muốn đổi: Hỏi mỗi lần như trước. Lợi: Bạn kiểm soát từng bước. Hại: chậm.
@@ -3036,7 +3036,7 @@ Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, n
 
 ### DEC-477 - File danh mục quyền thành vùng nguy hiểm
 - Loại: Quy tắc
-- Trạng thái: Còn hiệu lực
+- Trạng thái: Còn hiệu lực (DEC-720: sau khi sửa công cụ và văn bản, chỉ dòng cấp thêm quyền chờ Stephen)
 - Chuyện gì: Kiểm tra phát hành đọc file danh mục quyền, nhưng file nằm trong thư mục test nên ai cũng sửa được như thay đổi thường.
 - Đã quyết: File chuyển ra ngoài thư mục test và thành vùng nguy hiểm: mọi thay đổi cần bạn duyệt.
 - Nếu muốn đổi: Giữ file ở thư mục test. Lợi: ít PR nguy hiểm. Hại: agent có thể đổi điều mà kiểm tra bắt buộc chấm.
@@ -3123,7 +3123,7 @@ Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, n
 
 ### DEC-491 - Rà soát hằng tháng liệt kê mọi lần bỏ qua
 - Loại: Quy tắc
-- Trạng thái: Còn hiệu lực
+- Trạng thái: Còn hiệu lực (DEC-722: sau bản sửa, agent đọc thay Stephen)
 - Chuyện gì: Với chế độ "luôn luôn", có thể có hành động ngoài PR.
 - Đã quyết: Buổi rà soát hằng tháng liệt kê mọi lần bỏ qua, kể cả push và xóa. Mỗi lần bỏ qua ngoài PR mở một việc cần xử lý. Ghi nhận này không chặn được hành động.
 - Nếu muốn đổi: Chỉ ghi các lần merge. Lợi: ít việc. Hại: hành động ngoài PR không ai thấy.
@@ -3270,7 +3270,7 @@ Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, n
 
 ### DEC-514 - Cập nhật dấu kiểm của bộ chặn xuất khóa
 - Loại: Kỹ thuật nội bộ
-- Trạng thái: Còn hiệu lực
+- Trạng thái: Đã thay bằng DEC-717 (bài kiểm thử bảo mật chờ Stephen duyệt)
 - Chuyện gì: Một bài kiểm tra giữ dấu của đoạn code chặn việc xuất khóa AI. Khi đoạn code đó đổi, dấu phải đổi theo.
 - Đã quyết: Agent cập nhật dấu sau khi một review độc lập không còn lỗi nào trên đúng commit đó.
 - Nếu muốn đổi: Bạn tự cập nhật dấu. Lợi: thêm một lần người kiểm tra. Hại: chậm hơn.
@@ -3805,7 +3805,7 @@ Mỗi câu có ba phần. "Chuyện gì" nói ai làm gì. "Đã chọn" nói đ
 
 ### DEC-575 - Cho phép trước việc đẩy lên staging tới hết SDD
 - Loại: Quy tắc
-- Trạng thái: Còn hiệu lực (tới Gate 2 cuối cùng của SDD)
+- Trạng thái: Còn hiệu lực (DEC-724: tới lần nghiệm thu cuối của bản đầu, gồm CHAT)
 - Chuyện gì: DEC-464 cho phép trước mọi lần đẩy thay đổi cơ sở dữ liệu lên staging "cho tới Gate 2", với bốn điều kiện. Gate 2 đầu tiên đã qua, nên chưa rõ lời cho phép còn hiệu lực không.
 - Đã quyết: Ngày 24/12, lúc 17:56, bạn chọn "Còn hiệu lực tới hết SDD" (phương án được đề xuất). Lời cho phép áp dụng tới Gate 2 cuối cùng của SDD, giữ nguyên bốn điều kiện. Production vẫn cần lời của bạn mỗi lần.
 - Rủi ro: bạn chỉ biết sau khi staging đã thay đổi.
@@ -4912,7 +4912,7 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 
 ### DEC-668 - Chỉ người bạn nêu tên giữ quyền ghi trên cyberos
 - Loại: Bảo mật
-- Trạng thái: Còn hiệu lực
+- Trạng thái: Còn hiệu lực (DEC-716: câu về người khác duyệt chỉ áp cho người Stephen nêu tên)
 - Chuyện gì: Quy tắc cũ cấm tài khoản khác ghi "cho tới khi" một điều kiện đạt; điều kiện đạt ngày 16/10, chưa có quy tắc tiếp theo.
 - Đã quyết: Ngày 27/12 lúc 02:12, bạn chọn "Chỉ người bạn nêu tên" (phương án được đề xuất). Chỉ tài khoản agent và người bạn nêu tên trong một dòng quyết định được ghi; mỗi thay đổi vẫn cần người khác duyệt; thành viên khác chỉ đọc và phân loại. Theo cách đọc của chúng tôi, hai chủ tổ chức giữ quyền quản trị theo vai trò.
 - Rủi ro: chủ tổ chức chưa nêu tên vẫn có quyền quản trị theo vai trò.
@@ -5020,7 +5020,7 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 
 ### DEC-680 - Chưa chọn hướng giao diện; nghiên cứu một hướng toàn diện; SDD cho mọi vai trò
 - Loại: Ghi nhận
-- Trạng thái: Còn hiệu lực
+- Trạng thái: Đã sửa bởi DEC-709 (hướng giao diện đã chọn)
 - Chuyện gì: Câu 30p đưa ba bản mẫu giao diện để chọn.
 - Đã quyết: Ngày 27/12 lúc 11:05, bạn viết ở ô "Other": không chọn bản mẫu nào, bỏ qua lựa chọn 30/11; một agent nghiên cứu một hướng thiết kế toàn diện, không có hại hoặc khắc phục được về lâu dài, dùng kho design và DSAF để soát. Làm một phần CHAT đúng ý bạn; bạn còn muốn một CHAT MVP đơn giản cho nhóm nội bộ. Bạn không đồng ý rằng chỉ việc phần mềm mới liên kết sang SDD: SDD là khung chung cho mọi vai trò và mọi công ty. Điểm chưa giải quyết: DEC-671 xây CHAT sau bản đầu; sẽ hỏi bạn.
 - Rủi ro: việc chọn hướng giao diện chờ kết quả nghiên cứu; CHAT MVP trước hay sau bản đầu chưa rõ.
@@ -5164,7 +5164,7 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 
 ### DEC-696 - Bản cài của CyberSkill dùng AI đám mây, hạn mức 200 USD mỗi tháng
 - Loại: Quy tắc
-- Trạng thái: Còn hiệu lực
+- Trạng thái: Còn hiệu lực (DEC-715: lần đánh giá trả trong 200 USD)
 - Chuyện gì: Ngày 1/10 bạn chọn hạn mức chung cho AI trả tiền là 0 USD (DEC-021); phần AI của SDD đang tắt ở CyberSkill.
 - Đã quyết: Ngày 27/12 lúc 23:35, bạn chọn "Có, với hạn mức bạn đặt" (phương án được đề xuất). Bản cài của CyberSkill dùng AI đám mây trả tiền, hạn mức 200 USD mỗi tháng, ngoài hạn mức 200 USD chi mới của agent. Đảo lựa chọn 1/10. Hiến chương sửa trước; chưa chi gì trước khi bạn thông qua bản sửa đó.
 - Rủi ro: nội dung dự án của CyberSkill tới một nhà cung cấp AI; chi tiền hằng tháng.
@@ -5218,9 +5218,288 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 
 ### DEC-702 - CHAT đơn giản có tin nhắn riêng giữa hai người ngay ở bản đầu
 - Loại: Quy tắc
-- Trạng thái: Còn hiệu lực
+- Trạng thái: Còn hiệu lực (DEC-711: khi cần, người giữ GOD và chủ mở được tin riêng)
 - Chuyện gì: CHAT đơn giản của bản đầu có ba nơi: trao đổi theo việc, phòng theo không gian, phòng chung cả công ty.
 - Đã quyết: Ngày 28/12 lúc 00:32, bạn chọn "Có, ngay ở bản đầu" (không phải phương án được đề xuất). Bản đầu có thêm tin nhắn riêng giữa hai người. Cần quy tắc ai đọc, xuất, xóa và luật sư xem trước; tin riêng có kín với cấp trên không sẽ được hỏi.
 - Rủi ro: tin riêng là dữ liệu cá nhân không gắn với việc; bản đầu muộn hơn.
 - Nếu muốn đổi: Chưa, sau khi luật sư xem. Lợi: bản đầu không muộn thêm. Hại: nhóm vẫn dùng hai công cụ.
+- Nên xem lại: không
+
+### DEC-703 - Quy tắc không đến từ lời Stephen: chỉ hỏi các dòng đổi kết quả
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Bản nền ghi 71 đề xuất của agent là "được xác nhận" khi bạn chấp nhận cả bản; đặc tả và kế hoạch có thêm; các quyết định trước 17/12 ghi từ lời chuyển.
+- Đã quyết: Ngày 28/12 lúc 00:57, bạn chọn "Hỏi các dòng đổi kết quả" (phương án được đề xuất). Các dòng được xếp loại; dòng nào đổi điều khách thấy, tiền, bảo mật hoặc pháp lý (chúng tôi hỏi cả dòng về quyền) thành một câu hỏi; dòng khác vào bản chuẩn với nhãn "đề xuất của agent, kỹ sư được đổi". Bạn xem trọn danh sách đã xếp một lần.
+- Rủi ro: việc xếp loại do agent làm; số câu hỏi chưa biết.
+- Nếu muốn đổi: Hỏi từng dòng. Lợi: không quy tắc nào vào bản chuẩn mà thiếu lời bạn. Hại: vài trăm câu hỏi, dễ trả lời theo quán tính.
+- Nên xem lại: không
+
+### DEC-704 - Giao diện mới lấy dạng hợp nhất D
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực (DEC-707: ô lớn chỉ khi đang nghẽn)
+- Chuyện gì: Ở lần hỏi đầu của Câu 89 bạn hỏi lại có cách nào chữa điểm hại của cả ba dạng; agent thiết kế dựng dạng D.
+- Đã quyết: Ngày 28/12 lúc 01:24, bạn chọn "D, dạng hợp nhất" (phương án được đề xuất). Nền là Bảng sống, thêm hành trình một việc và kiểu xem theo thời gian; trang toàn cảnh có một ô lớn cho không gian cần để ý nhất và tới sáu ô nhỏ.
+- Rủi ro: nhiều chữ hơn B; có thể chưa đủ sinh động; chưa ai dùng thử.
+- Nếu muốn đổi: Bảng sống (B) như đã dựng. Lợi: ít chữ hơn, xây ít hơn. Hại: các điểm hại cũ còn nguyên.
+- Nên xem lại: không
+
+### DEC-705 - Nút "Hỏi" ghi câu hỏi cạnh việc, có nhãn
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Dạng D đặt nút "Hỏi" cạnh tên người đang được chờ, nhưng chưa thiết kế nút đó gửi gì.
+- Đã quyết: Ngày 28/12 lúc 01:35, bạn chọn "Hỏi cạnh việc, có nhãn" (phương án được đề xuất). Nút mở cuộc trao đổi cạnh việc và ghi câu hỏi với nhãn "Hỏi theo vai trò"; thành viên đều thấy; người được hỏi được báo như khi được nhắc tên; câu hỏi không bao giờ là lời duyệt.
+- Rủi ro: nhiều nút dễ thành sức ép từ cấp trên.
+- Nếu muốn đổi: Không nút; mở việc rồi hỏi. Lợi: ít sức ép hơn. Hại: thêm một bước.
+- Nên xem lại: không
+
+### DEC-706 - Việc quá hạn là đỏ từ sau ngày hạn
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Hai bản thiết kế nói khác nhau về việc quá hạn; ở Câu 87 bạn chọn chỉ tín hiệu đỏ được ngắt lời.
+- Đã quyết: Ngày 28/12 lúc 01:55, bạn chọn "Đỏ sau ngày hạn" (phương án được đề xuất). Vàng khi còn ba ngày làm việc mà việc chưa tới bước chứng minh; đỏ từ sau ngày hạn, ở mọi bước (cách đọc của chúng tôi).
+- Rủi ro: hạn đặt ẩu gây báo động giả và dùng hết ba lần ngắt lời mỗi ngày.
+- Nếu muốn đổi: Đỏ sau vài ngày quá hạn. Lợi: người ta có vài ngày tự gỡ. Hại: việc gấp thật bị báo muộn.
+- Nên xem lại: không
+
+### DEC-707 - Ô lớn chỉ khi đang nghẽn
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Ở trang mẫu D, ngày nào có không gian cần để ý cũng có ô lớn, dù chỉ có nguy cơ nhỏ.
+- Đã quyết: Ngày 28/12 lúc 03:12, bạn chọn "Chỉ khi đang nghẽn" (phương án được đề xuất). Ô lớn chỉ cho không gian đang nghẽn (đỏ); ngày chỉ có nguy cơ (vàng) thì các không gian cần để ý là ô nhỏ.
+- Rủi ro: ngày vàng không có chỗ nhìn trước; khác trang mẫu đã chọn.
+- Nếu muốn đổi: Luôn có khi cần để ý. Lợi: luôn có một chỗ để nhìn trước. Hại: nguy cơ nhỏ trông như báo động.
+- Nên xem lại: không
+
+### DEC-708 - Giao diện có nền sáng và nền tối, mỗi người tự chọn
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Hồ sơ của lựa chọn 19/11 (DEC-293) ghi ứng dụng lấy diện mạo mặc định, nền sáng; bộ thiết kế của CyberSkill có cả hai nền.
+- Đã quyết: Ngày 28/12 lúc 03:06, bạn chọn "Hai nền, mỗi người tự chọn" (phương án được đề xuất). Rộng hơn hồ sơ 19/11.
+- Rủi ro: số ảnh màn hình phải soát gấp đôi; lần làm lại dài hơn.
+- Nếu muốn đổi: Chỉ nền sáng. Lợi: bản đầu sớm hơn. Hại: thêm về sau thì soát lại mọi màn hình.
+- Nên xem lại: không
+
+### DEC-709 - Giao diện mới theo hướng "Việc ở giữa"
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Các câu bạn đã trả lời về giao diện dựa trên hướng này, nhưng chưa ai hỏi bạn về chính hướng đó; DEC-680 để ngỏ hướng giao diện.
+- Đã quyết: Ngày 28/12 lúc 03:08, bạn chọn "Có, Việc ở giữa" (phương án được đề xuất). Mỗi việc một trang, ba lối vào, lời trao đổi cạnh việc; các câu đã trả lời về giao diện giữ nguyên.
+- Rủi ro: phải xây nhiều nhất; ba giới hạn màn hình không sửa được; chưa ai dùng thử.
+- Nếu muốn đổi: Bàn làm việc, CHAT riêng. Lợi: xây ít nhất. Hại: lời trao đổi xa việc và bằng chứng.
+- Nên xem lại: không
+
+### DEC-710 - Không thử trang mẫu dạng D với người không làm phần mềm trước khi xây
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Chưa ai dùng SDD cho một vai trò ngoài phát triển; ngày 29/11 một agent xếp việc thử sau bản đầu.
+- Đã quyết: Ngày 28/12 lúc 03:10, bạn chọn "Không thử" (không phải phương án được đề xuất). Không có lần thử riêng; vấn đề lộ ra khi nhóm dùng.
+- Rủi ro: có thể xây sai màn hình cho vai trò khác; lời "cho mọi vai trò" chưa có bằng chứng.
+- Nếu muốn đổi: Thử trước khi xây. Lợi: thấy vấn đề thật trước khi xây. Hại: bản đầu muộn hơn.
+- Nên xem lại: không
+
+### DEC-711 - Khi cần, người giữ GOD và chủ mở được tin riêng; nút "Xóa" chỉ ẩn
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Câu 80e hỏi tin riêng có kín với cấp trên và GOD không. Câu trả lời đầu bạn rút lại vì chọn nhầm; lần hỏi lại bạn chưa chọn phương án nào.
+- Đã quyết: Ngày 28/12 lúc 02:42, bạn viết bằng lời mình (một số lời không công bố). Khi cần, người giữ GOD và chủ mở được tin riêng; hai người trong cuộc không được báo. Có một lối xóa thật. Nút trong CHAT vẫn ghi "Xóa" nhưng chỉ ẩn tin, không có dòng nhắc; tin đã ẩn vẫn còn. Hiến chương đã cho GOD đọc mọi thứ, và chủ cũng giữ GOD (D-065), nên không cần sửa hiến chương cho GOD và lần mở của chủ được ghi như một việc GOD (cách đọc của chúng tôi). Còn mở, mỗi điểm một câu hỏi: AI giữ GOD có mở được không; có ghi lý do khi mở không; ai được xóa thật và vì lý do gì; khi một người nghỉ thì sao.
+- Rủi ro: người dùng tin là tin đã xóa và không biết tin bị đọc; luật sư chưa đọc.
+- Nếu muốn đổi: Kín với mọi người khác. Lợi: có một nơi riêng. Hại: công ty không có lối vào khi có khiếu nại.
+- Nên xem lại: không
+
+### DEC-712 - Ứng dụng Mac và iPhone gửi thông báo đẩy khi được nhắc tên
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Văn bản đã duyệt ghi hai ứng dụng không có thông báo đẩy (D-037, D-040).
+- Đã quyết: Ngày 28/12 lúc 02:00, bạn chọn "Đẩy khi được nhắc tên" (phương án được đề xuất). Hai ứng dụng gửi thông báo đẩy khi một người được nhắc tên, được hỏi hoặc nhận tin riêng; tin khác chỉ hiện dấu; mỗi người tắt được; lời báo không chứa nội dung tin. Sửa văn bản đã duyệt.
+- Rủi ro: bản đầu muộn hơn, chưa ai ước lượng; lời báo qua dịch vụ của Apple với khóa của CyberSkill, cả ở bản cài của khách.
+- Nếu muốn đổi: Như văn bản đã duyệt. Lợi: không thêm việc xây. Hại: câu hỏi gấp có thể nằm tới một giờ.
+- Nên xem lại: không
+
+### DEC-713 - Dữ liệu không bao giờ bị xóa; tin riêng dùng để học; trợ lý học cho từng vai trò
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Câu 81 hỏi tin nhắn trong CHAT được giữ bao lâu. Bạn trả lời bằng một ý định và một câu hỏi lại, không chọn phương án nào.
+- Đã quyết: Ngày 28/12 lúc 02:06, bạn viết: sau này trợ lý AI có kho kiến thức, tự học và tiến hóa, nên mỗi vai trò ngày càng giỏi hơn; khi thay người chỉ xóa thông tin cá nhân. Sau đó bạn viết thêm: tin riêng vẫn dùng để học (khác khuyến nghị của chúng tôi), và dữ liệu không bao giờ bị xóa, người chat xóa thì tin chỉ chuyển sang ẩn, để làm kho kinh nghiệm. Lối xóa thật của DEC-711 là ngoại lệ. Chưa quyết: việc GOD xóa (DEC-691) và hồ sơ cá nhân xóa được (DEC-330); theo cách đọc của chúng tôi, quy tắc nói về việc người dùng xóa trong CHAT, và sẽ hỏi bạn.
+- Rủi ro: luật về dữ liệu cá nhân có thể đòi xóa thật; với nhóm nhỏ, bài học không nêu tên vẫn có thể khiến người ta đoán ra ai; luật sư chưa đọc.
+- Nếu muốn đổi: Theo việc; còn lại 1 năm. Lợi: ít dữ liệu cá nhân hơn. Hại: không còn tư liệu cho kho kinh nghiệm.
+- Nên xem lại: không
+
+### DEC-714 - Cấp trên đọc bản nháp và cuộc trò chuyện với trợ lý riêng
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Thành viên của một không gian đọc mọi bản nháp ở đó; lãnh đạo ngoài không gian chưa đọc được gì; trợ lý riêng đến ở một bản sau.
+- Đã quyết: Ngày 28/12 lúc 03:05, bạn chọn "Mở cả hai" (không phải phương án được đề xuất). Cấp trên đọc bản nháp chưa nộp và cuộc trò chuyện của cấp dưới với trợ lý riêng; phần trợ lý có hiệu lực khi trợ lý riêng có, sau khi luật sư đọc. Chưa có hiệu lực: C-07 và D-013 giữ tới khi bạn thông qua một bản sửa đổi.
+- Rủi ro: người ta thôi hỏi trợ lý thật lòng; rủi ro pháp lý cao nhất.
+- Nếu muốn đổi: Kín cả hai. Lợi: người ta viết nháp và hỏi thật trong CyberOS. Hại: lãnh đạo chỉ thấy kế hoạch yếu khi nó được nộp.
+- Nên xem lại: không
+
+### DEC-715 - Lần đánh giá AI trả trong 200 USD mỗi tháng
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Câu 61 (DEC-696) đặt hạn mức 200 USD mỗi tháng cho AI đám mây nhưng không nói lần đánh giá có nằm trong đó không.
+- Đã quyết: Ngày 28/12 lúc 18:20, bạn chọn "Trong 200 USD mỗi tháng" (phương án được đề xuất). Lần đánh giá trước bản đầu dùng hạn mức đó, không có khoản riêng. Khác lựa chọn 1/10 (DEC-021) tách ngân sách đánh giá.
+- Rủi ro: lần chạy tốn hơn 200 USD thì dừng, chờ tháng sau, bản đầu muộn hơn.
+- Nếu muốn đổi: Khoản riêng, một lần. Lợi: lần chạy không chờ tháng sau. Hại: chi thêm tới 200 USD.
+- Nên xem lại: không
+
+### DEC-716 - Thay đổi thường của agent tự gộp sau review
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Hai điều bạn chọn ngược nhau: 7 và 9/12 (qua lời chuyển) thay đổi thường của agent tự gộp; Câu 26 ghi mỗi thay đổi của người có quyền ghi vẫn cần người khác duyệt.
+- Đã quyết: Ngày 28/12 lúc 02:44, bạn chọn "Agent tự gộp sau review" (phương án được đề xuất). Thay đổi thường của agent gộp khi có bài review độc lập không còn lỗi; thay đổi nguy hiểm chờ bạn. Câu về người khác duyệt của Câu 26 chỉ áp cho người bạn nêu tên.
+- Rủi ro: mã thường vào sản phẩm mà không ai đọc; bài review do agent đăng.
+- Nếu muốn đổi: Mỗi thay đổi cần một người. Lợi: mỗi thay đổi có một người đọc. Hại: việc dừng khi bạn vắng.
+- Nên xem lại: không
+
+### DEC-717 - Bài kiểm thử bảo mật là thay đổi nguy hiểm
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Ngày 14/12 (qua lời chuyển) bạn chọn agent tự đổi mã băm của bài chặn lộ khóa sau review không còn lỗi (DEC-514). Câu 102 để riêng điểm này.
+- Đã quyết: Ngày 28/12 lúc 03:00, bạn chọn "Nguy hiểm, chờ bạn" (phương án được đề xuất). Các bài kiểm thử bảo mật vào danh sách nguy hiểm; thay đổi của agent ở đó chờ bạn duyệt. Đảo lựa chọn 14/12. Ở Câu 102 bạn chọn hỏi riêng từng điểm mà không ghi số, nên ba điểm của Câu 102 và bốn điểm của Câu 103 đều được hỏi riêng.
+- Rủi ro: nhiều thay đổi chờ bạn hơn; kê thiếu bài nào thì bài đó lọt.
+- Nếu muốn đổi: Chỉ bài chặn lộ khóa. Lợi: ít thay đổi chờ hơn. Hại: các bài kiểm thử bảo mật khác không chờ bạn.
+- Nên xem lại: không
+
+### DEC-718 - Rút phép đăng review của agent dưới tài khoản Stephen
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Ngày 28/11 bạn cho agent đăng bài review dưới tài khoản của bạn (DEC-322); hiến chương sau đó ghi tài khoản ấy của riêng bạn.
+- Đã quyết: Ngày 28/12 lúc 03:01, bạn chọn "Rút phép 28/11" (phương án được đề xuất). Bài review của agent chỉ đăng dưới tài khoản agent, có dòng đầu ghi không phải người, không phải lời duyệt.
+- Rủi ro: khi tài khoản agent không đăng được, bài review và thay đổi đó chờ.
+- Nếu muốn đổi: Giữ phép 28/11. Lợi: còn đường dự phòng. Hại: người đọc dễ tưởng bạn đã đọc mã.
+- Nên xem lại: không
+
+### DEC-719 - Danh sách thay đổi nguy hiểm giữ đủ, cả thư viện
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Ở Câu 102 bạn tách ba điểm ra hỏi riêng; đây là điểm (1).
+- Đã quyết: Ngày 28/12 lúc 19:33, bạn chọn "Giữ đủ, cả thư viện" (phương án được đề xuất). Mọi loại đang chạy, cả mọi thay đổi tệp kê thư viện, chờ Stephen duyệt.
+- Rủi ro: mỗi lần cập nhật thư viện chờ Stephen, kể cả bản vá bảo mật khi Stephen vắng; lời duyệt dễ thành hình thức.
+- Nếu muốn đổi: Chỉ thư viện mới chờ Stephen. Lợi: bản vá không chờ. Hại: một phiên bản bị cài mã độc vào được mà không người nào đọc.
+- Nên xem lại: không
+
+### DEC-720 - Danh mục quyền: chỉ dòng cấp thêm quyền chờ Stephen
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Ngày 10/12 (DEC-477) mỗi thay đổi danh mục quyền của agent chờ Stephen; đây là điểm (2) của Câu 102.
+- Đã quyết: Ngày 28/12 lúc 19:35, bạn chọn "Chỉ dòng cấp thêm quyền" (không phải phương án được đề xuất). Thu bớt quyền, thêm bảng chưa cấp cho ai, đổi tên là thay đổi thường; không chắc thì vẫn chờ. Đảo một phần lựa chọn 10/12. Chưa có hiệu lực: tới khi sửa xong công cụ và văn bản, mọi thay đổi danh mục vẫn chờ Stephen.
+- Rủi ro: công cụ nhận sai một dòng cấp quyền thì quyền mới lọt qua; phải sửa công cụ.
+- Nếu muốn đổi: Mọi thay đổi chờ Stephen. Lợi: không quyền nào đổi mà Stephen không thấy. Hại: nhiều lần chờ, dễ duyệt theo quán tính.
+- Nên xem lại: không
+
+### DEC-721 - Công cụ không chắc thì thay đổi chờ Stephen
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Điểm (3) của Câu 102: công cụ xếp mỗi thay đổi của agent là thường hay nguy hiểm.
+- Đã quyết: Ngày 28/12 lúc 19:36, bạn chọn "Không chắc thì chờ bạn" (phương án được đề xuất). Không chắc, hoặc không chắc mọi phần là của agent, thì là nguy hiểm, chờ Stephen.
+- Rủi ro: có thay đổi vô hại chờ Stephen.
+- Nếu muốn đổi: Agent review quyết. Lợi: ít việc chờ. Hại: agent có thể bị dẫn sai lại quyết việc nào cần người.
+- Nên xem lại: không
+
+### DEC-722 - Agent đọc các lần dùng đường tắt ở kho .github mỗi tháng
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Văn bản đã duyệt ghi Stephen đọc ngày 15 mỗi tháng; đây là điểm (2) của Câu 103.
+- Đã quyết: Ngày 28/12 lúc 19:37, bạn chọn "Agent đọc, bạn xem kết quả" (phương án được đề xuất). Stephen cấp cho tài khoản agent quyền chỉ đọc; ngày 15 agent lập danh sách; mỗi lần dùng đường tắt ngoài một yêu cầu gộp mở một việc cho Stephen. Trước khi cấp, một agent kiểm GitHub có quyền chỉ đọc này không (đề xuất của chúng tôi). Chưa có hiệu lực: plan mục 31 và việc T-MERGE01-15 (Stephen đọc ngày 15) giữ nguyên tới khi Stephen duyệt bản sửa.
+- Rủi ro: thêm một quyền cho tài khoản agent; agent lỡ thì Stephen không biết.
+- Nếu muốn đổi: Stephen tự đọc như hiện nay. Lợi: không thêm quyền. Hại: Stephen vắng thì lần đọc lỡ.
+- Nên xem lại: không
+
+### DEC-723 - Người nêu hoặc người duyệt đóng lỗi chặn duyệt
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Đặc tả có đề xuất của agent về ai đóng một lỗi chặn; chưa ai hỏi Stephen riêng điểm này.
+- Đã quyết: Ngày 28/12 lúc 19:38, bạn chọn "Người nêu hoặc người duyệt" (phương án được đề xuất). Có ghi lý do, ai đóng, lúc nào; như mã đã xây.
+- Rủi ro: người duyệt đóng được lỗi về chính bản mình sắp duyệt.
+- Nếu muốn đổi: Người nêu, hoặc người thứ ba. Lợi: người duyệt không tự gạt. Hại: dự án dưới ba người không có người thứ ba.
+- Nên xem lại: không
+
+### DEC-724 - Phép đẩy trước lên môi trường thử gồm CHAT của bản đầu
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Ngày 24/12 (DEC-575) phép đẩy trước kéo dài tới lần nghiệm thu cuối của SDD; CHAT nay thuộc bản đầu.
+- Đã quyết: Ngày 28/12 lúc 19:44, bạn chọn "Gồm CHAT của bản đầu" (phương án được đề xuất). Bốn điều kiện như cũ; EVOLVE không gồm; môi trường thật không đổi.
+- Rủi ro: Stephen biết một thay đổi sau khi môi trường thử đã đổi.
+- Nếu muốn đổi: CHAT hỏi từng lần. Lợi: Stephen thấy từng thay đổi trước. Hại: bản đầu chậm hơn.
+- Nên xem lại: không
+
+### DEC-725 - AI giữ GOD cũng mở được tin riêng, sau bản đầu
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Ngày 28/12 Stephen viết người có quyền hạn (GOD, chủ) mở được tin riêng khi cần; GOD là quyền cao nhất, AI giữ được nó.
+- Đã quyết: Ngày 28/12 lúc 19:47, bạn chọn "AI giữ GOD cũng mở được" (không phải phương án được đề xuất). Từ khi AI được đọc cuộc trao đổi (sau bản đầu, sau luật sư); AI không giữ lại gì đã đọc; mỗi lần mở vào hồ sơ GOD.
+- Rủi ro: nội dung tin riêng tới nhà cung cấp AI, có thể ở nước ngoài; AI mở nhầm hay bị dẫn dắt thì chỉ hồ sơ GOD ghi lại, không ai được báo.
+- Nếu muốn đổi: Chỉ người mở để đọc. Lợi: không tin riêng nào tới nhà cung cấp AI. Hại: thêm một giới hạn của GOD; không người giữ GOD nào có mặt thì việc mở chờ.
+- Nên xem lại: không
+
+### DEC-726 - Tên người đã rời đi khỏi tin nhắn khi người đó yêu cầu
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Stephen viết khi thay người chỉ xóa thông tin cá nhân, không xóa kinh nghiệm; lần hỏi đầu và lần hỏi thứ hai được rút lại.
+- Đã quyết: Ngày 28/12 lúc 20:25, bạn chọn "Tên đi khi người đó yêu cầu" (không phải phương án được đề xuất). Tên ở lại; công ty gỡ tên khi người đã rời yêu cầu hoặc khi luật đòi; tin nhắn ở lại.
+- Rủi ro: người không biết quyền của mình thì tên nằm mãi; mỗi yêu cầu là một việc tay của chủ; hẹp hơn lời Stephen 28/12.
+- Nếu muốn đổi: Nội dung ở lại, tên đi. Lợi: đúng lời 28/12. Hại: khi có tranh chấp, tin nhắn không cho biết ai đã viết.
+- Nên xem lại: không
+
+### DEC-727 - Cấp trên đọc phòng trao đổi của một không gian
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Ở Câu 90 Stephen chọn cấp trên đọc cả bản nháp; mỗi không gian có một phòng trong CHAT.
+- Đã quyết: Ngày 28/12 lúc 20:26, bạn chọn "Có, như cạnh việc" (phương án được đề xuất). Cấp trên đọc phòng như đọc cuộc trao đổi cạnh việc, từ ngày đầu. Chưa có hiệu lực tới khi Stephen nhận bản sửa văn bản đã duyệt.
+- Rủi ro: nhóm không còn nơi nào của mình mà lãnh đạo không đọc; chuyện hằng ngày chuyển sang nơi khác.
+- Nếu muốn đổi: Không, chỉ thành viên. Lợi: mỗi nhóm có một nơi cho chuyện hằng ngày. Hại: bản nháp mở mà phòng lại đóng.
+- Nên xem lại: không
+
+### DEC-728 - Bản đầu có đủ cơ chế phân quyền, cả trang sửa vai trò
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Ngày 27/12 Stephen đồng ý cơ chế: bảy vai trò có sẵn, sao chép, bật tắt từng quyền.
+- Đã quyết: Ngày 28/12 lúc 20:27, bạn chọn "Thêm trang sửa vai trò" (không phải phương án được đề xuất). Vai trò Điều hành và Người đọc; mảng với Trưởng mảng; không gian hạn chế; trang sửa vai trò. Chưa có hiệu lực tới khi Stephen nhận bản sửa văn bản đã duyệt.
+- Rủi ro: phần lớn nhất, bản đầu muộn nhất; mỗi công tắc là một cách mới để đặt sai; 82 hàm ghi dữ liệu phải đổi (câu hỏi ghi 52; coordinator đã báo Stephen con số 82 trước khi ghi); bản thiết kế đã sửa đếm khoảng 88 hàm hiện có và 43 trên 48 chính sách đọc.
+- Nếu muốn đổi: Hai vai trò, có nơi kín. Lợi: thay đổi nhỏ nhất. Hại: chưa có việc sao chép và bật tắt quyền.
+- Nên xem lại: không
+
+### DEC-729 - Ý định: AI theo từng loại việc, từng module và cho chính CyberOS
+- Loại: Ghi nhận
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Câu 108 về trình chạy việc không có lựa chọn nào; Stephen viết hai tin nhắn về cách cấu hình AI.
+- Đã quyết: Ngày 28/12 lúc 20:34 và 20:41, Stephen viết: mỗi loại việc AI công ty bật hay tắt, chọn nguồn AI (đều là khóa riêng của công ty) và đặt hạn mức; công ty đã bật thì người dùng dùng được, nhân viên cũng gắn được agent của họ; cơ chế áp dụng cho từng module riêng và cho chính CyberOS. Chưa có hiệu lực tới khi Stephen nhận bản sửa văn bản đã duyệt.
+- Rủi ro: phải xây trang cài đặt theo loại việc và máy chủ AI chung; phần nào vào bản đầu chưa quyết.
+- Nếu muốn đổi: Giữ một nguồn AI chung cho mọi việc. Lợi: ít phải xây. Hại: không chỉnh được từng việc, từng module.
+- Nên xem lại: không
+
+### DEC-730 - Nhân viên gắn AI riêng sau khi công ty bật loại việc đó
+- Loại: Bảo mật
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Câu 108b hỏi trong tin nhắn: nhân viên có gắn được AI của họ khi công ty chưa cho phép không.
+- Đã quyết: Ngày 28/12 lúc 20:41, Stephen chọn 1 (phương án được đề xuất). Công ty bật theo từng loại việc, rồi nhân viên mới gắn được AI của họ; giữ D-036 và DEC-288, nay theo từng loại việc.
+- Rủi ro: nhân viên phải chờ công ty bật.
+- Nếu muốn đổi: Nhân viên luôn gắn được. Lợi: tự do nhất. Hại: nội dung của khách có thể tới một tài khoản cá nhân mà công ty không kiểm tra được.
+- Nên xem lại: không
+
+### DEC-731 - Một trần AI chung, bên dưới là hạn mức từng module và từng loại việc
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Câu 108 hỏi trong tin nhắn: có một trần chung cho mọi loại việc không.
+- Đã quyết: Ngày 28/12 lúc 20:45, Stephen chọn 1 (phương án được đề xuất). Ở CyberSkill trần chung là 200 USD mỗi tháng (giữ DEC-696, DEC-715). Chưa có hiệu lực: trần vẫn là 0 USD (DEC-021) tới khi Stephen nhận bản sửa hiến chương cho AI đám mây.
+- Rủi ro: các hạn mức cộng lại vượt trần thì việc chạy sau có thể dừng dù còn hạn mức riêng.
+- Nếu muốn đổi: Chỉ có hạn mức riêng. Lợi: các việc không ảnh hưởng nhau. Hại: tổng tiền tăng mỗi lần bật thêm một việc; khác Câu 61.
+- Nên xem lại: không
+
+### DEC-732 - Máy chủ AI của công ty cho cả nhóm: sau bản đầu
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Công ty nối AI bằng khóa nhà cung cấp, hoặc từng người chạy mô hình trên máy mình; chưa có cách nối một máy chủ của công ty cho cả nhóm.
+- Đã quyết: Ngày 28/12 lúc 23:41, bạn chọn "Sau bản đầu" (phương án được đề xuất). Xây sau bản đầu và trước bản cho khách đầu; nối một lần ở phần lõi CyberOS, module nào cũng dùng. Ở bản đầu "tự host" chỉ là máy của từng người.
+- Rủi ro: ở bản đầu "tự host" hẹp hơn lời 28/12; CyberSkill không tự thử phần này ở bản đầu; văn bản đã duyệt phải sửa sau đó.
+- Nếu muốn đổi: Ở bản đầu. Lợi: đủ lời 28/12 ngay; mô hình lớn trên máy chủ có thể đạt đánh giá. Hại: bản đầu muộn hơn; một lối gọi mới tới địa chỉ do chủ nhập, phải kiểm tra bảo mật kỹ.
+- Nên xem lại: không
+
+### DEC-733 - Bản đầu: hạn mức riêng cho hai loại việc AI đang có
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Chủ bật tắt từng mô hình AI và đặt một trần chung; chỉ trình chạy việc có hạn mức riêng. Bản đầu có hai loại việc dùng khóa công ty: AI trong SDD và lần đánh giá.
+- Đã quyết: Ngày 28/12 lúc 23:43, bạn chọn "Hạn mức hai loại đang có" (phương án được đề xuất). Bản đầu có hạn mức riêng cho hai loại đó, dưới trần chung. Sau bản đầu, trước bản cho khách đầu: trang mỗi loại việc một dòng theo module, công tắc cho nhân viên gắn AI riêng theo loại việc, sổ chi tiêu về phần lõi.
+- Rủi ro: lời 28/12 chờ; ở bản đầu chủ cho gắn AI riêng theo mô hình, chưa theo loại việc.
+- Nếu muốn đổi: Cả trang ở bản đầu. Lợi: đủ lời 28/12 ngay; sẵn cho việc bán riêng một module. Hại: phần xây lớn nhất, bản đầu muộn nhất; mỗi công tắc là một cách mới để đặt sai.
 - Nên xem lại: không

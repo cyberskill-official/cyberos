@@ -17,7 +17,7 @@ type Plan = { onOpen?: (n: number) => string; onStatement?: (sql: string, connec
 let server: Server | undefined; let end: (() => Promise<void>) | undefined;
 afterEach(async () => { await end?.(); end = undefined; await new Promise((r) => (server ? server.close(r) : r(null))); server = undefined; vi.restoreAllMocks(); });
 
-async function setup(plan: Plan, opts: { idleCheckMs?: number } = {}) {
+async function setup(plan: Plan, opts: { idleCheckMs?: number; ready?: () => unknown } = {}) {
   const statements: string[] = [], sockets: Socket[] = [];
   server = createServer((s) => {
     const n = sockets.push(s); let buf = Buffer.alloc(0), started = false;
@@ -62,6 +62,13 @@ describe("the remote connections when the server breaks them", () => {
     const t = await setup({ onOpen: () => "break" });
     const e = await caught(t.db.query("select 2"));
     expect(connectionBroke(e)).toBe(true); expect(t.sockets).toHaveLength(CONNECT_ATTEMPTS); expect(t.statements).toEqual([]);
+  });
+  it("a caller that is refused when its connection is open gets no connection, and its statement is not sent", async () => {
+    let refuse = true;
+    const t = await setup({}, { ready: () => { if (refuse) throw new Error("too late"); } });
+    expect((await caught(t.db.query("select 2")))?.message).toBe("too late"); expect((await caught(t.db.connect()))?.message).toBe("too late");
+    expect(t.statements).toEqual([]); refuse = false;
+    await t.db.query("select 3"); expect(t.statements).toEqual(["select 3"]); expect(t.pool.totalCount).toBe(1);
   });
   it("a refusal that the server sends is an answer: no second attempt", async () => {
     const t = await setup({ onOpen: () => "53300" });   // too many connections

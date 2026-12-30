@@ -16,7 +16,7 @@ import { dirSource, restoreExport } from "../../installer/restore-export.mjs";
 import { takeBackup } from "../../installer/backup.mjs";
 import { keyFingerprint } from "../../installer/entitlement.mjs";
 import { APP, RELEASE_MIGRATIONS } from "./_installed";
-import { ENT_KEY, entitlementFile, entitlementText } from "./_entitlement";
+import { ENT_KEY, entitlementFile, entitlementText, releaseKeyFinal } from "./_entitlement";
 import { archiveOf, makeSigner, release, sshsig, type Release } from "./_release";
 import { configFile, tmp, world, type World } from "./_world";
 
@@ -36,6 +36,7 @@ function realRelease(): Release {
 const recordTable = (db: PGlite) => db.exec(`create schema if not exists supabase_migrations;
   create table if not exists supabase_migrations.schema_migrations (version text primary key, statements text[], name text)`);
 function onPglite(db: PGlite, w: World, after: (f: string) => Promise<void> = async () => {}) {
+  w.state.authDb = db;
   w.io.connect = () => ({ connect: async () => {}, query: (sql: string, params?: unknown[]) => db.query(sql, params) as never, end: async () => {} });
   w.io.runCli = async (args, { cwd }) => {
     await recordTable(db);
@@ -53,6 +54,9 @@ function onPglite(db: PGlite, w: World, after: (f: string) => Promise<void> = as
   w.io.signer = SIGNER.line;
   return w;
 }
+
+/** The key rows that the release's own migrations bring: none while the release holds no key. */
+const releaseKeys = async (db: PGlite) => (await db.query(`select fingerprint, release from entitlement_signers order by seq`)).rows;
 
 async function restoreOnto(target: PGlite, after?: (f: string) => Promise<void>) {
   const source = await openLocalAt(LAST); await seed(source);
@@ -78,7 +82,7 @@ describe("a restore into a new project makes a new installation id (REQ-ENT-02)"
 
     const target = await openLocalAt("0000");
     const w = onPglite(target, world(), async (f) => {   // the target's release holds the export's key (the harness key)
-      if (/^[0-9]{4}_entitlement\.sql$/.test(f)) await target.query(`insert into entitlement_signers (fingerprint, release) values ($1, 'test')`, [TEST_SIGNER_FINGERPRINT]);
+      if (releaseKeyFinal(f)) await target.query(`insert into entitlement_signers (fingerprint, release) values ($1, 'test')`, [TEST_SIGNER_FINGERPRINT]);
     });
     w.io.godStore = new MemoryStore();
     const r = realRelease(); const dir = tmp(), a = join(dir, "sdd.tar.gz"), bytes = archiveOf(r);
@@ -108,29 +112,31 @@ describe("a restore into a new project makes a new installation id (REQ-ENT-02)"
   });
 
   it("an export key the target's release does not hold: the restore is refused, nothing is loaded and no key is added", async () => {
-    const own = makeSigner("the target release's key");
+    const own = makeSigner("the target release's key"); let brought: unknown[] = [];
     const target = await openLocalAt("0000");
-    const r = await restoreOnto(target, async (f) => {   // the target's release holds only its own key
-      if (/^[0-9]{4}_entitlement\.sql$/.test(f)) await target.query(`insert into entitlement_signers (fingerprint, release) values ($1, 'target release')`, [keyFingerprint(own.line)]);
+    const r = await restoreOnto(target, async (f) => {   // the target's release does not hold the harness key
+      if (releaseKeyFinal(f)) brought = await releaseKeys(target);
+      if (releaseKeyFinal(f)) await target.query(`insert into entitlement_signers (fingerprint, release) values ($1, 'target release')`, [keyFingerprint(own.line)]);
     });
     expect(r.code).not.toBe(0);
     expect(r.out).toContain(`the export holds entitlement keys this release does not hold: ${TEST_SIGNER_FINGERPRINT} (test)`);
-    expect((await target.query(`select fingerprint, release from entitlement_signers`)).rows).toEqual([{ fingerprint: keyFingerprint(own.line), release: "target release" }]);
+    expect(await releaseKeys(target)).toEqual([...brought, { fingerprint: keyFingerprint(own.line), release: "target release" }]);
     expect((await target.query<{ n: number }>(`select count(*)::int as n from users`)).rows[0].n).toBe(0);
     expect((await target.query<{ n: number }>(`select count(*)::int as n from entitlement_files`)).rows[0].n).toBe(0);
   });
 
   it("the target holds the export's key and one of its own: the restore adds no key row, keeps its own, and loads the files", async () => {
-    const own = makeSigner("the target release's key");
+    const own = makeSigner("the target release's key"); let brought: unknown[] = [];
     const target = await openLocalAt("0000");
     const r = await restoreOnto(target, async (f) => {
-      if (/^[0-9]{4}_entitlement\.sql$/.test(f)) {
+      if (releaseKeyFinal(f)) {
+        brought = await releaseKeys(target);
         await target.query(`insert into entitlement_signers (fingerprint, release) values ($1, 'test')`, [TEST_SIGNER_FINGERPRINT]);
         await target.query(`insert into entitlement_signers (fingerprint, release) values ($1, 'target release')`, [keyFingerprint(own.line)]);
       }
     });
     expect(r.code, r.out).toBe(0);
-    expect((await target.query(`select fingerprint, release from entitlement_signers order by seq`)).rows).toEqual([
+    expect(await releaseKeys(target)).toEqual([...brought,
       { fingerprint: TEST_SIGNER_FINGERPRINT, release: "test" }, { fingerprint: keyFingerprint(own.line), release: "target release" }]);
     const files = async (db: PGlite) => (await db.query<{ serial: number }>(`select serial::int as serial from entitlement_files order by seq`)).rows;
     expect(await files(target)).toEqual(await files(r.source));
@@ -183,7 +189,7 @@ describe("a restore into a new project makes a new installation id (REQ-ENT-02)"
   it("a target that already holds an accepted file is not empty: the restore refuses and changes nothing", async () => {
     const target = await openLocalAt("0000");
     const r = await restoreOnto(target, async (f) => {
-      if (/^[0-9]{4}_entitlement\.sql$/.test(f)) {
+      if (releaseKeyFinal(f)) {
         await target.query(`insert into entitlement_files (serial, body, key_fingerprint, source) values (1, '{"installation_id": "x"}', $1, 'installer')`, ["0".repeat(64)]);
       }
     });

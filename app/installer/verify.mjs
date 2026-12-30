@@ -2,8 +2,8 @@
 // checked read-only. The database: the applied migrations are exactly the release's (count and latest); every table in
 // public has row-level security; the catalog sweep with the release's privilege-catalog.json finds nothing undeclared and
 // nothing missing (installer/sweep.mjs, the suite's own sweep); nothing is executable by anon or PUBLIC beyond the catalog;
-// the first owner's email is the configured one. Sign-in: the project's Auth settings have Google sign-in enabled (and, at
-// install, sign-up allowed). Each check is {name, ok, detail}; a detail names objects and counts, never a configured value.
+// the first owner's email is the configured one. Sign-in: the project's Auth settings have Google sign-in enabled and no
+// other way to sign in (and, at install, sign-up allowed). Each check is {name, ok, detail}; a detail names objects and counts, never a configured value.
 import { readAppliedMigrations } from "./apply.mjs";
 import { PRIVATE_SCHEMA, privateSchemaAccess, sweep, sweepReport } from "./sweep.mjs";
 
@@ -67,7 +67,15 @@ export async function verifyDatabase(db, { migrations, catalog, firstOwnerEmail,
 }
 
 /**
- * Sign-in configuration: Google sign-in is enabled on the project (Auth settings, read with the public key). With
+ * The ways to sign in, other than Google, that the Auth settings give as on: each provider of `external` (email, phone and
+ * anonymous_users too), and saml and passkeys, for which the Auth service gives a value of their own. Sorted names.
+ */
+const otherSignIn = (body) => [...Object.entries(body.external).filter(([name, on]) => name !== "google" && on === true).map(([name]) => name),
+  ...["saml", "passkeys"].filter((name) => body[`${name}_enabled`] === true)].sort();
+
+/**
+ * Sign-in configuration: Google sign-in is enabled on the project (Auth settings, read with the public key), and it is the only way
+ * to sign in (REQ-ACC-01): with a password of Email, a person whose Google account the company closed still signs in. With
  * requireSignup (install only), new users may also sign up: with "Allow new users to sign up" off the first owner's Google
  * sign-in is refused (dist01-run3 S4); an installation that closed sign-up after its members joined still upgrades.
  */
@@ -77,11 +85,13 @@ export async function verifySignIn(values, fetch, { requireSignup = false, timeo
       redirect: "manual", signal: globalThis.AbortSignal.timeout(timeoutMs), headers: { apikey: values.NEXT_PUBLIC_SUPABASE_ANON_KEY } });
     const body = r.status === 200 ? await r.json().catch(() => null) : null;
     const google = body?.external?.google === true, open = body?.disable_signup !== true, signup = !requireSignup || open;
+    const others = google ? otherSignIn(body) : [];
     const detail = r.status !== 200 ? `Auth settings answered HTTP ${r.status}`
       : !google ? "Google sign-in is not enabled in the project's Auth providers"
+      : others.length ? `sign-in methods other than Google are on: ${others.join(", ")}; Google is the only permitted one, so turn off each other one in the project's Auth settings (Authentication, Sign In / Providers)`
       : !signup ? "\"Allow new users to sign up\" is off in the project's Auth settings; a new person's first Google sign-in, the first owner's included, is refused"
       : open ? "Google sign-in enabled" : "Google sign-in enabled; sign-up is off, so a new person cannot sign in";
-    return { name: "sign-in", ok: google && signup, detail };
+    return { name: "sign-in", ok: google && !others.length && signup, detail };
   } catch {
     return { name: "sign-in", ok: false, detail: "Auth settings not reachable over verified HTTPS" };
   }

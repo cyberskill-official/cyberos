@@ -47,6 +47,19 @@ beforeAll(async () => {
   as(U.stephen);
 });
 
+describe("the generated scope of an acceptance", () => {
+  it("evidence that an override act set aside is shown as that, and not as overridden; an incomplete older statement does not break the page", async () => {
+    const pkg = (await q("create_package", [state.project, "Set aside", U.stephen, rid()])).package_id; const r = await approved(pkg, null, "v1"); const s = await submit(pkg, null, r, "commit aside"); await satisfied(s);
+    const scope = { applies: false, changed_units: ["app/src/x.ts"], coverage_version: await q("coverage_inventory_version", [state.project]) };
+    await q("gate2_accept", [s.submission_id, s.content_sha256, U.stephen, rid(), null, JSON.stringify(scope)]);
+    const show = async (g: object) => { await state.db!.exec("set session_replication_role = replica"); await state.db!.query(`update decisions set generated_scope = $2 where submission_id = $1`, [s.submission_id, JSON.stringify(g)]);
+      await state.db!.exec("set session_replication_role = origin"); return deliveryPage(pkg, s.delivery_id); };
+    const html = await show({ ...scope, applies: true, condition: "god_act", generated_changes: ["app/src/x.ts"], overridden_conditions: ["no run is named"] });
+    expect(html).toContain("applicable — evidence sufficiency set aside by an override act"); expect(html).toMatch(/· set aside: .*no run is named/); expect(html).not.toContain("evidence sufficiency overridden");
+    expect(await show({ ...scope, condition: "not_applicable" })).toContain("not applicable");
+  });
+});
+
 describe("acceptance blockers are shown as such only on a version Gate 2 can still decide (db-delivery-1#2, #4)", () => {
   it("an earlier version with every criterion satisfied does not say it has no acceptance blockers", async () => {
     const pkg = (await q("create_package", [state.project, "Earlier version", U.stephen, rid()])).package_id;

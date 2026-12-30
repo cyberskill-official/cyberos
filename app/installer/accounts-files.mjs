@@ -8,13 +8,17 @@
 //                    sweeper reports it, and a restore takes it from the Blob mirror's copy (--objects).
 //   backupFiles      the stored files a backup's own objects table names, read from the backup before anything is written, so
 //                    a restore whose files are not all at hand is refused before it touches the new project (review M1).
-//   recreateAccounts restore re-creates one Auth account per restored person, with the same id and email, confirmed, through the
-//                    Auth admin API; their next Google sign-in with that verified email links to it (Supabase links identities
-//                    by verified email). An account that already exists with that id is left as it is.
+//   recreateAccounts restore re-creates one Auth account per restored person (none for a service identity), with the same id and
+//                    email, confirmed, through the Auth admin API; their next Google sign-in with that verified email links to it
+//                    (Supabase links identities by verified email). The API also puts a password that nobody knows and an email
+//                    identity on each account, and it has no call that leaves them out. Google is the only way to sign in
+//                    (REQ-ACC-01), and the owner's account may have no other one (REQ-DIST-14, REQ-DIST-15), so removeMadeSignIn
+//                    takes both away. An account that already exists with that id is left as it is: a password on it is somebody's.
 //   restoreFiles     restore uploads every stored file the restored database names, from directories of <sha256> files (the
 //                    backup's objects/, a copy of the Blob mirror's objects/), each checked first; never overwriting.
 // Every request has a time limit (CALL_TIMEOUT_MS), so a stalled one fails the step instead of hanging it.
-// Only the documented REST endpoints of the project, with the service key; nothing here prints an email or a file's content.
+// The documented REST endpoints of the project, with the service key, and for removeMadeSignIn the database connection of the
+// installer. Nothing here prints an email or a file's content.
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -32,9 +36,10 @@ export async function referencedFiles(db) {
     .map((r) => ({ sha256: r.sha256, size: Number(r.size), mime: r.mime, path: r.path }));
 }
 
-/** The people the database names: {id, email}. */
+/** The people the database names: {id, email}. A service identity is not one: it has no sign-in account (ADR-016 point 1). A release
+ *  before 0147 has no column kind, and there each row is a person. */
 export async function restoredPeople(db) {
-  return (await db.query(`select id::text as id, email from public.users order by id`)).rows;
+  return (await db.query(`select id::text as id, email from public.users u where coalesce(to_jsonb(u)->>'kind', 'person') = 'person' order by id`)).rows;
 }
 
 /** Download each file into <dir>/<sha256>, checked. Returns {saved, unreadable: [sha256]} (a file storage did not give back intact). */
@@ -79,18 +84,40 @@ export function findFile(f, dirs) {
   return null;
 }
 
-/** Re-create each person's Auth account with the same id. Returns {created, existing, failed, reasons} (counts and the HTTP
- *  status and error code of each refusal, e.g. "422 email_exists"; nothing personal). */
-export async function recreateAccounts({ values, fetch, people }) {
+/** The rights that removeMadeSignIn needs, as three yes or no values. The runbook has the same query (section 8). */
+export const SIGN_IN_RIGHTS = "select has_table_privilege('auth.users', 'SELECT') and has_table_privilege('auth.users', 'UPDATE') as users_ok, has_table_privilege('auth.identities', 'SELECT') and has_table_privilege('auth.identities', 'DELETE') as identities_ok, not row_security_active('auth.users') and not row_security_active('auth.identities') as sees_all_rows";
+
+/** Whether the session's role may do what removeMadeSignIn does. The restore asks before it writes anything. It only reads. */
+export async function signInTablesAllowed(db) {
+  const r = (await db.query(SIGN_IN_RIGHTS)).rows[0];
+  return r.users_ok && r.identities_ok && r.sees_all_rows;
+}
+
+/** Takes away the password and the email identity that the Auth admin API put on the accounts `ids`, which this run made. It reads the
+ *  result back: a row that a policy hides changes nothing and raises no error. Throws when an account still has one of them. */
+async function removeMadeSignIn(db, ids) {
+  await db.query(`with p as (update auth.users set encrypted_password = '' where id = any($1::uuid[]))
+    delete from auth.identities where user_id = any($1::uuid[]) and provider = 'email'`, [ids]);
+  const { n } = (await db.query(`select count(*)::int as n from auth.users u where u.id = any($1::uuid[]) and coalesce(u.encrypted_password, '') = ''
+    and not exists (select 1 from auth.identities i where i.user_id = u.id and i.provider = 'email')`, [ids])).rows[0];
+  if (n !== ids.length) throw new Error("ERR_ACCOUNT_SIGN_IN: a made account still has a password or an email identity");
+}
+
+/** Re-create each person's Auth account with the same id, with Google as its only way to sign in. withClient runs a function with a
+ *  database connection of the installer. Returns {created, existing, failed, reasons, kept}: counts, and the HTTP status and error
+ *  code of each refusal, e.g. "422 email_exists"; nothing personal. kept counts the people whose account was there before and still has
+ *  a password or an email identity: this run does not change it, and the owner check refuses it. */
+export async function recreateAccounts({ values, fetch, withClient, people }) {
   const base = `${values.NEXT_PUBLIC_SUPABASE_URL}/auth/v1/admin/users`;
   const headers = { ...keyHeaders(values.SUPABASE_SERVICE_ROLE_KEY), "content-type": "application/json" };
-  const out = { created: 0, existing: 0, failed: 0, reasons: [] };
+  const out = { created: 0, existing: 0, failed: 0, reasons: [], kept: 0 };
+  const made = [], found = [];
   for (const p of people) {
     let r, body;
     try {
       const got = await fetch(`${base}/${encodeURIComponent(p.id)}`, timed({ headers }));
       await got.body?.cancel?.();
-      if (got.status === 200) { out.existing++; continue; }
+      if (got.status === 200) { out.existing++; found.push(p.id); continue; }
       r = await fetch(base, timed({ method: "POST", headers, body: JSON.stringify({ id: p.id, email: p.email, email_confirm: true }) }));
       body = await r.json().catch(() => null);
     } catch {   // an error or a stall: counted with its reason (review N5 of PR #382)
@@ -98,11 +125,14 @@ export async function recreateAccounts({ values, fetch, people }) {
       if (!out.reasons.includes("not reachable")) out.reasons.push("not reachable");
       continue;
     }
-    if (r.status === 200 || r.status === 201) { out.created++; continue; }
+    if (r.status === 200 || r.status === 201) { out.created++; made.push(p.id); continue; }
     out.failed++;
     const why = `${r.status}${typeof body?.error_code === "string" && /^[a-z_]{1,40}$/.test(body.error_code) ? ` ${body.error_code}` : ""}`;
     if (!out.reasons.includes(why)) out.reasons.push(why);
   }
+  if (made.length) await withClient((db) => removeMadeSignIn(db, made));
+  if (found.length) out.kept = await withClient(async (db) => (await db.query(`select count(*)::int as n from auth.users u where u.id = any($1::uuid[])
+    and (coalesce(u.encrypted_password, '') <> '' or exists (select 1 from auth.identities i where i.user_id = u.id and i.provider = 'email'))`, [found])).rows[0].n);
   return out;
 }
 

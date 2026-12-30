@@ -16,6 +16,14 @@ On a new machine run `sdd/tools/setup_scanners.sh` once: it installs the gate's 
 
 Tests run on in-process PGlite: the script clears `STAGING_DATABASE_URL`, so it never touches the staging branch. Semgrep and gitleaks are checked first, against the versions the gate pins in `.github/workflows/sdd-gate.yml` (`pipx install semgrep==<SEMGREP_VERSION>`; gitleaks `<GITLEAKS_VERSION>`): one that is installed but cannot run, or is another version, fails; one that is missing stops the script with exit 2 before anything runs. `--allow-partial` runs the rest and ends with "precheck passed (partial: ...)"; the gate still runs both scanners on GitHub. The script runs the tool tests once, on your `python3`; the gate also runs them on Python 3.10 (`python3.10 -m unittest <the same modules>` rehearses that).
 
+### Before the merge of a migration that changes the rules of a direct GOD act
+
+The two sequence tests of these rules have many start states. An ordinary run, and the gate on GitHub, use one start state for Gate 1 (a revision) and one for Gate 2 (a delivery). A migration that changes a function that `god_act_conditions` or `god_run_guarded` calls needs each state. Before its merge, run this in `app/` (about 25 minutes) and give the result in the progress row:
+
+```sh
+SEQ_STATES=all npx vitest run tests/god_verdict_sequences.test.ts tests/god_gate2_sequences.test.ts
+```
+
 ## 2. `act` — run the workflow file itself in Docker (when the workflow changes)
 
 The workflow has nine jobs. `governed-paths` runs first, then `secret-preflight`. After it, `app-tests`, `records`, `tool-tests`, `tools-py310` and `semgrep` run in parallel. `app` runs after `app-tests`. `gate` runs last: it needs the other eight jobs, and passes only when each reported success. `app-tests` runs the Vitest suite in four parts on four runners. `app` runs the other app checks and makes one report of the four parts; it fails when a part or a test file has no result. `tool-tests` and `tools-py310` each run on four runners, with two test processes on each runner. On a pull request that changes only files under `app/` that the tool tests do not read, both jobs skip the tool tests; a change to `sdd/records/` runs them. Use act for what precheck cannot show: the YAML, the job graph, the actions' runtime and the artifact upload. It does not make the Python tests any faster.

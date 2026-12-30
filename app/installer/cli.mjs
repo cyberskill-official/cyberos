@@ -36,7 +36,7 @@ import { ConfigError, FIELDS, configuredKeks, loadConfig, readConfigFile, secret
 import { KEYS_USAGE, keysMain } from "./keys.mjs";
 import { GOD_SECRET_SCAN_USAGE, godSecretScanMain } from "./god-secret-scan.mjs";
 import { NOTICES_USAGE, noticesMain } from "./notices.mjs";
-import { ENTITLEMENT_USAGE, EntitlementFileError, entitlementMain, entitlementSigner, installationIdOf, readEntitlementPath, replacedKeySerial, replacedKeyText, verifyEntitlementFile } from "./entitlement.mjs";
+import { ENTITLEMENT_USAGE, EntitlementFileError, entitlementMain, entitlementSigner, hasEntitlement, installationIdOf, readEntitlementPath, replacedKeySerial, replacedKeyText, verifyEntitlementFile } from "./entitlement.mjs";
 import { DeployError, deployBuild, deployedDetail, notServing } from "./deploy.mjs";
 import { DiagnosticsError, diagnose, diagnosticsText, parseUpgradeReport } from "./diagnostics.mjs";
 import { blobStore, installationIdentity } from "./god-anchor.mjs";
@@ -327,12 +327,14 @@ export async function main(argv, io = {}) {
     }
     const pending = compareMigrations(release.migrations, applied);
     if (opts.mode === "install" && applied.length) throw new PreflightError(`the database already holds ${applied.length} migrations; use upgrade`);
-    if (opts.mode === "install") {   // before apply, so a sign-in the first owner cannot complete changes nothing (dist01-run3 S4)
-      const signIn = await verifySignIn(values, fetchFn, { requireSignup: true });
-      if (!signIn.ok) throw new PreflightError(`sign-in: ${signIn.detail}; fix it in the Supabase project and run install again`);
-    }
     if (opts.mode === "restore" && applied.length) throw new PreflightError(`the database already holds ${applied.length} migrations; a backup is restored onto a new, empty project`);
     if (opts.mode === "upgrade" && !applied.length) throw new PreflightError("the database holds no migrations; use install");
+    // Before apply, so a sign-in that the check after apply refuses changes nothing (install: dist01-run3 S4; upgrade and restore too).
+    // After the refusals of the command itself: the operator does not repair a setting for a command that cannot run.
+    {
+      const signIn = await verifySignIn(values, fetchFn, { requireSignup: opts.mode === "install" });
+      if (!signIn.ok) throw new PreflightError(`sign-in: ${signIn.detail}; fix it in the Supabase project and run ${opts.mode} again`);
+    }
     const at = applied.length ? applied[applied.length - 1].version : "none";
     if (!pending.length) out(`database: at ${at}, the same migrations as this release; none pending`);
     else out(`database: at ${at}; ${pending.length} migrations of this release pending (${pending[0].version} to ${pending[pending.length - 1].version})`);
@@ -340,9 +342,10 @@ export async function main(argv, io = {}) {
     // first run shows a new id X and stops, changing nothing and storing nothing. The operator asks for a file for X and runs the
     // upgrade again with --installation-id X and --entitlement FILE (verified here, and refused unless it names X) or
     // --entitlement core (go on with only the core). The upgrade then stores X (make_installation). A resumed run waits the same way
-    // while the database still holds no id
+    // while the database still holds no id. A migration makes the table, and only the installer makes the id. So two databases need it:
+    // one from before the migration "entitlement", and one that has the table from a push without the installer (DEC-660)
     let entitlement = null;
-    if (opts.mode === "upgrade" && release.migrations.some((m) => m.name === "entitlement") && !(await withClient(installationIdOf))) {
+    if (opts.mode === "upgrade" && (release.migrations.some((m) => m.name === "entitlement") || await withClient(hasEntitlement)) && !(await withClient(installationIdOf))) {
       if (!opts.entitlement && !opts.installationId) {
         const id = randomUUID();
         throw new PreflightError(`this release brings entitlement, and the installation has no installation id yet. The new installation id is ${id}. `
@@ -371,7 +374,7 @@ export async function main(argv, io = {}) {
     // a release with another entitlement key than the installed file's: the operator reads before the backup that the modules turn off,
     // and what turns them on again, and the report keeps it (T-ENT01-05; ADR-018 points 2 and 4)
     let replacedKey = null;
-    if (opts.mode === "upgrade" && !entitlement && release.migrations.some((m) => m.name === "entitlement")) {
+    if (opts.mode === "upgrade" && !entitlement && await withClient(hasEntitlement)) {
       let signer;
       try { signer = io.entitlementSigner !== undefined ? io.entitlementSigner : entitlementSigner(); }
       catch (e) { if (e instanceof EntitlementFileError) throw new PreflightError(`${e.message} (nothing was changed)`); throw e; }
@@ -409,7 +412,7 @@ export async function main(argv, io = {}) {
       }
       checks.push(await verifySignIn(values, fetchFn, { requireSignup: true }));   // install only (dist01-run3 S4)
       outcome = checks.every((c) => c.ok) ? "installed" : "verify failed";
-      if (outcome === "installed" && release.migrations.some((m) => m.name === "entitlement")) {   // REQ-ENT-02: made at install
+      if (outcome === "installed" && await withClient(hasEntitlement)) {   // REQ-ENT-02: made at install
         const id = await withClient((c) => c.query("select public.make_installation()::text as id")).then((r) => r.rows[0].id);
         steps.push({ step: "installation id", result: "ok", detail: `${id}: ask the entitlement issuer for an entitlement file for it, then run cli.mjs entitlement FILE; until then only the core is on`, at: new Date().toISOString() });
       }

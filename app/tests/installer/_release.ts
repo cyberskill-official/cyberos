@@ -3,6 +3,7 @@
 // release.json listing every member). No real release key exists here: the pinned signer stays the placeholder.
 import { createHash, generateKeyPairSync, sign, type KeyObject } from "node:crypto";
 import { gzipSync } from "node:zlib";
+import { PRIVILEGE_CATALOG, type CatalogEntry } from "../../supabase/privilege-catalog";
 
 const sshstr = (b: Buffer) => { const n = Buffer.alloc(4); n.writeUInt32BE(b.length); return Buffer.concat([n, b]); };
 
@@ -24,6 +25,13 @@ export function sshsig(message: Buffer, signer: Signer, { namespace = "sdd-relea
     sshstr(Buffer.concat([sshstr(Buffer.from("ssh-ed25519")), sshstr(raw)]))]);
   const b64 = blob.toString("base64").match(/.{1,70}/g)!.join("\n");
   return `-----BEGIN SSH SIGNATURE-----\n${b64}\n-----END SSH SIGNATURE-----\n`;
+}
+
+/** The privilege catalog of the release with the migrations up to `upTo` (the present one when omitted): with no entry that a later
+ *  migration brings (since), and with the SELECT on the table inference_jobs that migration 0276 replaced by a grant on columns. */
+export function catalogAt(upTo?: string): CatalogEntry[] {
+  const table: CatalogEntry = { grantee: "authenticated", kind: "table", object: "public.inference_jobs", privilege: "SELECT", reason: "granted from 0005 to 0275" };
+  return [...PRIVILEGE_CATALOG.filter((e) => !upTo || !e.since || e.since <= upTo), ...(upTo && upTo < "0276" ? [table] : [])];
 }
 
 export type Entry = { name: string; data?: Buffer; link?: string; type?: string };

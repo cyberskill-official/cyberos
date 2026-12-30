@@ -13,7 +13,7 @@ import { withSessionCode } from "./_session_code";
 import { randomUUID } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { AUTH_STAND_IN, asRole, authStandIn, open, openLocal, seed, U, withRollback, withSessions, type Db } from "./db";
+import { AUTH_STAND_IN, asRole, authStandIn, open, openLocal, seed, U, withRollback, withSessions, type Db, type Session } from "./db";
 import { PRIVILEGE_CATALOG, NO_CLIENT_ACCESS } from "../supabase/privilege-catalog";
 import { OWNER_RECOVERY_DAYS } from "@/domain/membership";
 import { GOD_CODES, GOD_NEVER_SET_ASIDE, godRuleCodes } from "@/domain/god";
@@ -37,6 +37,31 @@ async function raised(fn: () => Promise<unknown>): Promise<string> {
   await db.exec("release savepoint raised");
   throw new Error("expected a refusal");
 }
+
+/** Real Postgres: `second` runs while the first call's transaction on `sa` is open. The owner lock orders them: `second` waits for
+ *  the commit, or is refused core:owner_lock_busy after 800 ms (0231), and which one comes depends on the distance to the database.
+ *  Before the commit no other answer is right. A busy call changed nothing, so it runs again after the commit. Gives the answer
+ *  of `second` after the commit. */
+async function secondAfterFirst([sa, sb]: Session[], fn: string, args: () => unknown[]): Promise<Json> {
+  const second = () => { const a = args(); return sb.query<{ r: Json }>(call(fn, a), a).then((r) => ({ r: r.rows[0].r }), (e: Error) => ({ e })); };
+  const busy = (s: { r: Json } | { e: Error } | null) => !!s && "e" in s && /^ERR_CONFLICT: \[core:owner_lock_busy\] /.test(s.e.message);
+  const before = await currentOwner();
+  let early: Awaited<ReturnType<typeof second>> | null = null;
+  const run = second().then((s) => (early = s));
+  for (let t = 0; !early; t += 50) {
+    if ((await db.query<{ w: boolean }>(`select $1::int = any(pg_blocking_pids($2::int)) as w`, [sa.pid, sb.pid])).rows[0].w) break;
+    if (t > 10_000) throw new Error(`${fn} never blocked on the first call`);
+    await new Promise((r) => setTimeout(r, 50));
+  }
+  if (early && !busy(early)) throw new Error(`${fn} did not wait for the first call, no lock orders them: ${JSON.stringify(early)}`);
+  expect(await currentOwner()).toEqual(before);
+  await sa.query("commit");
+  let s = await run;
+  if (busy(s)) s = await second();
+  if ("e" in s) throw s.e;
+  return s.r;
+}
+const currentOwner = async () => (await db.query<{ user_id: string }>(`select user_id from org_admins where effective_to is null`)).rows.map((r) => r.user_id);
 
 /** What a first-owner step may write: the S rows, the decisions, the admissions and the request log entries. */
 async function recorded() {
@@ -412,7 +437,6 @@ describe("a person holds at most one current S row (0109 org_admins_current_uq)"
 describe("AC-64 handing over the organization owner role (hand_over_org_admin, 0110)", () => {
   const SQL = readFileSync(join(__dirname, "..", "supabase", "migrations", "0110_owner_handover.sql"), "utf8");
   const handOver = (to: string, actor: string, req: string = randomUUID()) => rpc("hand_over_org_admin", [to, actor, req]);
-  const currentOwner = async () => (await db.query<{ user_id: string }>(`select user_id from org_admins where effective_to is null`)).rows.map((r) => r.user_id);
   const unique = (name: string) => `${name}.${randomUUID().slice(0, 8)}@first-owner.example.test`;
   /** An admitted person (the admission S records) with the sign-in options given. */
   const admitted = async (name: string, o: Parameters<typeof person>[1] = {}) => {
@@ -599,17 +623,7 @@ describe("AC-64 handing over the organization owner role (hand_over_org_admin, 0
       await sa.query("begin");
       const ra = (await sa.query<{ r: Json }>(call("hand_over_org_admin", [a, s, randomUUID()]), [a, s, randomUUID()])).rows[0].r;
       expect(ra.status).toBe("moved");
-      let done = false;
-      const pb = sb.query<{ r: Json }>(call("hand_over_org_admin", [b, s, randomUUID()]), [b, s, randomUUID()]).finally(() => { done = true; });
-      pb.catch(() => undefined);   // raised after the commit (god:not_owner, H3): handled here, asserted below
-      for (let t = 0; ; t += 50) {
-        if (done) throw new Error("hand_over_org_admin did not wait for the other handover: no lock orders them");
-        if ((await db.query<{ w: boolean }>(`select $1::int = any(pg_blocking_pids($2::int)) as w`, [sa.pid, sb.pid])).rows[0].w) break;
-        if (t > 10_000) throw new Error("the second handover never blocked on the first");
-        await new Promise((r) => setTimeout(r, 50));
-      }
-      await sa.query("commit");
-      await expect(pb).rejects.toThrow(HANDOVER_NOT_OWNER);
+      await expect(secondAfterFirst([sa, sb], "hand_over_org_admin", () => [b, s, randomUUID()])).rejects.toThrow(HANDOVER_NOT_OWNER);
     });
     expect(await currentOwner()).toEqual([a]);
   });
@@ -629,7 +643,6 @@ describe("AC-65 owner recovery (start_owner_recovery, recover_owner, cancel_owne
   /** A cancel of the pending owner recovery named by its decision id (any id when nothing is pending). */
   const cancel = (actor: string, decisionId: unknown = randomUUID(), req: string = randomUUID()) => rpc("cancel_owner_recovery", [actor, decisionId, req]);
   const handOver = (to: string, actor: string) => rpc("hand_over_org_admin", [to, actor, randomUUID()]);
-  const currentOwner = async () => (await db.query<{ user_id: string }>(`select user_id from org_admins where effective_to is null`)).rows.map((r) => r.user_id);
   const emailOf = async (id: string) => (await db.query<{ email: string }>(`select lower(email) as email from auth.users where id = $1`, [id])).rows[0].email;
   const at = (v: unknown) => new Date(String(v instanceof Date ? v.toISOString() : v)).toISOString();
   /** A person who signed in (auth account, Google identity, users row), not admitted unless said. */
@@ -922,17 +935,7 @@ describe("AC-65 owner recovery (start_owner_recovery, recover_owner, cancel_owne
       await sa.query("begin");
       const ra = (await sa.query<{ r: Json }>(call("recover_owner", [heir, randomUUID()]), [heir, randomUUID()])).rows[0].r;
       expect(ra.status).toBe("moved");
-      let done = false;
-      const pb = sb.query<{ r: Json }>(call("hand_over_org_admin", [other, s, randomUUID()]), [other, s, randomUUID()]).finally(() => { done = true; });
-      pb.catch(() => undefined);   // raised after the commit (god:not_owner, H3): handled here, asserted below
-      for (let t = 0; ; t += 50) {
-        if (done) throw new Error("hand_over_org_admin did not wait for the recovered sign-in: no lock orders them");
-        if ((await db.query<{ w: boolean }>(`select $1::int = any(pg_blocking_pids($2::int)) as w`, [sa.pid, sb.pid])).rows[0].w) break;
-        if (t > 10_000) throw new Error("the handover never blocked on the recovered sign-in");
-        await new Promise((r) => setTimeout(r, 50));
-      }
-      await sa.query("commit");
-      await expect(pb).rejects.toThrow(HANDOVER_NOT_OWNER);
+      await expect(secondAfterFirst([sa, sb], "hand_over_org_admin", () => [other, s, randomUUID()])).rejects.toThrow(HANDOVER_NOT_OWNER);
     });
     expect(await currentOwner()).toEqual([heir]);
     expect(await pending()).toMatchObject({ email: null });
@@ -965,16 +968,7 @@ describe("AC-DIST-08 two concurrent first sign-ins on real Postgres (two connect
       await sa.query("begin");
       const ra = (await sa.query<{ r: Json }>(call("first_owner", [a, randomUUID()]), [a, randomUUID()])).rows[0].r;
       expect(ra.status).toBe("admitted");
-      let done = false;
-      const pb = sb.query<{ r: Json }>(call("first_owner", [b, randomUUID()]), [b, randomUUID()]).finally(() => { done = true; });
-      for (let t = 0; ; t += 50) {
-        if (done) throw new Error("first_owner did not wait for the other first sign-in: no lock orders them");
-        if ((await db.query<{ w: boolean }>(`select $1::int = any(pg_blocking_pids($2::int)) as w`, [sa.pid, sb.pid])).rows[0].w) break;
-        if (t > 10_000) throw new Error("B never blocked on A");
-        await new Promise((r) => setTimeout(r, 50));
-      }
-      await sa.query("commit");
-      expect((await pb).rows[0].r).toEqual({ status: "refused", reason: "god:not_owner", cause: "closed" });
+      expect(await secondAfterFirst([sa, sb], "first_owner", () => [b, randomUUID()])).toEqual({ status: "refused", reason: "god:not_owner", cause: "closed" });
     });
     expect(await count(`org_admins where effective_to is null`)).toBe(1);
     expect(await count(`installation_decisions`)).toBe(1);

@@ -50,6 +50,7 @@ const STORED: Record<string, string> = {
   "gate2_accept already_decided": "status",                  // 409
   "mark_ready blocked": "status",                            // 422
   "save_draft_write conflict": "status",                     // 409 from the draft save and the proposal apply
+  "draft_view conflict": "not a screen: a field of a read row, not the status of an answer",
   "reserve_allowance refused": "status",                     // 402 through create_inference_request
   "report_runner_spend refused": "not a screen: the runner CLI",
   "cloud_fail refused": "not a screen: the cloud job path",

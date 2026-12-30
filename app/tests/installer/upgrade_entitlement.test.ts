@@ -6,7 +6,7 @@
 // - with the operator's file the id is the file's, the file is installed after writes resume, and the modules keep S's states;
 // - with the choice to go on with only the core the id is made, no file is held, and every module is off with the reason `missing`;
 //   a file installed later does not switch a module on by itself (REQ-ENT-04).
-// The release key is a throwaway test key (tests/installer/_entitlement.ts): no release key exists until entitlement-issuer closes.
+// The release key is a throwaway test key (tests/installer/_entitlement.ts), never the release's own.
 import { createHash, randomUUID } from "node:crypto";
 import { readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";

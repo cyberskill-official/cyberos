@@ -85,9 +85,9 @@ describe("the signature (REQ-ENT-01, REQ-ENT-03; ADR-018 point 1)", () => {
     expect(refusal(() => verifyEntitlementFile(JSON.stringify(changed), release.line))).toBe("signature_invalid");
     expect(refusal(() => verifyEntitlementFile(signed(release, {}, "sdd-release"), release.line))).toBe("signature_invalid");
   });
-  it("while the release holds no key every file is refused no_signer: this release holds none until entitlement-issuer closes", () => {
-    expect(ENTITLEMENT_SIGNER).toBeNull();
-    expect(refusal(() => verifyEntitlementFile(signed(release)))).toBe("no_signer");
+  it("while a release holds no key every file is refused no_signer; with its key, a file of this run's key is refused", () => {
+    expect(refusal(() => verifyEntitlementFile(signed(release), null))).toBe("no_signer");
+    expect(refusal(() => verifyEntitlementFile(signed(release)))).toBe(ENTITLEMENT_SIGNER === null ? "no_signer" : "signature_invalid");
     expect(refusal(() => verifyEntitlementFile(signed(release), "ssh-rsa AAAA not-ed25519"))).toBe("no_signer");
   });
   it("the migrations bring only the release's key: none while entitlement-signer.pub has none, and else that key as the current one (DEC-571)", async () => {
@@ -100,7 +100,7 @@ describe("the signature (REQ-ENT-01, REQ-ENT-03; ADR-018 point 1)", () => {
       expect((await bare.query(`select 1 from entitlement_files`)).rows).toEqual([]);   // nothing of the harness is in it
     } finally { await bare.close(); }
   });
-  it("the application's key equals the installer's entitlement-signer.pub (none yet), and the file refusals' sentences are entitlement.ts's", () => {
+  it("the application's key equals the installer's entitlement-signer.pub, and the file refusals' sentences are entitlement.ts's", () => {
     expect(entitlementSigner()).toBe(ENTITLEMENT_SIGNER);
     for (const [code, sentence] of Object.entries(FILE_REFUSALS)) expect(ENTITLEMENT_INSTALL_CODES[code as keyof typeof ENTITLEMENT_INSTALL_CODES], code).toBe(sentence);
   });
@@ -109,7 +109,7 @@ describe("the signature (REQ-ENT-01, REQ-ENT-03; ADR-018 point 1)", () => {
     expect(REASON_TEXT).toEqual(ENTITLEMENT_REASON_TEXT);
   });
   it("each refusal names its declared code and sentence", () => {
-    try { verifyEntitlementFile(signed(release)); } catch (e) { expect((e as Error).message).toBe(`[entitlement:no_signer] ${ENTITLEMENT_INSTALL_CODES.no_signer}`); }
+    try { verifyEntitlementFile(signed(release), null); } catch (e) { expect((e as Error).message).toBe(`[entitlement:no_signer] ${ENTITLEMENT_INSTALL_CODES.no_signer}`); }
   });
 });
 

@@ -1,7 +1,6 @@
-// The entitlement in the installer's tests (T-ENT01-02): a throwaway test key in place of the release's (none exists until the open
-// item entitlement-issuer closes), files signed with it, and the release migration's row that adds its fingerprint. Synthetic and
-// low-entropy values only; the key is made for each run and never stored (LSN-029).
-import { writeFileSync } from "node:fs";
+// The entitlement in the installer's tests (T-ENT01-02): a throwaway test key in place of the release's, files signed with it,
+// and the release migration's row that adds its fingerprint. Synthetic and low-entropy values only; the key is made for each run and never stored (LSN-029).
+import { readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { PGlite } from "@electric-sql/pglite";
 import { canonicalBytes, ENTITLEMENT_NAMESPACE, keyFingerprint } from "../../installer/entitlement.mjs";
@@ -24,10 +23,16 @@ export function entitlementFile(dir: string, o: Parameters<typeof entitlementTex
   const p = join(dir, name); writeFileSync(p, entitlementText(o)); return p;
 }
 
-/** What the fake Supabase CLI does after it applies migration `f`: after the migration that brings the entitlement, the row the
- *  release migration of entitlement-issuer adds for the release's key, here the test key's fingerprint. */
+/** Whether `f` is the migration after which the release's key is final: the last one that brings a key (scripts/entitlement-signer.mjs
+ *  names it `_entitlement_signer_key`), else the one that brings the entitlement. A test adds its key after it, so the test's key is
+ *  the current one, also when the release holds the real key. */
+const LAST_KEY = readdirSync(join(__dirname, "..", "..", "supabase", "migrations")).filter((f) => /^[0-9]{4}_entitlement(_signer_key)?\.sql$/.test(f)).sort().at(-1);
+export const releaseKeyFinal = (f: string): boolean => f === LAST_KEY;
+
+/** What the fake Supabase CLI does after it applies migration `f`: once the release's key is final, the row that a release with the
+ *  test key would add. */
 export async function afterMigration(db: PGlite, f: string): Promise<void> {
-  if (f.endsWith("_entitlement.sql")) await db.query(`insert into entitlement_signers (fingerprint, release) values ($1, 'test release')`, [keyFingerprint(ENT_KEY.line)]);
+  if (releaseKeyFinal(f)) await db.query(`insert into entitlement_signers (fingerprint, release) values ($1, 'test release')`, [keyFingerprint(ENT_KEY.line)]);
 }
 
 /** The upgrade's entitlement options for the release that brings it: the operator's file naming `modules` (the test key in place of

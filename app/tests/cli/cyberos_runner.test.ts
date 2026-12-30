@@ -2451,16 +2451,18 @@ describe("the state audit of the v0.33 code: restarts, the person's stops at the
 
   it("M-2: a review session that runs longer than the lease: the heartbeat goes on during the session, and the lease does not end", async () => {
     const s = await setup();
-    s.r.heartbeatMs = 100;
-    s.answer({ high: 0, medium: 0, low: 0, sleepMs: 1500 });
+    // the timer does not wait for an answer: on staging one heartbeat takes about a second, so a shorter time makes them pile up
+    const [beatMs, leaseMs, sessionMs] = process.env.STAGING_DATABASE_URL ? [3000, 8000, 15_000] : [100, 1000, 1500];
+    s.r.heartbeatMs = beatMs;
+    s.answer({ high: 0, medium: 0, low: 0, sleepMs: sessionMs });
     const id = await workItem(s.a, s.fx.repo, { files: ORDINARY });
     let reviewing = false; let beats = 0; let leaseAtEnd: boolean | null = null;
     const beat = s.r.api.heartbeat;
     s.r.api.heartbeat = async () => { if (reviewing) beats += 1; return beat(); };
     const run = s.r.run;
     s.r.run = async (cmd, args, o) => {
-      // the review session starts after the diff of the head commit: the lease then ends in one second
-      if (cmd === "git" && args.includes("diff")) { reviewing = true; await q(`update work_items set lease_until = now() + interval '1 second' where id = $1`, [id]); }
+      // the review session starts after the diff of the head commit: the lease then ends before the session does
+      if (cmd === "git" && args.includes("diff")) { reviewing = true; await q(`update work_items set lease_until = now() + $2 * interval '1 ms' where id = $1`, [id, leaseMs]); }
       return run(cmd, args, o);
     };
     const post = s.h.host.postComment;

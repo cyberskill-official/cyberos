@@ -10,13 +10,12 @@ import { existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from "no
 import { join } from "node:path";
 import type { PGlite } from "@electric-sql/pglite";
 import { describe, expect, it } from "vitest";
-import { openLocalAt, seed, U } from "../db";
-import { PRIVILEGE_CATALOG } from "../../supabase/privilege-catalog";
+import { asInstallerRole, openLocalAt, seed, U } from "../db";
 import { main } from "../../installer/cli.mjs";
 import { refusal } from "../../installer/refusals.mjs";
 import { releaseName, type Manifest } from "../../installer/preflight.mjs";
 import { APP, RELEASE_MIGRATIONS, tableRows } from "./_installed";
-import { archiveOf, makeSigner, release, sshsig, type Release } from "./_release";
+import { archiveOf, catalogAt, makeSigner, release, sshsig, type Release } from "./_release";
 import { afterMigration, entitlementOptionsFor } from "./_entitlement";
 import { configFile, scanReports, tmp, world, type World } from "./_world";
 
@@ -34,9 +33,7 @@ function realRelease(version: string, upTo?: string): Release {
   const names = NAMES.filter((n) => !upTo || n.slice(0, 4) <= upTo);
   return release({ version, migrations: names, edit: (x) => {
     for (const n of names) x.files.set(`migrations/${n}.sql`, readFileSync(join(MIG, `${n}.sql`)));
-    // the release's own catalog: the entries of its migrations (a grant a later migration makes is not that release's to hold)
-    const catalog = PRIVILEGE_CATALOG.filter((e) => !upTo || !("since" in e) || !e.since || e.since <= upTo);
-    x.files.set("privilege-catalog.json", Buffer.from(JSON.stringify(catalog) + "\n"));
+    x.files.set("privilege-catalog.json", Buffer.from(JSON.stringify(catalogAt(upTo)) + "\n"));
     x.manifest.files = [...x.files].sort(([p], [q]) => (p < q ? -1 : 1)).map(([path, d]) => ({ path, sha256: createHash("sha256").update(d).digest("hex"), size: d.length }));
   } });
 }
@@ -63,6 +60,7 @@ const recordTable = (db: PGlite) => db.exec(`create schema if not exists supabas
 
 /** The world, its database PGlite: the fake Supabase CLI applies the staged files' real SQL. */
 function onPglite(db: PGlite, w: World) {
+  w.state.authDb = db;
   w.io.connect = () => ({ connect: async () => {}, query: (sql: string, params?: unknown[]) => db.query(sql, params) as never, end: async () => {} });
   w.io.runCli = async (args, { cwd }) => {
     await recordTable(db);
@@ -165,6 +163,9 @@ describe("a fault after apply, and the restore procedure", () => {
     // the sign-in accounts (same ids) and the stored files, from the backup's objects/ (restore-auth-storage)
     const people = (await target.query<{ id: string; email: string }>(`select id::text as id, email from users`)).rows;
     expect([...w2.state.accounts].sort()).toEqual(people.map((p) => [p.id, p.email]).sort());
+    expect((await target.query(`select count(*)::int as n, count(nullif(encrypted_password, ''))::int as passwords, (select count(*)::int from auth.identities) as identities from auth.users`)).rows)
+      .toEqual([{ n: people.length, passwords: 0, identities: 0 }]);   // Google is their only way to sign in (REQ-ACC-01, REQ-DIST-14)
+    expect(w2.output()).toMatch(/ok {3}sign-in accounts: \d+ re-created with their ids, 0 already present \(0 of these keep a password or an email identity\), 0 refused by the Auth admin API/);
     expect(readdirSync(join(r.backup, "objects"))).toEqual([FILE_SHA]);
     expect([...w2.state.files.values()].map((b) => Buffer.from(b).toString())).toEqual([FILE.toString()]);
     expect(JSON.stringify(JSON.parse(readFileSync(report, "utf8")).steps)).not.toMatch(/@/);   // counts only: no email in the report
@@ -224,6 +225,21 @@ describe("a fault after apply, and the restore procedure", () => {
     expect([c6, rep6.outcome]).toEqual([1, "restore refused before anything was written"]);
     expect(rep6.steps.at(-1)).toMatchObject({ step: "check role", result: "failed", detail: "failed (57014)" });
     expect(w5.calls.cli.length).toBe(0);   // no migration pushed: the new project can take the restore again
+    // the same for a role that may not change the sign-in tables, by a right or by a policy that hides rows
+    for (const [n, take] of [`revoke delete on auth.identities from installer`, `revoke update on auth.users from installer`, `alter table auth.users enable row level security, force row level security`].entries()) {
+      const t6 = await openLocalAt("0000"); await t6.exec(`create role installer; grant all on schema auth, public to installer; grant all on all tables in schema auth to installer; ${take}`);
+      const w6 = onPglite(t6, world()); w6.io.signer = SIGNER.line;
+      w6.io.connect = () => ({ connect: async () => {}, end: async () => {}, query: async (sql: string, params?: unknown[]) => {
+        const run = () => t6.query(sql, params) as never;
+        return sql.includes("row_security_active") ? asInstallerRole(t6, run) : run();
+      } });
+      const c7 = await main(["restore", "--archive", a, "--signature", `${a}.sig`, "--config", configFile(d5), "--operator", "Test Operator",
+        "--backup", r.backup, "--manifest-sha256", r.report.backup.manifest_sha256, "--objects", o5, "--report", join(d5, `restore-rights-${n}-report.json`)], w6.io);
+      const rep7 = JSON.parse(readFileSync(join(d5, `restore-rights-${n}-report.json`), "utf8"));
+      expect([take, c7, rep7.outcome]).toEqual([take, 1, "restore refused before anything was written"]);
+      expect(rep7.steps.at(-1)).toMatchObject({ step: "check role", result: "failed", detail: refusal("sign_in_tables_refused") });
+      expect(w6.calls.cli.length).toBe(0);
+    }
   });
   it("a stored file storage does not give back intact is listed, not fatal: the upgrade goes on, and the restore steps add --objects", async () => {
     const db = await installationAt("0093");
@@ -380,10 +396,26 @@ describe("a fault after apply, and the restore procedure", () => {
     expect(await openWindows(db)).toBe(1);
     expect(r.report.restore_procedure.join("\n")).toContain("To bring the database back to the backup taken before this upgrade");
   });
+  it.each([["Google sign-in off", { google: false }, "Google sign-in is not enabled"], ["the Email provider on", { others: ["email"] }, "sign-in methods other than Google are on: email;"]])(
+    "%s: upgrade refuses before the backup, and changes nothing (REQ-ACC-01)", async (_what, o, says) => {
+      const db = await installationAt("0093");
+      const w = world(o);
+      const r = await runUpgrade(db, w);
+      expect(r.code).toBe(1);
+      expect(r.out).toContain(`refused: sign-in: ${says}`);
+      expect(r.out).toContain("fix it in the Supabase project and run upgrade again");
+      expect([await openWindows(db), existsSync(r.backup), w.state.deployed]).toEqual([0, false, false]);
+      expect((await db.query<{ n: string }>(`select max(version) as n from supabase_migrations.schema_migrations`)).rows[0].n).toBe("0093");
+    });
   it("verify failing after apply keeps the flag on and deploys nothing", async () => {
     const db = await installationAt("0093");
-    const w = world({ google: false });
-    const r = await runUpgrade(db, w);
+    const w = world();
+    // Google sign-in goes off when the recovery flag is on, after the check before the backup (the test above), so the check after apply finds it
+    const r = await runUpgrade(db, w, realRelease("1.0.0"), S_EMAIL, (x) => {
+      const ask = x.io.fetch!;
+      x.io.fetch = (async (url: string, init?: RequestInit) => (String(url).endsWith("/auth/v1/settings") && (await openWindows(db))
+        ? Response.json({ external: { google: false } }) : ask(url, init))) as typeof fetch;
+    });
     expect(r.code).toBe(1);
     expect(r.report.outcome).toBe("upgrade failed verify after apply; the new application was not deployed");
     expect(await openWindows(db)).toBe(1);
@@ -396,6 +428,20 @@ describe("a fault after apply, and the restore procedure", () => {
     expect(again.code).toBe(0);
     expect(await openWindows(db)).toBe(0);
     expect(w2.state.deployed).toBe(true);
+  });
+  it("restore refuses while another way to sign in is on, before writing anything (REQ-ACC-01)", async () => {
+    const r = await runUpgrade(await installationAt("0093"), world({ deploy: { status: 1 } }));
+    const target = await openLocalAt("0000");
+    const w = onPglite(target, world({ others: ["email"] }));
+    const dir = tmp(), a = join(dir, "sdd-0.9.0.tar.gz"), archive = archiveOf(realRelease("0.9.0", "0093"));
+    writeFileSync(a, archive);
+    writeFileSync(`${a}.sig`, sshsig(archive, SIGNER));
+    w.io.signer = SIGNER.line;
+    expect(await main(["restore", "--archive", a, "--signature", `${a}.sig`, "--config", configFile(dir), "--operator", "Op",
+      "--backup", r.backup, "--manifest-sha256", r.report.backup.manifest_sha256, "--report", join(dir, "restore-report.json")], w.io)).toBe(1);
+    expect(w.output()).toContain("refused: sign-in: sign-in methods other than Google are on: email;");
+    expect((await target.query<{ p: boolean }>(`select to_regclass('supabase_migrations.schema_migrations') is null as p`)).rows[0].p).toBe(true);
+    expect(w.state.deployed).toBe(false);
   });
   it("restore refuses a backup taken at another migration than the release's, before writing anything", async () => {
     const db = await installationAt("0093");
@@ -558,6 +604,26 @@ describe("refused before any connection", () => {
       "--backup", dir, "--manifest-sha256", "0".repeat(64), "--report", join(dir, "restore-report.json")], w.io);
     expect(code).toBe(1);
     expect(w.output()).toMatch(/a backup is restored onto a new, empty project/);
+  });
+  it("a command for another state of the database names that cause first, also while another way to sign in is on", async () => {
+    // the operator must not repair the sign-in setting for a command that the next run refuses for another cause
+    const run = async (mode: "restore" | "upgrade", db: Awaited<ReturnType<typeof openLocalAt>>) => {
+      const w = onPglite(db, world({ others: ["email"] }));
+      const dir = tmp(), a = join(dir, "sdd.tar.gz"), archive = archiveOf(realRelease("0.9.0", "0093"));
+      writeFileSync(a, archive);
+      writeFileSync(`${a}.sig`, sshsig(archive, SIGNER));
+      writeFileSync(join(dir, "manifest.json"), "{}");
+      w.io.signer = SIGNER.line;
+      const backup = mode === "restore" ? ["--backup", dir, "--manifest-sha256", "0".repeat(64), "--operator", "Op"]
+        : ["--backup", join(dir, "backup"), "--operator", S_EMAIL, "--target", "0.9.0-candidate.1"];
+      expect(await main([mode, "--archive", a, "--signature", `${a}.sig`, "--config", configFile(dir),
+        ...backup, "--report", join(dir, `${mode}-report.json`)], w.io)).toBe(1);
+      expect(w.output()).not.toContain("sign-in methods other than Google");
+      expect(w.state.deployed).toBe(false);
+      return w.output();
+    };
+    expect(await run("restore", await installationAt("0093"))).toMatch(/a backup is restored onto a new, empty project/);
+    expect(await run("upgrade", await openLocalAt("0000"))).toMatch(/the database holds no migrations; use install/);
   });
 });
 
