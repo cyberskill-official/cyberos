@@ -4982,7 +4982,7 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 
 ### DEC-675 - Cảnh báo bắt đầu khi kho cyberos riêng tư
 - Loại: Bảo mật
-- Trạng thái: Còn hiệu lực
+- Trạng thái: Còn hiệu lực (DEC-750: kho riêng tư khi bạn quyết; cảnh báo bắt đầu lúc đó)
 - Chuyện gì: Câu 22b đọc được hai cách, nên Câu 22d hỏi lại.
 - Đã quyết: Ngày 27/12 lúc 02:45, bạn chọn "Từ khi kho riêng tư" (phương án được đề xuất). Cảnh báo ở lại cyberos như đã xây và bắt đầu khi kho riêng tư, sau bản đầu; AI nhận GOD sau đó. Tới lúc đó bạn tự duyệt và nghiệm thu mọi việc.
 - Rủi ro: tới lúc đó không gì báo bạn khi cài đặt bảo vệ hay danh sách chủ tổ chức đổi.
