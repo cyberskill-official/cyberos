@@ -137,6 +137,10 @@ async function records(agent: string): Promise<Record<string, string>> {
     requestId: request.request.id, workItemId: item.work_item.id, jobId: job, noteId: note.note.id as string, kind: "users", id: U.demo };
 }
 
+/** The limit of the one hook that makes every output. The hook went over 300 seconds in the staging suite of 2026-12-30. It makes
+ *  about 11,000 trips to the database, and a trip to staging takes 45 to 150 ms (vitest.config.mts, staging run of 2026-12-26).
+ *  From these numbers, the hook needs 8 to 28 minutes there. */
+const HOOK_LIMIT = process.env.STAGING_DATABASE_URL ? 2_400_000 : 300_000;
 let calls = 0, good: Record<string, string>, bad: Record<string, string>, cliSaid: string[] = [];
 beforeAll(async () => {
   vi.stubEnv("APP_ORIGIN", ORIGIN); vi.stubEnv("CRON_SECRET", CRON);
@@ -253,7 +257,7 @@ beforeAll(async () => {
   const tables = await q<{ t: string }>(`select format('%I.%I', schemaname, tablename) as t from pg_tables where schemaname not in ('pg_catalog', 'information_schema') order by 1`);
   for (const { t } of tables) outputs.push([`table ${t}`, (await q<{ x: string }>(`select x::text as x from ${t} x`)).map((r) => r.x).join("\n")]);
   outputs.push(["console", lines.join("\n")]);
-}, 300_000);
+}, HOOK_LIMIT);
 afterAll(() => vi.unstubAllEnvs());
 
 describe("no raw credential, code or verifier is kept or written (AC-CH-04)", () => {
