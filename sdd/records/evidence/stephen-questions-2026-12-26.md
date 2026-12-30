@@ -2624,3 +2624,468 @@ Options:
 
 
 Answer: Hạn mức hai loại đang có (Recommended)
+
+## AskUserQuestion toolu_01GdYSopBBzQk45ejScEvqHq: shown 20:10:40, answered 20:11:00 +07 on 2026-12-28 (13:10:40 and 13:11:00 UTC on 2026-12-28)
+
+### Question (Dùng để học): Cau 80f, first ask, withdrawn by the undo of Stephen of 20:25:03 +07 (the section of that message above)
+
+Câu 80f. Lời báo ngày đầu cho công ty dùng tin nhắn để học tới đâu?
+Hiện nay: agent thiết kế đề xuất một lời báo ngày đầu (không nêu lần mở nào): ai có quyền hạn đọc được tin, "Xóa" là ẩn; nó đặt mức dùng cho tin viết dưới nó; nới về sau chỉ áp cho tin mới. AI đọc tin: sau bản đầu, sau luật sư.
+Ví dụ: hai người bàn riêng về một khách khó; bài học tới vai trò.
+Lời 28/12 (tự viết) "tôi muốn tin riêng vẫn dùng để học" hợp cả bốn; [one clause not published], lời "[...] tự hiểu là ẩn" cùng hướng với lựa chọn cuối (cách đọc của chúng tôi).
+Khuyến nghị: lựa chọn đầu, vì đó là hướng bạn giữ; lời báo hẹp không nới được cho tin cũ (đề xuất của chúng tôi; agent thiết kế: lựa chọn thứ hai).
+
+Options:
+
+- Rộng: công ty dùng mọi tin (Recommended): Công ty dùng mọi chữ đã lưu, cả tin riêng, tin đã xóa, bản nháp, lời với trợ lý, để rút bài học; không cần ai đồng ý. Lợi: nhiều bài học nhất; [one clause not published]. Hại: nhóm nhỏ thì bài học vẫn chỉ ra người; người ta thôi viết thật; [one clause not published]; bài học đã rút không thu lại.
+- Hẹp: có lời đồng ý: Trợ lý chỉ đọc cho người đọc được tin, đề xuất bài học không tên cho riêng họ. Từ tin riêng: cần cả hai đồng ý; từ tin đã xóa, bản nháp: cần người viết; rồi một người tự tay đưa ra, có người duyệt. Lợi: người ta vẫn viết thật. Hại: [one clause not published]; ít bài học hơn; nới về sau không áp cho tin cũ; người rời đi thì đề xuất lúc bàn giao.
+- Vừa: người viết đồng ý: Như lựa chọn thứ hai, nhưng với tin riêng chỉ cần người viết các lời đó đồng ý. Lợi: nhiều bài học hơn lựa chọn thứ hai; ít chờ. Hại: bài học từ một cuộc trao đổi mang cả ý của người kia, đi ra khi người đó chưa đồng ý; người kia có thể bị nhận ra; lời báo phải nêu điều này.
+- Không lời báo trong ứng dụng: [one clause not published]
+
+
+Answer: Rộng: công ty dùng mọi tin (Recommended)
+
+## AskUserQuestion toolu_01D7oRjZeRKxndTVheF6x8SM: shown 20:11:25, answered 20:11:29 +07 on 2026-12-28 (13:11:25 and 13:11:29 UTC on 2026-12-28)
+
+### Question (Dùng để học): Cau 80f, second ask, withdrawn by the same undo
+
+Câu 80f (hỏi lại). Lời báo ngày đầu cho công ty dùng tin nhắn để học tới đâu?
+Hiện nay: agent thiết kế đề xuất một lời báo ngày đầu (không nêu lần mở nào): ai có quyền hạn đọc được tin, "Xóa" là ẩn; nó đặt mức dùng cho tin viết dưới nó; nới về sau chỉ áp cho tin mới. AI đọc tin: sau bản đầu, sau luật sư.
+Ví dụ: hai người bàn riêng về một khách khó; bài học tới vai trò.
+Lời 28/12 (tự viết) "tôi muốn tin riêng vẫn dùng để học" hợp cả bốn; [one clause not published], lời "[...] tự hiểu là ẩn" cùng hướng với lựa chọn cuối (cách đọc của chúng tôi).
+Khuyến nghị: lựa chọn đầu, vì đó là hướng bạn giữ; lời báo hẹp không nới được cho tin cũ (đề xuất của chúng tôi; agent thiết kế: lựa chọn thứ hai).
+
+Options:
+
+- Rộng: công ty dùng mọi tin (Recommended): Công ty dùng mọi chữ đã lưu, cả tin riêng, tin đã xóa, bản nháp, lời với trợ lý, để rút bài học; không cần ai đồng ý. Lợi: nhiều bài học nhất; [one clause not published]. Hại: nhóm nhỏ thì bài học vẫn chỉ ra người; người ta thôi viết thật; [one clause not published]; bài học đã rút không thu lại.
+- Hẹp: có lời đồng ý: Trợ lý chỉ đọc cho người đọc được tin, đề xuất bài học không tên cho riêng họ. Từ tin riêng: cần cả hai đồng ý; từ tin đã xóa, bản nháp: cần người viết; rồi một người tự tay đưa ra, có người duyệt. Lợi: người ta vẫn viết thật. Hại: [one clause not published]; ít bài học hơn; nới về sau không áp cho tin cũ; người rời đi thì đề xuất lúc bàn giao.
+- Vừa: người viết đồng ý: Như lựa chọn thứ hai, nhưng với tin riêng chỉ cần người viết các lời đó đồng ý. Lợi: nhiều bài học hơn lựa chọn thứ hai; ít chờ. Hại: bài học từ một cuộc trao đổi mang cả ý của người kia, đi ra khi người đó chưa đồng ý; người kia có thể bị nhận ra; lời báo phải nêu điều này.
+- Không lời báo trong ứng dụng: [one clause not published]
+
+
+Answer: Rộng: công ty dùng mọi tin (Recommended)
+
+## AskUserQuestion toolu_01KySBwajE37DvhCj4oDJvNp: shown 20:26:16, answered 20:26:34 +07 on 2026-12-28 (13:26:16 and 13:26:34 UTC on 2026-12-28)
+
+### Question (Dùng để học): DEC-734 (Cau 80f)
+
+Câu 80f (hỏi lại). Lời báo ngày đầu cho công ty dùng tin nhắn để học tới đâu?
+Hiện nay: agent thiết kế đề xuất một lời báo ngày đầu (không nêu lần mở nào): ai có quyền hạn đọc được tin, "Xóa" là ẩn; nó đặt mức dùng cho tin viết dưới nó; nới về sau chỉ áp cho tin mới. AI đọc tin: sau bản đầu, sau luật sư.
+Ví dụ: hai người bàn riêng về một khách khó; bài học tới vai trò.
+Lời 28/12 (tự viết) "tôi muốn tin riêng vẫn dùng để học" hợp cả bốn; [one clause not published], lời "[...] tự hiểu là ẩn" cùng hướng với lựa chọn cuối (cách đọc của chúng tôi).
+Khuyến nghị: lựa chọn đầu, vì đó là hướng bạn giữ; lời báo hẹp không nới được cho tin cũ (đề xuất của chúng tôi; agent thiết kế: lựa chọn thứ hai).
+
+Options:
+
+- Rộng: công ty dùng mọi tin (Recommended): Công ty dùng mọi chữ đã lưu, cả tin riêng, tin đã xóa, bản nháp, lời với trợ lý, để rút bài học; không cần ai đồng ý. Lợi: nhiều bài học nhất; [one clause not published]. Hại: nhóm nhỏ thì bài học vẫn chỉ ra người; người ta thôi viết thật; [one clause not published]; bài học đã rút không thu lại.
+- Hẹp: có lời đồng ý: Trợ lý chỉ đọc cho người đọc được tin, đề xuất bài học không tên cho riêng họ. Từ tin riêng: cần cả hai đồng ý; từ tin đã xóa, bản nháp: cần người viết; rồi một người tự tay đưa ra, có người duyệt. Lợi: người ta vẫn viết thật. Hại: [one clause not published]; ít bài học hơn; nới về sau không áp cho tin cũ; người rời đi thì đề xuất lúc bàn giao.
+- Vừa: người viết đồng ý: Như lựa chọn thứ hai, nhưng với tin riêng chỉ cần người viết các lời đó đồng ý. Lợi: nhiều bài học hơn lựa chọn thứ hai; ít chờ. Hại: bài học từ một cuộc trao đổi mang cả ý của người kia, đi ra khi người đó chưa đồng ý; người kia có thể bị nhận ra; lời báo phải nêu điều này.
+- Không lời báo trong ứng dụng: [one clause not published]
+
+
+Answer: Rộng: công ty dùng mọi tin (Recommended)
+
+## AskUserQuestion toolu_01BbsnRX9szYzhoFbQ6pVq3X: shown 20:45:55, answered 20:48:25 +07 on 2026-12-28 (13:45:55 and 13:48:25 UTC on 2026-12-28)
+
+### Question (Xu hướng): DEC-735 (Cau 96)
+
+Câu 96. Lãnh đạo có thấy xu hướng của một không gian theo thời gian không?
+Hiện nay: lãnh đạo ngoài không gian chưa thấy gì. Bản thiết kế trước cấm mọi số đo theo thời gian với cấp trên. Lần soát cho thấy lệnh cấm đó trái lời bạn ở Câu 73; đây là lựa chọn của bạn.
+Ví dụ: bốn tuần qua một không gian có 2 trên 5 kết quả bị trả lại; bốn tuần trước là 0 trên 4. Thiếu số đo theo thời gian, giám đốc không biết thế có thường không.
+Lời ở Câu 73, 27/12 (tự viết) "[...] chỗ nào tối ưu được thêm, chỗ nào dư nguồn lực [...]" cùng hướng với lựa chọn đầu và cuối (cách đọc của chúng tôi).
+Khuyến nghị: lựa chọn đầu, vì nó đáp lời đó mà không số nào nêu một người (đề xuất của agent thiết kế và chúng tôi).
+
+Options:
+
+- Xu hướng của không gian (Recommended): Cấp trên thấy dòng việc của một không gian, một mảng, cả công ty theo thời gian: việc xong, việc bắt đầu, thời gian làm, tỷ lệ kết quả bị trả; so với chính nơi đó trước kia. Chỉ hiện khi từ ba người làm trong kỳ; không số nào về một người, không xếp hạng. Lợi: đáp lời ở Câu 73. Hại: ở nhóm ba người vẫn đoán được ai sau con số; cần luật sư đọc.
+- Không số đo theo thời gian: Chỉ thành viên thấy dòng việc của không gian mình; lãnh đạo thấy từng việc và tuổi của nó. Lợi: ít rủi ro nhất rằng một con số về nhóm nhỏ chỉ vào một người. Hại: "tốt hơn hay kém hơn trước" không có lời đáp trên màn hình, trái lời ở Câu 73; lãnh đạo đọc được từng việc vẫn tự tính tay được, nên lệnh cấm giấu ít mà tốn nhiều.
+- Mọi số đo, có xếp hạng: Mọi số đo, kể cả xếp hạng các không gian và thời gian của từng bước. Lợi: chi tiết nhất. Hại: xếp hạng khiến các nhóm giấu vấn đề; thời gian của một bước do một người giữ là số đo về chính người đó.
+
+
+Answer: Mọi số đo, có xếp hạng
+
+## AskUserQuestion toolu_01SA3rJyLYB1ntQMsqZwaGvH: shown 21:19:29, answered 22:14:09 +07 on 2026-12-28 (14:19:29 and 15:14:09 UTC on 2026-12-28)
+
+### Question (Tên và việc): DEC-736 (Cau 95; the earlier ask toolu_01CKKjbC5s2qEUv8XHMYf6bH had the undo as its answer, and its question is not published)
+
+Câu 95. Lãnh đạo thấy gì về từng người trong một không gian?
+Hiện nay: lãnh đạo ngoài không gian chưa thấy gì. Sau Câu 96 thời gian từng bước hiện; bước một người giữ là số về người đó. Mọi lựa chọn: mỗi người thấy điều hiện về mình, được báo trước (agent thiết kế).
+Ví dụ: một quyết định chờ một người; giám đốc đọc tên lúc 9:00, người đó xem tin lúc 9:30.
+Lời 27/12 ở Câu 73 (tự viết) "[...] bị nghẽn [...]", Câu 90 cùng hướng với hai lựa chọn đầu, Câu 96 với lựa chọn cuối (90, 96: không theo khuyến nghị; cách đọc của chúng tôi).
+Khuyến nghị: lựa chọn đầu, vì cấp trên thấy ngay; so sánh người hại nặng (đề xuất của chúng tôi). Lựa chọn đầu hẹp hơn hướng Câu 96; agent thiết kế: lựa chọn thứ hai.
+
+Options:
+
+- Có tên, hiện ngay (Recommended): Lãnh đạo thấy việc đang mở của từng người, có tên; không bảng số hay xếp hạng theo người; số đo của Câu 96, cả bước một người giữ, vẫn hiện. Việc có nguy cơ (vàng), việc nghẽn (đỏ) hiện tên ngay. Lợi: thấy nguy cơ ngay sáng đó; sát lời ở Câu 73. Hại: lãnh đạo đọc tên trước người đó, như ví dụ; là theo dõi: cần lời báo cho nhân viên và luật sư đọc.
+- Có tên, vàng chậm một ngày: Như lựa chọn đầu, nhưng việc có nguy cơ (vàng) hiện tên với cấp trên một ngày làm việc sau khi người đó được báo; việc nghẽn (đỏ) hiện ngay. Lợi: người đó biết trước trang toàn cảnh. Hại: lãnh đạo thấy nguy cơ muộn một ngày, khác hướng "luôn thấy" của lời 27/12; cần lời báo cho nhân viên và luật sư đọc.
+- Chỉ người dẫn nhóm thấy tên: Chỉ người dẫn không gian (người duyệt, người quản lý dự án) thấy danh sách có tên; lãnh đạo phía trên thấy việc và không gian. Lợi: ít dữ liệu cá nhân lên trang toàn cảnh. Hại: lãnh đạo cao nhất phải hỏi người quản lý mới biết ai còn rảnh; tên vẫn hiện ở bản nháp, phòng mà cấp trên đọc (Câu 90, 91).
+- Mọi số về từng người: Mọi số về một người, có lịch sử và so sánh người với người. Lợi: chi tiết nhất; cùng hướng lựa chọn ở Câu 96. Hại: đo người chứ không đo việc; theo bằng chứng agent thiết kế nêu, nó thêm căng thẳng mà không thêm kết quả; rủi ro pháp lý cao nhất.
+
+
+Answer: Mọi số về từng người
+
+## AskUserQuestion toolu_01EoEQ5Egvx73tBccQqGU7yb: shown 22:17:37, answered 23:16:12 +07 on 2026-12-28 (15:17:37 and 16:16:12 UTC on 2026-12-28)
+
+### Question (Điều đã viết): DEC-737 (Cau 99)
+
+Câu 99. Khi vai trò cấp trên bắt đầu, lãnh đạo có đọc điều đã viết trước đó không?
+Hiện nay: bản nháp, kế hoạch, kết quả đã viết dưới quy tắc "chỉ thành viên đọc". Bản đầu thêm tin nhắn; cấp trên đọc phòng (Câu 91). Câu trả lời cũng áp khi một không gian chuyển sang mảng khác (đề xuất của chúng tôi). Ba lựa chọn đầu (agent thiết kế): chủ báo trước ít nhất ba ngày làm việc.
+Ví dụ: tháng 3 một người viết nhận xét thẳng về khách ở phòng; tháng 6 có cấp trên.
+Lời 27/12 (tự viết) "[...] luôn thấy được việc [...]" cùng hướng với lựa chọn đầu và cuối (cách đọc của chúng tôi).
+Khuyến nghị: lựa chọn đầu, vì đó là hướng lời 27/12, Câu 90, 91 (đề xuất của chúng tôi); agent thiết kế: lựa chọn thứ hai.
+
+Options:
+
+- Báo trước; mở cả cũ và mới (Recommended): Từ ngày bắt đầu, lãnh đạo đọc mọi việc thường, bản nháp và mọi lời trao đổi, cạnh việc và trong phòng, cũ và mới. Lợi: lời hứa cũ kết thúc công khai; lịch sử đầy đủ; đúng hướng lời 27/12, Câu 90, 91. Hại: lời báo không giúp điều đã viết: người viết xóa được tin nhắn (chỉ ẩn) nhưng không sửa được hồ sơ; câu đùa, lời nặng cũ trong phòng cũng mở ra.
+- Báo trước; tin cũ ở lại: Từ ngày bắt đầu, lãnh đạo đọc việc, kế hoạch, kết quả, hồ sơ, cũ và mới; tin nhắn viết trước ngày đó, cạnh việc và trong phòng, ở lại với thành viên. Lợi: nhận xét tháng 3 ở lại nơi nó được viết. Hại: lãnh đạo mở một việc cũ không thấy lời trao đổi cũ cạnh nó; nhận xét thẳng trong kế hoạch hay ghi chú vẫn mở ra; khác nguyên văn lời 27/12.
+- Chỉ việc sau ngày bắt đầu: Lãnh đạo chỉ đọc việc được tạo sau ngày bắt đầu. Lợi: không điều cũ nào bị mở. Hại: trong nhiều tháng lãnh đạo chỉ thấy một nửa của mỗi dự án đang chạy; mỗi màn hình cần một giới hạn ngày.
+- Mở ngay, không báo trước: Lãnh đạo đọc mọi thứ ngay khi có vai trò. Lợi: trang toàn cảnh đầy ngay ngày đầu; đúng nguyên văn "luôn thấy" của lời 27/12. Hại: lời hứa cũ "chỉ thành viên đọc" vỡ trong một phút và không rút lại được.
+
+
+Answer: Mở ngay, không báo trước
+
+## AskUserQuestion toolu_01GipxLzSgFCwUszUWr8KqXQ: shown 00:43:07, answered 00:52:20 +07 on 2026-12-29 (17:43:07 and 17:52:20 UTC on 2026-12-28)
+
+### Question (Lời báo còn): DEC-738 (Cau 99b)
+
+Câu 99b. Sau Câu 99, lời báo nào còn lại trước khi một người bị đọc hay bị đo?
+Hiện nay: Câu 99 (không theo khuyến nghị): lãnh đạo đọc mọi thứ ngay khi có vai trò, không báo trước. Câu 80f (theo khuyến nghị) dựa trên một lời báo ngày đầu. Câu 95 ghi mỗi người "được báo trước" (agent thiết kế): tin cảnh báo đến họ trước, hay lời báo trước khi bị đo.
+Ví dụ: một người viết nháp; tuần sau có trưởng mảng, đọc hết và thấy số về họ.
+Câu 80f cùng hướng với hai lựa chọn đầu, Câu 99 với lựa chọn đầu và cuối, chữ "được báo trước" với hai lựa chọn đầu (cách đọc của chúng tôi).
+Khuyến nghị: lựa chọn đầu, vì nó giữ cả Câu 80f và Câu 99 (đề xuất của chúng tôi; agent thiết kế không chọn).
+
+Options:
+
+- Chỉ lời báo ngày đầu (Recommended): Mỗi người đọc một lời báo ở lần đăng nhập đầu: công ty dùng mọi chữ đã lưu, cấp trên đọc mọi thứ ngay khi có vai trò, lãnh đạo thấy số về từng người. Sau đó không lời báo nào trước một vai trò mới, một lần chuyển mảng hay số về người. Lợi: giữ Câu 80f và Câu 99; không ngày chờ. Hại: người vào từ lâu không được nhắc khi có người đọc mới.
+- Thêm lời báo cho số về người: Như lựa chọn đầu, thêm một lời báo riêng ít nhất ba ngày làm việc trước khi số về người hiện với bất kỳ ai. Lợi: đúng chữ "được báo trước" của Câu 95 theo nghĩa rộng; mỗi người biết trước khi bị so sánh. Hại: khác hướng "không báo trước" của Câu 99; số về người đến muộn vài ngày; thêm một cài đặt.
+- Không lời báo nào: Sản phẩm không có lời báo ngày đầu; mỗi nơi chỉ ghi ai đọc được. Lợi: không ai phải đọc gì trước khi dùng; đúng chữ "không báo trước" theo nghĩa rộng nhất. Hại: Câu 80f mất chỗ dựa, vì mức dùng chữ để học do lời báo đặt; khác chữ "được báo trước" của Câu 95; người ta không biết mình bị đọc, bị đo; rủi ro pháp lý cao nhất.
+
+
+Answer: Không lời báo nào
+
+## The coordinator's chat message of 2026-12-29 02:24:06 +07 (19:24:06 UTC on 2026-12-28): Cau 80i (DEC-739)
+
+As written (quoted, the part about Cau 80i; the end of the message is about a pull request):
+
+> ## Câu 80i: sản phẩm không có lời báo nào, vậy công ty dùng chữ đã lưu để học tới đâu?
+>
+> Ở Câu 80f, bạn chọn công ty dùng mọi chữ đã lưu. Câu đó dựa trên một lời báo ngày đầu, và bạn đã bỏ lời báo ở Câu 99b. [one clause not published]
+>
+> 1. [one clause not published] [one clause not published]
+>    - Lợi: đúng hướng của bạn; không phải xây gì.
+>    - Hại: [one clause not published]; [one clause not published]; họ hiểu "Xóa" là mất hẳn.
+> 2. [one clause not published]
+>    - Lợi: [one clause not published]; rủi ro pháp lý thấp hơn.
+>    - Hại: hẹp hơn "mọi chữ"; [one clause not published].
+> 3. **Người viết đồng ý từng bài học.**
+>    - Lợi: người ta vẫn viết thật.
+>    - Hại: ít bài học; khác Câu 80f; người đã nghỉ thì không hỏi được.
+>
+> Dù chọn cách nào, luật sư đọc trước khi rút bài học đầu tiên. [one clause not published]
+>
+> Bước tiếp theo của bạn: gõ "1", "2" hoặc "3" cho Câu 80i.
+
+## The coordinator's chat message of 2026-12-29 02:25:01 +07 (19:25:01 UTC on 2026-12-28): Cau 80i asked again (DEC-739)
+
+As written (quoted, the part about Cau 80i; the rest of the message is about other questions):
+
+> Bước tiếp theo của bạn: gõ "1", "2" hoặc "3" cho Câu 80i (công ty dùng chữ đã lưu để học tới đâu khi sản phẩm không có lời báo):
+>
+> 1. [one clause not published] (mình khuyến nghị).
+> 2. [one clause not published].
+> 3. Người viết đồng ý từng bài học.
+
+## Stephen's message of 2026-12-29 02:25:36 +07 (19:25:36 UTC on 2026-12-28): DEC-739 (answer 1 to Cau 80i)
+
+As he typed it:
+
+80i tôi chọn 1, giờ tôi ngủ, bạnn tự làm gì được tiếp thì làm
+
+## The coordinator's chat message of 2026-12-30 15:48:21 +07 (08:48:21 UTC on 2026-12-30): Cau 100b (DEC-740)
+
+As written (quoted, the part about the question):
+
+> **Câu 100b.** Các câu trả lời của bạn về việc đọc và đo nhân viên được ghi vào kho mã lúc nào?
+>
+> Kho cyberos đang công khai, và theo Câu 22b chỉ chuyển sang riêng tư sau khi phát hành SDD. Các câu 80f, 80i, 95, 96, 99, 99b nói rằng công ty dùng mọi tin để học, đo từng người, và lãnh đạo mở đọc ngay, ứng dụng không báo gì. [one clause not published] Theo cách mình đọc quy trình, chưa ghi vào kho thì phần quyền đọc và CHAT của bản đầu cũng chưa gộp được.
+>
+> Ví dụ: một ứng viên mở kho và đọc thấy lãnh đạo CyberSkill đọc được tin nhắn của nhân viên mà không báo.
+>
+> 1. Chỉ ghi khi kho đã riêng tư (mình khuyến nghị).
+>    - Lợi: người ngoài không đọc được các quy tắc này.
+>    - Hại: phần quyền đọc, CHAT và số đo của bản đầu phải chờ, hoặc kho phải chuyển sang riêng tư sớm hơn Câu 22b. Khi đó phải kiểm sớm 11 điểm, và mất phần máy kiểm miễn phí của kho công khai.
+> 2. Ghi sau khi luật sư đọc, kho vẫn công khai.
+>    - Lợi: điều được đăng đã qua luật sư.
+>    - Hại: ứng viên, khách và đối thủ vẫn đọc được. Phần đó của bản đầu chờ luật sư, chưa biết tới lúc nào.
+> 3. Ghi ngay.
+>    - Lợi: không việc nào phải chờ.
+>    - Hại: đã đăng thì không rút lại được, trong khi luật sư chưa đọc.
+>
+> Mình khuyến nghị 1 vì đây là việc không thể rút lại. Nếu bạn chọn 1, mình sẽ hỏi tiếp có chuyển kho sang riêng tư sớm hơn không.
+>
+> Bước tiếp theo của bạn: gõ "1", "2" hoặc "3" cho Câu 100b.
+
+## Stephen's message of 2026-12-30 15:48:45 +07 (08:48:45 UTC on 2026-12-30): DEC-740 (answer 3 to Cau 100b)
+
+As he typed it:
+
+3
+
+## The coordinator's chat message of 2026-12-30 15:49:03 +07 (08:49:03 UTC on 2026-12-30): Cau 100 (DEC-741)
+
+As written (quoted, the part about the question):
+
+> **Câu 100.** Điểm nào phải chờ luật sư đọc rồi nhóm CyberSkill mới được dùng?
+>
+> Có năm điểm liên quan đến dữ liệu của nhân viên, chưa điểm nào được luật sư đọc:
+>
+> - Điểm 1: xem việc theo tên từng người.
+> - Điểm 2: số đo và so sánh từng người.
+> - Điểm 3: cấp trên đọc việc và bản nháp.
+> - Điểm 4: tin nhắn cạnh việc và trong phòng.
+> - Điểm 5: tin nhắn riêng.
+>
+> Điểm nào chờ thì vẫn được xây nhưng tắt. Điểm nào không chờ thì chạy ngay, ứng dụng không báo gì (Câu 99, 99b).
+>
+> Ví dụ: bản đầu đã sẵn sàng mà luật sư chưa trả lời.
+>
+> 1. Điểm 1, 2, 4, 5 chờ, điểm 3 chạy ngay (mình khuyến nghị).
+>    - Lợi: chưa tin nhắn nào được lưu và chưa ai bị đo trước khi luật sư đọc.
+>    - Hại: nhóm chưa dùng được CHAT, chưa biết tới bao giờ. Số đo ở Câu 95, 96 cũng chờ.
+> 2. Chỉ điểm 1 và 2 chờ, CHAT và việc cấp trên đọc chạy ngay.
+>    - Lợi: nhóm dùng CHAT ngay. Hai điểm đo người vẫn được đọc trước.
+>    - Hại: tin nhắn được lưu và mở đọc theo quy tắc chưa luật sư nào xem. Nếu phải đổi thì đổi khi đã dùng.
+> 3. Không điểm nào chờ.
+>    - Lợi: bạn có đủ tầm nhìn của Câu 73, 95, 96 ngay ngày đầu. Điểm nào cũng tắt được ngay nếu luật sư yêu cầu.
+>    - Hại: nếu luật sư thấy sai thì công ty đã sai trong suốt thời gian đó, và điều đã đọc hay đã đo thì không rút lại được.
+> 4. Cả năm điểm chờ.
+>    - Lợi: mọi quy tắc đều được đọc trước khi dùng.
+>    - Hại: chưa ai đọc được theo vai trò, trái với "mở ngay" ở Câu 99. Trang toàn cảnh trống với người không là thành viên.
+>
+> Mình khuyến nghị 1 vì ở Câu 79 và 80, phần hại của lựa chọn bạn chọn có nêu "luật sư xem trước". Mở tin nhắn mà không báo cũng là rủi ro pháp lý nặng hơn cả.
+>
+> Bước tiếp theo của bạn: gõ "1", "2", "3" hoặc "4" cho Câu 100.
+
+## Stephen's message of 2026-12-30 15:49:23 +07 (08:49:23 UTC on 2026-12-30): DEC-741 (answer 3 to Cau 100)
+
+As he typed it:
+
+3
+
+## The coordinator's chat message of 2026-12-30 15:57:26 +07 (08:57:26 UTC on 2026-12-30): Cau 95f (DEC-742)
+
+As written (quoted, the part about the question):
+
+> **Câu 95f.** Bảng số, lịch sử và so sánh về từng người có ngay ở bản đầu, hay đến ở bản sau?
+>
+> Ở Câu 95 bạn chọn: lãnh đạo thấy mọi số về từng người. Câu đó chưa nói là ở bản nào. Dù bạn chọn gì ở đây, bản đầu vẫn có trang toàn cảnh, ghi mỗi việc đang chờ ai, và có số đo của từng không gian.
+>
+> Ví dụ: bản đầu ra, bạn thấy việc nào đang chờ ai, nhưng chưa có bảng so sánh người này với người kia.
+>
+> 1. Ở bản đầu (mình khuyến nghị). Theo Câu 100, phần này bật luôn, không chờ luật sư.
+>    - Lợi: ngay bản đầu bạn có đủ điều đã chọn ở Câu 95, đúng như phần lợi mình đã nêu ở Câu 100.
+>    - Hại: bản đầu muộn hơn vì thêm màn hình và một cài đặt. Chưa ai dùng thử các con số này, nên lúc đầu chúng có thể gây hiểu sai về một người. Rủi ro pháp lý bắt đầu ngay.
+> 2. Sau bản đầu.
+>    - Lợi: bản đầu không muộn thêm. Luật sư có thời gian đọc, nhóm làm quen với số đo của không gian trước.
+>    - Hại: điều bạn chọn ở Câu 95 chờ thêm một bản. Lãnh đạo chưa thấy qua con số ai còn rảnh.
+>
+> Mình khuyến nghị 1 vì đó là hướng bạn giữ từ đầu: bản đầu đủ hơn, dù muộn hơn.
+>
+> Bước tiếp theo của bạn: gõ "1" hoặc "2" cho Câu 95f.
+
+## Stephen's message of 2026-12-30 15:57:33 +07 (08:57:33 UTC on 2026-12-30): DEC-742 (answer 1 to Cau 95f)
+
+As he typed it:
+
+1
+
+## The coordinator's chat message of 2026-12-30 15:57:46 +07 (08:57:46 UTC on 2026-12-30): Cau 95d (DEC-743)
+
+As written (quoted, the part about the question):
+
+> **Câu 95d.** "Mọi số" về từng người có gồm cả giờ người đó đăng nhập, đọc tin và viết không?
+>
+> Ở Câu 95 bạn chọn lãnh đạo thấy mọi số, nhưng câu đó chỉ nêu các số về công việc. Trong một câu bạn trả lời ngày 29/11 có nêu: thu thập thói quen của một người thì cần luật sư đọc trước.
+>
+> Ví dụ: trang của lãnh đạo ghi một người đăng nhập lúc 10:00 ba ngày liền.
+>
+> 1. Chỉ số về công việc: việc đang mở, việc xong, thời gian từng bước, kết quả bị trả, việc trễ (mình khuyến nghị).
+>    - Lợi: đo công việc, không đo thói quen. Rủi ro pháp lý thấp hơn.
+>    - Hại: hẹp hơn chữ "mọi số". Lãnh đạo không thấy ai đọc tin chậm hay ít vào hệ thống.
+> 2. Cả giờ giấc, nhưng chỉ sau khi luật sư đọc riêng điểm này. Xây sau bản đầu.
+>    - Lợi: đủ chữ "mọi số", và giữ đúng điều ngày 29/11.
+>    - Hại: đây là theo dõi thói quen, nên người ta sẽ đăng nhập hay mở tin cho có. Phải xây thêm.
+> 3. Cả giờ giấc, không chờ luật sư, như các số khác. Xây sau bản đầu.
+>    - Lợi: đúng nguyên văn "mọi số", chi tiết nhất.
+>    - Hại: như lựa chọn 2, và khác điều ngày 29/11. Rủi ro pháp lý cao nhất trong ba lựa chọn.
+>
+> Mình khuyến nghị 1 vì giờ đăng nhập không cho biết ai làm tốt, còn rủi ro khi theo dõi thói quen thì nặng và mới.
+>
+> Bước tiếp theo của bạn: gõ "1", "2" hoặc "3" cho Câu 95d.
+
+## Stephen's message of 2026-12-30 15:58:17 +07 (08:58:17 UTC on 2026-12-30): DEC-743 (answer 3 to Cau 95d)
+
+As he typed it:
+
+3
+
+## The coordinator's chat message of 2026-12-30 15:58:41 +07 (08:58:41 UTC on 2026-12-30): Cau 95b (DEC-744)
+
+As written (quoted, the part about the question):
+
+> **Câu 95b.** Ngoài lãnh đạo, đồng nghiệp có thấy số và bảng so sánh của nhau không?
+>
+> Ví dụ: bảng của một nhóm năm người xếp một người ở cuối, và bốn đồng nghiệp kia cũng mở được bảng đó.
+>
+> 1. Theo vai trò, chủ bật được (mình khuyến nghị). Mặc định chỉ cấp trên, quản lý dự án và trưởng nhóm thấy. Chủ bật thêm được cho một vai trò thành viên, và được xem trước ai sẽ thấy thêm.
+>    - Lợi: đúng cơ chế mỗi quyền một công tắc bạn đã chọn. Nhóm nào cần thấy tải của nhau thì có.
+>    - Hại: bật nhầm một công tắc là cả nhóm thấy bảng xếp người.
+> 2. Khóa: chỉ người dẫn và cấp trên thấy, không bật thêm được. Mỗi người vẫn thấy số của mình.
+>    - Lợi: ví dụ trên không thể xảy ra.
+>    - Hại: người làm không biết ai còn rảnh để nhờ. Hẹp hơn cơ chế ở Câu 91b.
+> 3. Cả nhóm luôn thấy số của nhau.
+>    - Lợi: minh bạch nhất, ai cũng biết ai còn rảnh.
+>    - Hại: ví dụ trên xảy ra ở mọi nhóm. Người ta dễ làm vì con số hơn là vì việc. Rủi ro pháp lý cao hơn nữa.
+>
+> Mình khuyến nghị 1 vì nó đúng cơ chế bạn chọn, và mặc định vẫn kín với đồng nghiệp.
+>
+> Bước tiếp theo của bạn: gõ "1", "2" hoặc "3" cho Câu 95b.
+
+## The coordinator's chat message of 2026-12-30 15:59:44 +07 (08:59:44 UTC on 2026-12-30): Cau 95b again (DEC-744)
+
+As written (quoted, the part about the question):
+
+> Bước tiếp theo của bạn: gõ "1", "2" hoặc "3" cho Câu 95b (đồng nghiệp có thấy số và bảng so sánh của nhau không):
+>
+> 1. Theo vai trò: mặc định không, chủ bật thêm được (mình khuyến nghị).
+> 2. Khóa: chỉ người dẫn và cấp trên thấy.
+> 3. Cả nhóm luôn thấy.
+
+## Stephen's message of 2026-12-30 15:59:50 +07 (08:59:50 UTC on 2026-12-30): DEC-744 (answer 1 to Cau 95b)
+
+As he typed it:
+
+1
+
+## The coordinator's chat message of 2026-12-30 16:00:04 +07 (09:00:04 UTC on 2026-12-30): Cau 92b (DEC-745)
+
+As written (quoted, the part about the question):
+
+> **Câu 92b.** Chữ viết trong nơi kín (lương, khiếu nại, pháp lý) có được dùng để rút bài học cho hệ thống không?
+>
+> Bạn đã chọn công ty dùng mọi tin đã lưu để học (Câu 80f, 80i), nhưng hai câu đó không nhắc tới nơi kín. Phần rút bài học đến sau bản đầu.
+>
+> Ví dụ: một nhân viên khiếu nại trưởng nhóm. Vài tháng sau, một bài học chung nhắc tới vụ này, và cả nhóm đoán ra ai khiếu nại.
+>
+> 1. Không, nơi kín đứng ngoài (mình khuyến nghị).
+>    - Lợi: khiếu nại và lương không lộ qua bài học.
+>    - Hại: hẹp hơn "mọi tin đã lưu". Kinh nghiệm xử lý một vụ việc không đến được người làm sau.
+> 2. Có, dùng như mọi chữ khác.
+>    - Lợi: đúng nguyên văn Câu 80f, rút được nhiều bài học nhất.
+>    - Hại: bài học mang nội dung ra ngoài những người có tên trong danh sách, và đã rút thì không thu lại được. Ở nhóm nhỏ dễ đoán ra ai khiếu nại, lương của ai. Người ta có thể thôi khiếu nại trong CyberOS.
+> 3. Có, nhưng bài học chỉ đến những người có tên ở chính nơi kín đó, kể cả người được nêu tên về sau.
+>    - Lợi: người xử lý vụ sau học được từ vụ trước, không chữ nào ra ngoài.
+>    - Hại: hẹp hơn Câu 80f, phải xây nhiều hơn để giữ ranh giới từng nơi kín. Người mới vào danh sách đọc được chuyện cũ về đồng nghiệp.
+>
+> Mình khuyến nghị 1 vì lộ khiếu nại hay lương là hại nặng và không sửa lại được.
+>
+> Bước tiếp theo của bạn: gõ "1", "2" hoặc "3" cho Câu 92b.
+
+## Stephen's message of 2026-12-30 16:00:56 +07 (09:00:56 UTC on 2026-12-30): DEC-745 (answer 2 to Cau 92b)
+
+As he typed it:
+
+2
+
+## The coordinator's chat message of 2026-12-30 16:01:10 +07 (09:01:10 UTC on 2026-12-30): Cau 91e, 95e and 99c (DEC-746 to DEC-748)
+
+As written (quoted, the part about the question):
+
+> Tiếp theo là ba câu nhỏ, mình gom vào một tin. Ở cả ba, mình khuyến nghị 1 vì nó đúng hướng bạn đã chọn trước đó.
+>
+> **Câu 91e.** Có vai trò cấp trên nào chỉ đọc kết quả, không đọc bản nháp và lời trao đổi không? Ví dụ: một kiểm toán viên chỉ cần kết quả của mọi dự án.
+>
+> 1. Không, cấp trên luôn đọc đủ (mình khuyến nghị). Lợi: đúng lời bạn "luôn thấy được việc của cấp thấp hơn". Hại: kiểm toán viên đọc cả bản nháp và phòng trao đổi mà họ không cần.
+> 2. Có, chủ tắt được hai phần đó ở một vai trò chỉ đọc. Lợi: người chỉ cần kết quả thì không đọc chữ chưa xong. Hại: một lãnh đạo có thể nhận nhầm vai trò thiếu mà tưởng mình thấy hết.
+>
+> **Câu 95e.** Mỗi người có thấy mình đứng thứ mấy trong bảng so sánh không? Ví dụ: nhóm có hai người, dòng "bạn đứng thứ 2" cho biết người kia đứng trước.
+>
+> 1. Có, thấy vị trí của mình, không thấy tên hay số của người khác (mình khuyến nghị). Lợi: họ thấy đủ điều lãnh đạo thấy về mình. Hại: ở nhóm nhỏ thì đoán ra được đồng nghiệp.
+> 2. Không, chỉ thấy số của mình và ai xem được số đó. Lợi: không ai đoán được thứ tự của đồng nghiệp. Hại: lãnh đạo biết họ đứng cuối mà chính họ không biết.
+>
+> **Câu 99c.** Khi một nơi có thêm người đọc, thành viên ở đó có nhận tin không? Ví dụ: chủ trao một vai trò cho cả công ty, nên thêm một người đọc được mười dự án.
+>
+> 1. Không gửi tin, chỉ thêm một dòng trong hồ sơ và danh sách "Ai xem được" (mình khuyến nghị). Lợi: đúng "không lời báo nào" ở Câu 99b. Hại: thành viên chỉ biết khi tự mở ra xem.
+> 2. Có, một dòng trong bản tin kế tiếp. Lợi: mọi người biết mà không phải tự tìm. Hại: khác hướng Câu 99b.
+>
+> Bước tiếp theo của bạn: gõ "1 cho cả ba", hoặc nói câu nào muốn khác (ví dụ "91e 2, còn lại 1").
+
+## Stephen's message of 2026-12-30 16:04:46 +07 (09:04:46 UTC on 2026-12-30): DEC-746 to DEC-748 (answers to Cau 91e, 95e and 99c)
+
+As he typed it:
+
+91e 1, 95e 2 (cấp trên thì thấy, ngang cấp không thấy), 99c 1
+
+## The coordinator's chat message of 2026-12-30 16:06:47 +07 (09:06:47 UTC on 2026-12-30): Cau 97b (DEC-749)
+
+As written (quoted, the part about the question):
+
+> **Câu 97b.** Số việc do agent của một người làm có cộng vào số của người đó không?
+>
+> [one clause not published]
+>
+> Ví dụ: một người tự làm xong 4 việc, agent của họ xong 30 việc. Đồng nghiệp không dùng agent xong 9 việc.
+>
+> 1. Dòng riêng, không cộng (mình khuyến nghị). Số của agent hiện ngay dưới người chịu trách nhiệm, còn bảng so sánh chỉ tính việc người đó tự làm.
+>    - Lợi: thấy rõ phần của người và phần của agent. Muốn cộng thì vẫn cộng được.
+>    - Hại: người giỏi giao việc cho agent trông như làm ít.
+> 2. Cộng vào người đó, kèm ghi chú phần nào do agent làm.
+>    - Lợi: [one clause not published]. Người dùng agent giỏi được ghi nhận.
+>    - Hại: so sánh người có agent với người không có thì lệch. Số phồng lên theo số lần agent chạy.
+>
+> Mình khuyến nghị 1 vì để riêng thì lúc nào cũng cộng lại được, còn bảng so sánh thì công bằng hơn.
+>
+> Bước tiếp theo của bạn: gõ "1" hoặc "2" cho Câu 97b.
+
+## The coordinator's chat message of 2026-12-30 16:10:36 +07 (09:10:36 UTC on 2026-12-30): Cau 97b again (DEC-749)
+
+As written (quoted, the part about the question):
+
+> Bước tiếp theo của bạn: gõ "1" hoặc "2" cho Câu 97b (số việc do agent làm có cộng vào số của người chịu trách nhiệm không):
+>
+> 1. Dòng riêng, không cộng (mình khuyến nghị).
+> 2. Cộng vào người đó, kèm ghi chú phần do agent làm.
+
+## Stephen's message of 2026-12-30 16:10:42 +07 (09:10:42 UTC on 2026-12-30): DEC-749 (answer 2 to Cau 97b)
+
+As he typed it:
+
+2
+
+## The coordinator's chat message of 2026-12-30 16:49:54 +07 (09:49:54 UTC on 2026-12-30): Cau 22e (DEC-750)
+
+As written (quoted, the part about the question):
+
+> **Câu 22e. Khi nào kho mã cyberos chuyển sang riêng tư?**
+>
+> Ở Câu 22b bạn chọn "sau khi phát hành SDD". Khi đó bản đầu chỉ có SDD. Giờ bản đầu có thêm CHAT, bảng số về nhân viên [one clause not published]. Nếu giữ như cũ, cả ba sẽ nằm công khai trước ngày phát hành.
+>
+> 1. Ngay trước lần gộp đầu tiên của [one clause not published], CHAT hoặc bảng số (mình khuyến nghị).
+>    - Lợi: các phần để bán không bị công khai, [one clause not published]. Còn thời gian chuẩn bị trước khi chuyển.
+>    - Hại: tốn khoảng 180 đến 190 USD mỗi tháng cho các bước kiểm tra, nếu giữ nhịp tuần qua. Tài liệu GitHub nói gói Team không có bước "bắt buộc người duyệt" cho kho riêng tư, nên mình phải thay bước duyệt phát hành trước bản đầu.
+> 2. Sau bản đầu, như Câu 22b.
+>    - Lợi: từ giờ tới lúc phát hành không tốn tiền kiểm tra.
+>    - Hại: ai cũng đọc và sao chép được CHAT, bảng số [one clause not published], chuyển riêng tư sau đó không thu lại được. [one clause not published]
+> 3. Ngay bây giờ.
+>    - Lợi: kín sớm nhất.
+>    - Hại: tốn tiền ngay từ hôm nay, và phải thay bước duyệt phát hành gấp.
+>
+> Ở cả ba lựa chọn, những gì đã công khai tới hôm nay vẫn có thể đã bị người khác sao chép. Chọn 1 hoặc 3 thì mình sẽ tìm cách giảm chi phí kiểm tra, rồi hỏi bạn mức chi riêng.
+>
+> Bước tiếp theo của bạn: gõ "1", "2" hoặc "3" cho Câu 22e.
+
+## Stephen's message of 2026-12-30 16:51:47 +07 (09:51:47 UTC on 2026-12-30): DEC-750 (answer to Cau 22e in his own words)
+
+As he typed it:
+
+22e khi tôi quyết định, vì hiện tại chưa đưa CyberOS vào sử dụng nên cũng chưa ai dùng

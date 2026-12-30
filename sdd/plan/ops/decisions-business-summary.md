@@ -1,12 +1,12 @@
-# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-733)
+# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-750)
 
 Tài liệu này viết lại các quyết định của dự án bằng ngôn ngữ kinh doanh, để bạn đọc và kiểm tra lại. Bản gốc có hiệu lực là sdd/records/decisions.md. Nếu hai bản khác nhau, bản gốc đúng. Bản này viết theo bản gốc ở commit ee23b8011, với DEC-512 đến DEC-525 thêm sau. Các DEC của các nhánh khác sẽ có số mới và có mục khi các nhánh đó được gộp. Mỗi DEC mới có một mục ở đây (DEC-515). Tài liệu này viết cho Stephen; "bạn" trong tài liệu là Stephen.
 
 Cách đọc: "Quy tắc" thay đổi cách người, agent hoặc sản phẩm hoạt động. "Bảo mật" là một quy tắc thay đổi rủi ro về bí mật, quyền hoặc tài khoản. "Ghi nhận" là kết quả review, phán quyết hoặc sự kiện, không có quy tắc mới. "Kỹ thuật nội bộ" không có ảnh hưởng mà người dùng thấy được. Bạn có thể bỏ qua hai loại sau.
 
-Số lượng: 483 quy tắc, 21 bảo mật, 183 ghi nhận, 46 kỹ thuật nội bộ. 359 mục còn hiệu lực, 226 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
+Số lượng: 499 quy tắc, 22 bảo mật, 183 ghi nhận, 46 kỹ thuật nội bộ. 368 mục còn hiệu lực, 226 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
 
-## Nên xem lại trước (102 mục)
+## Nên xem lại trước (109 mục)
 
 Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, nghĩa vụ pháp lý hoặc người nắm quyền.
 
@@ -110,8 +110,15 @@ Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, n
 - DEC-534 - Chìa khóa GitHub của runner được sửa quy trình CI
 - DEC-535 - Thay đổi bảo mật: runner được sửa CI của cyberos ngay bây giờ
 - DEC-537 - Gate 2 của runner không cần chạy thử trên staging và chỉ cần đóng lỗi nhỏ của runner
+- DEC-554 - Quang thành chủ sở hữu tổ chức trên GitHub
 - DEC-577 - Cảnh báo tổ chức đặt đầy đủ trong cyberos
 - DEC-628 - Soát toàn bộ văn bản khi viết lại theo ASD-STE100, và mọi lựa chọn về ý nghĩa do bạn quyết
+- DEC-635 - Hướng đi: AI giữ GOD đủ như bản đã duyệt
+- DEC-679 - Làm lại giao diện trước bản đầu 2026.12.1
+- DEC-736 - Cấp trên thấy mọi số về từng người, có lịch sử và so sánh
+- DEC-738 - Sản phẩm không có lời báo nào trước khi một người bị đọc hay bị đo
+- DEC-741 - Không điểm nào về dữ liệu nhân viên chờ luật sư
+- DEC-745 - Chữ trong nơi kín cũng được dùng để rút bài học
 
 ## Tất cả quyết định, theo thứ tự
 
@@ -2135,7 +2142,7 @@ Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, n
 
 ### DEC-330 - Định hướng các module sau và ba nguyên tắc của BRAIN
 - Loại: Quy tắc
-- Trạng thái: Đã sửa bởi DEC-699 (phần đầu của module theo dõi vào bản đầu)
+- Trạng thái: Đã sửa bởi DEC-699 (phần đầu của module theo dõi vào bản đầu) và DEC-743 (giờ giấc của một người được đo, không chờ luật sư)
 - Chuyện gì: Bạn nêu hướng đi lâu dài: SDD là xương sống quy trình, EVOLVE để cải tiến, BRAIN lưu tri thức, sau đó OBSERVER (giám sát) và LUMI (trợ lý cho ban lãnh đạo).
 - Đã quyết: BRAIN theo ba nguyên tắc: chỉ suy ra từ hồ sơ của SDD và mọi câu trả lời truy được nguồn, không tự quyết; tri thức công việc và hồ sơ cá nhân tách riêng từ lúc thu thập, hồ sơ cá nhân xóa được khi người đó rời đi, không dùng để huấn luyện model; BRAIN đề xuất, con người quyết. Thu thập tính cách, thói quen nhân viên cần luật sư xem luật dữ liệu cá nhân Việt Nam trước. Chưa cho phép làm module nào sau.
 - Nếu muốn đổi: Cho BRAIN tự động làm một số việc ngay từ đầu. Lợi: tiết kiệm công sức nhanh hơn. Hại: rủi ro sai quyết định và rủi ro pháp lý về dữ liệu nhân viên.
@@ -4948,7 +4955,7 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 
 ### DEC-672 - Kho cyberos chuyển riêng tư sau bản SDD; cảnh báo ở ngay trong cyberos
 - Loại: Bảo mật
-- Trạng thái: Còn hiệu lực
+- Trạng thái: Đã sửa bởi DEC-750 (kho chuyển riêng tư khi bạn quyết, không theo bản SDD)
 - Chuyện gì: Kho cyberos còn công khai (DEC-664); bản đã duyệt đòi cảnh báo tự động trước lần cấp GOD, và cảnh báo chỉ chạy khi kho riêng tư.
 - Đã quyết: Ngày 27/12 lúc 02:33, bạn viết ở ô "Other": sau khi phát hành SDD bạn sẽ chuyển kho thành riêng tư, nên bạn vẫn muốn cảnh báo ngay trong cyberos. Cảnh báo giữ như đã xây (bạn xác nhận ở DEC-675), nên lần cấp GOD chờ tới khi kho riêng tư, sau bản SDD; câu này cũng trả lời Câu 22c. Việc kiểm 11 điểm và việc bạn chuyển kho còn mở.
 - Rủi ro: tới lúc đó lần cấp GOD cho AI chưa làm được, và người ngoài vẫn đọc được kho.
@@ -5173,7 +5180,7 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 
 ### DEC-697 - Bản đầu có SDD và toàn bộ CHAT đơn giản; EVOLVE vẫn sau
 - Loại: Quy tắc
-- Trạng thái: Còn hiệu lực
+- Trạng thái: Đã sửa bởi DEC-741 (không chờ luật sư)
 - Chuyện gì: Ở Câu 29 bạn viết: bản đầu là SDD hoàn thiện, sau đó CHAT và EVOLVE (DEC-671); ngày 3/12 bạn chọn CHAT là module sau SDD (DEC-359).
 - Đã quyết: Ngày 28/12 lúc 00:00, bạn chọn "Cả CHAT đơn giản ở bản đầu" (không phải phương án được đề xuất). Bản đầu có hai module: SDD và CHAT đơn giản; EVOLVE vẫn sau bản đầu. Đổi DEC-671, DEC-359 và điều lựa chọn ở Câu 30m nêu, chỉ phần CHAT. Cần văn bản CHAT bạn duyệt và luật sư xem trước bản đầu.
 - Rủi ro: bản đầu chờ lâu nhất; tin nhắn giữa người với người cần luật sư xem trước.
@@ -5191,7 +5198,7 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 
 ### DEC-699 - Bản đầu có tình hình dự án, bản tin sáng và toàn cảnh, theo quy tắc
 - Loại: Quy tắc
-- Trạng thái: Còn hiệu lực
+- Trạng thái: Đã sửa bởi DEC-736 và DEC-742 (bảng số về từng người vào bản đầu)
 - Chuyện gì: Chưa gì tự cảnh báo; hướng 29/11 (DEC-330) để module theo dõi về sau.
 - Đã quyết: Ngày 28/12 lúc 00:15, bạn chọn "Có, cả ba, theo quy tắc" (phương án được đề xuất). Bản đầu có tình hình dự án, bản tin sáng và toàn cảnh, tính theo quy tắc từ hồ sơ, không có chữ do AI viết. Cùng DEC-697, phạm vi bản đầu rộng thêm; khác Câu 29 và hướng 29/11. Phần này là phần đầu của module theo dõi (cách đọc của agent thiết kế).
 - Rủi ro: bản đầu muộn hơn; ai xem được gì ở toàn cảnh chờ quy tắc phân quyền mới; lúc đầu có cảnh báo sai.
@@ -5218,7 +5225,7 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 
 ### DEC-702 - CHAT đơn giản có tin nhắn riêng giữa hai người ngay ở bản đầu
 - Loại: Quy tắc
-- Trạng thái: Còn hiệu lực (DEC-711: khi cần, người giữ GOD và chủ mở được tin riêng)
+- Trạng thái: Đã sửa bởi DEC-741 (không chờ luật sư; DEC-711: khi cần, người giữ GOD và chủ mở được tin riêng)
 - Chuyện gì: CHAT đơn giản của bản đầu có ba nơi: trao đổi theo việc, phòng theo không gian, phòng chung cả công ty.
 - Đã quyết: Ngày 28/12 lúc 00:32, bạn chọn "Có, ngay ở bản đầu" (không phải phương án được đề xuất). Bản đầu có thêm tin nhắn riêng giữa hai người. Cần quy tắc ai đọc, xuất, xóa và luật sư xem trước; tin riêng có kín với cấp trên không sẽ được hỏi.
 - Rủi ro: tin riêng là dữ liệu cá nhân không gắn với việc; bản đầu muộn hơn.
@@ -5317,7 +5324,7 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 
 ### DEC-713 - Dữ liệu không bao giờ bị xóa; tin riêng dùng để học; trợ lý học cho từng vai trò
 - Loại: Quy tắc
-- Trạng thái: Còn hiệu lực
+- Trạng thái: Đã sửa bởi DEC-734 và DEC-745 (mọi chữ đã lưu, cả nơi kín, dùng để học)
 - Chuyện gì: Câu 81 hỏi tin nhắn trong CHAT được giữ bao lâu. Bạn trả lời bằng một ý định và một câu hỏi lại, không chọn phương án nào.
 - Đã quyết: Ngày 28/12 lúc 02:06, bạn viết: sau này trợ lý AI có kho kiến thức, tự học và tiến hóa, nên mỗi vai trò ngày càng giỏi hơn; khi thay người chỉ xóa thông tin cá nhân. Sau đó bạn viết thêm: tin riêng vẫn dùng để học (khác khuyến nghị của chúng tôi), và dữ liệu không bao giờ bị xóa, người chat xóa thì tin chỉ chuyển sang ẩn, để làm kho kinh nghiệm. Lối xóa thật của DEC-711 là ngoại lệ. Chưa quyết: việc GOD xóa (DEC-691) và hồ sơ cá nhân xóa được (DEC-330); theo cách đọc của chúng tôi, quy tắc nói về việc người dùng xóa trong CHAT, và sẽ hỏi bạn.
 - Rủi ro: luật về dữ liệu cá nhân có thể đòi xóa thật; với nhóm nhỏ, bài học không nêu tên vẫn có thể khiến người ta đoán ra ai; luật sư chưa đọc.
@@ -5326,7 +5333,7 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 
 ### DEC-714 - Cấp trên đọc bản nháp và cuộc trò chuyện với trợ lý riêng
 - Loại: Quy tắc
-- Trạng thái: Còn hiệu lực
+- Trạng thái: Đã sửa bởi DEC-737 (đọc cả điều viết trước, không báo)
 - Chuyện gì: Thành viên của một không gian đọc mọi bản nháp ở đó; lãnh đạo ngoài không gian chưa đọc được gì; trợ lý riêng đến ở một bản sau.
 - Đã quyết: Ngày 28/12 lúc 03:05, bạn chọn "Mở cả hai" (không phải phương án được đề xuất). Cấp trên đọc bản nháp chưa nộp và cuộc trò chuyện của cấp dưới với trợ lý riêng; phần trợ lý có hiệu lực khi trợ lý riêng có, sau khi luật sư đọc. Chưa có hiệu lực: C-07 và D-013 giữ tới khi bạn thông qua một bản sửa đổi.
 - Rủi ro: người ta thôi hỏi trợ lý thật lòng; rủi ro pháp lý cao nhất.
@@ -5443,7 +5450,7 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 
 ### DEC-727 - Cấp trên đọc phòng trao đổi của một không gian
 - Loại: Quy tắc
-- Trạng thái: Còn hiệu lực
+- Trạng thái: Đã sửa bởi DEC-737 (cả điều viết trước khi có vai trò)
 - Chuyện gì: Ở Câu 90 Stephen chọn cấp trên đọc cả bản nháp; mỗi không gian có một phòng trong CHAT.
 - Đã quyết: Ngày 28/12 lúc 20:26, bạn chọn "Có, như cạnh việc" (phương án được đề xuất). Cấp trên đọc phòng như đọc cuộc trao đổi cạnh việc, từ ngày đầu. Chưa có hiệu lực tới khi Stephen nhận bản sửa văn bản đã duyệt.
 - Rủi ro: nhóm không còn nơi nào của mình mà lãnh đạo không đọc; chuyện hằng ngày chuyển sang nơi khác.
@@ -5452,7 +5459,7 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 
 ### DEC-728 - Bản đầu có đủ cơ chế phân quyền, cả trang sửa vai trò
 - Loại: Quy tắc
-- Trạng thái: Còn hiệu lực
+- Trạng thái: Đã sửa bởi DEC-746 (không có vai trò cấp trên chỉ đọc kết quả)
 - Chuyện gì: Ngày 27/12 Stephen đồng ý cơ chế: bảy vai trò có sẵn, sao chép, bật tắt từng quyền.
 - Đã quyết: Ngày 28/12 lúc 20:27, bạn chọn "Thêm trang sửa vai trò" (không phải phương án được đề xuất). Vai trò Điều hành và Người đọc; mảng với Trưởng mảng; không gian hạn chế; trang sửa vai trò. Chưa có hiệu lực tới khi Stephen nhận bản sửa văn bản đã duyệt.
 - Rủi ro: phần lớn nhất, bản đầu muộn nhất; mỗi công tắc là một cách mới để đặt sai; 82 hàm ghi dữ liệu phải đổi (câu hỏi ghi 52; coordinator đã báo Stephen con số 82 trước khi ghi); bản thiết kế đã sửa đếm khoảng 88 hàm hiện có và 43 trên 48 chính sách đọc.
@@ -5502,4 +5509,157 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 - Đã quyết: Ngày 28/12 lúc 23:43, bạn chọn "Hạn mức hai loại đang có" (phương án được đề xuất). Bản đầu có hạn mức riêng cho hai loại đó, dưới trần chung. Sau bản đầu, trước bản cho khách đầu: trang mỗi loại việc một dòng theo module, công tắc cho nhân viên gắn AI riêng theo loại việc, sổ chi tiêu về phần lõi.
 - Rủi ro: lời 28/12 chờ; ở bản đầu chủ cho gắn AI riêng theo mô hình, chưa theo loại việc.
 - Nếu muốn đổi: Cả trang ở bản đầu. Lợi: đủ lời 28/12 ngay; sẵn cho việc bán riêng một module. Hại: phần xây lớn nhất, bản đầu muộn nhất; mỗi công tắc là một cách mới để đặt sai.
+- Nên xem lại: không
+
+### DEC-734 - Công ty dùng mọi chữ đã lưu để rút bài học
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Câu 80f hỏi công ty dùng tin nhắn để học tới đâu.
+- Đã quyết: Ngày 28/12 lúc 20:26, bạn chọn "Rộng: công ty dùng mọi tin" (phương án được đề xuất). Công ty dùng mọi chữ đã lưu, cả tin riêng, tin đã xóa (đã ẩn), bản nháp và lời với trợ lý; không cần ai đồng ý. Nới về sau chỉ áp cho chữ viết sau đó. AI chỉ đọc tin sau bản đầu và sau luật sư (như câu hỏi ghi). Câu này cũng trả lời cách một bài học rời tin riêng: không cần đồng ý, như mọi chữ đã lưu.
+- Rủi ro: nhóm nhỏ thì bài học vẫn chỉ ra người; người ta thôi viết thật; bài học đã rút không thu lại.
+- Nếu muốn đổi: Hẹp: có lời đồng ý. Lợi: người ta vẫn viết thật. Hại: ít bài học hơn; nới về sau không áp cho tin cũ.
+- Nên xem lại: không
+
+### DEC-735 - Cấp trên thấy mọi số đo của không gian theo thời gian, có xếp hạng
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Câu 96 hỏi lãnh đạo có thấy xu hướng của một không gian theo thời gian không.
+- Đã quyết: Ngày 28/12 lúc 20:48, bạn chọn "Mọi số đo, có xếp hạng" (không phải phương án được đề xuất). Cấp trên thấy mọi số đo theo thời gian, kể cả xếp hạng các không gian và thời gian của từng bước. Chưa có hiệu lực tới khi bạn duyệt một bản sửa đổi.
+- Rủi ro: xếp hạng khiến các nhóm giấu vấn đề; thời gian của một bước do một người giữ là số đo về chính người đó.
+- Nếu muốn đổi: Xu hướng của không gian, không số về một người. Lợi: đáp lời ở Câu 73. Hại: nhóm ba người vẫn đoán được ai sau con số.
+- Nên xem lại: không
+
+### DEC-736 - Cấp trên thấy mọi số về từng người, có lịch sử và so sánh
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Câu 95 hỏi lãnh đạo thấy gì về từng người trong một không gian.
+- Đã quyết: Ngày 28/12 lúc 22:14, bạn chọn "Mọi số về từng người" (không phải phương án được đề xuất). Cấp trên thấy mọi số về một người, có lịch sử và so sánh người với người; mỗi người thấy điều hiện về mình. Chưa có hiệu lực tới khi bạn duyệt một bản sửa đổi.
+- Rủi ro: đo người chứ không đo việc; thêm căng thẳng mà không thêm kết quả; rủi ro pháp lý cao nhất.
+- Nếu muốn đổi: Có tên, hiện ngay, không bảng số theo người. Lợi: thấy nguy cơ ngay. Hại: lãnh đạo đọc tên trước người đó.
+- Nên xem lại: có
+
+### DEC-737 - Cấp trên đọc mọi thứ ngay khi có vai trò, cả điều viết trước đó
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Câu 99 hỏi khi vai trò cấp trên bắt đầu, lãnh đạo có đọc điều đã viết trước đó không.
+- Đã quyết: Ngày 28/12 lúc 23:16, bạn chọn "Mở ngay, không báo trước" (không phải phương án được đề xuất). Từ lúc có vai trò, cấp trên đọc mọi thứ trong không gian, cũ và mới, không báo trước; cũng vậy khi không gian chuyển sang mảng khác (đề xuất của chúng tôi, như câu hỏi ghi). Chưa có hiệu lực tới khi bạn duyệt một bản sửa đổi.
+- Rủi ro: lời hứa cũ "chỉ thành viên đọc" vỡ trong một phút và không rút lại được.
+- Nếu muốn đổi: Báo trước; mở cả cũ và mới. Lợi: lời hứa cũ kết thúc công khai. Hại: lời báo không giúp điều đã viết.
+- Nên xem lại: không
+
+### DEC-738 - Sản phẩm không có lời báo nào trước khi một người bị đọc hay bị đo
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Câu 99b hỏi sau Câu 99, lời báo nào còn lại.
+- Đã quyết: Ngày 29/12 lúc 00:52, bạn chọn "Không lời báo nào" (không phải phương án được đề xuất). Không có lời báo ngày đầu, trước một vai trò mới, một lần chuyển mảng hay số về người; mỗi nơi chỉ ghi ai đọc được. Chưa có hiệu lực tới khi bạn duyệt một bản sửa đổi.
+- Rủi ro: người ta không biết mình bị đọc, bị đo; rủi ro pháp lý cao nhất.
+- Nếu muốn đổi: Chỉ lời báo ngày đầu. Lợi: giữ được Câu 80f và Câu 99. Hại: người vào từ lâu không được nhắc khi có người đọc mới.
+- Nên xem lại: có
+
+### DEC-739 - Không có lời báo, công ty vẫn dùng mọi chữ đã lưu để học
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Câu 80i hỏi khi sản phẩm không có lời báo, công ty dùng chữ đã lưu để học tới đâu.
+- Đã quyết: Ngày 29/12 lúc 02:25, bạn chọn 1 (phương án được đề xuất). Công ty vẫn dùng mọi chữ đã lưu; [one clause not published]. Luật sư đọc trước khi rút bài học đầu tiên (như câu hỏi ghi).
+- Rủi ro: người ta hiểu "Xóa" là mất hẳn.
+- Nếu muốn đổi: Người viết đồng ý từng bài học. Lợi: người ta vẫn viết thật. Hại: ít bài học; khác Câu 80f; người đã nghỉ thì không hỏi được.
+- Nên xem lại: không
+
+### DEC-740 - Ghi ngay các câu trả lời về nhân viên vào kho công khai
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Câu 100b hỏi các câu trả lời về việc đọc và đo nhân viên được ghi vào kho mã lúc nào.
+- Đã quyết: Ngày 30/12 lúc 15:48, bạn chọn 3 (không phải phương án được đề xuất): ghi ngay, kho vẫn công khai, không chờ luật sư. Một số câu vẫn được che (theo quyết định của điều phối).
+- Rủi ro: đã đăng thì không rút lại được, trong khi luật sư chưa đọc.
+- Nếu muốn đổi: Chỉ ghi khi kho đã riêng tư. Lợi: người ngoài không đọc được. Hại: phần quyền đọc, CHAT và số đo của bản đầu phải chờ.
+- Nên xem lại: không
+
+### DEC-741 - Không điểm nào về dữ liệu nhân viên chờ luật sư
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Câu 100 hỏi điểm nào phải chờ luật sư đọc rồi mới được dùng.
+- Đã quyết: Ngày 30/12 lúc 15:49, bạn chọn 3 (không phải phương án được đề xuất). Cả năm điểm chạy ngay: xem việc theo tên, số đo và so sánh từng người, cấp trên đọc việc và bản nháp, tin cạnh việc và trong phòng, tin riêng. Điểm nào cũng tắt được ngay nếu luật sư yêu cầu; luật sư vẫn đọc; bản đầu và năm điểm không chờ, nhưng bài học đầu tiên và việc AI đọc tin vẫn chờ luật sư. Theo cách hiểu của chúng tôi, việc mở tin riêng không báo và việc lưu tin cũng không còn giữ bản đầu lại (never-deleted-lawyer). Chưa có hiệu lực tới khi bạn duyệt một bản sửa đổi.
+- Rủi ro: nếu luật sư thấy sai thì công ty đã sai suốt thời gian đó; điều đã đọc, đã đo không rút lại được.
+- Nếu muốn đổi: Điểm 1, 2, 4, 5 chờ, điểm 3 chạy ngay. Lợi: chưa tin nào được lưu, chưa ai bị đo trước luật sư. Hại: chưa dùng được CHAT.
+- Nên xem lại: có
+
+### DEC-742 - Bảng số, lịch sử và so sánh từng người có ngay ở bản đầu
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Câu 95f hỏi phần số về từng người có ở bản đầu hay sau.
+- Đã quyết: Ngày 30/12 lúc 15:57, bạn chọn 1 (phương án được đề xuất): có ở bản đầu và bật luôn. Chưa có hiệu lực tới khi bạn duyệt một bản sửa đổi.
+- Rủi ro: bản đầu muộn hơn; lúc đầu con số có thể gây hiểu sai về một người; rủi ro pháp lý bắt đầu ngay.
+- Nếu muốn đổi: Sau bản đầu. Lợi: bản đầu không muộn thêm. Hại: điều chọn ở Câu 95 chờ thêm một bản.
+- Nên xem lại: không
+
+### DEC-743 - Số về từng người gồm cả giờ đăng nhập, đọc và viết
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Câu 95d hỏi "mọi số" có gồm giờ giấc của một người không.
+- Đã quyết: Ngày 30/12 lúc 15:58, bạn chọn 3 (không phải phương án được đề xuất): gồm cả giờ giấc, không chờ luật sư; xây sau bản đầu. Điều này khác câu trả lời ngày 29/11 (DEC-330).
+- Rủi ro: người ta đăng nhập hay mở tin cho có; rủi ro pháp lý cao nhất trong ba lựa chọn.
+- Nếu muốn đổi: Chỉ số về công việc. Lợi: không đo thói quen. Hại: hẹp hơn "mọi số".
+- Nên xem lại: không
+
+### DEC-744 - Mặc định đồng nghiệp không thấy số của nhau; chủ bật thêm được
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Câu 95b hỏi đồng nghiệp có thấy số và bảng so sánh của nhau không.
+- Đã quyết: Ngày 30/12 lúc 15:59, bạn chọn 1 (phương án được đề xuất). Mặc định chỉ cấp trên, quản lý dự án và trưởng nhóm thấy; chủ bật thêm được cho một vai trò thành viên, xem trước ai sẽ thấy thêm. Chưa có hiệu lực tới khi bạn duyệt một bản sửa đổi.
+- Rủi ro: bật nhầm một công tắc là cả nhóm thấy bảng xếp người.
+- Nếu muốn đổi: Cả nhóm luôn thấy. Lợi: minh bạch nhất. Hại: người ta làm vì con số hơn là vì việc.
+- Nên xem lại: không
+
+### DEC-745 - Chữ trong nơi kín cũng được dùng để rút bài học
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Câu 92b hỏi chữ viết trong nơi kín (lương, khiếu nại, pháp lý) có được dùng để học không.
+- Đã quyết: Ngày 30/12 lúc 16:00, bạn chọn 2 (không phải phương án được đề xuất): dùng như mọi chữ khác. Phần rút bài học đến sau bản đầu (như câu hỏi ghi).
+- Rủi ro: bài học mang nội dung ra ngoài danh sách và không thu lại được; nhóm nhỏ dễ đoán ra ai khiếu nại, lương của ai.
+- Nếu muốn đổi: Không, nơi kín đứng ngoài. Lợi: khiếu nại và lương không lộ qua bài học. Hại: kinh nghiệm xử lý vụ việc không đến người làm sau.
+- Nên xem lại: có
+
+### DEC-746 - Cấp trên luôn đọc đủ, không có vai trò chỉ đọc kết quả
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Câu 91e hỏi có vai trò cấp trên nào chỉ đọc kết quả không.
+- Đã quyết: Ngày 30/12 lúc 16:04, bạn chọn 1 (phương án được đề xuất): cấp trên luôn đọc cả bản nháp và lời trao đổi; trình sửa vai trò không có công tắc cho hai phần này (cách hiểu của chúng tôi). Chưa có hiệu lực tới khi bạn duyệt một bản sửa đổi.
+- Rủi ro: kiểm toán viên đọc cả bản nháp và phòng trao đổi mà họ không cần.
+- Nếu muốn đổi: Chủ tắt được hai phần đó ở một vai trò chỉ đọc. Lợi: người chỉ cần kết quả không đọc chữ chưa xong. Hại: lãnh đạo có thể nhận nhầm vai trò thiếu.
+- Nên xem lại: không
+
+### DEC-747 - Mỗi người không thấy mình đứng thứ mấy; cấp trên thấy
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Câu 95e hỏi mỗi người có thấy vị trí của mình trong bảng so sánh không.
+- Đã quyết: Ngày 30/12 lúc 16:04, bạn chọn 2 (không phải phương án được đề xuất), với lời "cấp trên thì thấy, ngang cấp không thấy". Mỗi người thấy số của mình và ai xem được số đó. Đây là mặc định: công tắc của Câu 95b (DEC-744) vẫn giữ (cách hiểu của chúng tôi, đã báo bạn ngày 30/12 lúc 16:05; bạn không đổi). Chưa có hiệu lực tới khi bạn duyệt một bản sửa đổi.
+- Rủi ro: lãnh đạo biết một người đứng cuối mà chính họ không biết.
+- Nếu muốn đổi: Thấy vị trí của mình. Lợi: họ thấy đủ điều lãnh đạo thấy. Hại: nhóm nhỏ đoán ra đồng nghiệp.
+- Nên xem lại: không
+
+### DEC-748 - Thêm người đọc thì không gửi tin, chỉ ghi một dòng
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Câu 99c hỏi khi một nơi có thêm người đọc, thành viên có nhận tin không.
+- Đã quyết: Ngày 30/12 lúc 16:04, bạn chọn 1 (phương án được đề xuất): không gửi tin; thêm một dòng trong hồ sơ và danh sách "Ai xem được". Chưa có hiệu lực tới khi bạn duyệt một bản sửa đổi.
+- Rủi ro: thành viên chỉ biết khi tự mở ra xem.
+- Nếu muốn đổi: Một dòng trong bản tin kế tiếp. Lợi: mọi người biết mà không phải tìm. Hại: khác hướng Câu 99b.
+- Nên xem lại: không
+
+### DEC-749 - Việc agent làm cộng vào số của người chịu trách nhiệm
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Câu 97b hỏi số việc do agent của một người làm có cộng vào số của người đó không.
+- Đã quyết: Ngày 30/12 lúc 16:10, bạn chọn 2 (không phải phương án được đề xuất): cộng vào, cả trong bảng so sánh (cách hiểu của chúng tôi), kèm ghi chú phần do agent làm. Chưa có hiệu lực tới khi bạn duyệt một bản sửa đổi.
+- Rủi ro: so sánh người có agent với người không có thì lệch; số phồng lên theo số lần agent chạy.
+- Nếu muốn đổi: Dòng riêng, không cộng. Lợi: thấy rõ phần của người và của agent. Hại: người giỏi giao việc cho agent trông như làm ít.
+- Nên xem lại: không
+
+### DEC-750 - Kho cyberos chuyển riêng tư khi bạn quyết định
+- Loại: Bảo mật
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Câu 22e hỏi khi nào kho cyberos chuyển sang riêng tư, vì bản đầu nay có thêm CHAT, bảng số về nhân viên [one clause not published].
+- Đã quyết: Ngày 30/12 lúc 16:51, bạn trả lời bằng lời của mình (không phải một lựa chọn có sẵn): "22e khi tôi quyết định, vì hiện tại chưa đưa CyberOS vào sử dụng nên cũng chưa ai dùng". Kho chỉ chuyển riêng tư khi bạn quyết; bản phát hành SDD không còn đặt mốc (cách hiểu của chúng tôi). Theo cách hiểu của chúng tôi, lần cấp GOD cho AI cần cả hai điều: sau bản đầu (DEC-675) và kho đã riêng tư có cảnh báo, nay theo lời bạn.
+- Rủi ro: các phần để bán và bảng số về nhân viên vẫn đọc và sao chép được khi kho còn công khai; đã bị sao chép thì không thu lại được.
+- Nếu muốn đổi: Chuyển riêng tư ngay trước lần gộp đầu tiên của [one clause not published], CHAT hoặc bảng số. Lợi: các phần để bán không công khai. Hại: khoảng 180 đến 190 USD mỗi tháng cho các bước kiểm tra, và phải thay bước duyệt phát hành.
 - Nên xem lại: không
