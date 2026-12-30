@@ -751,6 +751,8 @@ describe.skipIf(!REMOTE)("AC-64 the window's lock and the checks with no lock on
   }, 180_000);
 });
 
+// Local only: the first test expects a refusal inside a transaction. In the remote mode a refused statement closes its connection,
+// so the rollback to the savepoint does not reach it.
 describe.skipIf(REMOTE)("AC-64 a change of the owner that cannot start asks the person to try again", () => {
   it("an approval that finds the act only under the lock, when the act needs the exclusive mode, is refused and changes nothing", async () => {
     const { s, holder } = await ownerAndHolder();

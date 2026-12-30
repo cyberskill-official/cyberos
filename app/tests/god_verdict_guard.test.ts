@@ -417,7 +417,8 @@ describe.each(WHO)("a GOD delete of a record whose trigger asks for a code, %s",
   it("a designation of an evidence reviewer, current or ended, and an override; a change of an override applies too", () => withRollback(db, async () => {
     const who = id[w]; const [m, e, e2] = [await f.person(), await f.person(), await f.person()]; const { project, pkg } = await f.project(U.stephen, [m, e, e2]); const rev = await f.revision(pkg, m);
     await f.designate(project, e); await f.designate(project, e2);
-    const rows = await q<{ id: string; ended: boolean }>(`select id, effective_to is not null as ended from evidence_reviewer_designations where project_id = $1 order by effective_from`, [project]);
+    // now() is one time in a transaction, so the two rows start at the same time. A null sorts last, so the row that ended comes first.
+    const rows = await q<{ id: string; ended: boolean }>(`select id, effective_to is not null as ended from evidence_reviewer_designations where project_id = $1 order by effective_from, effective_to`, [project]);
     expect(rows.map((x) => x.ended)).toEqual([true, false]);
     await gone(who, "evidence_reviewer_designations", rows[0].id, [REV_KEPT]); await gone(who, "evidence_reviewer_designations", rows[1].id, [REV_KEPT, SESSION]);
     const o = (await one<{ id: string }>(`insert into overrides (project_id, rule_id, subject_kind, subject_id, subject_sha256, actor_id, rationale, request_id)

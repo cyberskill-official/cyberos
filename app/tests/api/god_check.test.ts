@@ -1519,10 +1519,11 @@ describe("backups never go back; a restore explains only a backup whose own copy
   // entry does not show as held, the entries after it left as they are, then a tamper below that backup's head. What these catch: a
   // shaped snapshot that is not a verified chain. One rewritten from the restore entry on with every digest computed again is a
   // verified chain: the closing rule finds it, a snapshot shaped while the record is not ("P2 recomputed", review round 6 and 7). It
-  // does not find a record rewritten from just before the snapshot until the export holds the snapshot's head against it (one call
-  // later), then put back (C1, D2; review round 8, L2): for that, as for a forged restore over a truncated
-  // record (C1b), the lasting signal is restore_below_backup on every run, with the backups kept, and nothing outside the database
-  // confirms restores yet (review round 7)
+  // does not find a record rewritten from just before the snapshot until the export holds the snapshot's head against it (when that
+  // read ends), then put back (C1, D2; review round 8, L2). For that, the nightly check gives a break on every run, with the backups
+  // kept, when the restore's receipt is older than the backup (v0.26.4)
+  // For a forged restore over a truncated record that has its receipt (C1b), the signal is restore_below_backup on every run, with the
+  // backups kept
   for (const [what, hide] of [
     ["the restore entry deleted at snapshot time", (r: number) => `delete from god_record where seq = ${r};`],
     ["only the restore entry's kind changed", (r: number) => `update god_record set entry_kind = 'grant' where seq = ${r};`],
@@ -2009,7 +2010,7 @@ describe("review round 6: the copy's columns in its key, a copy that does not pa
     expect(out.e2check).toMatchObject({ r: { ok: true }, severity: "info" });
   });
   // review round 7, M1: the reviewer's C1 and C1b, what the closing rule does not find
-  it("C1: a record rewritten from just before the snapshot until the export holds the snapshot's head against it (one call later), then put back, is not found by the closing rule, but the restore made before it never explains it (its receipt is older than the backup; v0.26.4): a break on every run, and the backups are kept", async () => {
+  it("C1: a record rewritten from just before the snapshot until the export holds the snapshot's head against it (when that read ends), then put back, is not found by the closing rule, but the restore made before it never explains it (its receipt is older than the backup; v0.26.4): a break on every run, and the backups are kept", async () => {
     const store = new MemoryExportStore();
     const out = await inTx(async () => {
       const r1 = await exp(transitionClient(), store, 1);
@@ -2077,14 +2078,17 @@ describe("review round 6: the copy's columns in its key, a copy that does not pa
       await sleep(1500); return rpc(fn, args);
     });
   };
-  /** The record itself rewritten by `hide` from just before export_snapshot until the first plain read of the record returns
-   *  (the export holding the snapshot's head against the record), then put back. */
+  /** The record itself rewritten by `hide` from just before export_snapshot until the first plain read of the record ends (the
+   *  export holding the snapshot's head against the record), then put back. The read takes a page at a time (READ_PAGE entries) and
+   *  ends at an empty page or at an error, so every page shows the rewritten record. */
   const narrow = (hide: string) => {
     let open = false;
     return wrapping(async (fn, args, rpc) => {
       if (fn === "export_snapshot") { await q("savepoint narrow"); await state.db!.exec(`${OFF} ${hide} ${ON}`); open = true; return rpc(fn, args); }
       if (fn !== "god_record_read" || !open) return undefined;
-      try { return await rpc(fn, args); } finally { open = false; await q("rollback to savepoint narrow"); }
+      let more = false;
+      try { const page = await rpc(fn, args) as { data?: unknown[] | null }; more = !!page.data?.length; return page; }
+      finally { if (!more) { open = false; await q("rollback to savepoint narrow"); } }
     });
   };
   for (const mode of ["error", "timeout"] as const)
@@ -2118,7 +2122,7 @@ describe("review round 6: the copy's columns in its key, a copy that does not pa
       expect(exportReportAlert(out.e3)).toMatchObject({ severity: "critical" });
       expect(out.kept).toEqual(expect.arrayContaining([out.shaped.export_id]));   // (the cited export goes once its receipt and manifest copy exist, reading 7)
     });
-  it("D2 (the residual closed by the receipt, v0.26.4): a record rewritten from just before the snapshot until the export holds the snapshot's head against it (one call later), then put back, is not found by the closing rule: the manifest records held: true, yet the restore, whose receipt is older than that backup, never explains it: a break on every run, the backups kept", async () => {
+  it("D2 (the residual closed by the receipt, v0.26.4): a record rewritten from just before the snapshot until the export holds the snapshot's head against it (when that read ends), then put back, is not found by the closing rule: the manifest records held: true, yet the restore, whose receipt is older than that backup, never explains it: a break on every run, the backups kept", async () => {
     const store = new MemoryExportStore();
     const out = await inTx(async () => {
       const r1 = await exp(transitionClient(), store, 1);
@@ -2143,6 +2147,22 @@ describe("review round 6: the copy's columns in its key, a copy that does not pa
       expect(r).toMatchObject({ r: { ok: false, reason: "backup_not_contained", break_backup: `${ID}/${out.shaped.export_id}` }, severity: "critical" });
     expect(exportReportAlert(out.e3)).toMatchObject({ severity: "critical" });
     expect(out.kept).toEqual(expect.arrayContaining([out.shaped.export_id]));   // (the cited export goes once its receipt and manifest copy exist, reading 7)
+  });
+  it("D2 on a record of more than one page: every page of the read shows the rewritten record, so the manifest records held: true", async () => {
+    const store = new MemoryExportStore();
+    const out = await inTx(async () => {
+      const R = (await headNow()).seq + 1, n = Math.max(3, READ_PAGE + 1 - (R - 1));
+      // the entry at R names another holder than recompute() writes, so the digest of every entry from R on differs
+      await q(`select append_god_entry('grant', jsonb_build_object('holder_id', case i when 1 then $1::text else $2::text end, 'holder_kind', 'person')) from generate_series(1, $3::int) i`, [U.demo, U.stephen, n]);
+      const before = await headNow();
+      const shaped = await exp(narrow(recompute(R)), store, 2);
+      return { before, shaped, god: manifestOf(store, shaped.export_id).god_record, after: await headNow() };
+    });
+    expect(out.before.seq).toBeGreaterThan(READ_PAGE);
+    expect(out.god).toMatchObject({ held: true, head: { seq: out.before.seq } });
+    expect(out.god.head.entry_sha256).not.toBe(out.before.entry_sha256);   // the snapshot is the rewritten record
+    expect(exportReportAlert(out.shaped)).toBeNull();
+    expect(out.after).toEqual(out.before);   // the record is back
   });
   it("D4: a backup whose manifest records held: false stays a break after the owner commits a rewrite of the record that matches it, at the entry its manifest records, and the retention keeps it", async () => {
     const store = new MemoryExportStore();
