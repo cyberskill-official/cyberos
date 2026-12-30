@@ -5741,7 +5741,7 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 - Loại: Quy tắc
 - Trạng thái: Còn hiệu lực
 - Chuyện gì: Câu 91g hỏi khi trưởng mảng và người quản lý dự án đặt khác nhau cho cùng một việc, theo ai.
-- Đã quyết: Ngày 30/12 lúc 15:57, bạn chọn 1 (phương án được đề xuất): theo lần đặt sau cùng, hồ sơ ghi ai và lúc nào, người đặt trước được báo. Đề xuất của chúng tôi, đã báo bạn lúc 17:22: việc trễ chỉ tính cho một người từ lúc họ nhận việc hoặc nhận hạn mới; không đổi hạn thành một ngày đã qua; ngày nghỉ đã báo không tính. Chưa có hiệu lực tới khi bạn duyệt một bản sửa đổi.
+- Đã quyết: Ngày 30/12 lúc 15:57, bạn chọn 1 (phương án được đề xuất): theo lần đặt sau cùng, người đặt trước được báo; hồ sơ ghi ai đặt và lúc nào (cách hiểu của chúng tôi). Đề xuất của chúng tôi, đã báo bạn lúc 17:22: việc trễ chỉ tính cho một người từ lúc họ nhận việc hoặc nhận hạn mới; không đổi hạn thành một ngày đã qua; ngày nghỉ đã báo không tính. Chưa có hiệu lực tới khi bạn duyệt một bản sửa đổi.
 - Rủi ro: hai người có thể đổi qua đổi lại; sản phẩm không nói ai có tiếng nói cuối.
 - Nếu muốn đổi: Theo trưởng mảng. Lợi: có một tiếng nói cuối. Hại: người dẫn dự án không sửa được kế hoạch của mình.
 - Nên xem lại: không
