@@ -3377,3 +3377,327 @@ As written (quoted, the part about the question):
 As he typed it (the session took it as a queued message):
 
 36 1
+
+## Records batch of 2026-12-30, evening (DEC-761 to DEC-769 and DEC-771 to DEC-773)
+
+Each answer below is a chat answer to a question that the coordinator asked as text. Each typed message was compared with the session record, word for word. Parts that this public file does not carry are marked in square brackets with what they are, or read "[one clause not published]" for a single clause.
+
+## The coordinator's chat message of 2026-12-30 17:40:32 +07 (10:40:32 UTC on 2026-12-30): Cau 120 (DEC-761)
+
+As written (quoted, the part about the question; only the question and the two options are quoted):
+
+> **Câu 120. Bài học đầu tiên rút từ chữ của nhân viên có chờ luật sư đọc trước không?**
+>
+> [the context and the example are not published]
+>
+> 1. Chờ luật sư đọc trước (mình khuyến nghị).
+>
+> 2. Không chờ, chạy ngay khi xây xong, tắt được nếu luật sư yêu cầu.
+>
+> [the good and bad points and the reason of the recommendation are not published]
+
+## Stephen's message of 2026-12-30 17:41:07 +07 (10:41:07 UTC on 2026-12-30): DEC-761 (answer 2 to Cau 120)
+
+As he typed it:
+
+2
+
+## The coordinator's chat message of 2026-12-30 17:44:39 +07 (10:44:39 UTC on 2026-12-30): Cau 123 (DEC-762)
+
+As written (quoted, the part about the question; only the question and the first paragraph of the chosen option are quoted):
+
+> **Câu 123. Khi agent sửa một quy tắc "ai đọc được dòng nào" trong cơ sở dữ liệu, thay đổi đó có chờ bạn duyệt không?**
+>
+> [the context and the example are not published]
+>
+> 1. Chỉ chờ bạn khi quy tắc bị nới lỏng (mình khuyến nghị). Công cụ nhận ra thay đổi bỏ hoặc nới một quy tắc đọc, hoặc sửa một hàm quan trọng như hàm quyết ai là thành viên, đăng nhập, bảo vệ chủ. Không chắc thì chờ.
+>
+> [the good and bad points of this option, the other options, the reason of the recommendation and the next step are not published]
+
+## Stephen's message of 2026-12-30 17:47:37 +07 (10:47:37 UTC on 2026-12-30): DEC-762 (answer 1 to Cau 123)
+
+As he typed it:
+
+1
+
+## The coordinator's chat message of 2026-12-30 17:52:02 +07 (10:52:02 UTC on 2026-12-30): Cau 125 (DEC-763)
+
+As written (quoted, the part about the question; only the question and the first paragraph of the chosen option are quoted):
+
+> **Câu 125. Khi một thư viện có cảnh báo bảo mật mới, mọi thay đổi khác có phải dừng cho tới khi bạn duyệt bản vá không?**
+>
+> [the context and the example are not published]
+>
+> 1. Việc khác vẫn chạy (mình khuyến nghị). Bước kiểm chỉ chặn thay đổi thư viện nào mang thêm cảnh báo mới. Mỗi ngày có một lần kiểm báo bạn các cảnh báo còn lại, và bản vá vẫn chờ bạn.
+>
+> [the good and bad points of this option, the other options, the reason of the recommendation and the next step are not published]
+
+## Stephen's message of 2026-12-30 17:53:16 +07 (10:53:16 UTC on 2026-12-30): DEC-763 (answer 1 to Cau 125)
+
+As he typed it (the session took it as a queued message):
+
+1
+
+## The coordinator's chat message of 2026-12-30 22:32:37 +07 (15:32:37 UTC on 2026-12-30): Cau 54 (DEC-764)
+
+As written (quoted, the part about the question):
+
+> **Câu 54. Hiến chương có nên chỉ giữ nguyên tắc, còn chi tiết vận hành sang một văn bản khác không?**
+>
+> Hiến chương là bộ quy tắc gốc, chỉ bạn ban hành. Hiện nó chứa cả chi tiết vận hành, ví dụ tên nhánh mã. Vì vậy mỗi lần đổi một chi tiết là phải ra một bản hiến chương mới: riêng ngày 25 và 26/12 đã có sáu bản.
+>
+> 1. Tách ra, bạn vẫn duyệt cả hai (mình khuyến nghị). Hiến chương giữ nguyên tắc. Chi tiết sang một văn bản vận hành, mỗi thay đổi ở đó vẫn chờ bạn duyệt nhưng không thành một bản hiến chương mới.
+>    - Lợi: đổi chi tiết chỉ cần một lần duyệt. Đúng Câu 109 bạn vừa chọn.
+>    - Hại: phải chia từng điều một lần, mình đề xuất và bạn duyệt. Chi tiết vẫn phải chờ khi bạn vắng.
+> 2. Tách ra, và sau khi được cấp GOD thì AI tự sửa phần chi tiết. Cần review độc lập báo 0 lỗi, bạn đọc lại sau.
+>    - Lợi: chi tiết không phải chờ bạn.
+>    - Hại: rộng hơn Câu 109. Một chi tiết sai có thể làm yếu một nguyên tắc mà bạn không thấy trước.
+> 3. Giữ một văn bản như hiện nay.
+>    - Lợi: không gì đổi mà thiếu bạn.
+>    - Hại: bạn phải ban hành nhiều lần cho việc nhỏ, dễ duyệt theo quán tính.
+>
+> Mình khuyến nghị 1 vì bạn nên ban hành nguyên tắc, không phải tên nhánh, mà mọi thay đổi vẫn qua bạn.
+>
+> Bước tiếp theo của bạn: gõ "1", "2" hoặc "3" cho Câu 54.
+
+## Stephen's message of 2026-12-30 22:34:51 +07 (15:34:51 UTC on 2026-12-30): DEC-764 (answer 1 to Cau 54)
+
+As he typed it (the session took it as a queued message):
+
+54 chọn 1
+
+## The coordinator's chat message of 2026-12-30 22:35:09 +07 (15:35:09 UTC on 2026-12-30): Cau 56 (DEC-765)
+
+As written (quoted, the part about the question):
+
+> **Câu 56. Khi viết lại bản chuẩn, việc bạn làm một mình nên là một quy tắc riêng, hay vẫn ghi là ngoại lệ ở từng phán quyết?**
+>
+> Quy trình gốc đòi người thứ hai ở mỗi Gate, tức mỗi lần duyệt hoặc nghiệm thu. Vì bạn làm một mình, từ 19/11 mỗi phán quyết phải ghi kèm năm quy tắc bị gạt. Ngày 28/11 bạn chọn giữ cách này "for now".
+>
+> Ví dụ: người đọc thấy phán quyết nào cũng gạt năm quy tắc, nên không biết quy tắc nào còn được theo.
+>
+> 1. Có quy tắc riêng cho trường hợp một người, như trong sản phẩm (mình khuyến nghị). Mỗi phán quyết cần một bài review độc lập được lưu thành tệp, thiếu thì công cụ từ chối.
+>    - Lợi: kho mã và sản phẩm theo cùng một quy tắc. Không phán quyết nào thiếu bài review.
+>    - Hại: phải sửa hiến chương và công cụ. Đổi lựa chọn 28/11 của bạn.
+> 2. Giữ ngoại lệ ở từng phán quyết, tới khi các Gate chuyển vào ứng dụng.
+>    - Lợi: không phải sửa công cụ.
+>    - Hại: bản chuẩn mang theo một ngoại lệ lặp lại mãi. [one clause not published]
+>
+> Mình khuyến nghị 1 vì bản chuẩn chỉ viết lại một lần, đây là lúc hợp nhất để đổi.
+>
+> Bước tiếp theo của bạn: gõ "1" hoặc "2" cho Câu 56.
+
+## Stephen's message of 2026-12-30 22:36:52 +07 (15:36:52 UTC on 2026-12-30): DEC-765 (answer 1 to Cau 56)
+
+As he typed it:
+
+56 chọn 1
+
+## The coordinator's chat message of 2026-12-30 22:37:04 +07 (15:37:04 UTC on 2026-12-30): Cau 57 (DEC-766)
+
+As written (quoted, the part about the question):
+
+> **Câu 57. Khi nào thì chế độ "một người" ở kho mã CyberOS kết thúc?**
+>
+> Ngày 19/11 bạn chấp nhận: nó kết thúc khi bạn ghi một dòng, hoặc ở Gate đầu tiên mà một người thứ hai có đóng góp. Nhưng chưa văn bản nào nói thế nào là "đóng góp".
+>
+> Ví dụ: một người mới góp một thay đổi nhỏ. Gate kế tiếp còn theo quy tắc một người không? Hiện không ai trả lời chắc được.
+>
+> 1. Chỉ khi bạn ghi một dòng nêu tên người thứ hai và vai trò của họ (mình khuyến nghị).
+>    - Lợi: rõ ràng, không Gate nào bỗng nhiên thiếu người review.
+>    - Hại: nếu bạn quên ghi, việc của hai người vẫn đi qua Gate theo quy tắc một người. Đổi điều bạn chấp nhận ngày 19/11.
+> 2. Khi công cụ thấy có commit của người khác trong phần việc của một Gate. Chế độ chỉ kết thúc cho Gate đó.
+>    - Lợi: máy giữ, không dựa vào trí nhớ của bạn. Đúng ý ngày 19/11.
+>    - Hại: Gate đó cần một người review thứ hai mà hiện chưa có, nên việc phải dừng. Phải xây.
+> 3. Giữ câu chữ ngày 19/11, không định nghĩa thêm.
+>    - Lợi: không phải làm gì.
+>    - Hại: mỗi lần có người khác góp việc lại phải hỏi bạn, còn agent không hỏi thì tự đoán.
+>
+> Mình khuyến nghị 1 vì chỉ bạn biết ai thật sự là người thứ hai. Để bù chỗ dễ quên, mình có thể cho công cụ nhắc bạn khi thấy commit của người khác, nhưng không tự đổi chế độ.
+>
+> Bước tiếp theo của bạn: gõ "1", "2" hoặc "3" cho Câu 57.
+
+## Stephen's message of 2026-12-30 22:38:00 +07 (15:38:00 UTC on 2026-12-30): DEC-766 (answer 1 to Cau 57)
+
+As he typed it:
+
+57 chọn 1
+
+## The coordinator's chat message of 2026-12-30 22:38:12 +07 (15:38:12 UTC on 2026-12-30): Cau 58 (DEC-767)
+
+As written (quoted, the part about the question):
+
+> **Câu 58. Khi CyberSkill đã có khách, có cần một người thứ hai đọc trước mỗi Gate không?**
+>
+> Hiện nay review độc lập của AI là bước kiểm trước mỗi Gate, theo Câu 2 và Câu 7. Trong danh sách việc vẫn còn mục "tìm người review mới" đang mở.
+>
+> Ví dụ: một bản tới tay khách do AI viết, AI review và AI nghiệm thu. Ngoài bạn, không người nào khác đọc nó.
+>
+> 1. Không cần, review của AI là đủ (mình khuyến nghị). Đóng mục "tìm người review mới". Mỗi tháng bạn đọc lại các dòng AI ghi thay bạn (Câu 11c).
+>    - Lợi: không phụ thuộc vào việc tìm người, việc không phải chờ.
+>    - Hại: mọi lớp kiểm đều là AI và có thể sai cùng một kiểu. Khách hỏi "ai là người thứ hai" thì câu trả lời là không có.
+> 2. Một người thứ hai đọc trước mỗi bản phát hành tới khách, không phải trước mỗi Gate.
+>    - Lợi: có thêm một người thấy đúng thứ khách sẽ nhận.
+>    - Hại: bạn phải tìm và tin một người. Mỗi bản phát hành chờ người đó.
+> 3. Một người thứ hai đọc trước mỗi Gate.
+>    - Lợi: kiểm soát mạnh nhất.
+>    - Hại: mỗi gói việc phải chờ một người, ngược hướng Câu 2. Phải tìm người.
+>
+> Mình khuyến nghị 1 vì nó theo hướng Câu 2 và Câu 7, và bản đầu chỉ CyberSkill dùng. Khi có khách thật, bạn vẫn đổi sang 2 được. [one clause not published]
+>
+> Bước tiếp theo của bạn: gõ "1", "2" hoặc "3" cho Câu 58.
+
+## Stephen's message of 2026-12-30 22:39:10 +07 (15:39:10 UTC on 2026-12-30): DEC-767 (answer 1 to Cau 58)
+
+As he typed it:
+
+58 chọn 1
+
+## The coordinator's chat message of 2026-12-30 22:39:21 +07 (15:39:21 UTC on 2026-12-30): Cau 62 (DEC-768)
+
+As written (quoted, the part about the question):
+
+> **Câu 62. Buổi rà soát quy trình hằng tháng nên là một buổi bạn tự làm, hay một báo cáo do công cụ lập để bạn đọc?**
+>
+> Hiến chương ghi: ngày làm việc đầu mỗi tháng, bạn rà soát quy trình từ số liệu của công cụ, và mỗi bài học thành một dòng có biện pháp, người chịu trách nhiệm và hạn. [one clause not published] Cũng ở buổi này bạn đọc lại các dòng AI ghi thay bạn (Câu 11c), nên sau Câu 58 nó càng quan trọng.
+>
+> Ví dụ: một bài học về lỗi đã gặp nằm quá hạn hai tháng, rồi lỗi đó lặp lại.
+>
+> 1. Công cụ lập báo cáo vào ngày đầu tháng, bạn đọc và ghi "đã đọc" (mình khuyến nghị). Báo cáo có số liệu, bài học quá hạn và biện pháp AI đề xuất. Nếu trễ, mỗi phiên agent sẽ nhắc bạn.
+>    - Lợi: báo cáo luôn có sẵn, bạn chỉ cần đọc và quyết.
+>    - Hại: phải xây và sửa hiến chương. Lời nhắc không buộc được bạn đọc.
+> 2. Giữ là buổi của bạn[one clause not published].
+>    - Lợi: không đổi gì.
+>    - Hại: [one clause not published] Không có gì báo khi trễ.
+> 3. Bỏ buổi hằng tháng, xử lý bài học ngay khi phát sinh.
+>    - Lợi: bớt một việc định kỳ.
+>    - Hại: không còn lúc nhìn lại toàn bộ. Trái Câu 11c, vì việc đọc lại các dòng AI ghi thay bạn mất chỗ.
+>
+> Mình khuyến nghị 1 vì nó bớt phần chuẩn bị cho bạn mà vẫn giữ quyền quyết của bạn.
+>
+> Bước tiếp theo của bạn: gõ "1", "2" hoặc "3" cho Câu 62.
+
+## Stephen's message of 2026-12-30 22:40:11 +07 (15:40:11 UTC on 2026-12-30): DEC-768 (answer 1 to Cau 62)
+
+As he typed it:
+
+62 chọn 1
+
+## The coordinator's chat message of 2026-12-30 22:40:21 +07 (15:40:21 UTC on 2026-12-30): Cau 63 (DEC-769)
+
+As written (quoted, the part about the question):
+
+> **Câu 63. Khi người duyệt nói "không" ở một Gate trong CyberOS, ứng dụng có lưu lời từ chối đó như một phán quyết không?**
+>
+> Gate là điểm duyệt: Gate 1 duyệt điều sẽ xây, Gate 2 nghiệm thu. Hiện ứng dụng chỉ lưu lời duyệt và lời nghiệm thu. Muốn nói "không", người duyệt phải ghi thành một lỗi. Văn bản lại bảo ghi lời từ chối vào sổ quyết định của kho mã, thứ mà khách không có.
+>
+> Ví dụ: khách bị kiểm toán và được hỏi "ai đã từ chối gì, khi nào, vì sao". Ứng dụng không có bản ghi nào để trả lời.
+>
+> 1. Có, lưu lời từ chối kèm lý do, người từ chối và thời điểm (mình khuyến nghị). Xây sau bản đầu.
+>    - Lợi: hồ sơ đủ cả hai chiều, trả lời được kiểm toán. CyberSkill cũng cần nó khi Gate của mình chuyển vào ứng dụng.
+>    - Hại: phải sửa văn bản đã duyệt, xây thêm và thử thêm một trạng thái.
+> 2. Không, vẫn ghi thành lỗi.
+>    - Lợi: không phải xây.
+>    - Hại: không có bản ghi "đã từ chối", người đọc phải tự suy ra từ các lỗi. Vẫn phải sửa câu trong văn bản trỏ tới sổ mà khách không có.
+>
+> Mình khuyến nghị 1 vì từ chối cũng là một quyết định như duyệt.
+>
+> Bước tiếp theo của bạn: gõ "1" hoặc "2" cho Câu 63.
+
+## Stephen's message of 2026-12-30 22:41:04 +07 (15:41:04 UTC on 2026-12-30): DEC-769 (answer 1 to Cau 63)
+
+As he typed it:
+
+63 chọn 1
+
+## The coordinator's chat message of 2026-12-30 22:45:49 +07 (15:45:49 UTC on 2026-12-30): Cau 65 (DEC-771)
+
+As written (quoted, the part about the question):
+
+> **Câu 65. Câu hỏi quan trọng có cần một agent độc lập kiểm lại các sự kiện trước khi tới bạn không?**
+>
+> [the context is not published]
+>
+> Ví dụ: [one clause not published]
+>
+> 1. Kiểm những câu hỏi quan trọng: đổi văn bản đã duyệt, tiền, bảo mật hoặc con người (mình khuyến nghị). Câu hỏi phải ghi rõ điều gì chưa kiểm.
+>    - Lợi: ít quyết định dựa trên điều sai.
+>    - Hại: mỗi câu loại này tới bạn chậm hơn và tốn thêm phí AI. Người kiểm cũng là agent nên có thể sai cùng kiểu. Đây mới là quy tắc, chưa có máy kiểm.
+> 2. Kiểm mọi câu hỏi.
+>    - Lợi: không ai phải xét câu nào là quan trọng.
+>    - Hại: câu nhỏ cũng chậm và tốn phí, bạn chờ lâu hơn cả với việc vặt.
+> 3. Không kiểm trước, sửa khi có agent thấy lỗi.
+>    - Lợi: nhanh nhất, không tốn thêm.
+>    - Hại: bạn có thể quyết trên điều sai, và quyết định đã có hiệu lực trước khi lỗi lộ ra.
+>
+> Mình khuyến nghị 1. Khi bạn cần trả lời ngay[one clause not published], mình vẫn hỏi được, miễn ghi rõ là chưa kiểm.
+>
+> Bước tiếp theo của bạn: gõ "1", "2" hoặc "3" cho Câu 65.
+
+## Stephen's message of 2026-12-30 22:47:38 +07 (15:47:38 UTC on 2026-12-30): DEC-771 (answer 2 to Cau 65)
+
+As he typed it:
+
+65 chọn 2
+
+## The coordinator's chat message of 2026-12-30 22:47:55 +07 (15:47:55 UTC on 2026-12-30): Cau 65b (DEC-772)
+
+As written (quoted, the part about the question):
+
+> **Câu 65b. Bản nền bạn đã chấp nhận được giữ nguyên bằng cách nào?**
+>
+> Bản nền là văn bản gốc về sản phẩm. Bản bạn đã chấp nhận thì về sau không được đổi. Quy tắc hiện nay là bạn tự tay tạo một nhãn trên GitHub cho mỗi bản. Tám nhãn còn thiếu ở bản sao trên máy, mình chưa đối chiếu với GitHub. Trong khi đó công cụ đã kiểm mã băm (dấu vân tay của tệp) của từng bản ở mỗi lần chạy.
+>
+> Ví dụ: ai đó sửa một chữ trong bản nền đã chấp nhận. Công cụ báo sai mã băm ngay, còn nhãn thì không báo gì.
+>
+> 1. Giữ bằng mã băm do công cụ kiểm, bỏ yêu cầu về nhãn (mình khuyến nghị).
+>    - Lợi: không còn việc tay chờ bạn. Sửa lén bị báo ngay.
+>    - Hại: mã băm nằm cùng kho mã, nên ai sửa được cả tệp lẫn tệp cấu hình thì qua được. Thay đổi tệp cấu hình thì vẫn chờ bạn duyệt. Phải sửa quy tắc.
+> 2. Bạn tạo các nhãn còn thiếu, và một nhãn cho mỗi bản về sau.
+>    - Lợi: thêm một lớp nằm ngoài nội dung tệp. Không sửa quy tắc.
+>    - Hại: tám việc tay, rồi thêm một việc mỗi bản mới. Nhãn vẫn xóa và tạo lại được nếu GitHub không có luật cấm.
+> 3. Tài khoản agent tạo nhãn sau mỗi lần bạn chấp nhận, công cụ vẫn kiểm mã băm.
+>    - Lợi: có cả hai lớp mà bạn không phải làm tay.
+>    - Hại: nhãn không còn là việc của chính bạn. Tài khoản agent cần thêm quyền tạo nhãn. Phải sửa quy tắc.
+>
+> Mình khuyến nghị 1 vì mã băm đang được kiểm ở mỗi lần chạy, còn nhãn đã chờ bạn từ lâu.
+>
+> Bước tiếp theo của bạn: gõ "1", "2" hoặc "3" cho Câu 65b.
+
+## Stephen's message of 2026-12-30 22:49:32 +07 (15:49:32 UTC on 2026-12-30): DEC-772 (answer 1 to Cau 65b)
+
+As he typed it:
+
+65b chọn 1
+
+## The coordinator's chat message of 2026-12-30 22:49:45 +07 (15:49:45 UTC on 2026-12-30): Cau 55 (DEC-773)
+
+As written (quoted, the part about the question):
+
+> **Câu 55. Sửa chữ không đổi nghĩa trong một văn bản đã duyệt thì ai duyệt?**
+>
+> Hiện mỗi thay đổi của văn bản đã duyệt, kể cả sửa chính tả, là một bản sửa đổi mà bạn phải duyệt riêng. Có lúc bảy bản tới bạn trong 29 giờ. Theo Câu 109, AI giữ GOD chỉ tự gộp văn bản đã duyệt khi có bản ghi hỏi đáp với bạn, mà sửa chữ thì không có bản ghi đó, nên vẫn chờ bạn.
+>
+> Ví dụ: sửa một lỗi chính tả trong đặc tả cũng cần một câu hỏi gửi tới bạn.
+>
+> 1. Gom lại, bạn duyệt theo đợt (mình khuyến nghị). Các lần sửa chữ vào bản sửa đổi kế tiếp, hoặc một đợt mỗi tháng, kèm bản so sánh.
+>    - Lợi: mọi thay đổi vẫn qua bạn, như Câu 109. Ít câu hỏi hơn.
+>    - Hại: bản so sánh dài, dễ duyệt theo quán tính. Sửa chữ phải chờ tới đợt kế, bạn vắng thì chờ lâu hơn.
+> 2. AI giữ GOD duyệt khi review độc lập xác nhận không câu nào đổi nghĩa, bạn đọc lại sau. Hiến chương, văn bản vận hành, quy tắc và chỉ dẫn agent vẫn chờ bạn.
+>    - Lợi: không còn câu hỏi về chính tả.
+>    - Hại: rộng hơn Câu 109. AI xét sai thì một câu đổi nghĩa mà bạn không được hỏi. Trước khi cấp GOD cho AI thì chưa đổi gì.
+> 3. Giữ như hiện nay, bạn duyệt từng bản.
+>    - Lợi: không đổi gì.
+>    - Hại: rất nhiều câu hỏi nhỏ, cũng dễ trả lời theo quán tính.
+>
+> Mình khuyến nghị 1 vì mọi thay đổi vẫn qua bạn mà số câu hỏi giảm.
+>
+> [a paragraph about other questions is not published]
+>
+> Bước tiếp theo của bạn: gõ "1", "2" hoặc "3" cho Câu 55.
+
+## Stephen's message of 2026-12-30 22:50:44 +07 (15:50:44 UTC on 2026-12-30): DEC-773 (answer 1 to Cau 55)
+
+As he typed it:
+
+55 chọn 1

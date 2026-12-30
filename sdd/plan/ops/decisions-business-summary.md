@@ -1,12 +1,12 @@
-# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-760)
+# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-773)
 
 Tài liệu này viết lại các quyết định của dự án bằng ngôn ngữ kinh doanh, để bạn đọc và kiểm tra lại. Bản gốc có hiệu lực là sdd/records/decisions.md. Nếu hai bản khác nhau, bản gốc đúng. Bản này viết theo bản gốc ở commit ee23b8011, với DEC-512 đến DEC-525 thêm sau. Các DEC của các nhánh khác sẽ có số mới và có mục khi các nhánh đó được gộp. Mỗi DEC mới có một mục ở đây (DEC-515). Tài liệu này viết cho Stephen; "bạn" trong tài liệu là Stephen.
 
 Cách đọc: "Quy tắc" thay đổi cách người, agent hoặc sản phẩm hoạt động. "Bảo mật" là một quy tắc thay đổi rủi ro về bí mật, quyền hoặc tài khoản. "Ghi nhận" là kết quả review, phán quyết hoặc sự kiện, không có quy tắc mới. "Kỹ thuật nội bộ" không có ảnh hưởng mà người dùng thấy được. Bạn có thể bỏ qua hai loại sau.
 
-Số lượng: 505 quy tắc, 26 bảo mật, 183 ghi nhận, 46 kỹ thuật nội bộ. 377 mục còn hiệu lực, 226 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
+Số lượng: 515 quy tắc, 28 bảo mật, 184 ghi nhận, 46 kỹ thuật nội bộ. 389 mục còn hiệu lực, 226 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
 
-## Nên xem lại trước (110 mục)
+## Nên xem lại trước (112 mục)
 
 Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, nghĩa vụ pháp lý hoặc người nắm quyền.
 
@@ -120,6 +120,8 @@ Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, n
 - DEC-741 - Không điểm nào về dữ liệu nhân viên chờ luật sư
 - DEC-745 - Chữ trong nơi kín cũng được dùng để rút bài học
 - DEC-755 - Bốn việc của người duyệt thành công tắc ở bản đầu
+- DEC-761 - Bài học đầu tiên không chờ luật sư; tắt được nếu luật sư yêu cầu
+- DEC-771 - Một agent độc lập kiểm sự kiện của mọi câu hỏi trước khi tới bạn
 
 ## Tất cả quyết định, theo thứ tự
 
@@ -1848,7 +1850,7 @@ Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, n
 
 ### DEC-283 - Chế độ một người cho dự án CyberOS
 - Loại: Quy tắc
-- Trạng thái: Còn hiệu lực
+- Trạng thái: Còn hiệu lực (DEC-765: quy tắc riêng cho một người trong bản chuẩn; DEC-766: chế độ kết thúc khi Stephen ghi tên người thứ hai; cả hai sau bản sửa hiến chương)
 - Chuyện gì: Bạn là người phát triển duy nhất. Hai cổng duyệt cần thêm người khác duyệt nên rất chậm, và bạn muốn triển khai liên tục.
 - Đã quyết: Dự án chạy ở chế độ một người, dựa trên quyền GOD. Khi bạn ra phán quyết ở một cổng, cùng dòng đó ghi đè yêu cầu "người khác duyệt" và phần việc của người kiểm chứng, nêu rõ lý do. Vẫn giữ cả hai cổng, các bước kiểm tra tự động và review độc lập của agent. Chế độ này được ghi vào hiến chương mới.
 - Nếu muốn đổi: Giữ yêu cầu người thứ hai duyệt. Lợi: có người khác soát lỗi và trách nhiệm được chia. Hại: chậm hơn nhiều, phụ thuộc lịch của người khác.
@@ -2041,7 +2043,7 @@ Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, n
 
 ### DEC-314 - Bảy câu hỏi của bản sửa đổi 0.23
 - Loại: Quy tắc
-- Trạng thái: Còn hiệu lực
+- Trạng thái: Còn hiệu lực (DEC-765 đổi Q4, sau bản sửa hiến chương)
 - Chuyện gì: Bản sửa đổi về ngày đầu, tên bản phát hành và quy tắc theo số người có bảy câu hỏi.
 - Đã quyết: Email thông báo chỉ gửi qua giao thức thư chuẩn (SMTP). Bản xem trước và cài đặt riêng của CyberSkill gửi qua tài khoản Resend hiện có; bạn tự tạo và cài khóa. Người thử "phiên đầu" là nhân viên CyberSkill chưa từng dùng sản phẩm. Ba từ cũ được thay. Trong dự án hai người, review của người đã rời vẫn được tính. Người review bên ngoài của dự án một người chỉ nhận đúng mục cần review.
 - Nếu muốn đổi: Cho người review bên ngoài xem toàn bộ dự án. Lợi: họ hiểu bối cảnh tốt hơn. Hại: lộ nhiều dữ liệu hơn cho người ngoài.
@@ -2338,7 +2340,7 @@ Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, n
 
 ### DEC-362 - Một người review rời công ty: ai duyệt thay đổi cấu hình GitHub
 - Loại: Quy tắc
-- Trạng thái: Còn hiệu lực
+- Trạng thái: Còn hiệu lực (DEC-767: không cần người duyệt bằng chứng thứ hai)
 - Chuyện gì: Người giữ vai trò review bằng chứng và đồng chủ mã đã rời công ty, tài khoản đã xoá.
 - Đã quyết: Bạn duyệt các PR đổi cấu hình GitHub do tài khoản agent mở. Hai thành viên khác (Justin, Ryan) vẫn là chủ mã dự phòng và duyệt thay khi tài khoản agent chưa sẵn sàng. Hiện không ai giữ vai trò review bằng chứng; bạn sẽ chỉ định người mới.
 - Nếu muốn đổi: Chỉ định ngay một người review bằng chứng mới. Lợi: có người thứ hai kiểm tra trước khi nghiệm thu. Hại: tốn thời gian của người đó và chậm hơn.
@@ -4785,7 +4787,7 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 
 ### DEC-653 - Buổi rà soát tháng đọc lại các lần cấp GOD, không làm hết quyền
 - Loại: Quy tắc
-- Trạng thái: Còn hiệu lực
+- Trạng thái: Còn hiệu lực (DEC-768: công cụ lập báo cáo tháng, sau bản sửa hiến chương)
 - Chuyện gì: Lần cấp GOD không còn hết hạn (DEC-643); câu hỏi là buổi rà soát tháng còn làm gì với nó.
 - Đã quyết: Ngày 27/12 lúc 01:24, bạn chọn "Đọc lại, không hết quyền" (phương án được đề xuất). Buổi rà soát liệt kê lần cấp và các dòng AI ghi thay bạn; bạn ghi một dòng "đã đọc". Quá một tháng chưa đọc thì công cụ cảnh báo ở mỗi phiên; không quyền nào dừng. Hiến chương và công cụ đổi trong bản sửa đổi sau.
 - Rủi ro: cảnh báo không dừng được gì; việc đọc là của bạn mỗi tháng.
@@ -5514,7 +5516,7 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 
 ### DEC-734 - Công ty dùng mọi chữ đã lưu để rút bài học
 - Loại: Quy tắc
-- Trạng thái: Còn hiệu lực
+- Trạng thái: Còn hiệu lực (DEC-761: bài học đầu tiên không chờ luật sư)
 - Chuyện gì: Câu 80f hỏi công ty dùng tin nhắn để học tới đâu.
 - Đã quyết: Ngày 28/12 lúc 20:26, bạn chọn "Rộng: công ty dùng mọi tin" (phương án được đề xuất). Công ty dùng mọi chữ đã lưu, cả tin riêng, tin đã xóa (đã ẩn), bản nháp và lời với trợ lý; không cần ai đồng ý. Nới về sau chỉ áp cho chữ viết sau đó. AI chỉ đọc tin sau bản đầu và sau luật sư (như câu hỏi ghi). Câu này cũng trả lời cách một bài học rời tin riêng: không cần đồng ý, như mọi chữ đã lưu.
 - Rủi ro: nhóm nhỏ thì bài học vẫn chỉ ra người; người ta thôi viết thật; bài học đã rút không thu lại.
@@ -5559,7 +5561,7 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 
 ### DEC-739 - Không có lời báo, công ty vẫn dùng mọi chữ đã lưu để học
 - Loại: Quy tắc
-- Trạng thái: Còn hiệu lực
+- Trạng thái: Còn hiệu lực (DEC-761: bài học đầu tiên không chờ luật sư)
 - Chuyện gì: Câu 80i hỏi khi sản phẩm không có lời báo, công ty dùng chữ đã lưu để học tới đâu.
 - Đã quyết: Ngày 29/12 lúc 02:25, bạn chọn 1 (phương án được đề xuất). Công ty vẫn dùng mọi chữ đã lưu; [one clause not published]. Luật sư đọc trước khi rút bài học đầu tiên (như câu hỏi ghi).
 - Rủi ro: người ta hiểu "Xóa" là mất hẳn.
@@ -5577,7 +5579,7 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 
 ### DEC-741 - Không điểm nào về dữ liệu nhân viên chờ luật sư
 - Loại: Quy tắc
-- Trạng thái: Còn hiệu lực
+- Trạng thái: Còn hiệu lực (DEC-761: bài học đầu tiên không chờ luật sư)
 - Chuyện gì: Câu 100 hỏi điểm nào phải chờ luật sư đọc rồi mới được dùng.
 - Đã quyết: Ngày 30/12 lúc 15:49, bạn chọn 3 (không phải phương án được đề xuất). Cả năm điểm chạy ngay: xem việc theo tên, số đo và so sánh từng người, cấp trên đọc việc và bản nháp, tin cạnh việc và trong phòng, tin riêng. Điểm nào cũng tắt được ngay nếu luật sư yêu cầu; luật sư vẫn đọc; bản đầu và năm điểm không chờ, nhưng bài học đầu tiên và việc AI đọc tin vẫn chờ luật sư. Theo cách hiểu của chúng tôi, việc mở tin riêng không báo và việc lưu tin cũng không còn giữ bản đầu lại (never-deleted-lawyer). Chưa có hiệu lực tới khi bạn duyệt một bản sửa đổi.
 - Rủi ro: nếu luật sư thấy sai thì công ty đã sai suốt thời gian đó; điều đã đọc, đã đo không rút lại được.
@@ -5753,4 +5755,121 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 - Đã quyết: Ngày 30/12 lúc 17:08, bạn chọn 1 (phương án được đề xuất): một dòng trong hồ sơ dự án (ai xuất, lúc nào, gồm gì), không gửi thông báo. Hồ sơ vẫn đọc được khi module đã tắt vì hết bản quyền (cách hiểu của chúng tôi). Chưa có hiệu lực tới khi bạn duyệt một bản sửa đổi.
 - Rủi ro: không mở hồ sơ thì không biết.
 - Nếu muốn đổi: Báo cho từng thành viên. Lợi: nhóm luôn biết. Hại: khác hướng "không báo" bạn đã chọn.
+- Nên xem lại: không
+
+### DEC-761 - Bài học đầu tiên không chờ luật sư; tắt được nếu luật sư yêu cầu
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Câu 120 hỏi bài học đầu tiên rút từ chữ của nhân viên có chờ luật sư đọc trước không.
+- Đã quyết: Ngày 30/12 lúc 17:41, bạn chọn 2 (không phải phương án được đề xuất): bài học chạy khi xây xong, tắt được nếu luật sư yêu cầu. AI mở hay đọc tin nhắn vào việc khác ngoài rút bài học vẫn chờ luật sư (cách hiểu của chúng tôi). Luật sư vẫn đọc việc dùng chữ đã lưu.
+- Rủi ro: [các điểm lợi và hại không được công bố]
+- Nếu muốn đổi: Chờ luật sư đọc trước. [các điểm lợi và hại không được công bố]
+- Nên xem lại: có
+
+### DEC-762 - Nới quy tắc đọc của cơ sở dữ liệu thì chờ bạn
+- Loại: Bảo mật
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Câu 123 hỏi khi agent sửa quy tắc "ai đọc được dòng nào" trong cơ sở dữ liệu, thay đổi đó có chờ bạn duyệt không.
+- Đã quyết: Ngày 30/12 lúc 17:47, bạn chọn 1 (phương án được đề xuất): bỏ hoặc nới một quy tắc đọc, hoặc sửa một hàm trong danh sách đóng (thành viên, đăng nhập, bảo vệ chủ), thì chờ bạn. Không chắc thì chờ. Chỉ siết lại thì không chờ. Danh sách hàm là đề xuất của chúng tôi.
+- Rủi ro: [các điểm lợi và hại không được công bố]
+- Nếu muốn đổi: [các lựa chọn khác không được công bố]
+- Nên xem lại: không
+
+### DEC-763 - Cảnh báo bảo mật thư viện không làm dừng việc khác
+- Loại: Bảo mật
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Câu 125 hỏi khi một thư viện có cảnh báo bảo mật mới, việc khác có dừng không.
+- Đã quyết: Ngày 30/12 lúc 17:53, bạn chọn 1 (phương án được đề xuất): bước kiểm chỉ chặn thay đổi thư viện thêm cảnh báo mới; mỗi ngày có một lần kiểm báo bạn các cảnh báo khác; bản vá vẫn chờ bạn (DEC-719). Chưa có hiệu lực tới khi bạn nhận bản sửa C-38; thời hạn vá 7 và 30 ngày của C-38 giữ nguyên (cách hiểu của chúng tôi).
+- Rủi ro: [các điểm lợi và hại không được công bố]
+- Nếu muốn đổi: [các lựa chọn khác không được công bố]
+- Nên xem lại: không
+
+### DEC-764 - Hiến chương giữ nguyên tắc; chi tiết vận hành ra văn bản riêng
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Câu 54 hỏi có tách chi tiết vận hành khỏi hiến chương không.
+- Đã quyết: Ngày 30/12 lúc 22:34, bạn chọn 1 (phương án được đề xuất): hiến chương giữ nguyên tắc, chi tiết sang văn bản vận hành. Mỗi lần sửa văn bản đó vẫn chờ bạn (DEC-751) nhưng không thành phiên bản hiến chương mới. Việc tách đi cùng bản chuẩn (cách hiểu của chúng tôi); agent đề xuất cách xếp, bạn duyệt một lần. Chưa có hiệu lực tới khi bạn nhận một bản sửa hiến chương (cách hiểu của chúng tôi).
+- Rủi ro: mỗi quy tắc phải được xếp một lần; chi tiết vẫn chờ khi bạn vắng.
+- Nếu muốn đổi: Giữ một văn bản. Lợi: không phải xếp. Hại: mỗi chi tiết nhỏ là một phiên bản hiến chương.
+- Nên xem lại: không
+
+### DEC-765 - Trường hợp một người có quy tắc riêng; mỗi phán quyết cần bài review lưu thành tệp
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Câu 56 hỏi khi viết lại bản chuẩn, việc bạn làm một mình nên là quy tắc riêng hay vẫn ghi ngoại lệ ở từng phán quyết.
+- Đã quyết: Ngày 30/12 lúc 22:36, bạn chọn 1 (phương án được đề xuất): bản chuẩn ghi trường hợp một người với quy tắc riêng; mỗi phán quyết Gate cần một bài review độc lập lưu thành tệp, thiếu thì công cụ từ chối. Điều này áp cả cho phán quyết của AI thay bạn (cách hiểu của chúng tôi). Đổi lựa chọn ngày 28/11 (DEC-314 Q4). Chưa có hiệu lực tới khi bạn nhận một bản sửa hiến chương (cách hiểu của chúng tôi). Tới khi đó, phán quyết vẫn ghi năm ngoại lệ.
+- Rủi ro: phải sửa hiến chương và công cụ.
+- Nếu muốn đổi: Giữ ngoại lệ ở từng phán quyết. Lợi: không sửa công cụ. Hại: ngoại lệ lặp mãi.
+- Nên xem lại: không
+
+### DEC-766 - Chế độ một người kết thúc khi bạn ghi tên người thứ hai
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Câu 57 hỏi khi nào chế độ "một người" ở kho mã kết thúc.
+- Đã quyết: Ngày 30/12 lúc 22:38, bạn chọn 1 (phương án được đề xuất): chỉ khi bạn ghi một dòng nêu tên người thứ hai và vai trò của họ. Đổi điều bạn chấp nhận ngày 19/11. Chưa có hiệu lực tới khi bạn nhận bản sửa hiến chương; tới khi đó C-32 vẫn áp dụng (cách hiểu của chúng tôi). Đề xuất của chúng tôi: công cụ nhắc bạn khi thấy commit của người khác, không tự đổi chế độ.
+- Rủi ro: nếu bạn quên ghi, việc của hai người vẫn qua Gate theo quy tắc một người.
+- Nếu muốn đổi: Công cụ tự kết thúc chế độ cho Gate có commit của người khác. Lợi: máy giữ. Hại: Gate đó phải dừng vì thiếu người review.
+- Nên xem lại: không
+
+### DEC-767 - Không cần người thứ hai đọc trước Gate, cả khi có khách
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Câu 58 hỏi khi CyberSkill đã có khách, có cần một người thứ hai đọc trước mỗi Gate không.
+- Đã quyết: Ngày 30/12 lúc 22:39, bạn chọn 1 (phương án được đề xuất): review độc lập của AI có bài lưu thành tệp (DEC-765) là bước kiểm; mỗi tháng bạn đọc lại các dòng AI ghi thay bạn (DEC-653). Mục "tìm người review mới" đóng. Tới khi bạn nhận bản sửa hiến chương, các ngoại lệ của chế độ một người (DEC-283) che các quy tắc đòi người thứ hai (cách hiểu của chúng tôi).
+- Rủi ro: mọi lớp kiểm đều là AI và có thể sai cùng một kiểu; khách hỏi người thứ hai thì không có.
+- Nếu muốn đổi: Một người thứ hai đọc trước mỗi bản phát hành tới khách. Lợi: có người thấy đúng thứ khách nhận. Hại: phải tìm người, mỗi bản chờ họ.
+- Nên xem lại: không
+
+### DEC-768 - Công cụ lập báo cáo quy trình đầu tháng; bạn đọc và ghi "đã đọc"
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Câu 62 hỏi buổi rà soát quy trình hằng tháng là buổi bạn tự làm hay báo cáo do công cụ lập.
+- Đã quyết: Ngày 30/12 lúc 22:40, bạn chọn 1 (phương án được đề xuất): ngày làm việc đầu tháng, công cụ lập báo cáo (số liệu, bài học quá hạn, biện pháp AI đề xuất, các dòng AI ghi thay bạn); bạn đọc và ghi một dòng "đã đọc"; trễ thì mỗi phiên agent nhắc. Chưa có hiệu lực tới khi có công cụ và bản sửa hiến chương; tới khi đó quy tắc hiện nay vẫn áp dụng (cách hiểu của chúng tôi).
+- Rủi ro: phải xây và sửa hiến chương; lời nhắc không buộc được bạn đọc.
+- Nếu muốn đổi: Giữ là buổi của bạn. Lợi: không đổi gì. Hại: không có gì báo khi trễ.
+- Nên xem lại: không
+
+### DEC-769 - Lời từ chối ở Gate được lưu như một phán quyết (sau bản đầu)
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Câu 63 hỏi khi người duyệt nói "không" ở một Gate trong CyberOS, ứng dụng có lưu lời từ chối như một phán quyết không.
+- Đã quyết: Ngày 30/12 lúc 22:41, bạn chọn 1 (phương án được đề xuất): lưu lời từ chối kèm lý do, người từ chối và thời điểm; xây sau bản đầu qua một bản sửa đổi văn bản đã duyệt. Điều này áp cả cho AI ra phán quyết thay chủ (cách hiểu của chúng tôi). Ở bản đầu chỉ sửa câu trỏ khách tới sổ quyết định của kho mã, nếu một bản sửa đổi trước bản đầu mang được (cách hiểu của chúng tôi).
+- Rủi ro: phải sửa văn bản đã duyệt, xây và thử thêm một trạng thái.
+- Nếu muốn đổi: Vẫn ghi thành lỗi. Lợi: không phải xây. Hại: không có bản ghi "đã từ chối".
+- Nên xem lại: không
+
+### DEC-770 - Đề xuất: một dòng nêu tên những người có quyền ghi và xác nhận người duyệt .github
+- Loại: Ghi nhận
+- Trạng thái: Đề xuất, chờ bạn xác nhận
+- Chuyện gì: DEC-668 đòi nêu tên từng người có quyền ghi trong một dòng quyết định; người duyệt .github đã có ở DEC-362 và DEC-554.
+- Đã quyết: Chưa quyết. Đề xuất của chúng tôi: bạn ghi một dòng liệt kê những người có quyền ghi vào cyberos và xác nhận người duyệt .github. Bạn xác nhận hoặc đổi.
+- Rủi ro: không có.
+- Nếu muốn đổi: Không ghi. Hại: khác DEC-668.
+- Nên xem lại: không
+
+### DEC-771 - Một agent độc lập kiểm sự kiện của mọi câu hỏi trước khi tới bạn
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Câu 65 hỏi câu hỏi quan trọng có cần một agent độc lập kiểm lại các sự kiện trước khi tới bạn không.
+- Đã quyết: Ngày 30/12 lúc 22:47, bạn chọn 2 (không phải phương án được đề xuất): kiểm mọi câu hỏi. Một lời duyệt thường của một PR hay một Gate không phải câu hỏi loại này, vì nó đã có review độc lập riêng (cách hiểu của chúng tôi). Người điều phối áp dụng ngay từ câu trả lời, như đã báo bạn; AGENTS.md ghi quy tắc này ở lần sửa kế tiếp; chưa có công cụ kiểm (cách hiểu của chúng tôi).
+- Rủi ro: câu nhỏ cũng chậm và tốn phí; bạn chờ lâu hơn cả với việc vặt.
+- Nếu muốn đổi: Chỉ kiểm câu hỏi quan trọng. Lợi: nhanh hơn với câu nhỏ. Hại: phải xét câu nào là quan trọng.
+- Nên xem lại: có
+
+### DEC-772 - Bản nền đã nhận được giữ bằng mã băm; bỏ yêu cầu nhãn
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Câu 65b hỏi bản nền bạn đã chấp nhận được giữ nguyên bằng cách nào.
+- Đã quyết: Ngày 30/12 lúc 22:49, bạn chọn 1 (phương án được đề xuất): giữ bằng mã băm trong bản ghi chấp nhận và trong sdd/sdd.toml, công cụ kiểm ở mỗi lần chạy; bỏ yêu cầu bạn tạo nhãn. Các nhãn đã có vẫn giữ (đã báo bạn sau câu trả lời); không ai xóa (cách hiểu của chúng tôi). Các mục mở về nhãn còn thiếu đóng lại. Quy tắc và dòng công cụ báo thiếu nhãn được sửa theo đường riêng (cách hiểu của chúng tôi).
+- Rủi ro: mã băm nằm cùng kho mã; ai sửa được cả tệp lẫn tệp cấu hình thì qua được; thay đổi tệp cấu hình vẫn chờ bạn.
+- Nếu muốn đổi: Bạn tạo các nhãn còn thiếu. Lợi: thêm một lớp ngoài tệp. Hại: tám việc tay, thêm một việc mỗi bản.
+- Nên xem lại: không
+
+### DEC-773 - Sửa chữ không đổi nghĩa được gom lại, bạn duyệt theo đợt
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Câu 55 hỏi sửa chữ không đổi nghĩa trong một văn bản đã duyệt thì ai duyệt.
+- Đã quyết: Ngày 30/12 lúc 22:50, bạn chọn 1 (phương án được đề xuất): các lần sửa chữ vào bản sửa đổi kế tiếp, hoặc một đợt mỗi tháng; bạn duyệt đợt một lần, kèm bản so sánh. Một thay đổi còn nghi đổi nghĩa thì không phải sửa chữ (cách hiểu của chúng tôi).
+- Rủi ro: bản so sánh dài, dễ duyệt theo quán tính; sửa chữ phải chờ tới đợt kế.
+- Nếu muốn đổi: Giữ như hiện nay, bạn duyệt từng bản. Lợi: không đổi gì. Hại: rất nhiều câu hỏi nhỏ.
 - Nên xem lại: không
