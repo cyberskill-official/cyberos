@@ -518,16 +518,17 @@ GUARD_FILES = ("app/src/middleware.ts", "app/src/proxy.ts", "app/src/app/api/_li
 GUARD_DIRS = ("app/src/app/.well-known",)
 # a folder with one of these names, below app/src/app or below app/src/app/api, holds the pages or the routes of the role
 APP_DIR = "app/src/app/"
-GUARD_FOLDERS = re.compile(r"(?:^|/)(?:auth|log-?in|log-?out|sign[-_]?in|sign[-_]?out|connect)/")
+GUARD_FOLDERS = re.compile(r"(?:^|/)\(?(?:auth|oauth2?|sso|log-?in|log-?out|sign[-_]?in|sign[-_]?out|connect)\)?/")
 GUARD_ROUTES = re.compile(r"^api/(?:.*/)?(?:god|owner|mcp|pair|pairing[-_a-z]*|credentials|handover|sessions?)/")
 # each part of a path below the first folders is a name; below the last two folders, only the first part is
 GUARD_NAME_DIRS = ("app/src/db", "app/src/domain", "app/src/ops", "app/src/security", "app/installer", "app/apple/shell")
 GUARD_TOP_DIRS = ("app/src/app/api", "app/src")
 # "auth" is not the start of "author", but it is the start of "authorize"
 _AUTH = r"auth(?!or(?!i[sz]))"
-GUARD_NAMES = re.compile(rf"{_AUTH}|sign[-_]?in|sign[-_]?out|handover|credential|pairing|identit|signature|signer|^(?!.*chat).*channel")
+GUARD_NAMES = re.compile(rf"{_AUTH}|handover|credential|pairing|identit|signature|signer|^(?!.*chat).*channel")
 # words that are also a part of other words: the letter case shows where a word starts
 GUARD_WORDS = re.compile(r"(?:(?:^|[^A-Za-z])[Gg]od|[a-z0-9]God|GOD)(?![a-z])|(?:^|[^A-Za-z])god(?:acts|limits|record)"
+                         r"|(?:(?:^|[^A-Za-z])[Ss]|[a-z0-9]S)ign(?:[-_]?(?:[Ii]ns?|[Oo]uts?)|ing)(?![a-z])|SIGN[-_]?(?:IN|OUT)"
                          r"|(?:(?:^|[^A-Za-z])[Ss]ession|[a-z0-9]Session|SESSION)(?!s?[-_]?[Ll]ength)")
 CODE_DIRS = ("app/src", "app/installer", "app/connector", "app/cli", "app/scripts", "app/apple")
 CODE_FILE = re.compile(r"\.(?:[cm]?[jt]sx?|pub|swift)$")
@@ -541,7 +542,7 @@ GUARD_MARKS = (r"@supabase/ssr|\.(getUser|getSession|getClaims|exchangeCodeForSe
 # a guard file
 TEST_DIRS = ("app/tests", "app/e2e", "app/apple/shelltests")
 GUARD_TESTS = re.compile(rf"(?:^|/)_harness\.|(?:^|/)connect[_.]"
-                         rf"|^(?!.*chat).*channel|login|sign[-_]?in|sign[-_]?out|{_AUTH}|cookies|(?:^|/)origin\.|handover|connect_return"
+                         rf"|^(?!.*chat).*channel|login|{_AUTH}|cookies|(?:^|/)origin\.|handover|connect_return"
                          r"|pairing|paired|credential|service_(?:identit|device|job|actor)|mcp_(?:client|remote)|signature|entitlement"
                          r"|owner|agent_(?:account|membership)|approval_r|runners?\.|installer/_|shell(?:rules|controller)tests")
 GUARD_TEST_MARKS = (r"(domain/(godActs|pairing|shellHandover|connectReturn|remoteMcp)|security/entitlement|entitlement-signer"
@@ -755,11 +756,13 @@ def guard_path(path):
     """True when a change of `path` is a change of a guard file or of its test by its name alone."""
     low = path.casefold()
     if any(under(low, d) for d in GUARD_DIRS) or low in GUARD_FILES: return True
+    stems = {f.rpartition(".")[0] for f in GUARD_FILES}   # the same file with another ending is the same guard file
+    if CODE_FILE.search(low) and low.rpartition(".")[0] in stems: return True
     below = test_path(low)
     if below: return bool(GUARD_TESTS.search(below) or GUARD_WORDS.search(path[-len(below):]))
     if TYPES_FILE.search(low): return False
     if low.startswith(APP_DIR) and (GUARD_FOLDERS.search(low[len(APP_DIR):]) or GUARD_ROUTES.search(low[len(APP_DIR):])): return True
-    if any(low.startswith(f.rpartition(".")[0] + "/") for f in GUARD_FILES): return True   # a guard file that is a folder now
+    if any(low.startswith(f + "/") for f in stems): return True   # a guard file that is a folder now
     for folder in (*GUARD_NAME_DIRS, *GUARD_TOP_DIRS):
         if not low.startswith(folder + "/"): continue
         rest = path[len(folder) + 1:]
@@ -824,7 +827,7 @@ _NAME = r"(?:\"[^\"]+\"|[a-z_0-9$]+)"
 _POLICY = re.compile(rf"\b(create|alter|drop){_GAP}policy\b", re.S)
 _POLICY_ON = re.compile(rf"{_GAP}(?:if{_GAP}exists{_GAP})?{_NAME}{_GAP}on{_GAP}({_NAME}(?:\s*\.\s*{_NAME})?)({_GAP}as{_GAP}restrictive\b)?", re.S)
 _ROW_SECURITY_OFF = re.compile(rf"\b(?:disable|no{_GAP}force){_GAP}row{_GAP}level{_GAP}security\b", re.S)
-_TABLE = re.compile(rf"\b(create|drop|alter){_GAP}table{_GAP}(?:only{_GAP})?(if{_GAP}(?:not{_GAP})?exists{_GAP})?({_NAME}(?:\s*\.\s*{_NAME})?)", re.S)
+_TABLE = re.compile(rf"\b(create|drop|alter){_GAP}(?:unlogged{_GAP})?table{_GAP}(?:only{_GAP})?(if{_GAP}(?:not{_GAP})?exists{_GAP})?({_NAME}(?:\s*\.\s*{_NAME})?)", re.S)
 _RENAME = re.compile(rf"\brename{_GAP}to{_GAP}({_NAME})", re.S)
 _FUNCTION = re.compile(rf"\b(?:create|alter|drop)(?:{_GAP}or{_GAP}replace)?{_GAP}(?:function|routine|procedure)\b([^;]*)", re.S)
 _FIRST_NAME = re.compile(rf"{_GAP}(?:if{_GAP}exists{_GAP})?({_NAME}(?:\s*\.\s*{_NAME})?)", re.S)
@@ -946,7 +949,7 @@ _OTHER_RULES = (
     (re.compile(rf"\b(?:create{_GAP}(?:{_REPLACE})?|drop{_GAP}|alter{_GAP}|disable{_GAP}|enable{_GAP}replica{_GAP})rule\b", re.S), "changes a rule of a table"),
     (re.compile(rf"\bevent{_GAP}trigger\b", re.S), "changes an event trigger"),
     (re.compile(r"\b(?:bypassrls|superuser)\b"), "gives a role the right to pass the row policies"),
-    (re.compile(rf"\bgrant{_GAP}{_NAME}(?:\s*,\s*{_NAME})*{_GAP}to\b", re.S), "gives a role to another role"),
+    (re.compile(rf"\bgrant{_GAP}{_NAME}(?:\s*,\s*{_NAME})*{_GAP}to\b|\bcreate{_GAP}(?:role|user|group)\b|\balter{_GAP}group\b", re.S), "makes a role or gives a role to another role"),
     (re.compile(rf"\balter{_GAP}(?:foreign{_GAP})?table\b[^;]*\bowner{_GAP}to\b|\breassign{_GAP}owned\b", re.S), "gives a table to another role"),
     (re.compile(rf"\balter{_GAP}(?:function|routine|procedure)\b[^;]*\bsecurity{_GAP}definer\b", re.S), "lets a function run with the rights of its owner"),
     (re.compile(rf"\balter{_GAP}(?:default{_GAP}privileges|publication)\b", re.S), "changes the default privileges or a publication"),

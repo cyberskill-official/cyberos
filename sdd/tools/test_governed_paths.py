@@ -1549,14 +1549,16 @@ class DangerousChanges(unittest.TestCase):
                     "app/tests/agent_membership.test.ts", "app/tests/api/runners.test.ts", "app/tests/installer/_release.ts", "app/e2e/connect.smoke.spec.ts",
                     "app/src/domain/godGrants.ts", "app/src/domain/GOD.ts", "app/src/domain/restoreGod.ts", "app/tests/godActs.test.ts", "app/tests/installer/restore_god.test.ts",
                     "app/tests/session_end.test.ts", "app/tests/sessions.test.ts", "app/tests/channel_rules.test.ts", "app/src/domain/channelRules.ts",
-                    "app/src/domain/god/limits.ts", "app/src/security/session/store.ts", "app/src/middleware/index.ts", "app/src/app/api/_auth/index.ts",
+                    "app/src/domain/god/limits.ts", "app/src/security/session/store.ts", "app/src/middleware/index.ts", "app/src/middleware.js", "app/src/proxy.mjs", "app/src/app/(auth)/reset/route.ts",
+                    "app/src/app/oauth2/callback/route.ts", "app/src/app/sso/route.ts", "app/src/domain/serverSignIn.ts", "app/src/app/api/_auth/index.ts",
                     "app/src/app/api/v1/admin/owner/recovery/cancel/route.ts", "app/apple/Shell/SignIn.swift"):
             with self.subTest(rel): self.assertIn("guard-file", gp.path_kinds(rel, []))
         for rel in ("app/e2e/keys.smoke.spec.ts", "app/scripts/readonly-checks.mjs"):
             with self.subTest(rel): self.assertEqual(gp.path_kinds(rel, []), ["security-test"])
         for rel in ("app/src/domain/authoring.ts", "app/src/domain/coauthors.ts", "app/src/domain/chatChannels.ts", "app/src/app/api/v1/chat/channels/route.ts",
                     "app/tests/chat_channels.test.ts", "app/tests/godsend.test.ts", "app/tests/ui/session_length.test.ts", "app/tests/ui/table_headers.test.ts",
-                    "app/src/app/api/v1/connector/claim/route.ts", "app/src/instrumentation.ts", "app/apple/Shell/NewView.swift", "app/src/domain/obsession.ts", "app/src/domain/chat/channels.ts",
+                    "app/src/app/api/v1/connector/claim/route.ts", "app/src/instrumentation.ts", "app/apple/Shell/NewView.swift", "app/src/domain/obsession.ts", "app/src/domain/designIn.ts", "app/src/domain/assignInputs.ts", "app/tests/assign_inputs.test.ts",
+                    "app/tests/design_input.test.ts", "app/src/domain/chat/channels.ts",
                     "app/src/app/api/v1/packages/[packageId]/route.ts", "app/src/domain/godsend.ts"):
             with self.subTest(rel): self.assertEqual(self.kinds({rel: "const author = 1;\n"}), set())
         for text in ("const { auth } = db;\nawait auth.getUser();\n", "await db.auth\n  .getUser();\n", "await c.auth.admin.listUsers();\n", "await db.auth.updateUser({});\n",
@@ -1654,6 +1656,7 @@ class DangerousChanges(unittest.TestCase):
         self.assertEqual(self.kinds({self.MIG: "create temp table w (id int);\ndrop table w;\ncreate table x (id int);\ndrop table x;\n"}), set())
         self.assertEqual(self.rules("create temp table t (id int); drop table public.t;\n"), {"drops the table t"})
         for sql in ("alter table t enable trigger g;", "create table t (id int); create trigger g before update on t for each row execute function f();",
+                    "create unlogged table t (id int); create trigger g before update on t for each row execute function f();",
                     "alter table t enable always trigger g;", "-- drop trigger g on t;",
                     "create table t (id int);\ndrop trigger if exists g on t;\ncreate or replace trigger g before update on t for each row execute function f();\nalter table t disable trigger g;",
                     "create table t (id int references s on delete cascade);",
@@ -1699,7 +1702,8 @@ class DangerousChanges(unittest.TestCase):
     def test_the_other_ways_to_change_who_reads_or_writes(self):
         for sql, says in (("create or replace rule r as on update to t do instead nothing;", "changes a rule of a table"), ("drop rule r on t;", "changes a rule of a table"),
                           ("alter event trigger e disable;", "changes an event trigger"), ("alter role r bypassrls;", "gives a role the right to pass the row policies"),
-                          ("grant service_role to authenticated;", "gives a role to another role"), ("drop schema s;", "drops a schema"),
+                          ("grant service_role to authenticated;", "makes a role or gives a role to another role"),
+                          ("create role x inherit in role service_role;", "makes a role or gives a role to another role"), ("alter group g add user u;", "makes a role or gives a role to another role"), ("drop schema s;", "drops a schema"),
                           ("alter table t owner to r;", "gives a table to another role"), ("reassign owned by a to b;", "gives a table to another role"),
                           ("alter function f() security definer;", "lets a function run with the rights of its owner"),
                           ("alter default privileges in schema public grant select on tables to r;", "changes the default privileges or a publication"),
