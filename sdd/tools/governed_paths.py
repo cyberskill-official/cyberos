@@ -444,7 +444,8 @@ DANGER_KINDS = {
     "security-test": "a test that no key gets out, that checks a right, or that checks who reads what (SECURITY_TESTS, "
                      "SECURITY_TEST_MARKS)",
     "access-rule": "a migration that removes a row policy or makes it wider, turns row security off, or changes a function that "
-                   "decides who is a member, who is signed in or how the owner is protected (access_rules)",
+                   "decides who is a member, who is signed in or how the owner is protected, or that adds, drops, turns off or "
+                   "replaces a trigger of a table, or drops a table or changes a view, that was there before (access_rules)",
     "installer-file": "a file of the installer that an upgrade runs (INSTALLER_DIR)",
     # REQ-MERGE-06, plan §31 "A GOD holder acting as Stephen" item 2 (T-MERGE01-19). The tool finds this kind only when
     # [roles] god of the base tip lists a holder. A kept change needs an approval by the approver. This is true also
@@ -769,6 +770,20 @@ _TABLE = re.compile(rf"\b(create|drop|alter){_GAP}table{_GAP}(?:only{_GAP})?(if{
 _RENAME = re.compile(rf"\brename{_GAP}to{_GAP}({_NAME})", re.S)
 _FUNCTION = re.compile(rf"\b(?:create|alter|drop)(?:{_GAP}or{_GAP}replace)?{_GAP}(?:function|routine|procedure)\b([^;]*)", re.S)
 _FIRST_NAME = re.compile(rf"{_GAP}(?:if{_GAP}exists{_GAP})?({_NAME}(?:\s*\.\s*{_NAME})?)", re.S)
+# triggers and views (the coordinator's reading of DEC-721, not sure means wait): a trigger can hold a protection and a view
+# can decide who reads what, and the tool cannot tell which one does. A new trigger can change the row that is written, and a table
+# takes its triggers and policies with it when it is dropped
+_REPLACE = rf"or{_GAP}replace{_GAP}"
+_TRIGGER = re.compile(rf"\b(create{_GAP}(?:{_REPLACE})?(?:constraint{_GAP})?|drop{_GAP}|alter{_GAP})trigger\b(?:{_GAP}(?:if{_GAP}exists{_GAP})?{_NAME}"
+                      rf"(?:(?:(?!\bon\b)[^;])*?\bon{_GAP}(?:only{_GAP})?({_NAME}(?:\s*\.\s*{_NAME})?))?)?", re.S)
+_TRIGGER_OFF = re.compile(rf"\b(?:disable|enable{_GAP}replica){_GAP}trigger\b", re.S)
+_TRIGGERS_OFF = re.compile(r"\bsession_replication_role\b")
+_VIEW_KIND = rf"(?:(?:temp|temporary|recursive|materialized){_GAP})*view\b"
+_VIEW = re.compile(rf"\b(create{_GAP}{_REPLACE}|create{_GAP}|drop{_GAP}|alter{_GAP}){_VIEW_KIND}(?:{_GAP}(?:if{_GAP}(?:not{_GAP})?exists{_GAP})?"
+                   rf"({_NAME}(?:\s*\.\s*{_NAME})?))?", re.S)
+_TABLE_STEP = re.compile(rf"\b(create|drop){_GAP}((?:(?:global|local|temp|temporary|unlogged|foreign){_GAP})*)table\b(?:{_GAP}(if{_GAP}(?:not{_GAP})?exists{_GAP})?"
+                         rf"((?:{_NAME}\s*\.\s*)?{_NAME}(?:\s*,\s*(?:{_NAME}\s*\.\s*)?{_NAME})*))?", re.S)
+_CASCADE = re.compile(rf"\bdrop{_GAP}(?:owned\b|[^;]*(?<!delete )(?<!update )\bcascade\b)", re.S)
 _PATCH = re.compile(r"pg_get_functiondef|\bprosrc\b|\bpg_proc\b")
 
 
@@ -812,23 +827,72 @@ def function_changes(code):
     return out
 
 
+def trigger_and_view_changes(code, made):
+    """What `code` (sql_code) does to a trigger or a view that was there before, as details. `made` holds the names of the tables
+    and views that the same change creates: a trigger on one, and a change of one, are ordinary."""
+    out = []
+    for m in _TRIGGER.finditer(code):
+        verb = "replaces" if "replace" in m.group(1) else "adds" if m.group(1).startswith("create") else "drops" if m.group(1).startswith("drop") else "changes"
+        if not m.group(2): out.append(f"{verb} a trigger in a form that the tool cannot read")
+        elif bare_name(m.group(2)) not in made: out.append(f"{verb} a trigger on {bare_name(m.group(2))}")
+    for m in _TRIGGER_OFF.finditer(code):
+        # the table is in the alter table of the same statement
+        table = [t for _, _, t in _TABLE.findall(code[code.rfind(";", 0, m.start()) + 1:m.start()])][-1:]
+        if not table or bare_name(table[0]) not in made: out.append(f"turns off a trigger on {bare_name(table[0]) if table else 'a table that the tool cannot read'}")
+    if _TRIGGERS_OFF.search(code): out.append("can turn off all triggers (session_replication_role)")
+    for m in _VIEW.finditer(code):
+        first = m.group(1).split()[0].split("/")[0]
+        if not m.group(2): out.append(f"{first} view in a form that the tool cannot read")
+        elif bare_name(m.group(2)) not in made and not (first == "create" and "replace" not in m.group(1)):
+            out.append(f"changes or drops the view {bare_name(m.group(2))}")
+    if _CASCADE.search(code): out.append("drops what depends on an object or belongs to a role, so the tool cannot tell which triggers and views")
+    return out
+
+
+def dropped_tables(codes):
+    """[(index, detail)]: each drop of a table that was there before, in `codes`, the migrations of a change in their order. A drop
+    of a table that an earlier step of the same change creates is ordinary."""
+    out, made, temp, renamed = [], set(), set(), {bare_name(n) for code in codes for n in _RENAME.findall(code)}
+    for i, code in enumerate(codes):
+        sure = {m.start() for m in created(code, _TABLE_STEP)}
+        for m in _TABLE_STEP.finditer(code):
+            verb, kind, maybe, tables = (x or "" for x in m.groups())
+            names = [t.strip() for t in tables.split(",") if t.strip()]
+            if verb == "create":
+                (temp if "temp" in kind else made).update(t if "temp" in kind else bare_name(t) for t in names if not maybe and m.start() in sure)
+                continue
+            if not names: out.append((i, "drops a table in a form that the tool cannot read"))
+            for t in names:
+                if t in temp: temp.discard(t)   # a drop that names a schema is not a drop of the temporary table
+                elif bare_name(t) in made - renamed: made.discard(bare_name(t))
+                else: out.append((i, f"drops the table {bare_name(t)}"))
+    return out
+
+
 def access_rules(root, old, new, names, migrations):
     """{("access-rule", detail)}: what the changed migrations do to the access rules (DEC-762).
     A new migration: a policy on a table that the same change creates is a rule for new data, and a new restrictive policy
     makes the rules tighter, so these are ordinary. Another create (policies of one table add up), an alter, a drop, row
-    security off, and a change of a function of the closed list are findings.
+    security off, and a change of a function of the closed list are findings. So are a trigger that is added, dropped, turned
+    off or replaced, a table that is dropped, and a view that is changed or dropped, when the same change does not create the table
+    or the view.
     A migration that was there before and is changed, deleted or renamed: any access rule in its text, before or after, is a
     finding, because the tool does not compare two versions of a rule. A form that the tool cannot read is a finding
     too (DEC-721)."""
     files = sorted(n for n in names if n.casefold().endswith(".sql") and (not migrations or under(n, migrations)))
     was = {n: text_at(root, old, n) for n in files}
     fresh = {n: sql_code(text_at(root, new, n) or "") for n in files if was[n] is None}
-    out = set()
+    out = {(list(fresh)[i], d) for i, d in dropped_tables(list(fresh.values()))}
     made, gone = set(), set()
     for code in fresh.values():
         made |= {bare_name(m[3]) for m in created(code, _TABLE) if m[1] == "create" and not m[2]}
         gone |= {bare_name(table) for verb, _, table in _TABLE.findall(code) if verb == "drop"}
         gone |= {bare_name(n) for n in _RENAME.findall(code)}
+    for code in fresh.values():
+        for how, view in _VIEW.findall(code):
+            if not view: continue
+            if how.startswith("drop"): gone.add(bare_name(view))
+        made |= {bare_name(m[2]) for m in created(code, _VIEW) if m[2] and m[1].startswith("create") and "replace" not in m[1]}
     made -= gone
     for n, code in fresh.items():
         for m in _POLICY.finditer(code):
@@ -837,11 +901,12 @@ def access_rules(root, old, new, names, migrations):
             if verb == "alter" or not (bare_name(on.group(1)) in made or (verb == "create" and on.group(2))):
                 out.add((n, f"{verb} policy on {bare_name(on.group(1))}"))
         if _ROW_SECURITY_OFF.search(code): out.add((n, "turns row security off"))
-        out |= {(n, d) for d in function_changes(code)}
+        out |= {(n, d) for d in (*function_changes(code), *trigger_and_view_changes(code, made))}
     for n in files:
         if n in fresh: continue
         for code in (sql_code(was[n]), sql_code(text_at(root, new, n) or "")):
-            if _POLICY.search(code) or re.search(rf"\brow{_GAP}level{_GAP}security\b", code, re.S) or function_changes(code):
+            if _POLICY.search(code) or re.search(rf"\brow{_GAP}level{_GAP}security\b", code, re.S) or function_changes(code) \
+                    or trigger_and_view_changes(code, ()) or dropped_tables([code]) or re.search(r"\bview\b", code):
                 out.add((n, "an earlier migration with an access rule changes"))
     return {("access-rule", f"{n}: {d}") for n, d in out}
 

@@ -1559,9 +1559,9 @@ class DangerousChanges(unittest.TestCase):
                           ("select e'\\'; create table t (id int)'; create policy p on t using (true);", "create policy on t"),
                           ("do $$ begin if a then create table t (id int); end if; end $$; create policy p on t using (true);", "create policy on t"),
                           ("set search_path = x; create table t (id int); create policy p on public.t using (true);", "create policy on t"),
-                          ("drop table t; create table t (id int); create policy p on t using (true);", "create policy on t"),
                           ("create table t (id int); alter table t rename to t0; alter table s rename to t; create policy p on t using (true);", "create policy on t")):
             with self.subTest(sql): self.assertEqual(self.rules(sql + "\n"), {says})
+        self.assertEqual(self.rules("drop table t; create table t (id int); create policy p on t using (true);\n"), {"drops the table t", "create policy on t"})
         # a rule for a new table, a restrictive policy, row security on, a comment and a name that only looks alike are ordinary
         for sql in ("create table public.t (id int);\nalter table t enable row level security;\ndrop policy if exists p on t;\ncreate policy p on t for select using (is_current_member(id, auth.uid()));",
                     "create policy p on t as restrictive using (false);", "alter table t force row level security;",
@@ -1581,6 +1581,52 @@ class DangerousChanges(unittest.TestCase):
         for sql in ("create function plain(a uuid) returns boolean language sql as $$ select is_current_member(a, a) $$;", "select is_current_member(a, b);",
                     "create function my_paired_credentials(a uuid) returns boolean language sql as $$ select true $$;"):
             with self.subTest(sql): self.assertEqual(self.kinds({self.MIG: sql + "\n"}), set())
+
+    def test_kind_access_rule_trigger(self):   # the coordinator's reading of DEC-721: a trigger, a dropped table
+        off = "can turn off all triggers (session_replication_role)"
+        for sql, says in (("drop trigger g on t;", "drops a trigger on t"),
+                          ("create trigger g before update of a on t for each row execute function f();", "adds a trigger on t"),
+                          ("create constraint trigger g after insert on t for each row execute function f();", "adds a trigger on t"),
+                          ("DROP TRIGGER IF EXISTS g ON public.t;", "drops a trigger on t"),
+                          ("create or replace trigger g before update on t for each row execute function f();", "replaces a trigger on t"),
+                          ("create or replace constraint trigger g after insert on t for each row execute function f();", "replaces a trigger on t"),
+                          ("alter trigger g on t rename to h;", "changes a trigger on t"), ("alter table t disable trigger g;", "turns off a trigger on t"),
+                          ("alter table only public.t add column a int, disable trigger all;", "turns off a trigger on t"),
+                          ("alter table t enable replica trigger g;", "turns off a trigger on t"), ("set session_replication_role = replica;", off),
+                          ("execute format('drop trigger if exists %I on %I', a, b);", "drops a trigger in a form that the tool cannot read"),
+                          ("execute 'alter table ' || a || ' disable trigger all';", "turns off a trigger on a table that the tool cannot read"),
+                          ("create table u (id int); drop trigger g on t;", "drops a trigger on t"),
+                          ("drop function f() cascade;", "drops what depends on an object or belongs to a role, so the tool cannot tell which triggers and views"),
+                          ("drop owned by r;", "drops what depends on an object or belongs to a role, so the tool cannot tell which triggers and views"),
+                          ("drop table t;", "drops the table t"), ("drop table if exists public.t;", "drops the table t"),
+                          ("execute format('drop table %I', a);", "drops a table in a form that the tool cannot read"),
+                          ("create table t (id int); alter table t rename to u; alter table s rename to t; drop table t;", "drops the table t"),
+                          ("create table if not exists t (id int); drop table t;", "drops the table t"),
+                          ("select 'create table t (id int)'; drop table t;", "drops the table t"),
+                          ("select 'create view v as select 1'; drop view v;", "changes or drops the view v")):
+            with self.subTest(sql): self.assertEqual(self.rules(sql + "\n"), {says})
+        self.assertEqual(self.rules("create table a (id int); drop table a, b, public.c;\n"), {"drops the table b", "drops the table c"})
+        self.assertEqual(self.rules("drop table t; create table t (id int); drop trigger if exists g on t;\n"), {"drops the table t", "drops a trigger on t"})
+        self.assertEqual(self.kinds({self.MIG: "create temp table w (id int);\ndrop table w;\ncreate table x (id int);\ndrop table x;\n"}), set())
+        self.assertEqual(self.rules("create temp table t (id int); drop table public.t;\n"), {"drops the table t"})
+        for sql in ("alter table t enable trigger g;", "create table t (id int); create trigger g before update on t for each row execute function f();",
+                    "alter table t enable always trigger g;", "-- drop trigger g on t;",
+                    "create table t (id int);\ndrop trigger if exists g on t;\ncreate or replace trigger g before update on t for each row execute function f();\nalter table t disable trigger g;",
+                    "create table t (id int references s on delete cascade);",
+                    "alter table t drop constraint c, add constraint c foreign key (a) references s on delete cascade;"):
+            with self.subTest(sql): self.assertEqual(self.kinds({self.MIG: sql + "\n"}), set())
+
+    def test_kind_access_rule_view(self):   # the coordinator's reading of DEC-721: a view that was there before is changed or dropped
+        for sql, says in (("create or replace view v as select 1;", "changes or drops the view v"), ("drop view if exists public.v;", "changes or drops the view v"),
+                          ("alter view v set (security_invoker = false);", "changes or drops the view v"), ("drop materialized view v;", "changes or drops the view v"),
+                          ("execute format('create or replace view %I as select 1', a);", "create view in a form that the tool cannot read"),
+                          ("drop view v; create view v as select 1;", "changes or drops the view v")):
+            with self.subTest(sql): self.assertEqual(self.rules(sql + "\n"), {says})
+        for sql in ("create view v as select 1;", "create view v as select 1;\nalter view v set (security_invoker = true);\ncreate or replace view v as select 2;",
+                    "create materialized view v as select 1;", "select review from t;"):
+            with self.subTest(sql): self.assertEqual(self.kinds({self.MIG: sql + "\n"}), set())
+        self.write(self.MIG, "create trigger g before update on t for each row execute function f();\n"); self.commit("t"); self.base = git(self.root, "rev-parse", "HEAD")
+        self.assertEqual(self.rules("select 1;\n"), {"an earlier migration with an access rule changes"})
 
     def test_kind_access_rule_earlier_migration(self):   # an earlier migration with an access rule: changed, deleted or renamed
         text = "create table t (id int);\ncreate policy p on t for select using (a);\n"
