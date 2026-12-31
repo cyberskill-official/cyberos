@@ -79,7 +79,7 @@ def after_line(start_pat, text, order):
     ins.append((m.end(), order, text))
 
 
-after_line(r"^\*\*Revision v0\.15 \(2026-12-26\)\.\*\*.*$", "\n\n**Revision v0.16 (2026-12-31).** Identical to accepted v0.15 except the additive clauses drafted in `docs/product/baseline-v0.16-draft.md`: D-082 and D-083 (whom an open sign-in handover names stays outside a GOD act; the identity, credential and pairing rules, the id of an account and an agent's own runner under a GOD act; revision v0.52; DEC-NNN). No sentence of v0.15 is removed.", 5001)
+after_line(r"^\*\*Revision v0\.15 \(2026-12-26\)\.\*\*.*$", "\n\n**Revision v0.16 (2026-12-31).** Identical to accepted v0.15 except the additive clauses drafted in `docs/product/baseline-v0.16-draft.md`: D-082 and D-083 (whom an open sign-in handover names stays outside a GOD act; the identity, credential and pairing rules, the id of an account and an agent's own runner under a GOD act; revision v0.52; DEC-775). No sentence of v0.15 is removed.", 5001)
 
 ins.sort(key=lambda x: (x[0], x[1]))
 out, last = [], 0
@@ -91,7 +91,7 @@ subj = "".join(out)
 fm_old = "---\nid: BASELINE-SDD-001\nversion: 0.15\nstatus: pending-acceptance\nderives_from: "
 assert subj.count(fm_old) == 1
 subj = subj.replace(fm_old, "---\nid: BASELINE-SDD-001\nversion: 0.16\nstatus: pending-acceptance\nderives_from: v0.15 accepted subject sha256 " + PSHA + "; ", 1)
-RS = "; v0.16: clauses on D-082 and D-083, whom an open sign-in handover names stays outside a GOD act, and the identity, credential and pairing rules, the id of an account and an agent's own runner under a GOD act (revision v0.52, DEC-NNN; docs/product/baseline-v0.16-draft.md)"
+RS = "; v0.16: clauses on D-082 and D-083, whom an open sign-in handover names stays outside a GOD act, and the identity, credential and pairing rules, the id of an account and an agent's own runner under a GOD act (revision v0.52, DEC-775; docs/product/baseline-v0.16-draft.md)"
 rs = re.search(r"^revision_scope: .*$", subj, re.M)
 subj = subj[:rs.end()] + RS + subj[rs.end():]
 assert subj.count("\n# CyberOS Product Baseline v0.15\n") == 1
@@ -114,7 +114,7 @@ status: draft - merged full text prepared for acceptance; not accepted
 owner: Stephen Cheng
 prepared: 2026-12-31
 derives_from: v0.15 (docs/product/baseline-v0.15.md, sha256 {PSHA}, DEC-626)
-revision_scope: clauses on D-082 and D-083 (DEC-NNN; revision v0.52; docs/product/baseline-v0.16-draft.md)
+revision_scope: clauses on D-082 and D-083 (DEC-775; revision v0.52; docs/product/baseline-v0.16-draft.md)
 subject_sha256: {sha}
 subject_bytes: {nbytes}
 ---

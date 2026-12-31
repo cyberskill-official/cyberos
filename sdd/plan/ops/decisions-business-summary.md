@@ -5873,3 +5873,21 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 - Rủi ro: bản so sánh dài, dễ duyệt theo quán tính; sửa chữ phải chờ tới đợt kế.
 - Nếu muốn đổi: Giữ như hiện nay, bạn duyệt từng bản. Lợi: không đổi gì. Hại: rất nhiều câu hỏi nhỏ.
 - Nên xem lại: không
+
+### DEC-774 - Bản sửa đổi v0.52 đầu tiên được gửi lại
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Bản v0.52 đầu tiên được gửi lại ở Gate 1; không phần nào của nó được duyệt.
+- Đã quyết: Ngày 30/12 lúc 23:14, bạn chọn gửi lại. Một bản thứ hai đến Gate 1 mới (DEC-775).
+- Rủi ro: không có rủi ro mới.
+- Nếu muốn đổi: Không áp dụng; bản thứ hai đã được duyệt (DEC-775).
+- Nên xem lại: không
+
+### DEC-775 - Gate 1 duyệt bản sửa đổi v0.52, bản thứ hai
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực (có hiệu lực khi PR mang quyết định này được ghép)
+- Chuyện gì: Không việc GOD nào đổi người mà một lần đăng nhập đang mở trỏ tới, kể cả việc của chủ; GOD không sửa danh sách module ghi được gì; và (đề xuất của chúng tôi, bạn đã duyệt) chỉ việc GOD của một người mới đổi một tài khoản giữa người và AI, đăng ký, sửa, gỡ một tài khoản AI, hay cấp, đổi, gia hạn hoặc mở lại khóa của một AI; việc GOD của một AI chỉ rút ngắn hạn, chấm dứt hay xóa được chúng; không việc GOD nào, kể cả của chủ, ghép nối cho tài khoản khác hay chuyển một ghép nối; AI chỉ ghép nối được máy của chính nó, và với mã ghép nối, lời cho phép ghép nối hay thiết bị của bất kỳ tài khoản nào chỉ rút ngắn hạn, chấm dứt hay xóa; khóa của một AI mà tài khoản là người thì đã hết và không đổi được nữa; một AI có trình chạy việc không tự gỡ trình đó; không việc GOD nào đổi mã định danh của một tài khoản, kể cả việc của chủ. Lúc nâng cấp, mọi lần đăng nhập, mã và lời cho phép ghép nối đang mở hết hạn; ngay sau đó, nếu hồ sơ GOD có một việc GOD đụng tới đăng nhập, ghép nối, khóa hay mã định danh của tài khoản, mọi phiên, thiết bị và khóa đều chấm dứt, mọi người đăng nhập và ghép nối lại một lần, và mỗi AI chờ chủ cấp khóa mới.
+- Đã quyết: Ngày 31/12 lúc 12:16, bạn chọn 1 (phương án được đề xuất): duyệt bản thứ hai, kèm hiến chương v0.23 và văn bản nền v0.16, cho gói tại commit 859037ad9.
+- Rủi ro: một việc cần làm gấp với một lần đăng nhập hay một tài khoản AI phải chờ một người hoặc một bản phát hành.
+- Nếu muốn đổi: Bỏ giới hạn cho AI. Lợi: AI giữ GOD tự lo tài khoản AI, khóa và ghép nối cho người khác khi bạn vắng. Hại: một AI có thể tạo tài khoản để tự duyệt việc của chính nó.
+- Nên xem lại: không
