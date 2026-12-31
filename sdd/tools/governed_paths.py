@@ -498,7 +498,7 @@ GRANT_ROUTES = "app/src/app/api/v1/requests"   # every path under it
 # isolation probe, the runner's signed commits and the [roles] god check (revision v0.31 R1, R4). Any change of one, a deletion
 # or a rename included, is dangerous. The comparison is casefolded.
 RUNNER_GRANT_FILES = ("app/cli/runner.mjs", "app/cli/runner_merge.mjs", "app/cli/runner_github.mjs", "app/cli/runner_isolation.mjs")
-# the guard files (the founder's answer of 2027-01-01): the code that decides who a request is from, what GOD or an AI can do, and if a release or an
+# the guard files (DEC-777): the code that decides who a request is from, what GOD or an AI can do, and if a release or an
 # entitlement has a valid signature, and the tests of this code. A fault in one of them can turn off the other rules, so the
 # founder reads each change. Four rules find such a file. All rules compare casefolded paths, and a rename or a move counts
 # because both names are in the diff.
@@ -547,8 +547,8 @@ GUARD_TESTS = re.compile(rf"(?:^|/)_harness\.|(?:^|/)connect[_.]"
                          r"|owner|agent_(?:account|membership)|approval_r|runners?\.|installer/_|shell(?:rules|controller)tests")
 GUARD_TEST_MARKS = (r"(domain/(godActs|pairing|shellHandover|connectReturn|remoteMcp)|security/entitlement|entitlement-signer"
                     r"|installer/(entitlement|signature|preflight))(\.[a-z]+)?[\"']|verifyRelease|verifySshsig")
-# the files that an upgrade runs. This is the coordinator's reading of the founder's answer of 2027-01-01, not the words of the
-# founder. A fast upgrade runs these files on a live installation, so a person decides each change of the files.
+# the files that an upgrade runs. This is the coordinator's reading of DEC-777, not the words
+# of the founder. A fast upgrade runs these files on a live installation, so a person decides each change of the files.
 # cli.mjs starts an upgrade, and it loads the other modules of the installer, at its start or in a later step. So the list is each
 # file under this folder, a new one too. A type declaration runs no code, and a guide and a package file have their own rules.
 INSTALLER_DIR = "app/installer"
@@ -568,8 +568,8 @@ SECURITY_TEST_MARKS = (r"has_[a-z_]+_privilege|pg_polic(y|ies)|relrowsecurity|as
 # list of the functions is closed. It has two parts. The schema snapshot of the base gives the first part (rule_functions): each
 # function that a trigger runs, and each function that a row policy reads, with the functions that it calls. The second part is each
 # function whose name matches ACCESS_ROLE, except the names of ACCESS_OTHER, which show or name a thing and decide no access. The
-# founder's answer of 2027-01-01 adds the limits of GOD and of an AI, and the check of an entitlement. A new function with such a
-# name is in the list until ACCESS_OTHER names it. test_governed_paths.py compares the list with the schema of the application.
+# functions of the limits of GOD and of an AI, and of the check of an entitlement, are in the list by the coordinator's reading of
+# DEC-777, not by the words of the founder: DEC-777 names the files. A new function with such a name is in the list until ACCESS_OTHER names it. test_governed_paths.py compares the list with the schema of the application.
 SNAPSHOT = "schema.snapshot.sql"   # in the folder above the migrations
 ACCESS_ROLE = re.compile(r"owner|member|admi(?:t|ssion)|credential|pairing|pair_device|device_token|revoke_device|handover|hand_over"
                          r"|org_admin|mcp_(?:client|redirect)|service_identit|identity_(?:change|names|ended)|end_identity|is_identity"

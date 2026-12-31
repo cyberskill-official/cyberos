@@ -1473,7 +1473,7 @@ class DangerousChanges(unittest.TestCase):
             with self.subTest(path):
                 self.assertEqual(gp.path_kinds(path, []), [])
 
-    def test_kind_guard_file(self):   # the founder's answer of 2027-01-01: sign-in, session, the limits of GOD and of an AI, a signature check, and their tests
+    def test_kind_guard_file(self):   # DEC-777: sign-in, session, the limits of GOD and of an AI, a signature check, and their tests
         cases = [*gp.GUARD_FILES, "app/src/app/auth/signin/route.ts", "app/src/app/connect/token/route.ts", "app/src/db/channel.ts",
                  "app/src/app/api/v1/god/acts/route.ts", "app/src/app/api/v1/admin/god/grants/route.ts", "app/src/domain/god.ts",
                  "app/src/domain/godActs.ts", "app/src/domain/channels.ts", "app/src/domain/shellHandover.ts", "app/src/domain/pairing.ts",
@@ -1772,7 +1772,7 @@ class DangerousChanges(unittest.TestCase):
                      "provider_keys_guard", "install_entitlement", "entitlement_state", "is_entitled"):
             with self.subTest(name): self.assertIn(name, have); self.assertTrue(gp.access_function(name))
 
-    def test_kind_installer_file(self):   # the coordinator's reading of the founder's answer of 2027-01-01: the files that an upgrade runs
+    def test_kind_installer_file(self):   # the coordinator's reading of DEC-777: the files that an upgrade runs
         for rel in ("app/installer/apply.mjs", "app/installer/deploy.mjs", "app/installer/new.mjs", "app/installer/lib/new.mjs", "app/installer/steps.json", "app/installer/run.sh", "app/installer/a.sql", "APP/Installer/Backup.mjs"):
             with self.subTest(rel): self.assertEqual(gp.path_kinds(rel, []), ["installer-file"])
         self.assertEqual(gp.path_kinds("app/installer/upgrade.mjs", []), ["guard-file", "installer-file"])
