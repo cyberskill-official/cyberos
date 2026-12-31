@@ -442,10 +442,12 @@ DANGER_KINDS = {
     "guard-file": "a file of sign-in, of the session, of the limits of GOD or of an AI, or of a signature check, or a test of "
                   "these (guard_path, GUARD_MARKS)",
     "security-test": "a test that no key gets out, that checks a right, or that checks who reads what (SECURITY_TESTS, "
-                     "SECURITY_TEST_MARKS)",
+                     "SECURITY_TEST_MARKS), or a script that does these checks on a live database (SECURITY_CHECKS)",
     "access-rule": "a migration that removes a row policy or makes it wider, turns row security off, or changes a function that "
-                   "decides who is a member, who is signed in or how the owner is protected, or that adds, drops, turns off or "
-                   "replaces a trigger of a table, or drops a table or changes a view, that was there before (access_rules)",
+                   "decides who is a member, who is signed in, how the owner is protected, what GOD or an AI can do, or if a module "
+                   "is entitled; or that adds, drops, turns off or replaces a trigger of a table, drops or replaces a table, or "
+                   "changes or drops a view, that was there before; or that changes who can read or write in another way, or "
+                   "runs a statement that the tool cannot read (access_rules)",
     "installer-file": "a file of the installer that an upgrade runs (INSTALLER_DIR)",
     # REQ-MERGE-06, plan §31 "A GOD holder acting as Stephen" item 2 (T-MERGE01-19). The tool finds this kind only when
     # [roles] god of the base tip lists a holder. A kept change needs an approval by the approver. This is true also
