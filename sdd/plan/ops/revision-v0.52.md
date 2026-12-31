@@ -10,7 +10,7 @@ owner: Stephen Cheng (Gate 1); Claude (analyst, draft)
 
 ## 0. Id, versions, scope and what governs until Gate 1
 
-The id is REV-SDD-052 and the version is v0.52. Revision v0.50 was withdrawn (DEC-657), and v0.51 is reserved. This is the second form of v0.52; the first form was sent back at Gate 1 (DEC-774). It states the guard of one table, `shell_handovers`, the guard of the module declarations, the identity, credential and pairing rule, the guard of the id of an account and of an agent's own runner (our proposals; Stephen decides them at this Gate 1), and the one definition of the newest module switch. The migration of branch impl/identity-credential-rules-f-2026-12-31 builds it, in the same pull request.
+The id is REV-SDD-052 and the version is v0.52. Revision v0.50 was withdrawn (DEC-657), and v0.51 is reserved. This is the second form of v0.52; the first form was sent back at Gate 1 (DEC-774). It states the guard of one table, `shell_handovers`, the guard of the module declarations, the identity, credential and pairing rule, the guard of the id of an account and of an agent's own runner (our proposals, approved at Gate 1, DEC-775), and the one definition of the newest module switch. The migration of branch impl/identity-credential-rules-f-2026-12-31 builds it, in the same pull request.
 
 | Item | Change | Place | Source |
 |---|---|---|---|
