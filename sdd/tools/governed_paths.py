@@ -569,7 +569,8 @@ SECURITY_TEST_MARKS = (r"has_[a-z_]+_privilege|pg_polic(y|ies)|relrowsecurity|as
 # function that a trigger runs, and each function that a row policy reads, with the functions that it calls. The second part is each
 # function whose name matches ACCESS_ROLE, except the names of ACCESS_OTHER, which show or name a thing and decide no access. The
 # functions of the limits of GOD and of an AI, and of the check of an entitlement, are in the list by the coordinator's reading of
-# DEC-777, not by the words of the founder: DEC-777 names the files. A new function with such a name is in the list until ACCESS_OTHER names it. test_governed_paths.py compares the list with the schema of the application.
+# DEC-777, not by the words of the founder: DEC-777 names the files. A new function with such a name is in the list until
+# ACCESS_OTHER names it. test_governed_paths.py compares the list with the schema of the application.
 SNAPSHOT = "schema.snapshot.sql"   # in the folder above the migrations
 ACCESS_ROLE = re.compile(r"owner|member|admi(?:t|ssion)|credential|pairing|pair_device|device_token|revoke_device|handover|hand_over"
                          r"|org_admin|mcp_(?:client|redirect)|service_identit|identity_(?:change|names|ended)|end_identity|is_identity"
