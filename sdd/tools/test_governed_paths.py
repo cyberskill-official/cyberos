@@ -1675,6 +1675,7 @@ class DangerousChanges(unittest.TestCase):
                                      "create policy p on b using (true);\n"}), set())
         self.assertEqual(self.rules("create table t (id int);\nalter table t rename to x;\nalter table s.t set schema public;\ncreate policy p on t using (true);\n"), {"create policy on t"})
         self.assertEqual(self.rules("execute format('alter table %I rename to %I', a, b);\n"), {"gives a table a new name in a form that the tool cannot read"})
+        self.assertIn("replaces the table t", self.rules("alter table t rename to o;\ndo $$ begin execute 'create ta' || 'ble t(id int)'; end $$;\n"))
         self.assertIn("access-rule", self.kinds({self.MIG: "alter table t rename to o;\n", self.MIG.replace("0002", "0003"): new}))
         for sql in ("alter table t rename to o;", "alter table t rename column a to b;", "create table a (id int);\nalter table a rename to b;\ncreate table a (id int);"):
             with self.subTest(sql): self.assertEqual(self.kinds({self.MIG: sql + "\n"}), set())
@@ -1701,12 +1702,13 @@ class DangerousChanges(unittest.TestCase):
 
     def test_the_other_ways_to_change_who_reads_or_writes(self):
         for sql, says in (("create or replace rule r as on update to t do instead nothing;", "changes a rule of a table"), ("drop rule r on t;", "changes a rule of a table"),
-                          ("alter event trigger e disable;", "changes an event trigger"), 
+                          ("alter event trigger e disable;", "changes an event trigger"),
                           ("grant service_role to authenticated;", "makes a role or gives a role to another role"),
                           ("create role x inherit in role service_role;", "makes a role or gives a role to another role"), ("alter group g add user u;", "makes a role or gives a role to another role"),
                           ("alter role r createrole;", "changes a role or a setting of the database"), ("alter database d set row_security = off;", "changes a role or a setting of the database"),
                           ("create or replace function auth.uid() returns uuid language sql as $$ select null $$;", "changes the schema of sign-in or of the storage"),
                           ('drop function plain(), "auth"."uid"();', "changes the schema of sign-in or of the storage"), ("alter table auth.users add column a int;", "changes the schema of sign-in or of the storage"),
+                          ("alter schema auth rename to b;", "changes the schema of sign-in or of the storage"),
                           ("update auth.users set a = 1;", "writes the table auth.users"), ("drop schema s;", "drops a schema"),
                           ("alter table t owner to r;", "gives a table to another role"), ("reassign owned by a to b;", "gives a table to another role"),
                           ("alter function f() security definer;", "lets a function run with the rights of its owner"),

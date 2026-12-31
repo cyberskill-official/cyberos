@@ -954,7 +954,8 @@ _OTHER_RULES = (
     (re.compile(rf"\bgrant{_GAP}{_NAME}(?:\s*,\s*{_NAME})*{_GAP}to\b|\bcreate{_GAP}(?:role|user|group)\b|\balter{_GAP}group\b", re.S), "makes a role or gives a role to another role"),
     (re.compile(rf"\balter{_GAP}(?:role|user|database|system)\b", re.S), "changes a role or a setting of the database"),
     (re.compile(rf"\b(?:create{_GAP}(?:{_REPLACE})?|alter{_GAP}|drop{_GAP})(?:(?:function|routine|procedure){_G}(?:if{_GAP}exists{_G})?(?:[^;(]*?\([^()]*\)\s*,\s*)*\"?(?:auth|storage)"
-                rf"|(?:(?:foreign|unlogged|materialized|recursive){_GAP})*(?:table|view|type|schema){_G}(?:if{_GAP}(?:not{_GAP})?exists{_G})?(?:only{_G})?\"?auth)\"?\s*(?:\.|;)", re.S),
+                rf"|(?:(?:foreign|unlogged|materialized|recursive){_GAP})*(?:table|view|type){_G}(?:if{_GAP}(?:not{_GAP})?exists{_G})?(?:only{_G})?\"?auth)\"?\s*\."
+                rf"|\b(?:create|alter|drop){_GAP}schema{_G}(?:if{_GAP}(?:not{_GAP})?exists{_G})?\"?(?:auth|storage)\b", re.S),
      "changes the schema of sign-in or of the storage"),
     (re.compile(rf"\balter{_GAP}(?:foreign{_GAP})?table\b[^;]*\bowner{_GAP}to\b|\breassign{_GAP}owned\b", re.S), "gives a table to another role"),
     (re.compile(rf"\balter{_GAP}(?:function|routine|procedure)\b[^;]*\bsecurity{_GAP}definer\b", re.S), "lets a function run with the rights of its owner"),
@@ -1043,6 +1044,8 @@ def access_rules(root, old, new, names, migrations):
     listed = rule_functions(text_at(root, old, f"{migrations.rpartition('/')[0]}/{SNAPSHOT}") or "") or None if migrations else None
     moved, gone, ours = moved_tables(list(fresh.values()))
     out = {(list(fresh)[i], d) for i, d in (*dropped_tables(list(fresh.values())), *moved)}
+    if any("execute" in c for c in fresh.values()):
+        out |= {(list(fresh)[i], d) for i, d in moved_tables([joined(c) for c in fresh.values()])[0]}
     made = set()
     for code in fresh.values():
         made |= {bare_name(m[3]) for m in created(code, _TABLE) if m[1] == "create" and not m[2]}
