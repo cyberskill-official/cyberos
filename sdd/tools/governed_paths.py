@@ -445,6 +445,7 @@ DANGER_KINDS = {
                      "SECURITY_TEST_MARKS)",
     "access-rule": "a migration that removes a row policy or makes it wider, turns row security off, or changes a function that "
                    "decides who is a member, who is signed in or how the owner is protected (access_rules)",
+    "installer-file": "a file of the installer that an upgrade runs (INSTALLER_DIR)",
     # REQ-MERGE-06, plan §31 "A GOD holder acting as Stephen" item 2 (T-MERGE01-19). The tool finds this kind only when
     # [roles] god of the base tip lists a holder. A kept change needs an approval by the approver. This is true also
     # when a holder wrote the pull request.
@@ -525,6 +526,11 @@ TESTS_DIR = "app/tests"
 GUARD_TESTS = re.compile(r"god|channel|session|login|sign[-_]?in|sign[-_]?out|cookies|(?:^|/)origin\.|handover|connect_return|pairing|paired"
                          r"|credential|service_(?:identit|device|job|actor)|mcp_(?:client|remote)|signature|entitlement_(?:signer|verify)")
 GUARD_TEST_MARKS = r"installer/(signature|preflight)|verifyRelease|verifySshsig"
+# the files that an upgrade runs. This is the coordinator's reading of the founder's answer of 2027-01-01, not the words of the
+# founder. A fast upgrade runs these files on a live installation, so a person decides each change of the files.
+# cli.mjs starts an upgrade, and it loads the other modules of the installer, at its start or in a later step. So the list is each
+# code file under this folder, a new one too. A type declaration runs no code.
+INSTALLER_DIR = "app/installer"
 # the security tests (DEC-717): a test that a key does not get out, a test of a right, and a test of who reads what.
 # The founder decides each change of such a test. A file under app/tests
 # counts when its path below that folder matches, or when its text, before or after the change, asks the database for a right
@@ -857,6 +863,7 @@ def path_kinds(path, approved):
     if ((folder == GRANT_MIGRATION[0] and name.endswith(GRANT_MIGRATION[1])) or under(path, GRANT_ROUTES)
             or low in RUNNER_GRANT_FILES): out.append("grant-file")
     if guard_path(path): out.append("guard-file")
+    if low.startswith(INSTALLER_DIR + "/") and CODE_FILE.search(low) and not TYPES_FILE.search(low): out.append("installer-file")
     if low.startswith(TESTS_DIR + "/") and SECURITY_TESTS.search(low[len(TESTS_DIR) + 1:]): out.append("security-test")
     return out
 

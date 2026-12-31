@@ -1483,7 +1483,7 @@ class DangerousChanges(unittest.TestCase):
         for rel in cases:
             with self.subTest(rel): self.assertIn("guard-file", gp.path_kinds(rel, []))
         self.assertEqual(self.kinds({"app/src/domain/god.ts": "export {}\n"}), {"guard-file"})
-        for rel in ("app/src/domain/drafts.ts", "app/src/app/god/page.tsx", "app/installer/signature.d.mts", "app/installer/deploy.mjs",
+        for rel in ("app/src/domain/drafts.ts", "app/src/app/god/page.tsx", "app/installer/signature.d.mts", "app/installer/package.json",
                     "app/tests/drafts.test.ts", "app/tests/original.test.ts", "app/src/ui/SignOut.tsx", "app/src/app/authx/a.ts"):
             with self.subTest(rel): self.assertEqual(gp.path_kinds(rel, []), [])
 
@@ -1502,7 +1502,7 @@ class DangerousChanges(unittest.TestCase):
         # by its name, in a folder that holds a guard file
         for rel in ("app/src/domain/godLimits.ts", "app/src/db/sessionStore.ts", "app/src/app/api/_auth.ts", "app/src/security/signIn.ts",
                     "app/installer/signature2.mjs", "app/installer/next-signer.pub", "app/src/app/auth/passkey/route.ts", "app/tests/ui/god_new.test.ts"):
-            with self.subTest(rel): self.assertEqual(self.found({rel: "export {}\n"}), [("guard-file", rel)])
+            with self.subTest(rel): self.assertIn(("guard-file", rel), self.found({rel: "export {}\n"}))
         # by its text, with any name in a code folder
         for text in ('import { createServerClient } from "@supabase/ssr"\n', "await db.auth.getUser()\n", "await c.auth.signInWithOtp({})\n",
                      'db.rpc("resolve_paired_credential", a)\n', "runWithChannel(c, f)\n", "verifySshsig(a, b, c)\n"):
@@ -1606,6 +1606,16 @@ class DangerousChanges(unittest.TestCase):
                      "installation_decisions_owner_fixed", "god_is_owner_row"):
             with self.subTest(name): self.assertIn(name, have); self.assertTrue(gp.access_function(name))
 
+    def test_kind_installer_file(self):   # the coordinator's reading of the founder's answer of 2027-01-01: the files that an upgrade runs
+        for rel in ("app/installer/apply.mjs", "app/installer/deploy.mjs", "app/installer/new.mjs", "app/installer/lib/new.mjs", "APP/Installer/Backup.mjs"):
+            with self.subTest(rel): self.assertEqual(gp.path_kinds(rel, []), ["installer-file"])
+        self.assertEqual(gp.path_kinds("app/installer/upgrade.mjs", []), ["guard-file", "installer-file"])
+        for rel in ("app/installer/apply.d.mts", "app/installer/package-lock.json", "app/installer/notes.md", "app/installers/a.mjs"):
+            with self.subTest(rel): self.assertEqual(gp.path_kinds(rel, []), [])
+        self.write("app/installer/apply.mjs", "export const a = 1\n"); self.commit("installer"); self.base = git(self.root, "rev-parse", "HEAD")
+        self.assertEqual(self.kinds({"app/installer/apply.mjs": None}), {"installer-file"})
+        self.assertEqual(self.kinds({"app/installer/apply.mjs": None, "app/lib/apply.mjs": "export const a = 1\n"}), {"installer-file"})
+
     def test_guard_lists_hold_real_files(self):   # a list entry that names no file of this repository guards nothing
         app = REPO / "app"
         if not (app / "src").is_dir(): self.skipTest("this checkout holds no application")
@@ -1618,7 +1628,7 @@ class DangerousChanges(unittest.TestCase):
     def test_every_kind_is_declared(self):
         self.assertEqual(set(gp.DANGER_KINDS), {"gate-rule", "github", "config", "tool", "approved-text", "records",
                                                 "discipline", "gate-input", "nosem", "grant-migration", "grant-file", "guard-file", "security-test",
-                                                "access-rule", "kept"})
+                                                "access-rule", "installer-file", "kept"})
         self.assertEqual(gp.KEPT, "kept")
 
     # --- a GOD holder (REQ-MERGE-06, AC-GRANT-02, plan §6 row GRANT-02; T-MERGE01-19) -----------------------------------

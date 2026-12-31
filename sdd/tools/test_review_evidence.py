@@ -1184,6 +1184,7 @@ class AgentAccountOnGit(unittest.TestCase):
         "guard-file": {"app/src/db/server.ts": "export {}\n"},
         "security-test": {"app/tests/privileges.test.ts": "export {}\n"},
         "access-rule": {"app/supabase/migrations/0002_b.sql": "drop policy p on t;\n"},
+        "installer-file": {"app/installer/apply.mjs": "export {}\n"},
     }
 
     def setUp(self):
