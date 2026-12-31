@@ -88,7 +88,7 @@ WORKFLOW = ".github/workflows/sdd-gate.yml"
 CONFIG = "sdd/sdd.toml"
 # the enforcement's files, as constants (review 6131483403 M1): each tool that a required check runs (sdd-gate.yml,
 # review-evidence.yml and the kit's templates of both) and each module that such a tool imports, in the kit's own layout
-# and in an installed kit's (T-MERGE01-01, REQ-MERGE-01 (d)). Tests stay ordinary changes (v0.10 proposal 2).
+# and in an installed kit's (T-MERGE01-01, REQ-MERGE-01 (d)). The tests of these tools stay ordinary changes (v0.10 proposal 2).
 # test_governed_paths.py reads the workflows and the imports and fails when a file is missing here. For a dangerous
 # change, every other file in a tools directory is a tool too (tool_path), the tools that build and release the kit
 # included: the tools put their own directory first on sys.path, so a new sdd/tools/json.py would replace the standard
@@ -439,6 +439,8 @@ DANGER_KINDS = {
     "grant-migration": "an added migration line that names a grant function or its tables",
     "grant-file": "a file of who_grants or grant_request: the approval_inbox migration or a route under the requests API; or a "
                   "file of the runner's grant check (RUNNER_GRANT_FILES)",
+    "guard-file": "a file of sign-in, of the session, of the limits of GOD or of an AI, or of a signature check, or a test of "
+                  "these (guard_path, GUARD_MARKS)",
     # REQ-MERGE-06, plan §31 "A GOD holder acting as Stephen" item 2 (T-MERGE01-19). The tool finds this kind only when
     # [roles] god of the base tip lists a holder. A kept change needs an approval by the approver. This is true also
     # when a holder wrote the pull request.
@@ -490,6 +492,35 @@ GRANT_ROUTES = "app/src/app/api/v1/requests"   # every path under it
 # isolation probe, the runner's signed commits and the [roles] god check (revision v0.31 R1, R4). Any change of one, a deletion
 # or a rename included, is dangerous. The comparison is casefolded.
 RUNNER_GRANT_FILES = ("app/cli/runner.mjs", "app/cli/runner_merge.mjs", "app/cli/runner_github.mjs", "app/cli/runner_isolation.mjs")
+# the guard files (the founder's answer of 2027-01-01): the code that decides who a request is from, what GOD or an AI can do, and if a release or an
+# entitlement has a valid signature, and the tests of this code. A fault in one of them can turn off the other rules, so the
+# founder reads each change. Four rules find such a file. All rules compare casefolded paths, and a rename or a move counts
+# because both names are in the diff.
+#   GUARD_FILES      the files whose name does not tell the role
+#   GUARD_DIRS       each path under these folders
+#   GUARD_NAMES      in GUARD_NAME_DIRS, the folders that hold a guard file, a file whose name tells the role
+#   GUARD_MARKS      in CODE_DIRS, a file whose text, before or after the change, calls the sign-in service, reads a
+#                    credential, sets the channel of a request or checks a signature
+# So a new file with the same role counts by its name or by its text. A type declaration (*.d.mts, *.d.ts) runs no code and
+# does not count.
+GUARD_FILES = ("app/src/middleware.ts", "app/src/app/api/_lib.ts", "app/src/app/api/_jobgate.ts", "app/src/db/server.ts",
+               "app/src/domain/connectreturn.ts", "app/src/domain/remotemcp.ts", "app/installer/preflight.mjs",
+               "app/installer/cli.mjs", "app/installer/upgrade.mjs")
+GUARD_DIRS = ("app/src/app/auth", "app/src/app/connect", "app/src/app/.well-known", "app/src/app/api/v1/god",
+              "app/src/app/api/v1/admin/god")
+GUARD_NAME_DIRS = ("app/src", "app/src/app/api", "app/src/db", "app/src/domain", "app/src/ops", "app/src/security", "app/installer")
+GUARD_NAMES = re.compile(r"^_?god|auth|session|sign[-_]?in|sign[-_]?out|handover|channel|credential|pairing|identit|signature|signer")
+CODE_DIRS = ("app/src", "app/installer", "app/connector", "app/cli", "app/scripts")
+CODE_FILE = re.compile(r"\.(?:[cm]?[jt]sx?|pub)$")
+TYPES_FILE = re.compile(r"\.d\.[cm]?ts$")
+# a pattern for `git grep -E` (POSIX): no \b and no (?:...)
+GUARD_MARKS = (r"@supabase/ssr|\.auth\.(getUser|getSession|getClaims|exchangeCodeForSession|signIn|signOut|setSession|"
+               r"refreshSession|verifyOtp)|resolve_(paired|service)_credential|runWithChannel|verifyRelease|verifySshsig|pinnedSigner")
+# the tests of the guard files: each file under app/tests whose path below it matches, or whose text names a signature check
+TESTS_DIR = "app/tests"
+GUARD_TESTS = re.compile(r"god|channel|session|login|sign[-_]?in|sign[-_]?out|cookies|(?:^|/)origin\.|handover|connect_return|pairing|paired"
+                         r"|credential|service_(?:identit|device|job|actor)|mcp_(?:client|remote)|signature|entitlement_(?:signer|verify)")
+GUARD_TEST_MARKS = r"installer/(signature|preflight)|verifyRelease|verifySshsig"
 RECORDS_KEYS = ("decisions", "progress", "standing")   # sdd/sdd.toml [paths]: the three records files
 
 
@@ -656,6 +687,35 @@ def tool_path(path):
     return not (parts[0] == "fixtures" or (len(parts) == 1 and parts[0].startswith("test_") and parts[0].endswith(".py")))
 
 
+def guard_path(path):
+    """True when a change of `path` is a change of a guard file or of its test by its name alone."""
+    low = path.casefold()
+    if any(under(low, d) for d in GUARD_DIRS) or low in GUARD_FILES: return True
+    if low.startswith(TESTS_DIR + "/"): return bool(GUARD_TESTS.search(low[len(TESTS_DIR) + 1:]))
+    folder, _, name = low.rpartition("/")
+    return (folder in GUARD_NAME_DIRS and bool(CODE_FILE.search(name)) and not TYPES_FILE.search(name)
+            and bool(GUARD_NAMES.search(name)))
+
+
+def text_hits(root, rev, pattern, *folders):
+    """The paths under `folders` whose text at `rev` (a commit or a tree) matches `pattern`, a POSIX extended expression.
+    --text, so a file that git reads as binary is read too. git grep exits 1 when it finds none; each other failure stops the
+    check (fail closed)."""
+    must(root, "cat-file", "-e", f"{rev}^{{tree}}")
+    r = sdd_config.run_git(root, "grep", "-l", "-z", "--text", "-E", "-e", pattern, rev, "--", *(f":(top,icase){d}" for d in folders))
+    if r.returncode not in (0, 1): raise SystemExit("governed paths: git grep failed; failing closed")
+    return {n[len(rev) + 1:] for n in sdd_config.git_text(r.stdout).split("\0") if n}
+
+
+def marked_files(root, old, new, names):
+    """{(kind, detail)}: the changed files that their text, before or after the change, makes a guard file or its test."""
+    out = set()
+    for kind, pattern, folders in (("guard-file", GUARD_MARKS, CODE_DIRS), ("guard-file", GUARD_TEST_MARKS, (TESTS_DIR,))):
+        marked = text_hits(root, old, pattern, *folders) | text_hits(root, new, pattern, *folders)
+        out |= {(kind, n) for n in marked.intersection(names) if CODE_FILE.search(n.casefold()) and not TYPES_FILE.search(n.casefold())}
+    return out
+
+
 def path_kinds(path, approved):
     """The kinds of dangerous change that a change of `path` is by its name alone."""
     low, parts = path.casefold(), path.casefold().split("/")
@@ -672,6 +732,7 @@ def path_kinds(path, approved):
     folder, _, name = path.rpartition("/")
     if ((folder == GRANT_MIGRATION[0] and name.endswith(GRANT_MIGRATION[1])) or under(path, GRANT_ROUTES)
             or low in RUNNER_GRANT_FILES): out.append("grant-file")
+    if guard_path(path): out.append("guard-file")
     return out
 
 
@@ -707,6 +768,7 @@ def dangerous_changes(root, base, head):
         names = [n for n in must(root, "diff", "--name-only", "--no-renames", "-z", old, new, "--").split("\0") if n]
         for n in names:
             for kind in path_kinds(n, approved): found.add((kind, n))
+        found |= marked_files(root, old, new, names)
         if holders and CONFIG in names:   # Q30 A, DEC-503: any change of sdd/sdd.toml is kept for the approver
             found.add((KEPT, f"{CONFIG}: any change of it is kept for the approver (Q30 A, DEC-503)"))
         for e in enforcement_changes(root, old, new): found.add(("gate-rule", e))

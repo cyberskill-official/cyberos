@@ -1268,7 +1268,7 @@ class DangerousChanges(unittest.TestCase):
     def append(self, rel, line):
         return (self.root / rel).read_text(encoding="utf-8") + line
 
-    def test_an_ordinary_change_has_none(self):   # tests and source stay ordinary changes (v0.10 proposal 2)
+    def test_an_ordinary_change_has_none(self):   # other tests and source stay ordinary changes (v0.10 proposal 2)
         self.assertEqual(self.kinds({"app/b.ts": "export const b = 1\n", "sdd/tools/test_x.py": "x = 1\n",
                                      "docs/guide/other.md": "text\n", "sdd/records/progress.md":
                                      self.append("sdd/records/progress.md", PROGRESS_ROW.format(subject="task:T-X done", actor="Claude (implementer)"))}),
@@ -1472,9 +1472,64 @@ class DangerousChanges(unittest.TestCase):
             with self.subTest(path):
                 self.assertEqual(gp.path_kinds(path, []), [])
 
+    def test_kind_guard_file(self):   # the founder's answer of 2027-01-01: sign-in, session, the limits of GOD and of an AI, a signature check, and their tests
+        cases = [*gp.GUARD_FILES, "app/src/app/auth/signin/route.ts", "app/src/app/connect/token/route.ts", "app/src/db/channel.ts",
+                 "app/src/app/api/v1/god/acts/route.ts", "app/src/app/api/v1/admin/god/grants/route.ts", "app/src/domain/god.ts",
+                 "app/src/domain/godActs.ts", "app/src/domain/channels.ts", "app/src/domain/shellHandover.ts", "app/src/domain/pairing.ts",
+                 "app/src/domain/identities.ts", "app/installer/signature.mjs", "app/installer/signer.pub",
+                 "app/tests/god_acts.test.ts", "app/tests/api/god.test.ts", "app/tests/channels_declaration.test.ts", "app/tests/api/session.test.ts",
+                 "app/tests/api/cookies.test.ts", "app/tests/api/origin.test.ts", "app/tests/entitlement_verify.test.ts",
+                 "app/tests/fixtures/channel_tracer/top.ts", "APP/Src/Domain/God.ts"]
+        for rel in cases:
+            with self.subTest(rel): self.assertIn("guard-file", gp.path_kinds(rel, []))
+        self.assertEqual(self.kinds({"app/src/domain/god.ts": "export {}\n"}), {"guard-file"})
+        for rel in ("app/src/domain/drafts.ts", "app/src/app/god/page.tsx", "app/installer/signature.d.mts", "app/installer/deploy.mjs",
+                    "app/tests/drafts.test.ts", "app/tests/original.test.ts", "app/src/ui/SignOut.tsx", "app/src/app/authx/a.ts"):
+            with self.subTest(rel): self.assertEqual(gp.path_kinds(rel, []), [])
+
+    def test_a_guard_file_that_is_deleted_renamed_moved_or_copied(self):
+        self.write("app/src/db/server.ts", "export const s = 1\n"); self.write("app/tests/god_acts.test.ts", "export const t = 1\n")
+        self.commit("guard files on the base"); self.base = git(self.root, "rev-parse", "HEAD")
+        for rel, text in (("app/src/db/server.ts", "export const s = 1\n"), ("app/tests/god_acts.test.ts", "export const t = 1\n")):
+            with self.subTest(rel):
+                self.assertEqual(self.kinds({rel: None}), {"guard-file"})
+                # the new name tells no role: the old name counts
+                self.assertEqual(self.found({rel: None, "app/src/lib/plain.ts": text}), [("guard-file", rel)])
+        # a copy to a name that tells the role is a guard file too
+        self.assertEqual(self.found({"app/src/db/serverSession.ts": "export const s = 1\n"}), [("guard-file", "app/src/db/serverSession.ts")])
+
+    def test_a_new_file_with_the_role_of_a_guard_file(self):
+        # by its name, in a folder that holds a guard file
+        for rel in ("app/src/domain/godLimits.ts", "app/src/db/sessionStore.ts", "app/src/app/api/_auth.ts", "app/src/security/signIn.ts",
+                    "app/installer/signature2.mjs", "app/installer/next-signer.pub", "app/src/app/auth/passkey/route.ts", "app/tests/ui/god_new.test.ts"):
+            with self.subTest(rel): self.assertEqual(self.found({rel: "export {}\n"}), [("guard-file", rel)])
+        # by its text, with any name in a code folder
+        for text in ('import { createServerClient } from "@supabase/ssr"\n', "await db.auth.getUser()\n", "await c.auth.signInWithOtp({})\n",
+                     'db.rpc("resolve_paired_credential", a)\n', "runWithChannel(c, f)\n", "verifySshsig(a, b, c)\n"):
+            with self.subTest(text):
+                self.assertEqual(self.found({"app/src/proxy.ts": text}), [("guard-file", "app/src/proxy.ts")])
+                self.assertEqual(self.found({"app/connector/plain.mjs": text}), [("guard-file", "app/connector/plain.mjs")])
+        self.assertEqual(self.found({"app/tests/plain.test.ts": 'import { a } from "../installer/signature.mjs"\n'}), [("guard-file", "app/tests/plain.test.ts")])
+        # not a text file of the code, not a type declaration, not another folder
+        for rel in ("app/src/note.md", "app/src/proxy.d.ts", "docs/guide/x.ts"):
+            with self.subTest(rel): self.assertEqual(self.kinds({rel: "db.auth.getUser()\n"}), set())
+        # the text before the change counts, so a change that takes the role out of a file is read too; a NUL hides nothing
+        self.write("app/src/proxy.ts", "await db.auth.getUser()\n"); self.commit("proxy"); self.base = git(self.root, "rev-parse", "HEAD")
+        self.assertEqual(self.kinds({"app/src/proxy.ts": "export {}\n"}), {"guard-file"})
+        self.assertEqual(self.kinds({"app/src/bin.ts": "\0\nawait db.auth.getUser()\n"}), {"guard-file"})
+
+    def test_guard_lists_hold_real_files(self):   # a list entry that names no file of this repository guards nothing
+        app = REPO / "app"
+        if not (app / "src").is_dir(): self.skipTest("this checkout holds no application")
+        have = {n.casefold() for n in git(REPO, "ls-files", "app").split("\n")}
+        for rel in gp.GUARD_FILES:
+            with self.subTest(rel): self.assertIn(rel, have)
+        for d in (*gp.GUARD_DIRS, *gp.GUARD_NAME_DIRS, *gp.CODE_DIRS, gp.TESTS_DIR):
+            with self.subTest(d): self.assertTrue(any(n.startswith(d + "/") for n in have))
+
     def test_every_kind_is_declared(self):
         self.assertEqual(set(gp.DANGER_KINDS), {"gate-rule", "github", "config", "tool", "approved-text", "records",
-                                                "discipline", "gate-input", "nosem", "grant-migration", "grant-file", "kept"})
+                                                "discipline", "gate-input", "nosem", "grant-migration", "grant-file", "guard-file", "kept"})
         self.assertEqual(gp.KEPT, "kept")
 
     # --- a GOD holder (REQ-MERGE-06, AC-GRANT-02, plan §6 row GRANT-02; T-MERGE01-19) -----------------------------------

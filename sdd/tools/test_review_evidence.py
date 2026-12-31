@@ -1181,6 +1181,7 @@ class AgentAccountOnGit(unittest.TestCase):
         "nosem": {"app/a.ts": "x  // nosemgrep\n"},
         "grant-migration": {"app/supabase/migrations/0002_b.sql": "drop function who_grants;\n"},
         "grant-file": {"app/src/app/api/v1/requests/route.ts": "export {}\n"},
+        "guard-file": {"app/src/db/server.ts": "export {}\n"},
     }
 
     def setUp(self):
