@@ -49,6 +49,20 @@ describe("review4 M5: no role truncates an immutable table", () => {
     finally { await db.exec("rollback"); }
   });
 
+  // service_identities (0278): its own guard refuses, and not only the guard of a table that the cascade reaches
+  it("truncate service_identities cascade: the service role has no privilege on it, and its own guard refuses the owner and keeps the rows", async () => {
+    const own = async () => (await db.query<{ n: number }>(`select count(*)::int as n from service_identities`)).rows[0].n;
+    await db.exec("begin");
+    try {
+      const { rows } = await db.query<{ id: string }>(`insert into users (id, email, kind) values (gen_random_uuid(), 'agent.synthetic@example.test', 'service') returning id`);
+      await db.query(`insert into service_identities (user_id, name, answerable_user_id, unattended, created_by, purpose) select $1, 'Agent', id, false, id, 'agent' from users where kind = 'person' and admitted_at is not null limit 1`, [rows[0].id]);
+      const before = await own(); expect(before).toBeGreaterThan(0);
+      await db.exec("savepoint t"); await expect(db.exec("truncate service_identities cascade")).rejects.toThrow("Detail: service_identities rows are immutable; TRUNCATE is refused"); await db.exec("rollback to savepoint t");
+      expect(await own()).toBe(before);
+    } finally { await db.exec("rollback"); }
+    expect(await truncateAsService("service_identities")).toBe("permission denied for table service_identities");
+  });
+
   it("the staging reset (tests/db.ts remote mode) passes only as the migration role with the setting; the service role never", async () => {
     await db.exec("begin");
     try {

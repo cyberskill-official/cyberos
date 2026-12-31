@@ -2629,6 +2629,7 @@ ALTER TABLE public.service_identities ENABLE ROW LEVEL SECURITY;
 CREATE TRIGGER service_identities_change_person_only BEFORE INSERT OR DELETE OR UPDATE ON public.service_identities FOR EACH ROW EXECUTE FUNCTION identity_change_person_only();
 CREATE TRIGGER service_identities_god_end_all AFTER UPDATE OF retired_at, user_id ON public.service_identities FOR EACH ROW WHEN (((old.retired_at IS NULL) AND ((new.retired_at IS NOT NULL) OR (new.user_id IS DISTINCT FROM old.user_id)))) EXECUTE FUNCTION god_identity_ended();
 CREATE TRIGGER service_identities_god_end_all_gone AFTER DELETE ON public.service_identities FOR EACH ROW WHEN ((old.retired_at IS NULL)) EXECUTE FUNCTION god_identity_ended();
+CREATE TRIGGER service_identities_no_truncate BEFORE TRUNCATE ON public.service_identities FOR EACH STATEMENT EXECUTE FUNCTION forbid_truncate();
 CREATE TRIGGER service_identities_purpose_at_insert BEFORE INSERT ON public.service_identities FOR EACH ROW EXECUTE FUNCTION service_identities_purpose_at_insert();
 CREATE TRIGGER service_identities_retired_memberships AFTER UPDATE OF retired_at ON public.service_identities FOR EACH ROW WHEN (((old.retired_at IS NULL) AND (new.retired_at IS NOT NULL))) EXECUTE FUNCTION service_identity_retired_memberships();
 CREATE TRIGGER service_identities_stale_requests AFTER UPDATE OF retired_at ON public.service_identities FOR EACH ROW WHEN (((old.retired_at IS NULL) AND (new.retired_at IS NOT NULL))) EXECUTE FUNCTION approval_requests_stale_by_raiser();

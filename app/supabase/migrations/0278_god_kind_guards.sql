@@ -90,6 +90,9 @@ begin
 end $$;
 revoke all on function identity_change_person_only() from public, anon, authenticated, service_role;
 create trigger service_identities_change_person_only before insert or update or delete on service_identities for each row execute function identity_change_person_only();
+-- a TRUNCATE fires no row trigger: no client or service role has it, and it is refused, as for each table that a BEFORE DELETE row trigger guards (0064)
+revoke truncate on service_identities from public, anon, authenticated, service_role;
+create trigger service_identities_no_truncate before truncate on service_identities for each statement execute function forbid_truncate();
 create trigger users_change_person_only before update of kind on users for each row when (old.kind is distinct from new.kind) execute function identity_change_person_only();
 
 create function credential_change_person_only() returns trigger
