@@ -45,7 +45,7 @@ export async function pairDevice(db: SupabaseClient, code: string, name: string,
   if (r.status !== "paired") {
     throw new DomainError("FORBIDDEN", r.reason === "sdd:pairing_locked"
       ? `[sdd:pairing_locked] ${GOD_STATUS_NEVER_CODES["sdd:pairing_locked"]} Detail: retry in ${r.retry_after_seconds ?? 600} s (a valid code is never refused for this)`
-      : `[sdd:pairing_invalid] ${GOD_STATUS_NEVER_CODES["sdd:pairing_invalid"]}`);
+      : `[sdd:pairing_invalid] ${GOD_STATUS_NEVER_CODES["sdd:pairing_invalid"]} Detail: get a new pairing code on the page "My workstation", then pair again`);
   }
   return r;
 }

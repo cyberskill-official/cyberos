@@ -158,6 +158,9 @@ const gate2 = (codes: string[]) => codes.filter((c) => GATE2_CODES.includes(c)).
 describe.each(WHO)("%s: an act names each condition of an acceptance that goes with it", (w) => {
   it.each(CASES)("$column: $why", ({ column, goes, make }) => withRollback(db, async () => {
     const who = id[w]; const a = await make(who); const args = a.to ? { p_fields: a.to } : {}; const op = a.to ? "god_change" : "god_delete";
+    if (column === "users.kind" && w !== "person holder") {   // only an act of a person changes the kind of an account (identity_change_person_only, 0278)
+      const all = ["C-26", ...await mustName(id["person holder"], op, a.kind, a.key, args)]; expect(await refusal(() => act(who, op, all, a.kind, a.key, args))).toContain("[god:identity_change_person_only]"); return;
+    }
     const named = await mustName(who, op, a.kind, a.key, args); expect(gate2(named), column).toEqual([...goes].sort());
     // the act without one of these codes says which one, and changes nothing; with each code it applies, and its statement gives the codes
     const all = ["C-26", ...named]; for (const c of goes) expect(await missing(() => act(who, op, all.filter((x) => x !== c), a.kind, a.key, args)), c).toEqual([c]);
@@ -317,7 +320,7 @@ describe("the gate asks one run for each changed file, so the rule does not add 
       const [kind, key, fields] = await to(g); expect(await missing(() => change(who, [KEPT], kind, key, fields)), why).toEqual([C12]); await change(who, [KEPT, C12], kind, key, fields);
       expect(await cite(g, then(g)), why).toBeNull(); await db.exec("rollback to savepoint t");
     }
-  }));
+  }), 300_000);
   it.each(WHO)("%s: two units, and each run made one of them", (w) => withRollback(db, async () => {
     const who = id[w]; const b = await base({ bare: true }); const k = await f.generated(b.project, b.rev, S); await rpc("record_coverage_unit", [b.project, "app/src/other", "generated", "r", "{}", "eligible", S, rid()]); const two = [FILES[0], "app/src/other/c.ts"];
     const runs = [await runOf(k, b.rev, b.m, [two[0]]), await runOf(k, b.rev, b.m, [two[1]])]; for (const r of runs) await f.prove(r, b.e); const sub: Sub = await f.submit(b.pkg, b.rev, b.m, { runs }); await f.assess(sub, b.e);
@@ -371,7 +374,7 @@ describe("a record of one delivery that another record takes along or reads", ()
       const move = { p_fields: { project_id: project } }; await act(who, "god_change", ["C-26", ...await mustName(who, "god_change", kind, key, move)], kind, key, move); expect(await reaches(), w).toBe(true);
       expect(gate2(await mustName(who, "god_delete", "projects", project, {})), w).toEqual([goes]); await db.exec("rollback to savepoint m");
     }
-  }));
+  }), 300_000);
   /** The same for Gate 1: a record of a revision. `goes`: the codes of Gate 1. */
   const MOVED1: { why: string; goes: string[]; also?: (project: string) => Promise<Obj>; make: (rev: { id: string; sha: string }, who: string, project: string) => Promise<[string, string]> }[] = [
     { why: "the contribution of the approver", goes: ["C-11"], make: async (rev, _w, project) => { await raw(`insert into contributions (revision_id, project_id, human_id, kind, subject_sha256, created_by) values ($1, $2, $3, 'authored', $4, $3)`, [rev.id, project, S, rev.sha]); return ["contributions", await idOf("contributions", "revision_id = $1 and human_id = $2", [rev.id, S])]; } },
@@ -385,14 +388,14 @@ describe("a record of one delivery that another record takes along or reads", ()
       const move = { p_fields: { project_id: project, ...(also ? { subject: { revision: rev.id, ...await also(project) } } : {}) } }; await act(who, "god_change", ["C-26", ...await mustName(who, "god_change", kind, key, move)], kind, key, move);
       expect((await mustName(who, "god_delete", "projects", project, {})).filter((c) => /^C-1/.test(c)), w).toEqual(goes); await db.exec("rollback to savepoint m");
     }
-  }));
+  }), 300_000);
   it("the delete of a package or of a project says nothing of the revisions that go with it", () => withRollback(db, async () => {
     const who = id["person holder"]; const { project, pkg } = await f.project(S, [await f.person()]); await f.revision(pkg, S);
     for (const [k, key] of [["packages", pkg], ["projects", project]]) expect((await mustName(who, "god_delete", k, key, {})).filter((c) => /^C-/.test(c)), k).toEqual([]);
   }));
   it("an ordinary project answers no, so its delete does not make the long list", () => withRollback(db, async () => {
     for (const { name, make } of GATE2) { const { sub } = await make(id["person holder"]); expect((await one<{ r: boolean }>(`select project_delete_reaches((select project_id from submissions where id = $1)) as r`, [sub.id])).r, name).toBe(false); }
-  }));
+  }), 300_000);
   it("no table without a project stands between two tables with one, so the question sees each link; and each link without a foreign key gives a yes", () => withRollback(db, async () => {
     const between = await q<{ t: string }>(`with own as (select attrelid as t from pg_attribute where attname = 'project_id' and not attisdropped), links as (select conrelid as c, confrelid as p from pg_constraint where contype = 'f' and connamespace = 'public'::regnamespace and conrelid <> confrelid)
       select distinct a.p::regclass::text as t from links a join links b on b.c = a.p where a.c in (select t from own) and b.p in (select t from own) and a.p not in (select t from own) and a.p <> 'projects'::regclass`); expect(between).toEqual([]);

@@ -1368,13 +1368,14 @@ describe.skipIf(REMOTE)("the lock-out drill (T-GOD03-08; AC-GOD-06, AC-65)", () 
     expect(await i.xr("recover_owner", [heir.id, req, "Heir Person"])).toEqual(r);
     expect((await movedDecisions(i)).length).toBe(1);
   });
-  it("an act changed the id of the named person's users row while the recovery is pending: the recovery moves the address off it and completes", async () => {
+  it("the named address is on a users row with another id than the sign-in: the recovery moves the address off it and completes", async () => {
     i = await installation();
     const { first, holder } = i;
     const heir = await i.signedIn("heir", { admitted: false });
     await i.start(heir.email);
     const moved = randomUUID();
-    expect(await i.act(holder.id, "god_change", ["C-26"], "users", heir.id, { p_fields: { id: moved } })).toMatchObject({ status: "applied" });
+    expect(await i.refusal(() => i!.act(holder.id, "god_change", ["C-26"], "users", heir.id, { p_fields: { id: moved } }))).toContain("an account keeps its id");   // no act changes it (0278)
+    await i.xq(`update users set id = $2 where id = $1`, [heir.id, moved]);
     expect(await signInRow(i, heir)).toMatch(UNIQUE_ADDRESS);
     expect(await i.xr("recover_owner", [heir.id, rid(), null])).toMatchObject({ status: "moved", from_user_id: first.id, to_user_id: heir.id });
     // the row with the changed id has no sign-in of its own: it gets the fixed address that no mail reaches
@@ -1583,11 +1584,11 @@ describe.skipIf(REMOTE)("the lock-out drill (T-GOD03-08; AC-GOD-06, AC-65)", () 
     expect(await i.xq(`select created_at < now() - interval '1 day' as moved from god_direction_tokens where id = $1`, [token])).toEqual([{ moved: false }]);
   });
 
-  it("a GOD change of S's users id fails on the foreign keys that name it (core:invariant), and S stays S; a GOD change or delete of a GOD record entry stays refused", async () => {
+  it("a GOD change of S's users id is refused (core:invariant), and S stays S; a GOD change or delete of a GOD record entry stays refused", async () => {
     i = await installation();
     const { first, holder } = i;
     expect(await i.refusal(() => i!.act(holder.id, "god_change", ["C-26", "core:record_immutable", "god:not_owner"], "users", first.id, { p_fields: { id: randomUUID() } })))
-      .toMatch(/^ERR_CONFLICT: \[core:invariant\] This would break an internal invariant of the records, which no act changes: the foreign key \S+ of .+ does not hold after this change; nothing changed$/);
+      .toMatch(/^ERR_CONFLICT: \[core:invariant\] This would break an internal invariant of the records, which no act changes: an account keeps its id, because a sign-in names it$/);
     expect(await i.owners()).toEqual([first.id]);
     expect(await i.xq(`select 1 as y from users where id = $1`, [first.id])).toEqual([{ y: 1 }]);
     const [{ seq }] = await i.xq<{ seq: string }>(`select seq::text as seq from god_record order by seq limit 1`);

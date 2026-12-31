@@ -241,15 +241,13 @@ describe("a GOD act that ends an identity ends all that the identity had (REQ-GO
     await act("god_change", ["god:not_owner"], "service_identities", a, { p_fields: { retired_at: null, retired_by: null } });
     expect(await live(a)).toEqual(NONE); expect(await rpc("direction_token_state", [t])).toBe("revoked");
   }));
-  it("a delete of the identity's row, and a move of the row to another account, end the rights of the first account", () => withRollback(db, async () => {
-    for (const how of ["delete", "move"]) {
-      const a = await agent(false);   // a row that names the identity must go before the identity's row
-      for (const { id } of await q<{ id: string }>(`select id from service_credentials where identity = $1`, [a])) await act("god_delete", ["god:not_owner", "core:record_immutable"], "service_credentials", id);
-      const other = (await q<{ id: string }>(`insert into users (id, email, display_name, kind) values ($1, $2, 'Other Agent', 'service') returning id`, [randomUUID(), `other.${randomUUID()}@example.test`]))[0].id;
-      if (how === "delete") await act("god_delete", ["god:not_owner"], "service_identities", a);
-      else await act("god_change", ["god:not_owner"], "service_identities", a, { p_fields: { user_id: other } });
-      expect(await live(a), how).toEqual(NONE);
-    }
+  it("a delete of the identity's row ends the rights of the account, and no act moves the row to another account", () => withRollback(db, async () => {
+    const a = await agent(false);   // a row that names the identity must go before the identity's row
+    for (const { id } of await q<{ id: string }>(`select id from service_credentials where identity = $1`, [a])) await act("god_delete", ["god:not_owner", "core:record_immutable"], "service_credentials", id);
+    const other = (await q<{ id: string }>(`insert into users (id, email, display_name, kind) values ($1, $2, 'Other Agent', 'service') returning id`, [randomUUID(), `other.${randomUUID()}@example.test`]))[0].id;
+    await db.exec("savepoint m"); await expect(act("god_change", ["god:not_owner"], "service_identities", a, { p_fields: { user_id: other } })).rejects.toThrow(/\[core:invariant\].*keeps its account/); await db.exec("rollback to savepoint m");   // 0278
+    await act("god_delete", ["god:not_owner"], "service_identities", a);
+    expect(await live(a)).toEqual(NONE);
   }));
 });
 

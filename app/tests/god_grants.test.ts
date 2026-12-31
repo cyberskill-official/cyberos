@@ -163,12 +163,14 @@ describe("the identity's credential and retirement (REQ-GOD-01, REQ-GOD-02)", ()
     expect(await resolve(newCredential())).toBeUndefined();
   });
   it("the credential's state is one function's, read by the sign-in and by the Organization screen, with the answerable person's admission (T-GOD02-08, audit L-6)", async () => {
-    const st = async (ended: string | null, expires: string | null, retired: string | null) =>
-      (await q<{ s: string }>(`select service_credential_state($1::timestamptz, $2::timestamptz, $3::timestamptz) as s`, [ended, expires, retired]))[0].s;
+    const agentAccount = (await rpc("register_service_identity", ["agent state", U.stephen, false, later(), credentialDigest(newCredential()), U.stephen, randomUUID()])).identity_id as string;
+    const st = async (ended: string | null, expires: string | null, retired: string | null, account: string = agentAccount) =>
+      (await q<{ s: string }>(`select service_credential_state($1::timestamptz, $2::timestamptz, $3::timestamptz, $4) as s`, [ended, expires, retired, account]))[0].s;
     const past = new Date(Date.now() - 1000).toISOString();
     // the states in god.ts's order: retired, then ended, then expired, else usable (retired first: retirement ends the credential)
     expect([await st(past, later(), past), await st(past, later(), null), await st(null, past, null), await st(null, later(), null)])
       .toEqual(Object.keys(SERVICE_CREDENTIAL_STATES));
+    expect(await st(null, later(), null, U.stephen)).toBe("ended");   // the account is a person
     const answerer = await person();
     const credential = newCredential();
     const id = (await rpc("register_service_identity", [`agent ${randomUUID().slice(0, 8)}`, answerer, false, later(), credentialDigest(credential), U.stephen, randomUUID()])).identity_id as string;

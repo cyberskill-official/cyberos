@@ -233,6 +233,22 @@ describe("AC-76 /auth/shell/exchange", () => {
     expect((await post({ code, verifier: VERIFIER })).headers.get("location")).toBe(`${ORIGIN}/`);
     await refused({ code, verifier: VERIFIER }, "used");
   });
+  it("no GOD act changes the person of an open handover or opens a used one: the exchange starts the session of the person whom the row names (REQ-GOD-05; migration god_kind_guards)", async () => {
+    await q(`select grant_god($1, $2, $3)`, [U.demo, U.stephen, crypto.randomUUID()]);
+    try {
+      const code = await handedOver(U.demo); const [{ id }] = await q<{ id: string }>(`select id from shell_handovers where code_hash = $1`, [await codeHash(code)]);
+      const act = async (fields: object) => {
+        const [{ sha }] = await q<{ sha: string }>(`select god_subject_sha256('shell_handovers', $1) as sha`, [id]);
+        const [{ p }] = await q<{ p: { act_id: string; statement_sha256: string } }>(`select propose_god_act('god_change', $1, 'shell_handovers', $2, $3, $4, null, null, $5, $6) as p`,
+          [JSON.stringify(["C-26", "god:not_owner"]), id, sha, JSON.stringify({ p_fields: fields }), U.demo, crypto.randomUUID()]);
+        return q(`select approve_god_act($1, $2, $3, $4)`, [p.act_id, p.statement_sha256, U.demo, crypto.randomUUID()]);
+      };
+      for (const user_id of [U.stephen, U.outsider]) await expect(act({ user_id })).rejects.toThrow(/core:invariant/);
+      const r = await post({ code, verifier: VERIFIER }); expect(r.headers.get("location")).toBe(`${ORIGIN}/`);
+      expect(JSON.parse(stringFromBase64URL(cookie(r, AUTH_COOKIE)!.value.replace(/^base64-/, ""))).user.id).toBe(U.demo);
+      await expect(act({ used_at: null })).rejects.toThrow(/core:invariant/); await refused({ code, verifier: VERIFIER }, "used");
+    } finally { await q(`select revoke_god($1, $2, $3)`, [U.demo, U.stephen, crypto.randomUUID()]); }
+  });
   it("a code after 60 seconds is refused", async () => {
     const code = await handedOver(U.demo);
     await q(`update shell_handovers set created_at = created_at - interval '61 seconds', expires_at = expires_at - interval '61 seconds' where code_hash = $1`, [await codeHash(code)]);
