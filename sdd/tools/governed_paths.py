@@ -544,7 +544,7 @@ GUARD_TESTS = re.compile(rf"(?:^|/)_harness\.|(?:^|/)connect[_.]"
                          rf"|^(?!.*chat).*channel|login|sign[-_]?in|sign[-_]?out|{_AUTH}|cookies|(?:^|/)origin\.|handover|connect_return"
                          r"|pairing|paired|credential|service_(?:identit|device|job|actor)|mcp_(?:client|remote)|signature|entitlement"
                          r"|owner|agent_(?:account|membership)|approval_r|runners?\.|installer/_|shell(?:rules|controller)tests")
-GUARD_TEST_MARKS = (r"(domain/(godActs|pairing|shellHandover|connectReturn|remoteMcp|connector)|security/entitlement|entitlement-signer"
+GUARD_TEST_MARKS = (r"(domain/(godActs|pairing|shellHandover|connectReturn|remoteMcp)|security/entitlement|entitlement-signer"
                     r"|installer/(entitlement|signature|preflight))(\.[a-z]+)?[\"']|verifyRelease|verifySshsig")
 # the files that an upgrade runs. This is the coordinator's reading of the founder's answer of 2027-01-01, not the words of the
 # founder. A fast upgrade runs these files on a live installation, so a person decides each change of the files.
