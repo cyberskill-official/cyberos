@@ -823,6 +823,7 @@ def _without_comments(text):
 
 
 _GAP = r"(?:\s|/\*.*?\*/|--[^\n\r]*[\n\r])+"   # white space or a comment: a statement in a string can hold one
+_G = rf"(?:{_GAP})?"
 _NAME = r"(?:\"[^\"]+\"|[a-z_0-9$]+)"
 _POLICY = re.compile(rf"\b(create|alter|drop){_GAP}policy\b", re.S)
 _POLICY_ON = re.compile(rf"{_GAP}(?:if{_GAP}exists{_GAP})?{_NAME}{_GAP}on{_GAP}({_NAME}(?:\s*\.\s*{_NAME})?)({_GAP}as{_GAP}restrictive\b)?", re.S)
@@ -899,6 +900,7 @@ def function_changes(code, listed=()):
     if _PATCH.search(code) and "execute" in code:
         end = r"(?:\(|')" if "proname" in code else r"\("
         out += [f"changes the function {n}" for n in re.findall(rf"'(?:public\.)?\"?([a-z_0-9$]+)\"?\s*{end}", code) if access_function(n, listed)]
+        if re.search(r"'\"?(?:auth|storage)\"?\s*\.", code): out.append("changes a function of the schema of sign-in or of the storage")
         if re.search(r"\bpg_proc\b", code): out.append("changes functions that it finds in pg_proc, so the tool cannot tell which")
     return out
 
@@ -950,17 +952,43 @@ _OTHER_RULES = (
     (re.compile(rf"\bevent{_GAP}trigger\b", re.S), "changes an event trigger"),
     (re.compile(r"\b(?:bypassrls|superuser)\b"), "gives a role the right to pass the row policies"),
     (re.compile(rf"\bgrant{_GAP}{_NAME}(?:\s*,\s*{_NAME})*{_GAP}to\b|\bcreate{_GAP}(?:role|user|group)\b|\balter{_GAP}group\b", re.S), "makes a role or gives a role to another role"),
+    (re.compile(rf"\balter{_GAP}(?:role|user|database|system)\b", re.S), "changes a role or a setting of the database"),
+    (re.compile(rf"\b(?:create{_GAP}(?:{_REPLACE})?|alter{_GAP}|drop{_GAP})(?:(?:function|routine|procedure){_G}(?:if{_GAP}exists{_G})?(?:[^;(]*?\([^()]*\)\s*,\s*)*\"?(?:auth|storage)"
+                rf"|(?:(?:foreign|unlogged|materialized|recursive){_GAP})*(?:table|view|type|schema){_G}(?:if{_GAP}(?:not{_GAP})?exists{_G})?(?:only{_G})?\"?auth)\"?\s*(?:\.|;)", re.S),
+     "changes the schema of sign-in or of the storage"),
     (re.compile(rf"\balter{_GAP}(?:foreign{_GAP})?table\b[^;]*\bowner{_GAP}to\b|\breassign{_GAP}owned\b", re.S), "gives a table to another role"),
     (re.compile(rf"\balter{_GAP}(?:function|routine|procedure)\b[^;]*\bsecurity{_GAP}definer\b", re.S), "lets a function run with the rights of its owner"),
     (re.compile(rf"\balter{_GAP}(?:default{_GAP}privileges|publication)\b", re.S), "changes the default privileges or a publication"),
     (re.compile(r"\bu&\""), "writes a name in a form that the tool cannot read"),
     (re.compile(rf"\bdrop{_GAP}schema\b", re.S), "drops a schema"),
     (re.compile(rf"\b(?:insert{_GAP}into|update|delete{_GAP}from|merge{_GAP}into|copy|truncate(?:{_GAP}table)?){_GAP}(?:only{_GAP})?"
-                rf"(?:(?:\"?(?:public|pg_catalog|storage)\"?)\s*\.\s*)?\"?(pg_[a-z_]+|entitlement_signers|org_admins|god_holders|buckets)\b", re.S), "writes the table "))
+                rf"(?:(?:\"?(?:public|pg_catalog|storage)\"?)\s*\.\s*)?\"?(pg_[a-z_]+|entitlement_signers|org_admins|god_holders|buckets|auth\"?\s*\.\s*\"?[a-z_0-9$]+)\b", re.S), "writes the table "))
 _MOVED = re.compile(rf"\balter{_GAP}(?:foreign{_GAP})?(?:table|(?:materialized{_GAP})?view)\b(?:(?!\balter\b)[^;])*?(?:\brename{_GAP}to\b|\bset{_GAP}schema\b)", re.S)
-_G = rf"(?:{_GAP})?"
 _MOVE = re.compile(rf"\balter{_GAP}(?:foreign{_GAP})?(?:table|(?:materialized{_GAP})?view){_G}(?:\bif{_GAP}exists{_G})?(?:\bonly{_G})?"
                    rf"({_NAME}(?:\s*\.\s*{_NAME})?){_G}\*?{_G}(?:rename{_GAP}to{_G}({_NAME})|set{_GAP}schema{_G}({_NAME}))", re.S)
+
+
+_EXECUTE = re.compile(rf"(?<!')\bexecute\b(?!{_GAP}(?:function|procedure|on|privilege)\b)(?!\s*[,;)'])|(?<!')\bexecute(?=\s*')", re.S)
+# what a statement that code runs must show at its start: a literal with the verb and, for create, alter and drop, the kind of the object
+_READABLE = re.compile(rf"{_G}(?:format\s*\({_G})?(?:'|\$[a-z_0-9]*\$)\s*(?:(?:create|alter|drop){_GAP}(?:{_REPLACE})?[a-z]+\b(?!')"
+                       r"|(?:select|insert|update|delete|with|merge|values|set|reset|lock|truncate|copy|grant|revoke|comment|analyze|refresh|notify|call|do|perform|explain)\b)", re.S)
+
+
+def joined(code):
+    """`code` with each two literals that `||` or a new line divides as one literal, so a statement in parts reads as a whole."""
+    return re.sub(r"'\s*\|\|\s*'|'[^\S\n]*\n\s*'", "", code)
+
+
+def hidden_statements(code):
+    """A finding when `code` runs a statement whose start the tool cannot read. A patch of a function (_PATCH) runs a text that it
+    reads from the database: function_changes reads its name."""
+    for m in _EXECUTE.finditer(code):
+        rest = code[m.end():]
+        if _READABLE.match(rest): continue
+        literal = re.match(rf"{_G}(?:[a-z_]+\s*\({_G})?(?:e?'|\$)", rest) and not re.match(rf"{_G}(?:regexp_)?replace\b", rest)
+        if literal or not _PATCH.search(code): return ["runs a statement that the tool cannot read"]
+    if _EXECUTE.search(code) and re.search(rf"\b(?:create|alter|drop){_GAP}(?:%|'\s*(?:\|\||,))", code, re.S): return ["runs a statement that the tool cannot read"]
+    return []
 
 
 def other_rule_changes(code):
@@ -1027,6 +1055,10 @@ def access_rules(root, old, new, names, migrations):
         made |= {bare_name(m[2]) for m in created(code, _VIEW) if m[2] and m[1].startswith("create") and "replace" not in m[1]}
     made = (made - gone) | ours
     for n, code in fresh.items():
+        whole = joined(code)
+        out |= {(n, d) for d in hidden_statements(whole)}
+        if whole != code and "execute" in code: out |= {(n, d) for _, d in dropped_tables([whole])}
+    for n, code in [(n, c) for n, code in fresh.items() for c in ({code, joined(code)} if "execute" in code else {code})]:
         for m in _POLICY.finditer(code):
             verb, on = m.group(1), _POLICY_ON.match(code, m.end())
             if not on: out.add((n, f"{verb} policy in a form that the tool cannot read")); continue
@@ -1037,7 +1069,7 @@ def access_rules(root, old, new, names, migrations):
     for n in files:
         if n in fresh: continue
         for code in (sql_code(was[n]), sql_code(text_at(root, new, n) or "")):
-            if _POLICY.search(code) or re.search(rf"\brow{_GAP}level{_GAP}security\b", code, re.S) or function_changes(code, listed) or other_rule_changes(code) \
+            if _POLICY.search(code) or re.search(rf"\brow{_GAP}level{_GAP}security\b", code, re.S) or function_changes(code, listed) or other_rule_changes(code) or hidden_statements(joined(code)) \
                     or trigger_and_view_changes(code, ()) or dropped_tables([code]) or any(moved_tables([code])[:2]) or re.search(r"\bview\b", code):
                 out.add((n, "an earlier migration with an access rule changes"))
     return {("access-rule", f"{n}: {d}") for n, d in out}

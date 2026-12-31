@@ -1701,9 +1701,13 @@ class DangerousChanges(unittest.TestCase):
 
     def test_the_other_ways_to_change_who_reads_or_writes(self):
         for sql, says in (("create or replace rule r as on update to t do instead nothing;", "changes a rule of a table"), ("drop rule r on t;", "changes a rule of a table"),
-                          ("alter event trigger e disable;", "changes an event trigger"), ("alter role r bypassrls;", "gives a role the right to pass the row policies"),
+                          ("alter event trigger e disable;", "changes an event trigger"), 
                           ("grant service_role to authenticated;", "makes a role or gives a role to another role"),
-                          ("create role x inherit in role service_role;", "makes a role or gives a role to another role"), ("alter group g add user u;", "makes a role or gives a role to another role"), ("drop schema s;", "drops a schema"),
+                          ("create role x inherit in role service_role;", "makes a role or gives a role to another role"), ("alter group g add user u;", "makes a role or gives a role to another role"),
+                          ("alter role r createrole;", "changes a role or a setting of the database"), ("alter database d set row_security = off;", "changes a role or a setting of the database"),
+                          ("create or replace function auth.uid() returns uuid language sql as $$ select null $$;", "changes the schema of sign-in or of the storage"),
+                          ('drop function plain(), "auth"."uid"();', "changes the schema of sign-in or of the storage"), ("alter table auth.users add column a int;", "changes the schema of sign-in or of the storage"),
+                          ("update auth.users set a = 1;", "writes the table auth.users"), ("drop schema s;", "drops a schema"),
                           ("alter table t owner to r;", "gives a table to another role"), ("reassign owned by a to b;", "gives a table to another role"),
                           ("alter function f() security definer;", "lets a function run with the rights of its owner"),
                           ("alter default privileges in schema public grant select on tables to r;", "changes the default privileges or a publication"),
@@ -1712,6 +1716,14 @@ class DangerousChanges(unittest.TestCase):
                           ("insert into public.entitlement_signers (a) values ('b');", "writes the table entitlement_signers"), ("copy entitlement_signers from stdin;", "writes the table entitlement_signers"),
                           ("merge into org_admins a using b on true when matched then delete;", "writes the table org_admins")):
             with self.subTest(sql): self.assertEqual(self.rules(sql + "\n"), {says})
+        self.assertIn("gives a role the right to pass the row policies", self.rules("alter role r bypassrls;\n"))
+        hidden = "runs a statement that the tool cannot read"
+        for sql, says in (("'drop pol' || 'icy p on t'", "drop policy on t"), ("'drop pol'\n'icy p on t'", "drop policy on t"), ("concat('drop ', 'policy p on t')", hidden),
+                          ("format('%s policy p on t', a)", hidden), ("format('drop %s p on t', a)", hidden), ("e'drop\\040policy p on t'", hidden), ("r.q", hidden), ("'drop ' || a", hidden),
+                          ("'select 1; drop ' || a", hidden)):
+            with self.subTest(sql): self.assertIn(says, self.rules(f"do $$ begin execute {sql}; end $$;\n"))
+        self.assertEqual(self.kinds({self.MIG: "do $$ begin execute format('create table %I (id int)', a); execute 'select ' || b; end $$;\n"
+                                     "grant execute on function f() to r;\ninsert into t select auth.uid(), 'a ' || 'b';\n"}), set())
         self.assertEqual(self.kinds({self.MIG: "insert into t select a from pg_class;\nupdate t set a = 1;\n"}), set())
 
     def test_kind_access_rule_view(self):   # the coordinator's reading of DEC-721: a view that was there before is changed or dropped
