@@ -441,6 +441,8 @@ DANGER_KINDS = {
                   "file of the runner's grant check (RUNNER_GRANT_FILES)",
     "guard-file": "a file of sign-in, of the session, of the limits of GOD or of an AI, or of a signature check, or a test of "
                   "these (guard_path, GUARD_MARKS)",
+    "security-test": "a test that no key gets out, that checks a right, or that checks who reads what (SECURITY_TESTS, "
+                     "SECURITY_TEST_MARKS)",
     # REQ-MERGE-06, plan §31 "A GOD holder acting as Stephen" item 2 (T-MERGE01-19). The tool finds this kind only when
     # [roles] god of the base tip lists a holder. A kept change needs an approval by the approver. This is true also
     # when a holder wrote the pull request.
@@ -521,6 +523,14 @@ TESTS_DIR = "app/tests"
 GUARD_TESTS = re.compile(r"god|channel|session|login|sign[-_]?in|sign[-_]?out|cookies|(?:^|/)origin\.|handover|connect_return|pairing|paired"
                          r"|credential|service_(?:identit|device|job|actor)|mcp_(?:client|remote)|signature|entitlement_(?:signer|verify)")
 GUARD_TEST_MARKS = r"installer/(signature|preflight)|verifyRelease|verifySshsig"
+# the security tests (DEC-717): a test that a key does not get out, a test of a right, and a test of who reads what.
+# The founder decides each change of such a test. A file under app/tests
+# counts when its path below that folder matches, or when its text, before or after the change, asks the database for a right
+# or for a row policy, or reads as a client role (asUser of app/tests/db.ts). So a new test counts by its text also when its name does not tell the role.
+SECURITY_TESTS = re.compile(r"(?:^|/)security/|nonmember|privilege|exposure|denylist|keys_(?:scan|never|authority|crypto)"
+                            r"|provider_keys|access_rule|_grants|secret|readonly_checks|readpaths|_reads\.|storage_read|headers|(?:^|/)tls\.|(?:^|[/_])rls")
+SECURITY_TEST_MARKS = (r"has_[a-z_]+_privilege|pg_polic(y|ies)|relrowsecurity|asUser"
+                       r"|[Ss][Ee][Tt] ([Ll][Oo][Cc][Aa][Ll] )?[Rr][Oo][Ll][Ee] (anon|authenticated)")
 RECORDS_KEYS = ("decisions", "progress", "standing")   # sdd/sdd.toml [paths]: the three records files
 
 
@@ -708,9 +718,11 @@ def text_hits(root, rev, pattern, *folders):
 
 
 def marked_files(root, old, new, names):
-    """{(kind, detail)}: the changed files that their text, before or after the change, makes a guard file or its test."""
+    """{(kind, detail)}: the changed files that their text, before or after the change, makes a guard file, its test
+    or a security test."""
     out = set()
-    for kind, pattern, folders in (("guard-file", GUARD_MARKS, CODE_DIRS), ("guard-file", GUARD_TEST_MARKS, (TESTS_DIR,))):
+    for kind, pattern, folders in (("guard-file", GUARD_MARKS, CODE_DIRS), ("guard-file", GUARD_TEST_MARKS, (TESTS_DIR,)),
+                                   ("security-test", SECURITY_TEST_MARKS, (TESTS_DIR,))):
         marked = text_hits(root, old, pattern, *folders) | text_hits(root, new, pattern, *folders)
         out |= {(kind, n) for n in marked.intersection(names) if CODE_FILE.search(n.casefold()) and not TYPES_FILE.search(n.casefold())}
     return out
@@ -733,6 +745,7 @@ def path_kinds(path, approved):
     if ((folder == GRANT_MIGRATION[0] and name.endswith(GRANT_MIGRATION[1])) or under(path, GRANT_ROUTES)
             or low in RUNNER_GRANT_FILES): out.append("grant-file")
     if guard_path(path): out.append("guard-file")
+    if low.startswith(TESTS_DIR + "/") and SECURITY_TESTS.search(low[len(TESTS_DIR) + 1:]): out.append("security-test")
     return out
 
 

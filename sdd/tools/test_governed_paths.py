@@ -1518,6 +1518,26 @@ class DangerousChanges(unittest.TestCase):
         self.assertEqual(self.kinds({"app/src/proxy.ts": "export {}\n"}), {"guard-file"})
         self.assertEqual(self.kinds({"app/src/bin.ts": "\0\nawait db.auth.getUser()\n"}), {"guard-file"})
 
+    def test_kind_security_test(self):   # DEC-717: no key gets out, a right, who reads what
+        for rel in ("app/tests/keys_export_denylist.test.ts", "app/tests/keys_scan.test.ts", "app/tests/api/keys_never_returned.test.ts",
+                    "app/tests/privileges.test.ts", "app/tests/service_role_grants.test.ts", "app/tests/storage_exposure.test.ts",
+                    "app/tests/api/access_rules.test.ts", "app/tests/api/nonmember_404.test.ts", "app/tests/nonmember_forbidden_guard.test.ts",
+                    "app/tests/audit4_reads.test.ts", "app/tests/readpaths.test.ts", "app/tests/security/any.test.ts",
+                    "app/tests/security/rls.test.ts", "app/tests/tls.test.ts", "app/tests/api/headers.test.ts"):
+            with self.subTest(rel):
+                self.assertIn("security-test", gp.path_kinds(rel, []))
+                self.assertIn("security-test", self.kinds({rel: "export {}\n"}))
+        for rel in ("app/tests/drafts.test.ts", "app/tests/spreads.test.ts", "app/src/security/plain.ts", "app/tests/ui/world.test.ts"):
+            with self.subTest(rel): self.assertEqual(gp.path_kinds(rel, []), [])
+        # a new test counts by its text; a deletion and a rename count by the text before the change
+        for text in ("select has_table_privilege('anon', 'x', 'select')\n", "select * from pg_policies\n", "relrowsecurity\n", "set local role authenticated\n",
+                     "await asUser(db, U.demo, f)\n"):
+            with self.subTest(text): self.assertEqual(self.found({"app/tests/plain.test.ts": text}), [("security-test", "app/tests/plain.test.ts")])
+        self.write("app/tests/plain.test.ts", "set role anon\n"); self.commit("a test"); self.base = git(self.root, "rev-parse", "HEAD")
+        self.assertEqual(self.kinds({"app/tests/plain.test.ts": None}), {"security-test"})
+        self.assertEqual(self.kinds({"app/tests/plain.test.ts": None, "app/tests/other.txt": "x\n"}), {"security-test"})
+        self.assertEqual(self.kinds({"app/tests/plain.test.ts": "export {}\n"}), {"security-test"})
+
     def test_guard_lists_hold_real_files(self):   # a list entry that names no file of this repository guards nothing
         app = REPO / "app"
         if not (app / "src").is_dir(): self.skipTest("this checkout holds no application")
@@ -1529,7 +1549,7 @@ class DangerousChanges(unittest.TestCase):
 
     def test_every_kind_is_declared(self):
         self.assertEqual(set(gp.DANGER_KINDS), {"gate-rule", "github", "config", "tool", "approved-text", "records",
-                                                "discipline", "gate-input", "nosem", "grant-migration", "grant-file", "guard-file", "kept"})
+                                                "discipline", "gate-input", "nosem", "grant-migration", "grant-file", "guard-file", "security-test", "kept"})
         self.assertEqual(gp.KEPT, "kept")
 
     # --- a GOD holder (REQ-MERGE-06, AC-GRANT-02, plan §6 row GRANT-02; T-MERGE01-19) -----------------------------------
