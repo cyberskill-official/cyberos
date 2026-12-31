@@ -1445,7 +1445,7 @@ class DangerousChanges(unittest.TestCase):
         for name in gp.GRANT_NAMES:
             with self.subTest(name):
                 self.assertEqual(self.kinds({"app/supabase/migrations/0002_b.sql": f"create or replace function public.{name.upper()}() ...;\n"}),
-                                 {"grant-migration"})
+                                 {"grant-migration"} | ({"access-rule"} if gp.access_function(name) else set()))
         self.assertEqual(self.kinds({"app/supabase/migrations/0002_b.sql": "create table t (id int);\n"}), set())
 
     def test_kind_grant_file(self):   # (h) a file of who_grants or grant_request: changed, added, deleted or renamed
@@ -1538,6 +1538,74 @@ class DangerousChanges(unittest.TestCase):
         self.assertEqual(self.kinds({"app/tests/plain.test.ts": None, "app/tests/other.txt": "x\n"}), {"security-test"})
         self.assertEqual(self.kinds({"app/tests/plain.test.ts": "export {}\n"}), {"security-test"})
 
+    MIG = "app/supabase/migrations/0002_b.sql"
+
+    def rules(self, sql, rel=MIG):
+        """The details of kind access-rule of a change that adds the migration `sql`."""
+        return {d.split(": ", 1)[1] for k, d in self.found({rel: sql}) if k == "access-rule"}
+
+    def test_kind_access_rule_policy(self):   # DEC-762: a row policy that is removed or made wider
+        for sql, says in (("drop policy p on t;", "drop policy on t"), ("DROP POLICY IF EXISTS p ON public.t;", "drop policy on t"),
+                          ("create policy p on t for select using (true);", "create policy on t"), ("create policy p on t as permissive using (true);", "create policy on t"),
+                          ('alter policy "p q" on "public"."t" using (true);', "alter policy on t"), ("drop /* x */ policy p\n on t;", "drop policy on t"),
+                          ("drop -- x\npolicy p on t;", "drop policy on t"), ("do $$ begin execute 'drop policy p on storage.objects'; end $$;", "drop policy on storage.objects"),
+                          ("select '--'; drop policy p on t;", "drop policy on t"), ("/* a\n-- */ drop policy p on t;", "drop policy on t"),
+                          ("-- a\rdrop policy p on t;", "drop policy on t"),
+                          ("execute format('create policy %I on %I using (true)', a, b);", "create policy in a form that the tool cannot read"),
+                          ("alter table t disable row level security;", "turns row security off"), ("alter table t no force row level security;", "turns row security off"),
+                          ("create table if not exists t (id int); create policy p on t using (true);", "create policy on t"),
+                          ("/* create table t (id int); */ create policy p on t using (true);", "create policy on t"),
+                          ("select 'create table t (id int)'; create policy p on t using (true);", "create policy on t"),
+                          ("select e'\\'; create table t (id int)'; create policy p on t using (true);", "create policy on t"),
+                          ("do $$ begin if a then create table t (id int); end if; end $$; create policy p on t using (true);", "create policy on t"),
+                          ("set search_path = x; create table t (id int); create policy p on public.t using (true);", "create policy on t"),
+                          ("drop table t; create table t (id int); create policy p on t using (true);", "create policy on t"),
+                          ("create table t (id int); alter table t rename to t0; alter table s rename to t; create policy p on t using (true);", "create policy on t")):
+            with self.subTest(sql): self.assertEqual(self.rules(sql + "\n"), {says})
+        # a rule for a new table, a restrictive policy, row security on, a comment and a name that only looks alike are ordinary
+        for sql in ("create table public.t (id int);\nalter table t enable row level security;\ndrop policy if exists p on t;\ncreate policy p on t for select using (is_current_member(id, auth.uid()));",
+                    "create policy p on t as restrictive using (false);", "alter table t force row level security;",
+                    "-- drop policy p on t;", "select 1 from org_policy;", "create view v as select 1;"):
+            with self.subTest(sql): self.assertEqual(self.kinds({self.MIG: sql + "\n"}), set())
+
+    def test_kind_access_rule_function(self):   # DEC-762: a function of the closed list: membership, sign-in, the owner
+        for name in ("is_current_member", "is_admitted", "add_member", "resolve_paired_credential", "shell_handover_take", "owner_lock", "recover_owner"):
+            for sql in (f"create or replace function public.{name}(a uuid) returns boolean language sql as $$ select true $$;", f"alter function {name}(uuid) owner to x;",
+                        f"drop function if exists plain(uuid), {name}(uuid);",
+                        f"do $$ declare d text := pg_get_functiondef('{name}(uuid)'::regprocedure); begin execute replace(d, 'a', 'b'); end $$;"):
+                with self.subTest(sql): self.assertEqual(self.rules(sql + "\n"), {f"changes the function {name}"})
+        self.assertEqual(self.rules("create function owner_new_guard() returns trigger language plpgsql as $$ begin end $$;\n"), {"changes the function owner_new_guard"})
+        self.assertEqual(self.rules("do $$ begin for f in select oid from pg_proc loop execute f.x; end loop; end $$;\n"),
+                         {"changes functions that it finds in pg_proc, so the tool cannot tell which"})
+        self.assertEqual(self.rules("execute format('drop function %s', f);\n"), {"changes a function in a form that the tool cannot read"})
+        for sql in ("create function plain(a uuid) returns boolean language sql as $$ select is_current_member(a, a) $$;", "select is_current_member(a, b);",
+                    "create function my_paired_credentials(a uuid) returns boolean language sql as $$ select true $$;"):
+            with self.subTest(sql): self.assertEqual(self.kinds({self.MIG: sql + "\n"}), set())
+
+    def test_kind_access_rule_earlier_migration(self):   # an earlier migration with an access rule: changed, deleted or renamed
+        text = "create table t (id int);\ncreate policy p on t for select using (a);\n"
+        self.write(self.MIG, text); self.commit("rule"); self.base = git(self.root, "rev-parse", "HEAD")
+        says = {"an earlier migration with an access rule changes"}
+        self.assertEqual(self.rules(text.replace("(a)", "(true)")), says)
+        self.assertEqual(self.rules(None), says)
+        self.assertEqual({k for k, _ in self.found({self.MIG: None, "app/supabase/migrations/0003_c.sql": text})}, {"access-rule"})
+        self.assertEqual(self.rules("select 2;\n", "app/supabase/migrations/0001_a.sql"), set())   # one with no access rule
+        self.assertEqual(self.rules("drop policy p on t;\n", "app/supabase/other.sql"), set())   # not a migration
+
+    def test_the_closed_list_of_access_functions(self):
+        """Each function of the application's schema whose name tells the role is in the closed list or in ACCESS_OTHER."""
+        schema = REPO / "app/supabase/schema.snapshot.sql"
+        if not schema.is_file(): self.skipTest("this checkout holds no application")
+        have = set(re.findall(r"CREATE OR REPLACE FUNCTION public\.([a-z_0-9]+)", schema.read_text(encoding="utf-8")))
+        self.assertLessEqual(gp.ACCESS_OTHER, have)
+        for name in ("is_member_here", "is_current_member", "is_admitted", "is_current_god", "is_org_admin", "admit_user", "end_admission", "add_member",
+                     "remove_member", "remove_member_by_owner", "device_token_valid", "is_valid_credential", "resolve_paired_credential",
+                     "resolve_service_credential", "paired_credential_refusal", "redeem_pairing_code", "pair_device", "approve_pairing",
+                     "shell_handover_issue", "shell_handover_take", "mcp_client_open", "service_credential_state", "first_owner", "owner_lock",
+                     "hand_over_org_admin", "move_org_admin", "recover_owner", "start_owner_recovery", "grant_god", "revoke_god", "owner_never_service",
+                     "installation_decisions_owner_fixed", "god_is_owner_row"):
+            with self.subTest(name): self.assertIn(name, have); self.assertTrue(gp.access_function(name))
+
     def test_guard_lists_hold_real_files(self):   # a list entry that names no file of this repository guards nothing
         app = REPO / "app"
         if not (app / "src").is_dir(): self.skipTest("this checkout holds no application")
@@ -1549,7 +1617,8 @@ class DangerousChanges(unittest.TestCase):
 
     def test_every_kind_is_declared(self):
         self.assertEqual(set(gp.DANGER_KINDS), {"gate-rule", "github", "config", "tool", "approved-text", "records",
-                                                "discipline", "gate-input", "nosem", "grant-migration", "grant-file", "guard-file", "security-test", "kept"})
+                                                "discipline", "gate-input", "nosem", "grant-migration", "grant-file", "guard-file", "security-test",
+                                                "access-rule", "kept"})
         self.assertEqual(gp.KEPT, "kept")
 
     # --- a GOD holder (REQ-MERGE-06, AC-GRANT-02, plan §6 row GRANT-02; T-MERGE01-19) -----------------------------------

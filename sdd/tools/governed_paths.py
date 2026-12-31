@@ -443,6 +443,8 @@ DANGER_KINDS = {
                   "these (guard_path, GUARD_MARKS)",
     "security-test": "a test that no key gets out, that checks a right, or that checks who reads what (SECURITY_TESTS, "
                      "SECURITY_TEST_MARKS)",
+    "access-rule": "a migration that removes a row policy or makes it wider, turns row security off, or changes a function that "
+                   "decides who is a member, who is signed in or how the owner is protected (access_rules)",
     # REQ-MERGE-06, plan §31 "A GOD holder acting as Stephen" item 2 (T-MERGE01-19). The tool finds this kind only when
     # [roles] god of the base tip lists a holder. A kept change needs an approval by the approver. This is true also
     # when a holder wrote the pull request.
@@ -531,6 +533,19 @@ SECURITY_TESTS = re.compile(r"(?:^|/)security/|nonmember|privilege|exposure|deny
                             r"|provider_keys|access_rule|_grants|secret|readonly_checks|readpaths|_reads\.|storage_read|headers|(?:^|/)tls\.|(?:^|[/_])rls")
 SECURITY_TEST_MARKS = (r"has_[a-z_]+_privilege|pg_polic(y|ies)|relrowsecurity|asUser"
                        r"|[Ss][Ee][Tt] ([Ll][Oo][Cc][Aa][Ll] )?[Rr][Oo][Ll][Ee] (anon|authenticated)")
+# the access rules of the database (DEC-762): the row policies, and the functions that decide who is a member, who is signed in
+# and how the owner is protected. A change of one can open data to a person with no new grant, so the founder decides it. The
+# list of the functions is closed: each function whose name matches ACCESS_ROLE, except the names of ACCESS_OTHER, which read,
+# show or name a thing and decide no access. A new function with such a name is in the list until ACCESS_OTHER names it.
+# test_governed_paths.py compares the list with the schema of the application.
+ACCESS_ROLE = re.compile(r"owner|member|admi(?:t|ssion)|credential|pairing|pair_device|device_token|revoke_device|handover|hand_over"
+                         r"|org_admin|mcp_(?:client|redirect)|service_identit|identity_(?:change|names|ended)|end_identity|is_identity"
+                         r"|act_(?:by|of)_identity|(?:^|_)god$|sign_in")
+ACCESS_OTHER = frozenset((
+    "delivery_owner", "installation_decisions_member_keys_time", "member_keys_allowed", "member_keys_offered", "member_keys_statement",
+    "my_paired_credentials", "org_admin_view", "org_admins_god_entries", "owner_export_after_end", "owner_recovery_status",
+    "owner_recovery_view", "paired_credential_name", "paired_credentials_admin_view", "project_members_json", "request_holder_owner",
+    "set_member_keys"))
 RECORDS_KEYS = ("decisions", "progress", "standing")   # sdd/sdd.toml [paths]: the three records files
 
 
@@ -728,6 +743,103 @@ def marked_files(root, old, new, names):
     return out
 
 
+def sql_code(text):
+    """The text of a migration, casefolded, without its line comments. A comment is removed only when the part of the line
+    before it has no quote and no block comment, and the comment itself ends no block comment. Another "--" can be in a
+    string, so its line stays whole: a line that stays can only make a change wait."""
+    out = []
+    for line in re.split(r"[\r\n]", text.casefold()):
+        before, dashes, after = line.partition("--")
+        out.append(before if dashes and not re.search(r"['\"$]|/\*", before) and "*/" not in after else line)
+    return "\n".join(out)
+
+
+_GAP = r"(?:\s|/\*.*?\*/)+"   # white space or a block comment
+_NAME = r"(?:\"[^\"]+\"|[a-z_0-9$]+)"
+_POLICY = re.compile(rf"\b(create|alter|drop){_GAP}policy\b", re.S)
+_POLICY_ON = re.compile(rf"{_GAP}(?:if{_GAP}exists{_GAP})?{_NAME}{_GAP}on{_GAP}({_NAME}(?:\s*\.\s*{_NAME})?)({_GAP}as{_GAP}restrictive\b)?", re.S)
+_ROW_SECURITY_OFF = re.compile(rf"\b(?:disable|no{_GAP}force){_GAP}row{_GAP}level{_GAP}security\b", re.S)
+_TABLE = re.compile(rf"\b(create|drop|alter){_GAP}table{_GAP}(?:only{_GAP})?(if{_GAP}(?:not{_GAP})?exists{_GAP})?({_NAME}(?:\s*\.\s*{_NAME})?)", re.S)
+_RENAME = re.compile(rf"\brename{_GAP}to{_GAP}({_NAME})", re.S)
+_FUNCTION = re.compile(rf"\b(?:create|alter|drop)(?:{_GAP}or{_GAP}replace)?{_GAP}(?:function|routine|procedure)\b([^;]*)", re.S)
+_FIRST_NAME = re.compile(rf"{_GAP}(?:if{_GAP}exists{_GAP})?({_NAME}(?:\s*\.\s*{_NAME})?)", re.S)
+_PATCH = re.compile(r"pg_get_functiondef|\bprosrc\b|\bpg_proc\b")
+
+
+_PLAIN = re.compile(r"/\*.*?\*/|--[^\n]*|\be'(?:[^'\\]|\\.|'')*'|'(?:[^']|'')*'|\"[^\"]*\"|(\$(?:[a-z_][a-z_0-9]*)?\$).*?\1", re.S)
+_SEARCH_PATH = re.compile(rf"(?:\A|;)\s*set\s+(?:(?:local|session)\s+)?search_path\b|\bset_config\b", re.S)
+
+
+def created(code, pattern):
+    """The matches of `pattern` in `code` that start in the plain text of the migration, not in a comment, a string or the body of a
+    function. Only such a step surely creates its object. A migration that sets the search path itself has none, because the tool
+    cannot tell the schema of a name."""
+    plain = _PLAIN.sub(lambda m: m[0] if m[0][0] == '"' else " " * len(m[0]), code)
+    return [] if _SEARCH_PATH.search(plain) else [m for m in pattern.finditer(code) if plain[m.start()] != " "]
+
+
+def bare_name(name):
+    """The name of a table or function with no quotes and with no schema when the schema is public."""
+    parts = [p.strip().strip('"') for p in name.split(".")]
+    return parts[-1] if len(parts) == 1 or parts[0] == "public" else ".".join(parts)
+
+
+def access_function(name):
+    """True when `name` is a function of the closed list (ACCESS_ROLE, ACCESS_OTHER)."""
+    return bool(ACCESS_ROLE.search(name)) and name not in ACCESS_OTHER
+
+
+def function_changes(code):
+    """What `code` (sql_code) does to a function of the closed list, as details: it creates, alters or drops one, or it changes
+    the text of functions with the catalog of the database and names one, or does not say which."""
+    out = []
+    for m in _FUNCTION.finditer(code):
+        first = _FIRST_NAME.match(m.group(1))
+        if not first: out.append("changes a function in a form that the tool cannot read"); continue
+        # a drop can name more than one function; the text after the name of a create or an alter is its arguments and body
+        names = re.findall(r"[a-z_0-9$]+", m.group(1)) if m.group(0).startswith("drop") else [bare_name(first.group(1))]
+        out += [f"changes the function {n}" for n in names if access_function(n)]
+    if _PATCH.search(code) and "execute" in code:
+        end = r"(?:\(|')" if "proname" in code else r"\("
+        out += [f"changes the function {n}" for n in re.findall(rf"'(?:public\.)?\"?([a-z_0-9$]+)\"?\s*{end}", code) if access_function(n)]
+        if re.search(r"\bpg_proc\b", code): out.append("changes functions that it finds in pg_proc, so the tool cannot tell which")
+    return out
+
+
+def access_rules(root, old, new, names, migrations):
+    """{("access-rule", detail)}: what the changed migrations do to the access rules (DEC-762).
+    A new migration: a policy on a table that the same change creates is a rule for new data, and a new restrictive policy
+    makes the rules tighter, so these are ordinary. Another create (policies of one table add up), an alter, a drop, row
+    security off, and a change of a function of the closed list are findings.
+    A migration that was there before and is changed, deleted or renamed: any access rule in its text, before or after, is a
+    finding, because the tool does not compare two versions of a rule. A form that the tool cannot read is a finding
+    too (DEC-721)."""
+    files = sorted(n for n in names if n.casefold().endswith(".sql") and (not migrations or under(n, migrations)))
+    was = {n: text_at(root, old, n) for n in files}
+    fresh = {n: sql_code(text_at(root, new, n) or "") for n in files if was[n] is None}
+    out = set()
+    made, gone = set(), set()
+    for code in fresh.values():
+        made |= {bare_name(m[3]) for m in created(code, _TABLE) if m[1] == "create" and not m[2]}
+        gone |= {bare_name(table) for verb, _, table in _TABLE.findall(code) if verb == "drop"}
+        gone |= {bare_name(n) for n in _RENAME.findall(code)}
+    made -= gone
+    for n, code in fresh.items():
+        for m in _POLICY.finditer(code):
+            verb, on = m.group(1), _POLICY_ON.match(code, m.end())
+            if not on: out.add((n, f"{verb} policy in a form that the tool cannot read")); continue
+            if verb == "alter" or not (bare_name(on.group(1)) in made or (verb == "create" and on.group(2))):
+                out.add((n, f"{verb} policy on {bare_name(on.group(1))}"))
+        if _ROW_SECURITY_OFF.search(code): out.add((n, "turns row security off"))
+        out |= {(n, d) for d in function_changes(code)}
+    for n in files:
+        if n in fresh: continue
+        for code in (sql_code(was[n]), sql_code(text_at(root, new, n) or "")):
+            if _POLICY.search(code) or re.search(rf"\brow{_GAP}level{_GAP}security\b", code, re.S) or function_changes(code):
+                out.add((n, "an earlier migration with an access rule changes"))
+    return {("access-rule", f"{n}: {d}") for n, d in out}
+
+
 def path_kinds(path, approved):
     """The kinds of dangerous change that a change of `path` is by its name alone."""
     low, parts = path.casefold(), path.casefold().split("/")
@@ -799,6 +911,7 @@ def dangerous_changes(root, base, head):
         _, added = diff_lines(root, old, new)
         for line in added:
             if NOSEM in line.casefold(): found.add(("nosem", line.strip()[:120]))
+        found |= access_rules(root, old, new, names, migrations)
         spec = [migrations] if migrations else [f":(glob)**/*.sql"]
         _, added = diff_lines(root, old, new, *spec)
         for line in added:

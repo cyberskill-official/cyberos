@@ -1183,6 +1183,7 @@ class AgentAccountOnGit(unittest.TestCase):
         "grant-file": {"app/src/app/api/v1/requests/route.ts": "export {}\n"},
         "guard-file": {"app/src/db/server.ts": "export {}\n"},
         "security-test": {"app/tests/privileges.test.ts": "export {}\n"},
+        "access-rule": {"app/supabase/migrations/0002_b.sql": "drop policy p on t;\n"},
     }
 
     def setUp(self):
