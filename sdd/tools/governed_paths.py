@@ -509,50 +509,77 @@ RUNNER_GRANT_FILES = ("app/cli/runner.mjs", "app/cli/runner_merge.mjs", "app/cli
 #                    credential, sets the channel of a request or checks a signature
 # So a new file with the same role counts by its name or by its text. A type declaration (*.d.mts, *.d.ts) runs no code and
 # does not count.
-GUARD_FILES = ("app/src/middleware.ts", "app/src/app/api/_lib.ts", "app/src/app/api/_jobgate.ts", "app/src/db/server.ts",
-               "app/src/domain/connectreturn.ts", "app/src/domain/remotemcp.ts", "app/installer/preflight.mjs",
+GUARD_FILES = ("app/src/middleware.ts", "app/src/proxy.ts", "app/src/app/api/_lib.ts", "app/src/app/api/_jobgate.ts", "app/src/db/server.ts",
+               "app/src/db/channel.ts", "app/src/domain/channels.ts", "app/src/domain/connector.ts", "app/src/domain/connectreturn.ts",
+               "app/src/domain/remotemcp.ts", "app/src/config/installation.ts", "app/src/security/entitlement.ts",
+               "app/scripts/entitlement-signer.mjs", "app/cli/lib.mjs", "app/connector/credentials.ts", "app/supabase/config.toml",
+               "app/apple/shell/shellrules.swift", "app/apple/shell/shellcontroller.swift", "app/installer/preflight.mjs",
                "app/installer/cli.mjs", "app/installer/upgrade.mjs")
-GUARD_DIRS = ("app/src/app/auth", "app/src/app/connect", "app/src/app/.well-known", "app/src/app/api/v1/god",
-              "app/src/app/api/v1/admin/god")
-GUARD_NAME_DIRS = ("app/src", "app/src/app/api", "app/src/db", "app/src/domain", "app/src/ops", "app/src/security", "app/installer")
-GUARD_NAMES = re.compile(r"^_?god|auth|session|sign[-_]?in|sign[-_]?out|handover|channel|credential|pairing|identit|signature|signer")
-CODE_DIRS = ("app/src", "app/installer", "app/connector", "app/cli", "app/scripts")
-CODE_FILE = re.compile(r"\.(?:[cm]?[jt]sx?|pub)$")
+GUARD_DIRS = ("app/src/app/.well-known",)
+# a folder with one of these names, below app/src/app or below app/src/app/api, holds the pages or the routes of the role
+APP_DIR = "app/src/app/"
+GUARD_FOLDERS = re.compile(r"(?:^|/)(?:auth|log-?in|log-?out|sign[-_]?in|sign[-_]?out|connect)/")
+GUARD_ROUTES = re.compile(r"^api/(?:.*/)?(?:god|owner|mcp|pair|pairing[-_a-z]*|credentials|handover|sessions?)/")
+# each part of a path below the first folders is a name; below the last two folders, only the first part is
+GUARD_NAME_DIRS = ("app/src/db", "app/src/domain", "app/src/ops", "app/src/security", "app/installer", "app/apple/shell")
+GUARD_TOP_DIRS = ("app/src/app/api", "app/src")
+# "auth" is not the start of "author", but it is the start of "authorize"
+_AUTH = r"auth(?!or(?!i[sz]))"
+GUARD_NAMES = re.compile(rf"{_AUTH}|sign[-_]?in|sign[-_]?out|handover|credential|pairing|identit|signature|signer|^(?!.*chat).*channel")
+# words that are also a part of other words: the letter case shows where a word starts
+GUARD_WORDS = re.compile(r"(?:(?:^|[^A-Za-z])[Gg]od|[a-z0-9]God|GOD)(?![a-z])|(?:^|[^A-Za-z])god(?:acts|limits|record)"
+                         r"|(?:(?:^|[^A-Za-z])[Ss]ession|[a-z0-9]Session|SESSION)(?!s?[-_]?[Ll]ength)")
+CODE_DIRS = ("app/src", "app/installer", "app/connector", "app/cli", "app/scripts", "app/apple")
+CODE_FILE = re.compile(r"\.(?:[cm]?[jt]sx?|pub|swift)$")
 TYPES_FILE = re.compile(r"\.d\.[cm]?ts$")
 # a pattern for `git grep -E` (POSIX): no \b and no (?:...)
-GUARD_MARKS = (r"@supabase/ssr|\.auth\.(getUser|getSession|getClaims|exchangeCodeForSession|signIn|signOut|setSession|"
-               r"refreshSession|verifyOtp)|resolve_(paired|service)_credential|runWithChannel|verifyRelease|verifySshsig|pinnedSigner")
-# the tests of the guard files: each file under app/tests whose path below it matches, or whose text names a signature check
-TESTS_DIR = "app/tests"
-GUARD_TESTS = re.compile(r"god|channel|session|login|sign[-_]?in|sign[-_]?out|cookies|(?:^|/)origin\.|handover|connect_return|pairing|paired"
-                         r"|credential|service_(?:identit|device|job|actor)|mcp_(?:client|remote)|signature|entitlement_(?:signer|verify)")
-GUARD_TEST_MARKS = r"installer/(signature|preflight)|verifyRelease|verifySshsig"
+GUARD_MARKS = (r"@supabase/ssr|\.(getUser|getSession|getClaims|exchangeCodeForSession|signInWith[A-Za-z]*|signOut|setSession|"
+               r"refreshSession|verifyOtp|updateUser)[[:space:]]*\(|auth\.admin|resolve_(paired|service)_credential|redeem_pairing_code"
+               r"|shell_handover_|runWithChannel|verifyRelease|verifySshsig|pinnedSigner|verifyEntitlementFile|ENTITLEMENT_SIGNER|install_entitlement"
+               r"|jwtVerify|createVerify[[:space:]]*\(|subtle\.verify|[^A-Za-z]verify[^A-Za-z].*from[[:space:]]*[\"'](node:)?crypto")
+# the tests of the guard files: each file under app/tests or app/e2e whose path below it matches, or whose text imports the code of
+# a guard file
+TEST_DIRS = ("app/tests", "app/e2e", "app/apple/shelltests")
+GUARD_TESTS = re.compile(rf"(?:^|/)_harness\.|(?:^|/)connect[_.]"
+                         rf"|^(?!.*chat).*channel|login|sign[-_]?in|sign[-_]?out|{_AUTH}|cookies|(?:^|/)origin\.|handover|connect_return"
+                         r"|pairing|paired|credential|service_(?:identit|device|job|actor)|mcp_(?:client|remote)|signature|entitlement"
+                         r"|owner|agent_(?:account|membership)|approval_r|runners?\.|installer/_|shell(?:rules|controller)tests")
+GUARD_TEST_MARKS = (r"(domain/(godActs|pairing|shellHandover|connectReturn|remoteMcp|connector)|security/entitlement|entitlement-signer"
+                    r"|installer/(entitlement|signature|preflight))(\.[a-z]+)?[\"']|verifyRelease|verifySshsig")
 # the files that an upgrade runs. This is the coordinator's reading of the founder's answer of 2027-01-01, not the words of the
 # founder. A fast upgrade runs these files on a live installation, so a person decides each change of the files.
 # cli.mjs starts an upgrade, and it loads the other modules of the installer, at its start or in a later step. So the list is each
-# code file under this folder, a new one too. A type declaration runs no code.
+# file under this folder, a new one too. A type declaration runs no code, and a guide and a package file have their own rules.
 INSTALLER_DIR = "app/installer"
+INSTALLER_OTHER = re.compile(r"\.md$|/(?:package|package-lock|npm-shrinkwrap)\.json$|/(?:yarn\.lock|bun\.lockb?|pnpm-lock\.yaml|pnpm-workspace\.yaml|\.npmrc)$")
 # the security tests (DEC-717): a test that a key does not get out, a test of a right, and a test of who reads what.
-# The founder decides each change of such a test. A file under app/tests
+# The founder decides each change of such a test. A file under app/tests or app/e2e
 # counts when its path below that folder matches, or when its text, before or after the change, asks the database for a right
 # or for a row policy, or reads as a client role (asUser of app/tests/db.ts). So a new test counts by its text also when its name does not tell the role.
 SECURITY_TESTS = re.compile(r"(?:^|/)security/|nonmember|privilege|exposure|denylist|keys_(?:scan|never|authority|crypto)"
-                            r"|provider_keys|access_rule|_grants|secret|readonly_checks|readpaths|_reads\.|storage_read|headers|(?:^|/)tls\.|(?:^|[/_])rls")
+                            r"|provider_keys|inference_keys|(?:^|/)keys\.|access_rule|_grants|secret|readonly_checks|readpaths|_reads\.|storage_read|(?:^|/)headers\.|(?:^|/)tls\.|(?:^|[/_])rls")
+SECURITY_CHECKS = ("app/scripts/readonly-checks.mjs", "app/scripts/storage-exposure.mjs")   # the same checks on a live database
 SECURITY_TEST_MARKS = (r"has_[a-z_]+_privilege|pg_polic(y|ies)|relrowsecurity|asUser"
-                       r"|[Ss][Ee][Tt] ([Ll][Oo][Cc][Aa][Ll] )?[Rr][Oo][Ll][Ee] (anon|authenticated)")
+                       r"|[Ss][Ee][Tt] ([Ll][Oo][Cc][Aa][Ll] )?[Rr][Oo][Ll][Ee] (anon|authenticated|service_role)|[Ss][Ee][Ss][Ss][Ii][Oo][Nn] [Aa][Uu][Tt][Hh][Oo][Rr][Ii]"
+                       r"|role_(table|routine|column)_grants|aclexplode|row_security_active")
 # the access rules of the database (DEC-762): the row policies, and the functions that decide who is a member, who is signed in
 # and how the owner is protected. A change of one can open data to a person with no new grant, so the founder decides it. The
-# list of the functions is closed: each function whose name matches ACCESS_ROLE, except the names of ACCESS_OTHER, which read,
-# show or name a thing and decide no access. A new function with such a name is in the list until ACCESS_OTHER names it.
-# test_governed_paths.py compares the list with the schema of the application.
+# list of the functions is closed. It has two parts. The schema snapshot of the base gives the first part (rule_functions): each
+# function that a trigger runs, and each function that a row policy reads, with the functions that it calls. The second part is each
+# function whose name matches ACCESS_ROLE, except the names of ACCESS_OTHER, which show or name a thing and decide no access. The
+# founder's answer of 2027-01-01 adds the limits of GOD and of an AI, and the check of an entitlement. A new function with such a
+# name is in the list until ACCESS_OTHER names it. test_governed_paths.py compares the list with the schema of the application.
+SNAPSHOT = "schema.snapshot.sql"   # in the folder above the migrations
 ACCESS_ROLE = re.compile(r"owner|member|admi(?:t|ssion)|credential|pairing|pair_device|device_token|revoke_device|handover|hand_over"
                          r"|org_admin|mcp_(?:client|redirect)|service_identit|identity_(?:change|names|ended)|end_identity|is_identity"
-                         r"|act_(?:by|of)_identity|(?:^|_)god$|sign_in")
+                         r"|act_(?:by|of)_identity|(?:^|_)god(?:_|$)|sign_in|runner_(?:write|refus|caps|manager)|(?:^|_)may_|entitle|^is_current_"
+                         r"|_reader$|module_(?:write_allowed|readable)|key_secret|_guard$|who_grants|^project_view$")
 ACCESS_OTHER = frozenset((
-    "delivery_owner", "installation_decisions_member_keys_time", "member_keys_allowed", "member_keys_offered", "member_keys_statement",
-    "my_paired_credentials", "org_admin_view", "org_admins_god_entries", "owner_export_after_end", "owner_recovery_status",
+    "delivery_owner", "member_keys_allowed", "member_keys_offered", "member_keys_statement",
+    "my_paired_credentials", "org_admin_view", "owner_export_after_end", "owner_recovery_status",
     "owner_recovery_view", "paired_credential_name", "paired_credentials_admin_view", "project_members_json", "request_holder_owner",
-    "set_member_keys"))
+    "set_member_keys", "entitlement_ending_soon", "entitlement_fetch_state", "entitlement_notice", "entitlement_view", "set_entitlement_fetch",
+    "god_one_line", "god_quote"))
 RECORDS_KEYS = ("decisions", "progress", "standing")   # sdd/sdd.toml [paths]: the three records files
 
 
@@ -719,14 +746,26 @@ def tool_path(path):
     return not (parts[0] == "fixtures" or (len(parts) == 1 and parts[0].startswith("test_") and parts[0].endswith(".py")))
 
 
+def test_path(low):
+    """The part of a casefolded path below the folder of the tests, or "" when it is not a test."""
+    return next((low[len(d) + 1:] for d in TEST_DIRS if low.startswith(d + "/")), "")
+
+
 def guard_path(path):
     """True when a change of `path` is a change of a guard file or of its test by its name alone."""
     low = path.casefold()
     if any(under(low, d) for d in GUARD_DIRS) or low in GUARD_FILES: return True
-    if low.startswith(TESTS_DIR + "/"): return bool(GUARD_TESTS.search(low[len(TESTS_DIR) + 1:]))
-    folder, _, name = low.rpartition("/")
-    return (folder in GUARD_NAME_DIRS and bool(CODE_FILE.search(name)) and not TYPES_FILE.search(name)
-            and bool(GUARD_NAMES.search(name)))
+    below = test_path(low)
+    if below: return bool(GUARD_TESTS.search(below) or GUARD_WORDS.search(path[-len(below):]))
+    if TYPES_FILE.search(low): return False
+    if low.startswith(APP_DIR) and (GUARD_FOLDERS.search(low[len(APP_DIR):]) or GUARD_ROUTES.search(low[len(APP_DIR):])): return True
+    if any(low.startswith(f.rpartition(".")[0] + "/") for f in GUARD_FILES): return True   # a guard file that is a folder now
+    for folder in (*GUARD_NAME_DIRS, *GUARD_TOP_DIRS):
+        if not low.startswith(folder + "/"): continue
+        rest = path[len(folder) + 1:]
+        if folder in GUARD_TOP_DIRS: rest = rest.split("/")[0]
+        return bool(CODE_FILE.search(low) and (GUARD_NAMES.search(rest.casefold()) or GUARD_WORDS.search(rest)))
+    return False
 
 
 def text_hits(root, rev, pattern, *folders):
@@ -743,25 +782,44 @@ def marked_files(root, old, new, names):
     """{(kind, detail)}: the changed files that their text, before or after the change, makes a guard file, its test
     or a security test."""
     out = set()
-    for kind, pattern, folders in (("guard-file", GUARD_MARKS, CODE_DIRS), ("guard-file", GUARD_TEST_MARKS, (TESTS_DIR,)),
-                                   ("security-test", SECURITY_TEST_MARKS, (TESTS_DIR,))):
+    for kind, pattern, folders in (("guard-file", GUARD_MARKS, CODE_DIRS), ("guard-file", GUARD_TEST_MARKS, TEST_DIRS),
+                                   ("security-test", SECURITY_TEST_MARKS, TEST_DIRS)):
         marked = text_hits(root, old, pattern, *folders) | text_hits(root, new, pattern, *folders)
         out |= {(kind, n) for n in marked.intersection(names) if CODE_FILE.search(n.casefold()) and not TYPES_FILE.search(n.casefold())}
     return out
 
 
+_LEX = re.compile(r"--[^\n\r]*|/\*|\be'(?:[^'\\]|\\.|'')*'|'(?:[^']|'')*'|\"[^\"]*\"|(?<![\w$])(\$(?:[^\W\d]\w*)?\$).*?\1", re.S)
+_COMMENT_END = re.compile(r"/\*|\*/")
+# a string that the database shows and never runs: the text of a comment and of a message
+_SHOWN = re.compile(r"(?:\bcomment\s+on\b[^;']*\bis|\braise\s+(?:exception|notice|warning|info|log|debug))\s*$")
+
+
 def sql_code(text):
-    """The text of a migration, casefolded, without its line comments. A comment is removed only when the part of the line
-    before it has no quote and no block comment, and the comment itself ends no block comment. Another "--" can be in a
-    string, so its line stays whole: a line that stays can only make a change wait."""
-    out = []
-    for line in re.split(r"[\r\n]", text.casefold()):
-        before, dashes, after = line.partition("--")
-        out.append(before if dashes and not re.search(r"['\"$]|/\*", before) and "*/" not in after else line)
-    return "\n".join(out)
+    """The text of a migration, casefolded, without its comments. A string that the database only shows becomes empty. The
+    body of a function is read in the same way. A text that the tool cannot read stays whole, so it can only make a change wait."""
+    text = text.casefold()
+    return text if "standard_conforming_strings" in text else _without_comments(text)
 
 
-_GAP = r"(?:\s|/\*.*?\*/)+"   # white space or a block comment
+def _without_comments(text):
+    out, at = [], 0
+    while m := _LEX.search(text, at):
+        out.append(text[at:m.start()]); at = m.end()
+        if m[0] == "/*":
+            depth = 1   # block comments nest
+            while depth:
+                end = _COMMENT_END.search(text, at)
+                if not end: return text
+                depth += 1 if end[0] == "/*" else -1; at = end.end()
+            out.append(" ")
+        elif m[0].startswith("--"): out.append(" ")
+        elif m[1]: out.append(m[1] + _without_comments(m[0][len(m[1]):-len(m[1])]) + m[1])
+        else: out.append("''" if m[0][0] != '"' and _SHOWN.search("".join(out[-12:])) else m[0])
+    return "".join(out) + text[at:]
+
+
+_GAP = r"(?:\s|/\*.*?\*/|--[^\n\r]*[\n\r])+"   # white space or a comment: a statement in a string can hold one
 _NAME = r"(?:\"[^\"]+\"|[a-z_0-9$]+)"
 _POLICY = re.compile(rf"\b(create|alter|drop){_GAP}policy\b", re.S)
 _POLICY_ON = re.compile(rf"{_GAP}(?:if{_GAP}exists{_GAP})?{_NAME}{_GAP}on{_GAP}({_NAME}(?:\s*\.\s*{_NAME})?)({_GAP}as{_GAP}restrictive\b)?", re.S)
@@ -772,7 +830,7 @@ _FUNCTION = re.compile(rf"\b(?:create|alter|drop)(?:{_GAP}or{_GAP}replace)?{_GAP
 _FIRST_NAME = re.compile(rf"{_GAP}(?:if{_GAP}exists{_GAP})?({_NAME}(?:\s*\.\s*{_NAME})?)", re.S)
 # triggers and views (the coordinator's reading of DEC-721, not sure means wait): a trigger can hold a protection and a view
 # can decide who reads what, and the tool cannot tell which one does. A new trigger can change the row that is written, and a table
-# takes its triggers and policies with it when it is dropped
+# takes its triggers and policies with it when it is dropped or gets another name
 _REPLACE = rf"or{_GAP}replace{_GAP}"
 _TRIGGER = re.compile(rf"\b(create{_GAP}(?:{_REPLACE})?(?:constraint{_GAP})?|drop{_GAP}|alter{_GAP})trigger\b(?:{_GAP}(?:if{_GAP}exists{_GAP})?{_NAME}"
                       rf"(?:(?:(?!\bon\b)[^;])*?\bon{_GAP}(?:only{_GAP})?({_NAME}(?:\s*\.\s*{_NAME})?))?)?", re.S)
@@ -785,18 +843,15 @@ _TABLE_STEP = re.compile(rf"\b(create|drop){_GAP}((?:(?:global|local|temp|tempor
                          rf"((?:{_NAME}\s*\.\s*)?{_NAME}(?:\s*,\s*(?:{_NAME}\s*\.\s*)?{_NAME})*))?", re.S)
 _CASCADE = re.compile(rf"\bdrop{_GAP}(?:owned\b|[^;]*(?<!delete )(?<!update )\bcascade\b)", re.S)
 _PATCH = re.compile(r"pg_get_functiondef|\bprosrc\b|\bpg_proc\b")
-
-
-_PLAIN = re.compile(r"/\*.*?\*/|--[^\n]*|\be'(?:[^'\\]|\\.|'')*'|'(?:[^']|'')*'|\"[^\"]*\"|(\$(?:[a-z_][a-z_0-9]*)?\$).*?\1", re.S)
 _SEARCH_PATH = re.compile(rf"(?:\A|;)\s*set\s+(?:(?:local|session)\s+)?search_path\b|\bset_config\b", re.S)
 
 
 def created(code, pattern):
-    """The matches of `pattern` in `code` that start in the plain text of the migration, not in a comment, a string or the body of a
+    """The matches of `pattern` in `code` that start in the plain text of the migration, not in a string or the body of a
     function. Only such a step surely creates its object. A migration that sets the search path itself has none, because the tool
     cannot tell the schema of a name."""
-    plain = _PLAIN.sub(lambda m: m[0] if m[0][0] == '"' else " " * len(m[0]), code)
-    return [] if _SEARCH_PATH.search(plain) else [m for m in pattern.finditer(code) if plain[m.start()] != " "]
+    plain = _LEX.sub(lambda m: m[0] if m[0][0] == '"' else " " * len(m[0]), code)
+    return [] if _SEARCH_PATH.search(plain) or "standard_conforming_strings" in code else [m for m in pattern.finditer(code) if plain[m.start()] != " "]
 
 
 def bare_name(name):
@@ -805,24 +860,42 @@ def bare_name(name):
     return parts[-1] if len(parts) == 1 or parts[0] == "public" else ".".join(parts)
 
 
-def access_function(name):
-    """True when `name` is a function of the closed list (ACCESS_ROLE, ACCESS_OTHER)."""
-    return bool(ACCESS_ROLE.search(name)) and name not in ACCESS_OTHER
+def access_function(name, listed=()):
+    """True when `name` is a function of the closed list: `listed` is its part from the snapshot (rule_functions)."""
+    return name in listed or (bool(ACCESS_ROLE.search(name)) and name not in ACCESS_OTHER)
 
 
-def function_changes(code):
-    """What `code` (sql_code) does to a function of the closed list, as details: it creates, alters or drops one, or it changes
+def rule_functions(snapshot):
+    """The functions of the schema snapshot that a trigger runs, and those that a row policy reads, with each function that these
+    call in turn. Empty when the text holds no function."""
+    bodies = {}
+    for part in re.split(r"(?m)^(?=create )", snapshot.casefold()):
+        m = re.match(r"create or replace function public\.\"?([a-z_0-9$]+)", part)
+        if m: bodies[m[1]] = bodies.get(m[1], "") + part[m.end():]
+    calls = lambda text: set(re.findall(r"\b([a-z_0-9$]+)\"?\s*\(", text)) & set(bodies)
+    out, todo = set(), {n for n, body in bodies.items() if re.search(r"(?m)^\s*returns (?:event_)?trigger\b", body)}
+    for policy in re.findall(r"(?m)^create policy [^\n]*", snapshot.casefold()): todo |= calls(policy)
+    while todo:
+        name = todo.pop(); out.add(name); todo |= calls(bodies[name]) - out
+    return out
+
+
+def function_changes(code, listed=()):
+    """What `code` (sql_code) does to a function of the closed list, as details (`listed`: access_function; when it is None the base
+    has no snapshot, and each trigger function, and each function that is altered or dropped, counts): it creates, alters or drops one, or it changes
     the text of functions with the catalog of the database and names one, or does not say which."""
-    out = []
+    out, blind, listed = [], listed is None, listed or ()
     for m in _FUNCTION.finditer(code):
         first = _FIRST_NAME.match(m.group(1))
         if not first: out.append("changes a function in a form that the tool cannot read"); continue
         # a drop can name more than one function; the text after the name of a create or an alter is its arguments and body
         names = re.findall(r"[a-z_0-9$]+", m.group(1)) if m.group(0).startswith("drop") else [bare_name(first.group(1))]
-        out += [f"changes the function {n}" for n in names if access_function(n)]
+        out += [f"changes the function {n}" for n in names if access_function(n, listed)]
+        if blind and (not m.group(0).startswith("create") or re.search(rf"\breturns{_GAP}[^$]*?trigger\b", m.group(1), re.S)):
+            out.append(f"changes the function {bare_name(first.group(1))}, and the base has no schema snapshot that tells who runs it")
     if _PATCH.search(code) and "execute" in code:
         end = r"(?:\(|')" if "proname" in code else r"\("
-        out += [f"changes the function {n}" for n in re.findall(rf"'(?:public\.)?\"?([a-z_0-9$]+)\"?\s*{end}", code) if access_function(n)]
+        out += [f"changes the function {n}" for n in re.findall(rf"'(?:public\.)?\"?([a-z_0-9$]+)\"?\s*{end}", code) if access_function(n, listed)]
         if re.search(r"\bpg_proc\b", code): out.append("changes functions that it finds in pg_proc, so the tool cannot tell which")
     return out
 
@@ -869,6 +942,60 @@ def dropped_tables(codes):
     return out
 
 
+_OTHER_RULES = (
+    (re.compile(rf"\b(?:create{_GAP}(?:{_REPLACE})?|drop{_GAP}|alter{_GAP}|disable{_GAP}|enable{_GAP}replica{_GAP})rule\b", re.S), "changes a rule of a table"),
+    (re.compile(rf"\bevent{_GAP}trigger\b", re.S), "changes an event trigger"),
+    (re.compile(r"\b(?:bypassrls|superuser)\b"), "gives a role the right to pass the row policies"),
+    (re.compile(rf"\bgrant{_GAP}{_NAME}(?:\s*,\s*{_NAME})*{_GAP}to\b", re.S), "gives a role to another role"),
+    (re.compile(rf"\balter{_GAP}(?:foreign{_GAP})?table\b[^;]*\bowner{_GAP}to\b|\breassign{_GAP}owned\b", re.S), "gives a table to another role"),
+    (re.compile(rf"\balter{_GAP}(?:function|routine|procedure)\b[^;]*\bsecurity{_GAP}definer\b", re.S), "lets a function run with the rights of its owner"),
+    (re.compile(rf"\balter{_GAP}(?:default{_GAP}privileges|publication)\b", re.S), "changes the default privileges or a publication"),
+    (re.compile(r"\bu&\""), "writes a name in a form that the tool cannot read"),
+    (re.compile(rf"\bdrop{_GAP}schema\b", re.S), "drops a schema"),
+    (re.compile(rf"\b(?:insert{_GAP}into|update|delete{_GAP}from|merge{_GAP}into|copy|truncate(?:{_GAP}table)?){_GAP}(?:only{_GAP})?"
+                rf"(?:(?:\"?(?:public|pg_catalog|storage)\"?)\s*\.\s*)?\"?(pg_[a-z_]+|entitlement_signers|org_admins|god_holders|buckets)\b", re.S), "writes the table "))
+_MOVED = re.compile(rf"\balter{_GAP}(?:foreign{_GAP})?(?:table|(?:materialized{_GAP})?view)\b(?:(?!\balter\b)[^;])*?(?:\brename{_GAP}to\b|\bset{_GAP}schema\b)", re.S)
+_G = rf"(?:{_GAP})?"
+_MOVE = re.compile(rf"\balter{_GAP}(?:foreign{_GAP})?(?:table|(?:materialized{_GAP})?view){_G}(?:\bif{_GAP}exists{_G})?(?:\bonly{_G})?"
+                   rf"({_NAME}(?:\s*\.\s*{_NAME})?){_G}\*?{_G}(?:rename{_GAP}to{_G}({_NAME})|set{_GAP}schema{_G}({_NAME}))", re.S)
+
+
+def other_rule_changes(code):
+    """What `code` (sql_code) does to who can read or write by another way than a policy, a function, a trigger or a view."""
+    return [says + (m.group(1) if m.groups() else "") for pattern, says in _OTHER_RULES for m in pattern.finditer(code)]
+
+
+def moved_tables(codes):
+    """([(index, detail)], names, names): the moves (a new name or another schema) of tables and views in `codes`, the migrations of a
+    change in their order. A move that the tool cannot read is a finding. So is a move of a table that was there before, when the
+    same change gives its name to another table: the policies and triggers do not go with the name. The first
+    names are the old and the new names of the tables that were there before. The second names are the new names of the tables that
+    the change creates."""
+    out, steps = [], []
+    for i, code in enumerate(codes):
+        sure = {m.start() for pattern in (_TABLE, _VIEW) for m in created(code, pattern)}
+        for m in _TABLE.finditer(code):
+            if m[1] == "create": steps.append(((i, m.start()), bare_name(m[3]), "new" if m.start() in sure and not m[2] else "perhaps"))
+        for m in _VIEW.finditer(code):
+            if m[2] and m[1].startswith("create"): steps.append(((i, m.start()), bare_name(m[2]), "new" if m.start() in sure and "replace" not in m[1] else "perhaps"))
+        for m in _MOVED.finditer(code):
+            move = _MOVE.match(code, m.start())
+            if not move: out.append((i, "gives a table a new name in a form that the tool cannot read")); continue
+            steps.append(((i, m.start()), bare_name(move[1]), "gone"))
+            to = move[2] or f"{move[3]}.{move[1].split('.')[-1]}"
+            steps.append(((i, m.start()), bare_name(to), "moved in"))   # directly after its "gone": sorted() keeps the order
+    own, away, others, ours = set(), set(), set(), False   # ours: the table that moves is one that this change creates
+    for (i, _), name, what in sorted(steps, key=lambda s: s[0]):
+        if what == "gone":
+            ours = name in own
+            (own.discard if ours else away.add)(name)
+        else:
+            if name in away: out.append((i, f"replaces the table {name}"))
+            if what == "new" or (what == "moved in" and ours): own.add(name)
+            elif what == "moved in": others.add(name)
+    return out, away | others, {n for _, n, what in steps if what == "moved in"} & own - away - others
+
+
 def access_rules(root, old, new, names, migrations):
     """{("access-rule", detail)}: what the changed migrations do to the access rules (DEC-762).
     A new migration: a policy on a table that the same change creates is a rule for new data, and a new restrictive policy
@@ -882,18 +1009,20 @@ def access_rules(root, old, new, names, migrations):
     files = sorted(n for n in names if n.casefold().endswith(".sql") and (not migrations or under(n, migrations)))
     was = {n: text_at(root, old, n) for n in files}
     fresh = {n: sql_code(text_at(root, new, n) or "") for n in files if was[n] is None}
-    out = {(list(fresh)[i], d) for i, d in dropped_tables(list(fresh.values()))}
-    made, gone = set(), set()
+    listed = rule_functions(text_at(root, old, f"{migrations.rpartition('/')[0]}/{SNAPSHOT}") or "") or None if migrations else None
+    moved, gone, ours = moved_tables(list(fresh.values()))
+    out = {(list(fresh)[i], d) for i, d in (*dropped_tables(list(fresh.values())), *moved)}
+    made = set()
     for code in fresh.values():
         made |= {bare_name(m[3]) for m in created(code, _TABLE) if m[1] == "create" and not m[2]}
-        gone |= {bare_name(table) for verb, _, table in _TABLE.findall(code) if verb == "drop"}
+        gone |= {bare_name(t) for m in _TABLE_STEP.finditer(code) if m[1] == "drop" for t in (m[4] or "").split(",")}
         gone |= {bare_name(n) for n in _RENAME.findall(code)}
     for code in fresh.values():
         for how, view in _VIEW.findall(code):
             if not view: continue
             if how.startswith("drop"): gone.add(bare_name(view))
         made |= {bare_name(m[2]) for m in created(code, _VIEW) if m[2] and m[1].startswith("create") and "replace" not in m[1]}
-    made -= gone
+    made = (made - gone) | ours
     for n, code in fresh.items():
         for m in _POLICY.finditer(code):
             verb, on = m.group(1), _POLICY_ON.match(code, m.end())
@@ -901,12 +1030,12 @@ def access_rules(root, old, new, names, migrations):
             if verb == "alter" or not (bare_name(on.group(1)) in made or (verb == "create" and on.group(2))):
                 out.add((n, f"{verb} policy on {bare_name(on.group(1))}"))
         if _ROW_SECURITY_OFF.search(code): out.add((n, "turns row security off"))
-        out |= {(n, d) for d in (*function_changes(code), *trigger_and_view_changes(code, made))}
+        out |= {(n, d) for d in (*function_changes(code, listed), *trigger_and_view_changes(code, made), *other_rule_changes(code))}
     for n in files:
         if n in fresh: continue
         for code in (sql_code(was[n]), sql_code(text_at(root, new, n) or "")):
-            if _POLICY.search(code) or re.search(rf"\brow{_GAP}level{_GAP}security\b", code, re.S) or function_changes(code) \
-                    or trigger_and_view_changes(code, ()) or dropped_tables([code]) or re.search(r"\bview\b", code):
+            if _POLICY.search(code) or re.search(rf"\brow{_GAP}level{_GAP}security\b", code, re.S) or function_changes(code, listed) or other_rule_changes(code) \
+                    or trigger_and_view_changes(code, ()) or dropped_tables([code]) or any(moved_tables([code])[:2]) or re.search(r"\bview\b", code):
                 out.add((n, "an earlier migration with an access rule changes"))
     return {("access-rule", f"{n}: {d}") for n, d in out}
 
@@ -928,8 +1057,8 @@ def path_kinds(path, approved):
     if ((folder == GRANT_MIGRATION[0] and name.endswith(GRANT_MIGRATION[1])) or under(path, GRANT_ROUTES)
             or low in RUNNER_GRANT_FILES): out.append("grant-file")
     if guard_path(path): out.append("guard-file")
-    if low.startswith(INSTALLER_DIR + "/") and CODE_FILE.search(low) and not TYPES_FILE.search(low): out.append("installer-file")
-    if low.startswith(TESTS_DIR + "/") and SECURITY_TESTS.search(low[len(TESTS_DIR) + 1:]): out.append("security-test")
+    if low.startswith(INSTALLER_DIR + "/") and not TYPES_FILE.search(low) and not INSTALLER_OTHER.search(low): out.append("installer-file")
+    if SECURITY_TESTS.search(test_path(low)) or low in SECURITY_CHECKS: out.append("security-test")
     return out
 
 
