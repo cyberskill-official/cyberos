@@ -2,7 +2,7 @@
   "name": "vercel-cli-for-the-release-build",
   "private": true,
   "dependencies": {
-    "vercel": "58.5.1"
+    "vercel": "69.10.0"
   },
   "overrides": {
     "@vercel/sandbox": {
