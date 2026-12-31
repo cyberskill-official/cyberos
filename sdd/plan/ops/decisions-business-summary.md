@@ -5900,3 +5900,12 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 - Rủi ro: không có rủi ro mới.
 - Nếu muốn đổi: Chưa xác nhận. Lợi: bạn đọc lại văn bản trước. Hại: PR của bản sửa đổi v0.52 không ghép được.
 - Nên xem lại: không
+
+### DEC-777 - Mã đăng nhập, mã canh giới hạn và mã kiểm chữ ký chờ bạn duyệt
+- Loại: Bảo mật
+- Trạng thái: Còn hiệu lực (có hiệu lực khi PR mang quyết định này được ghép)
+- Chuyện gì: Ở kho cyberos, thay đổi của agent ở mã đăng nhập và phiên, mã canh giới hạn của GOD và của AI, mã kiểm chữ ký và phép thử của các mã này có chờ bạn duyệt không. Các mã này canh mọi quy tắc khác.
+- Đã quyết: Ngày 1/1 lúc 03:29, bạn chọn 1 (phương án được đề xuất): các tệp này chờ bạn; làn nhanh chỉ nhận thay đổi ở đó khi bạn đã duyệt. Đây là quy tắc của kho mã, không thêm giới hạn nào cho GOD trong sản phẩm. Hai phần là cách đọc của người điều phối, không phải lời bạn: các tệp của trình cài mà bản nâng cấp chạy cũng chờ bạn; các hàm trong cơ sở dữ liệu về giới hạn của GOD, của AI và về giấy phép module cũng chờ bạn, như quy tắc đọc (DEC-762).
+- Rủi ro: thêm khoảng 6 tới 8 trong 120 lần gộp của tháng 12 chờ bạn; bản sửa gấp cũng phải chờ.
+- Nếu muốn đổi: Chỉ làn nhanh từ chối các tệp này. Lợi: không thêm gì chờ bạn hằng ngày. Hại: thay đổi đó vào bản phát hành thường kế tiếp, tới CyberSkill và khách, mà chưa người nào đọc.
+- Nên xem lại: không
