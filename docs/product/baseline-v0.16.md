@@ -3,6 +3,7 @@ id: BASELINE-SDD-001
 version: 0.16
 status: accepted
 acceptance_scope: detailed-engineering-planning
+reviewed: 2026-12-31 (independent agent reads of the delta and the merged text by af3e704a1a64283a5 with revision v0.52, all findings repaired before the freeze; the review of the package by af9a7fdb09c32a090 ran merge_v016.py and found no finding in the subject)
 accepted_by: Stephen Cheng
 acceptance_recorded_at: 2026-12-31 12:16:48 +07 (Stephen's answer in the coordinator session, DEC-775)
 owner: Stephen Cheng
@@ -16,6 +17,8 @@ accepted_subject_bytes: 488115
 # Product Baseline v0.16 - acceptance record
 
 **Accepted by Stephen Cheng for detailed engineering planning** - his answer as written: "chào buổi sáng, v0.52 chọn 1, có gì cần tôi chọn nữa không?" (2026-12-31 12:16:48 +07). Option 1 of the Gate 1 question of revision v0.52 approved the second form, and the question said that approval also accepts the rules of D-082 and D-083 in baseline v0.16. This file holds v0.15's frozen subject with the additive v0.16 clauses inserted and nothing removed; the readable list of the clauses is `docs/product/baseline-v0.16-draft.md`, and the script that merged them is `sdd/records/evidence/baseline/v016-merge-2026-12-31/merge_v016.py`. The subject holds the verdict number in place of its placeholder (revision v0.52, section 4 step 3).
+
+The Gate 1 question named the new text and not the SHA-256 of this subject. Stephen confirmed the subject SHA-256 c18f6f323abbfcc4e497546b9fcaf464840e870ea559bfd0bf44b757ff2567a2 on 2026-12-31 at 14:56:35 +07: "v0.16 xác nhận" (DEC-776).
 
 Acceptance of v0.16 is not Gate 1 and not authorization to implement, provision, spend, release, push, merge or deploy. The Gate 1 verdict of revision v0.52 is DEC-775.
 

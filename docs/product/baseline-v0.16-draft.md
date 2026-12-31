@@ -17,7 +17,7 @@ prepared: 2026-12-31 (Claude, analyst)
 
 ## 1. Why a revision is needed
 
-- **H - DEC-775:** the Gate 1 verdict of revision v0.52 (sdd/plan/ops/revision-v0.52.md). D-082 lets a GOD act set aside every rule except the terms that it names. Whom an open sign-in handover names is not one of them, and D-082 and D-083 do not limit what an act whose holder is an identity does to identities, credentials and pairings, what a GOD act does to the id of an account or to a pairing of another account, or what an agent's act does to its own runner.
+- **H - DEC-775:** the Gate 1 verdict of revision v0.52 (sdd/plan/ops/revision-v0.52.md). D-082 names the terms that stay outside a GOD act. This version adds one term, and it adds the identity, credential, pairing, account and runner rules to D-082 and D-083.
 
 ## 2. New decisions (§2 of the baseline)
 
