@@ -1240,6 +1240,7 @@ class DangerousChanges(unittest.TestCase):
         self.write("sdd/records/progress.md", "| ID | Time | Subject | Status | Actor | Notes |\n|---|---|---|---|---|---|\n")
         self.write("sdd/records/standing.md", "# Standing\n")
         self.write("sdd/tasks/tasks.md", "# Tasks\n"); self.write("app/supabase/migrations/0001_a.sql", "select 1;\n")
+        self.write("app/supabase/schema.snapshot.sql", "CREATE OR REPLACE FUNCTION public.kept()\n RETURNS trigger\n LANGUAGE sql\nAS $function$ select 1 $function$;\n")
         self.commit("base")
         self.base = git(self.root, "rev-parse", "HEAD")
 
@@ -1268,7 +1269,7 @@ class DangerousChanges(unittest.TestCase):
     def append(self, rel, line):
         return (self.root / rel).read_text(encoding="utf-8") + line
 
-    def test_an_ordinary_change_has_none(self):   # tests and source stay ordinary changes (v0.10 proposal 2)
+    def test_an_ordinary_change_has_none(self):   # other tests and source stay ordinary changes (v0.10 proposal 2)
         self.assertEqual(self.kinds({"app/b.ts": "export const b = 1\n", "sdd/tools/test_x.py": "x = 1\n",
                                      "docs/guide/other.md": "text\n", "sdd/records/progress.md":
                                      self.append("sdd/records/progress.md", PROGRESS_ROW.format(subject="task:T-X done", actor="Claude (implementer)"))}),
@@ -1445,7 +1446,7 @@ class DangerousChanges(unittest.TestCase):
         for name in gp.GRANT_NAMES:
             with self.subTest(name):
                 self.assertEqual(self.kinds({"app/supabase/migrations/0002_b.sql": f"create or replace function public.{name.upper()}() ...;\n"}),
-                                 {"grant-migration"})
+                                 {"grant-migration"} | ({"access-rule"} if gp.access_function(name) else set()))
         self.assertEqual(self.kinds({"app/supabase/migrations/0002_b.sql": "create table t (id int);\n"}), set())
 
     def test_kind_grant_file(self):   # (h) a file of who_grants or grant_request: changed, added, deleted or renamed
@@ -1467,14 +1468,333 @@ class DangerousChanges(unittest.TestCase):
                 self.assertEqual(self.kinds({path: "export {};\n"}), {"grant-file"})
                 self.assertEqual(gp.path_kinds(path, []), ["grant-file"])
                 self.assertEqual(gp.path_kinds(path.upper(), []), ["grant-file"])   # casefolded
-        # the runner's other files and its tests stay ordinary changes
-        for path in ("app/cli/runner.d.mts", "app/cli/runner_merge.d.mts", "app/cli/runner_isolation.d.mts", "app/tests/cli/cyberos_runner.test.ts", "app/cli/x/runner_merge.mjs"):
+        # the runner's other files stay ordinary changes
+        for path in ("app/cli/runner.d.mts", "app/cli/runner_merge.d.mts", "app/cli/runner_isolation.d.mts", "app/cli/x/runner_merge.mjs"):
             with self.subTest(path):
                 self.assertEqual(gp.path_kinds(path, []), [])
 
+    def test_kind_guard_file(self):   # DEC-777: sign-in, session, the limits of GOD and of an AI, a signature check, and their tests
+        cases = [*gp.GUARD_FILES, "app/src/app/auth/signin/route.ts", "app/src/app/connect/token/route.ts", "app/src/db/channel.ts",
+                 "app/src/app/api/v1/god/acts/route.ts", "app/src/app/api/v1/admin/god/grants/route.ts", "app/src/domain/god.ts",
+                 "app/src/domain/godActs.ts", "app/src/domain/channels.ts", "app/src/domain/shellHandover.ts", "app/src/domain/pairing.ts",
+                 "app/src/domain/identities.ts", "app/installer/signature.mjs", "app/installer/signer.pub",
+                 "app/tests/god_acts.test.ts", "app/tests/api/god.test.ts", "app/tests/channels_declaration.test.ts", "app/tests/api/session.test.ts",
+                 "app/tests/api/cookies.test.ts", "app/tests/api/origin.test.ts", "app/tests/entitlement_verify.test.ts",
+                 "app/tests/fixtures/channel_tracer/top.ts", "APP/Src/Domain/God.ts"]
+        for rel in cases:
+            with self.subTest(rel): self.assertIn("guard-file", gp.path_kinds(rel, []))
+        self.assertEqual(self.kinds({"app/src/domain/god.ts": "export {}\n"}), {"guard-file"})
+        for rel in ("app/src/domain/drafts.ts", "app/src/app/god/page.tsx", "app/installer/signature.d.mts", "app/installer/package.json",
+                    "app/tests/drafts.test.ts", "app/tests/original.test.ts", "app/src/ui/SignOut.tsx", "app/src/app/authx/a.ts"):
+            with self.subTest(rel): self.assertEqual(gp.path_kinds(rel, []), [])
+
+    def test_a_guard_file_that_is_deleted_renamed_moved_or_copied(self):
+        self.write("app/src/db/server.ts", "export const s = 1\n"); self.write("app/tests/god_acts.test.ts", "export const t = 1\n")
+        self.commit("guard files on the base"); self.base = git(self.root, "rev-parse", "HEAD")
+        for rel, text in (("app/src/db/server.ts", "export const s = 1\n"), ("app/tests/god_acts.test.ts", "export const t = 1\n")):
+            with self.subTest(rel):
+                self.assertEqual(self.kinds({rel: None}), {"guard-file"})
+                # the new name tells no role: the old name counts
+                self.assertEqual(self.found({rel: None, "app/src/lib/plain.ts": text}), [("guard-file", rel)])
+        # a copy to a name that tells the role is a guard file too
+        self.assertEqual(self.found({"app/src/db/serverSession.ts": "export const s = 1\n"}), [("guard-file", "app/src/db/serverSession.ts")])
+
+    def test_a_new_file_with_the_role_of_a_guard_file(self):
+        # by its name, in a folder that holds a guard file
+        for rel in ("app/src/domain/godLimits.ts", "app/src/db/sessionStore.ts", "app/src/app/api/_auth.ts", "app/src/security/signIn.ts",
+                    "app/installer/signature2.mjs", "app/installer/next-signer.pub", "app/src/app/auth/passkey/route.ts", "app/tests/ui/god_new.test.ts"):
+            with self.subTest(rel): self.assertIn(("guard-file", rel), self.found({rel: "export {}\n"}))
+        # by its text, with any name in a code folder
+        for text in ('import { createServerClient } from "@supabase/ssr"\n', "await db.auth.getUser()\n", "await c.auth.signInWithOtp({})\n",
+                     'db.rpc("resolve_paired_credential", a)\n', "runWithChannel(c, f)\n", "verifySshsig(a, b, c)\n"):
+            with self.subTest(text):
+                self.assertEqual(self.found({"app/src/proxy.ts": text}), [("guard-file", "app/src/proxy.ts")])
+                self.assertEqual(self.found({"app/connector/plain.mjs": text}), [("guard-file", "app/connector/plain.mjs")])
+        self.assertEqual(self.found({"app/tests/plain.test.ts": 'import { a } from "../installer/signature.mjs"\n'}), [("guard-file", "app/tests/plain.test.ts")])
+        # not a text file of the code, not a type declaration, not another folder
+        for rel in ("app/src/note.md", "app/src/proxy.d.ts", "docs/guide/x.ts"):
+            with self.subTest(rel): self.assertEqual(self.kinds({rel: "db.auth.getUser()\n"}), set())
+        # the text before the change counts, so a change that takes the role out of a file is read too; a NUL hides nothing
+        self.write("app/src/proxy.ts", "await db.auth.getUser()\n"); self.commit("proxy"); self.base = git(self.root, "rev-parse", "HEAD")
+        self.assertEqual(self.kinds({"app/src/proxy.ts": "export {}\n"}), {"guard-file"})
+        self.assertEqual(self.kinds({"app/src/bin.ts": "\0\nawait db.auth.getUser()\n"}), {"guard-file"})
+
+    def test_kind_security_test(self):   # DEC-717: no key gets out, a right, who reads what
+        for rel in ("app/tests/keys_export_denylist.test.ts", "app/tests/keys_scan.test.ts", "app/tests/api/keys_never_returned.test.ts",
+                    "app/tests/privileges.test.ts", "app/tests/service_role_grants.test.ts", "app/tests/storage_exposure.test.ts",
+                    "app/tests/api/access_rules.test.ts", "app/tests/api/nonmember_404.test.ts", "app/tests/nonmember_forbidden_guard.test.ts",
+                    "app/tests/audit4_reads.test.ts", "app/tests/readpaths.test.ts", "app/tests/security/any.test.ts",
+                    "app/tests/security/rls.test.ts", "app/tests/tls.test.ts", "app/tests/api/headers.test.ts"):
+            with self.subTest(rel):
+                self.assertIn("security-test", gp.path_kinds(rel, []))
+                self.assertIn("security-test", self.kinds({rel: "export {}\n"}))
+        for rel in ("app/tests/drafts.test.ts", "app/tests/spreads.test.ts", "app/src/security/plain.ts", "app/tests/ui/world.test.ts"):
+            with self.subTest(rel): self.assertEqual(gp.path_kinds(rel, []), [])
+        # a new test counts by its text; a deletion and a rename count by the text before the change
+        for text in ("select has_table_privilege('anon', 'x', 'select')\n", "select * from pg_policies\n", "relrowsecurity\n", "set local role authenticated\n",
+                     "await asUser(db, U.demo, f)\n"):
+            with self.subTest(text): self.assertEqual(self.found({"app/tests/plain.test.ts": text}), [("security-test", "app/tests/plain.test.ts")])
+        self.write("app/tests/plain.test.ts", "set role anon\n"); self.commit("a test"); self.base = git(self.root, "rev-parse", "HEAD")
+        self.assertEqual(self.kinds({"app/tests/plain.test.ts": None}), {"security-test"})
+        self.assertEqual(self.kinds({"app/tests/plain.test.ts": None, "app/tests/other.txt": "x\n"}), {"security-test"})
+        self.assertEqual(self.kinds({"app/tests/plain.test.ts": "export {}\n"}), {"security-test"})
+
+    def test_the_files_of_a_role(self):   # one file for each rule: a name, a folder of the application, a text, a test
+        for rel in ("app/src/security/entitlement.ts", "app/scripts/entitlement-signer.mjs", "app/src/config/installation.ts", "app/src/domain/connector.ts",
+                    "app/src/proxy.ts", "app/src/app/api/auth/[...all]/route.ts", "app/src/app/(core)/auth/route.ts", "app/src/app/login/route.ts",
+                    "app/src/app/api/v1/connector/pair/route.ts", "app/src/app/api/v1/devices/pairing-codes/route.ts", "app/src/app/api/v1/mcp/route.ts",
+                    "app/src/app/api/v1/admin/identities/[identityId]/credentials/route.ts", "app/src/domain/authorize.ts", "app/cli/lib.mjs",
+                    "app/connector/credentials.ts", "app/apple/Shell/ShellRules.swift", "app/apple/ShellTests/ShellRulesTests.swift", "app/tests/api/_harness.ts",
+                    "app/tests/api/first_owner.test.ts", "app/tests/api/approval_routes.test.ts", "app/tests/api/agent_accounts.test.ts",
+                    "app/tests/agent_membership.test.ts", "app/tests/api/runners.test.ts", "app/tests/installer/_release.ts", "app/e2e/connect.smoke.spec.ts",
+                    "app/src/domain/godGrants.ts", "app/src/domain/GOD.ts", "app/src/domain/restoreGod.ts", "app/tests/godActs.test.ts", "app/tests/installer/restore_god.test.ts",
+                    "app/tests/session_end.test.ts", "app/tests/sessions.test.ts", "app/tests/channel_rules.test.ts", "app/src/domain/channelRules.ts",
+                    "app/src/domain/god/limits.ts", "app/src/security/session/store.ts", "app/src/middleware/index.ts", "app/src/middleware.js", "app/src/proxy.mjs", "app/src/app/(auth)/reset/route.ts",
+                    "app/src/app/oauth2/callback/route.ts", "app/src/app/sso/route.ts", "app/src/domain/serverSignIn.ts", "app/src/app/api/_auth/index.ts",
+                    "app/src/app/api/v1/admin/owner/recovery/cancel/route.ts", "app/apple/Shell/SignIn.swift"):
+            with self.subTest(rel): self.assertIn("guard-file", gp.path_kinds(rel, []))
+        for rel in ("app/e2e/keys.smoke.spec.ts", "app/scripts/readonly-checks.mjs"):
+            with self.subTest(rel): self.assertEqual(gp.path_kinds(rel, []), ["security-test"])
+        for rel in ("app/src/domain/authoring.ts", "app/src/domain/coauthors.ts", "app/src/domain/chatChannels.ts", "app/src/app/api/v1/chat/channels/route.ts",
+                    "app/tests/chat_channels.test.ts", "app/tests/godsend.test.ts", "app/tests/ui/session_length.test.ts", "app/tests/ui/table_headers.test.ts",
+                    "app/src/app/api/v1/connector/claim/route.ts", "app/src/instrumentation.ts", "app/apple/Shell/NewView.swift", "app/src/domain/obsession.ts", "app/src/domain/designIn.ts", "app/src/domain/assignInputs.ts", "app/tests/assign_inputs.test.ts",
+                    "app/tests/design_input.test.ts", "app/src/domain/chat/channels.ts",
+                    "app/src/app/api/v1/packages/[packageId]/route.ts", "app/src/domain/godsend.ts"):
+            with self.subTest(rel): self.assertEqual(self.kinds({rel: "const author = 1;\n"}), set())
+        for text in ("const { auth } = db;\nawait auth.getUser();\n", "await db.auth\n  .getUser();\n", "await c.auth.admin.listUsers();\n", "await db.auth.updateUser({});\n",
+                     'rpc("shell_handover_take")\n', 'rpc("redeem_pairing_code")\n', "verifyEntitlementFile(t);\n",
+                     "await jwtVerify(t, k);\n", 'createVerify("x")\n', "crypto.subtle.verify(a);\n", 'import { verify } from "node:crypto";\n'):
+            with self.subTest(text): self.assertEqual(self.kinds({"app/src/lib/plain.ts": text}), {"guard-file"})
+        self.assertEqual(self.kinds({"app/tests/plain.test.ts": 'import { checkEntitlement } from "../src/security/entitlement"\n'}), {"guard-file"})
+        for text in ("set session authorization anon\n", "set role service_role\n", "information_schema.role_table_grants\n", "aclexplode(relacl)\n", "select row_security_active('t')\n"):
+            with self.subTest(text): self.assertEqual(self.kinds({"app/tests/plain.test.ts": text}), {"security-test"})
+
+    def test_each_file_that_reads_a_credential_has_a_rule(self):
+        """A file of the application that reads the credential of a request, or signs a person in, is a guard file. ORDINARY names the
+        files that only pass a value on or compare the key of a job."""
+        if not (REPO / "app/src").is_dir(): self.skipTest("this checkout holds no application")
+        ORDINARY = {"app/src/domain/modules.ts", "app/src/domain/readpaths.ts", "app/src/app/api/v1/connector/claim/route.ts", "app/src/ops/alerts.ts"}
+        tree = git(REPO, "rev-parse", "HEAD^{tree}")
+        for name in gp.text_hits(REPO, tree, r"[Cc]redentialHash|token_?[Hh]ash|credential_hash|token_hash|serviceRoleKey|createServerClient|authenticatedClient|CREDENTIAL_PREFIX",
+                                 "app/src", "app/cli", "app/connector", "app/apple") - ORDINARY:
+            if gp.TYPES_FILE.search(name): continue
+            with self.subTest(name): self.assertTrue(gp.guard_path(name) or ("guard-file", name) in gp.marked_files(REPO, tree, tree, [name]))
+
+    MIG = "app/supabase/migrations/0002_b.sql"
+
+    def rules(self, sql, rel=MIG):
+        """The details of kind access-rule of a change that adds the migration `sql`."""
+        return {d.split(": ", 1)[1] for k, d in self.found({rel: sql}) if k == "access-rule"}
+
+    def test_kind_access_rule_policy(self):   # DEC-762: a row policy that is removed or made wider
+        for sql, says in (("drop policy p on t;", "drop policy on t"), ("DROP POLICY IF EXISTS p ON public.t;", "drop policy on t"),
+                          ("create policy p on t for select using (true);", "create policy on t"), ("create policy p on t as permissive using (true);", "create policy on t"),
+                          ('alter policy "p q" on "public"."t" using (true);', "alter policy on t"), ("drop /* x */ policy p\n on t;", "drop policy on t"),
+                          ("drop -- x\npolicy p on t;", "drop policy on t"), ("do $$ begin execute 'drop policy p on storage.objects'; end $$;", "drop policy on storage.objects"),
+                          ("select '--'; drop policy p on t;", "drop policy on t"), ("/* a\n-- */ drop policy p on t;", "drop policy on t"),
+                          ("-- a\rdrop policy p on t;", "drop policy on t"),
+                          ("execute format('create policy %I on %I using (true)', a, b);", "create policy in a form that the tool cannot read"),
+                          ("alter table t disable row level security;", "turns row security off"), ("alter table t no force row level security;", "turns row security off"),
+                          ("create table if not exists t (id int); create policy p on t using (true);", "create policy on t"),
+                          ("/* create table t (id int); */ create policy p on t using (true);", "create policy on t"),
+                          ("select 'create table t (id int)'; create policy p on t using (true);", "create policy on t"),
+                          ("select e'\\'; create table t (id int)'; create policy p on t using (true);", "create policy on t"),
+                          ("do $$ begin if a then create table t (id int); end if; end $$; create policy p on t using (true);", "create policy on t"),
+                          ("/* a /* b */ create table t (id int); */ create policy p on t using (true);", "create policy on t"),
+                          ("drop /* a /* b */ c */ policy p on t;", "drop policy on t"), ("select 'a'; drop -- x\npolicy p on t;", "drop policy on t"),
+                          ("execute 'drop -- x\n policy p on t';", "drop policy on t"), ('create policy "as restrictive" on t using (true);', "create policy on t"),
+                          ("set search_path = x; create table t (id int); create policy p on public.t using (true);", "create policy on t"),
+                          ("create table t (id int); alter table t rename to t0; alter table s rename to t; create policy p on t using (true);", "create policy on t")):
+            with self.subTest(sql): self.assertEqual(self.rules(sql + "\n"), {says})
+        self.assertEqual(self.rules("drop table t; create table t (id int); create policy p on t using (true);\n"), {"drops the table t", "create policy on t"})
+        # a rule for a new table, a restrictive policy, row security on, a comment and a name that only looks alike are ordinary
+        for sql in ("create table public.t (id int);\nalter table t enable row level security;\ndrop policy if exists p on t;\ncreate policy p on t for select using (is_current_member(id, auth.uid()));",
+                    "create policy p on t as restrictive using (false);", "alter table t force row level security;",
+                    "-- drop policy p on t;", "comment on table t is 'nobody can drop a policy on it; no trigger is dropped';",
+                    "do $$ begin raise exception 'you cannot drop table rows'; end $$;", "select 1 from org_policy;", "create view v as select 1;"):
+            with self.subTest(sql): self.assertEqual(self.kinds({self.MIG: sql + "\n"}), set())
+
+    def test_kind_access_rule_function(self):   # DEC-762: a function of the closed list: membership, sign-in, the owner
+        for name in ("is_current_member", "is_admitted", "add_member", "resolve_paired_credential", "shell_handover_take", "owner_lock", "recover_owner"):
+            for sql in (f"create or replace function public.{name}(a uuid) returns boolean language sql as $$ select true $$;", f"alter function {name}(uuid) owner to x;",
+                        f"drop function if exists plain(uuid), {name}(uuid);",
+                        f"do $$ declare d text := pg_get_functiondef('{name}(uuid)'::regprocedure); begin execute replace(d, 'a', 'b'); end $$;"):
+                with self.subTest(sql): self.assertEqual(self.rules(sql + "\n"), {f"changes the function {name}"})
+        self.assertEqual(self.rules("create function owner_new_guard() returns trigger language plpgsql as $$ begin end $$;\n"), {"changes the function owner_new_guard"})
+        self.assertEqual(self.rules("do $$ begin for f in select oid from pg_proc loop execute f.x; end loop; end $$;\n"),
+                         {"changes functions that it finds in pg_proc, so the tool cannot tell which"})
+        self.assertEqual(self.rules("execute format('drop function %s', f);\n"), {"changes a function in a form that the tool cannot read"})
+        for sql in ("create function plain(a uuid) returns boolean language sql as $$ select is_current_member(a, a) $$;", "select is_current_member(a, b);",
+                    "create function my_paired_credentials(a uuid) returns boolean language sql as $$ select true $$;"):
+            with self.subTest(sql): self.assertEqual(self.kinds({self.MIG: sql + "\n"}), set())
+
+    def test_kind_access_rule_trigger(self):   # the coordinator's reading of DEC-721: a trigger, a dropped table
+        off = "can turn off all triggers (session_replication_role)"
+        for sql, says in (("drop trigger g on t;", "drops a trigger on t"),
+                          ("create trigger g before update of a on t for each row execute function f();", "adds a trigger on t"),
+                          ("create constraint trigger g after insert on t for each row execute function f();", "adds a trigger on t"),
+                          ("DROP TRIGGER IF EXISTS g ON public.t;", "drops a trigger on t"),
+                          ("create or replace trigger g before update on t for each row execute function f();", "replaces a trigger on t"),
+                          ("create or replace constraint trigger g after insert on t for each row execute function f();", "replaces a trigger on t"),
+                          ("alter trigger g on t rename to h;", "changes a trigger on t"), ("alter table t disable trigger g;", "turns off a trigger on t"),
+                          ("alter table only public.t add column a int, disable trigger all;", "turns off a trigger on t"),
+                          ("alter table t enable replica trigger g;", "turns off a trigger on t"), ("set session_replication_role = replica;", off),
+                          ("execute format('drop trigger if exists %I on %I', a, b);", "drops a trigger in a form that the tool cannot read"),
+                          ("execute 'alter table ' || a || ' disable trigger all';", "turns off a trigger on a table that the tool cannot read"),
+                          ("create table u (id int); drop trigger g on t;", "drops a trigger on t"),
+                          ("drop function f() cascade;", "drops what depends on an object or belongs to a role, so the tool cannot tell which triggers and views"),
+                          ("drop owned by r;", "drops what depends on an object or belongs to a role, so the tool cannot tell which triggers and views"),
+                          ("drop table t;", "drops the table t"), ("drop table if exists public.t;", "drops the table t"),
+                          ("execute format('drop table %I', a);", "drops a table in a form that the tool cannot read"),
+                          ("create table t (id int); alter table t rename to u; alter table s rename to t; drop table t;", "drops the table t"),
+                          ("create table if not exists t (id int); drop table t;", "drops the table t"),
+                          ("select 'create table t (id int)'; drop table t;", "drops the table t"),
+                          ("select 'create view v as select 1'; drop view v;", "changes or drops the view v")):
+            with self.subTest(sql): self.assertEqual(self.rules(sql + "\n"), {says})
+        self.assertEqual(self.rules("create table a (id int); drop table a, b, public.c;\n"), {"drops the table b", "drops the table c"})
+        self.assertEqual(self.rules("drop table t; create table t (id int); drop trigger if exists g on t;\n"), {"drops the table t", "drops a trigger on t"})
+        self.assertEqual(self.kinds({self.MIG: "create temp table w (id int);\ndrop table w;\ncreate table x (id int);\ndrop table x;\n"}), set())
+        self.assertEqual(self.rules("create temp table t (id int); drop table public.t;\n"), {"drops the table t"})
+        for sql in ("alter table t enable trigger g;", "create table t (id int); create trigger g before update on t for each row execute function f();",
+                    "create unlogged table t (id int); create trigger g before update on t for each row execute function f();",
+                    "alter table t enable always trigger g;", "-- drop trigger g on t;",
+                    "create table t (id int);\ndrop trigger if exists g on t;\ncreate or replace trigger g before update on t for each row execute function f();\nalter table t disable trigger g;",
+                    "create table t (id int references s on delete cascade);",
+                    "alter table t drop constraint c, add constraint c foreign key (a) references s on delete cascade;"):
+            with self.subTest(sql): self.assertEqual(self.kinds({self.MIG: sql + "\n"}), set())
+
+    def test_a_table_that_takes_the_name_of_an_earlier_table(self):   # the policies and triggers do not go with the name
+        new, policy = "create table t (id int);\n", "create policy p on t using (true);\n"
+        for move in ("alter table t rename to o;", 'ALTER TABLE IF EXISTS ONLY "public"."t" RENAME TO "o";', "alter table t set schema s;", "alter/**/table t/*x*/rename/**/to o;",
+                     "do $$ begin execute 'alter table t rename to o'; end $$;"):
+            with self.subTest(move): self.assertEqual(self.rules(move + "\n" + new + policy), {"create policy on t", "replaces the table t"})
+        self.assertEqual(self.rules("create table d (id int);\ncreate policy p on d using (true);\nalter table t rename to o;\nalter table d rename to t;\n"),
+                         {"replaces the table t"})
+        self.assertEqual(self.rules("alter table t rename to o;\nalter table s.t set schema public;\n"), {"replaces the table t"})
+        self.assertEqual(self.kinds({self.MIG: "create table a (id int);\ncreate policy q on a using (true);\nalter table a rename to b;\n"
+                                     "create policy p on b using (true);\n"}), set())
+        self.assertEqual(self.rules("create table t (id int);\nalter table t rename to x;\nalter table s.t set schema public;\ncreate policy p on t using (true);\n"), {"create policy on t"})
+        self.assertEqual(self.rules("execute format('alter table %I rename to %I', a, b);\n"), {"gives a table a new name in a form that the tool cannot read"})
+        self.assertIn("replaces the table t", self.rules("alter table t rename to o;\ndo $$ begin execute 'create ta' || 'ble t(id int)'; end $$;\n"))
+        self.assertIn("access-rule", self.kinds({self.MIG: "alter table t rename to o;\n", self.MIG.replace("0002", "0003"): new}))
+        for sql in ("alter table t rename to o;", "alter table t rename column a to b;", "create table a (id int);\nalter table a rename to b;\ncreate table a (id int);"):
+            with self.subTest(sql): self.assertEqual(self.kinds({self.MIG: sql + "\n"}), set())
+
+    def test_the_functions_that_a_rule_runs(self):   # the schema snapshot of the base gives them
+        body = " LANGUAGE plpgsql\nAS $function$ begin return %s; end $function$;\n"
+        self.write("app/supabase/schema.snapshot.sql", "CREATE POLICY p ON public.t AS PERMISSIVE FOR SELECT TO authenticated USING (seen(id));\n"
+                   "CREATE OR REPLACE FUNCTION public.deep(a uuid)\n RETURNS boolean\n" + body % "true" + "CREATE OR REPLACE FUNCTION public.kept()\n RETURNS trigger\n" + body % "new"
+                   + "CREATE OR REPLACE FUNCTION public.plain(a uuid)\n RETURNS boolean\n" + body % "true" + "CREATE OR REPLACE FUNCTION public.seen(a uuid)\n RETURNS boolean\n" + body % "deep(a)")
+        self.commit("the snapshot"); self.base = git(self.root, "rev-parse", "HEAD")
+        for name in ("seen", "deep", "kept"):
+            for sql in (f'create or replace function "public"."{name}"() returns trigger language sql as $$ select 1 $$;', f"drop function if exists {name}();", f"alter function {name}() owner to x;",
+                        f"do $$ declare d text := pg_get_functiondef('public.{name}()'::regprocedure); begin execute replace(d, 'a', 'b'); end $$;"):
+                with self.subTest(sql): self.assertEqual(self.rules(sql + "\n"), {f"changes the function {name}"})
+        self.assertEqual(self.kinds({self.MIG: "create or replace function plain(a uuid) returns boolean language sql as $$ select true $$;\ncreate table n (id int);\n"
+                                     "create function n_shape() returns trigger language plpgsql as $$ begin return new; end $$;\ncreate trigger g before insert on n for each row execute function n_shape();\n"}), set())
+
+    def test_the_functions_when_the_base_has_no_snapshot(self):   # DEC-721: the tool cannot tell which function a rule runs
+        self.assertEqual(self.kinds({self.MIG: "drop function plain(uuid);\n"}), set())
+        git(self.root, "rm", "-q", "app/supabase/schema.snapshot.sql"); self.commit("no snapshot"); self.base = git(self.root, "rev-parse", "HEAD")
+        for sql in ("create or replace function plain() returns trigger language sql as $$ select 1 $$;", "drop function plain(uuid);", "alter function plain(uuid) owner to x;"):
+            with self.subTest(sql): self.assertEqual(self.rules(sql + "\n"), {"changes the function plain, and the base has no schema snapshot that tells who runs it"})
+        self.assertEqual(self.kinds({self.MIG: "create or replace function plain(a uuid) returns boolean language sql as $$ select true $$;\n"}), set())
+
+    def test_the_other_ways_to_change_who_reads_or_writes(self):
+        for sql, says in (("create or replace rule r as on update to t do instead nothing;", "changes a rule of a table"), ("drop rule r on t;", "changes a rule of a table"),
+                          ("alter event trigger e disable;", "changes an event trigger"),
+                          ("grant service_role to authenticated;", "makes a role or gives a role to another role"),
+                          ("create role x inherit in role service_role;", "makes a role or gives a role to another role"), ("alter group g add user u;", "makes a role or gives a role to another role"),
+                          ("alter role r createrole;", "changes a role or a setting of the database"), ("alter database d set row_security = off;", "changes a role or a setting of the database"),
+                          ("create or replace function auth.uid() returns uuid language sql as $$ select null $$;", "changes the schema of sign-in or of the storage"),
+                          ('drop function plain(), "auth"."uid"();', "changes the schema of sign-in or of the storage"), ("alter table auth.users add column a int;", "changes the schema of sign-in or of the storage"),
+                          ("alter schema auth rename to b;", "changes the schema of sign-in or of the storage"),
+                          ("update auth.users set a = 1;", "writes the table auth.users"), ("drop schema s;", "drops a schema"),
+                          ("alter table t owner to r;", "gives a table to another role"), ("reassign owned by a to b;", "gives a table to another role"),
+                          ("alter function f() security definer;", "lets a function run with the rights of its owner"),
+                          ("alter default privileges in schema public grant select on tables to r;", "changes the default privileges or a publication"),
+                          ("update storage.buckets set public = true;", "writes the table buckets"), ('comment on table u&"t" is null;', "writes a name in a form that the tool cannot read"),
+                          ("update pg_catalog.pg_trigger set tgenabled = 'D';", "writes the table pg_trigger"), ("delete from pg_policy;", "writes the table pg_policy"),
+                          ("insert into public.entitlement_signers (a) values ('b');", "writes the table entitlement_signers"), ("copy entitlement_signers from stdin;", "writes the table entitlement_signers"),
+                          ("merge into org_admins a using b on true when matched then delete;", "writes the table org_admins")):
+            with self.subTest(sql): self.assertEqual(self.rules(sql + "\n"), {says})
+        self.assertIn("gives a role the right to pass the row policies", self.rules("alter role r bypassrls;\n"))
+        hidden = "runs a statement that the tool cannot read"
+        for sql, says in (("'drop pol' || 'icy p on t'", "drop policy on t"), ("'drop pol'\n'icy p on t'", "drop policy on t"), ("concat('drop ', 'policy p on t')", hidden),
+                          ("format('%s policy p on t', a)", hidden), ("format('drop %s p on t', a)", hidden), ("e'drop\\040policy p on t'", hidden), ("r.q", hidden), ("'drop ' || a", hidden),
+                          ("'select 1; drop ' || a", hidden)):
+            with self.subTest(sql): self.assertIn(says, self.rules(f"do $$ begin execute {sql}; end $$;\n"))
+        self.assertEqual(self.kinds({self.MIG: "do $$ begin execute format('create table %I (id int)', a); execute 'select ' || b; end $$;\n"
+                                     "grant execute on function f() to r;\ninsert into t select auth.uid(), 'a ' || 'b';\n"}), set())
+        self.assertEqual(self.kinds({self.MIG: "insert into t select a from pg_class;\nupdate t set a = 1;\n"}), set())
+
+    def test_kind_access_rule_view(self):   # the coordinator's reading of DEC-721: a view that was there before is changed or dropped
+        for sql, says in (("create or replace view v as select 1;", "changes or drops the view v"), ("drop view if exists public.v;", "changes or drops the view v"),
+                          ("alter view v set (security_invoker = false);", "changes or drops the view v"), ("drop materialized view v;", "changes or drops the view v"),
+                          ("execute format('create or replace view %I as select 1', a);", "create view in a form that the tool cannot read"),
+                          ("drop view v; create view v as select 1;", "changes or drops the view v")):
+            with self.subTest(sql): self.assertEqual(self.rules(sql + "\n"), {says})
+        for sql in ("create view v as select 1;", "create view v as select 1;\nalter view v set (security_invoker = true);\ncreate or replace view v as select 2;",
+                    "create materialized view v as select 1;", "select review from t;"):
+            with self.subTest(sql): self.assertEqual(self.kinds({self.MIG: sql + "\n"}), set())
+        self.write(self.MIG, "create trigger g before update on t for each row execute function f();\n"); self.commit("t"); self.base = git(self.root, "rev-parse", "HEAD")
+        self.assertEqual(self.rules("select 1;\n"), {"an earlier migration with an access rule changes"})
+
+    def test_kind_access_rule_earlier_migration(self):   # an earlier migration with an access rule: changed, deleted or renamed
+        text = "create table t (id int);\ncreate policy p on t for select using (a);\n"
+        self.write(self.MIG, text); self.commit("rule"); self.base = git(self.root, "rev-parse", "HEAD")
+        says = {"an earlier migration with an access rule changes"}
+        self.assertEqual(self.rules(text.replace("(a)", "(true)")), says)
+        self.assertEqual(self.rules(None), says)
+        self.assertEqual({k for k, _ in self.found({self.MIG: None, "app/supabase/migrations/0003_c.sql": text})}, {"access-rule"})
+        self.assertEqual(self.rules("select 2;\n", "app/supabase/migrations/0001_a.sql"), set())   # one with no access rule
+        self.assertEqual(self.rules("drop policy p on t;\n", "app/supabase/other.sql"), set())   # not a migration
+
+    def test_the_closed_list_of_access_functions(self):
+        """Each function of the application's schema whose name tells the role is in the closed list or in ACCESS_OTHER."""
+        schema = REPO / "app/supabase/schema.snapshot.sql"
+        if not schema.is_file(): self.skipTest("this checkout holds no application")
+        have = set(re.findall(r"CREATE OR REPLACE FUNCTION public\.([a-z_0-9]+)", schema.read_text(encoding="utf-8")))
+        self.assertLessEqual(gp.ACCESS_OTHER, have)
+        listed = gp.rule_functions(schema.read_text(encoding="utf-8"))
+        self.assertFalse(gp.ACCESS_OTHER & listed)
+        # each function that a policy reads and each function that a trigger runs, from the statements of the schema
+        text = schema.read_text(encoding="utf-8")
+        used = set(re.findall(r"EXECUTE FUNCTION (?:public\.)?([a-z_0-9]+)", text))
+        for line in re.findall(r"(?m)^CREATE POLICY .*$", text): used |= set(re.findall(r"([a-z_0-9]+)\(", line)) & have
+        self.assertGreater(len(used), 40); self.assertLessEqual(used, listed)
+        for name in ("is_member_here", "is_current_member", "is_admitted", "is_current_god", "is_org_admin", "admit_user", "end_admission", "add_member",
+                     "remove_member", "remove_member_by_owner", "device_token_valid", "is_valid_credential", "resolve_paired_credential",
+                     "resolve_service_credential", "paired_credential_refusal", "redeem_pairing_code", "pair_device", "approve_pairing",
+                     "shell_handover_issue", "shell_handover_take", "mcp_client_open", "service_credential_state", "first_owner", "owner_lock",
+                     "hand_over_org_admin", "move_org_admin", "recover_owner", "start_owner_recovery", "grant_god", "revoke_god", "owner_never_service",
+                     "installation_decisions_owner_fixed", "god_is_owner_row", "god_apply_act", "god_never_set_aside", "runner_write_check", "runner_refusal", "may_runner_write",
+                     "provider_keys_guard", "install_entitlement", "entitlement_state", "is_entitled"):
+            with self.subTest(name): self.assertIn(name, have); self.assertTrue(gp.access_function(name))
+
+    def test_kind_installer_file(self):   # the coordinator's reading of DEC-777: the files that an upgrade runs
+        for rel in ("app/installer/apply.mjs", "app/installer/deploy.mjs", "app/installer/new.mjs", "app/installer/lib/new.mjs", "app/installer/steps.json", "app/installer/run.sh", "app/installer/a.sql", "APP/Installer/Backup.mjs"):
+            with self.subTest(rel): self.assertEqual(gp.path_kinds(rel, []), ["installer-file"])
+        self.assertEqual(gp.path_kinds("app/installer/upgrade.mjs", []), ["guard-file", "installer-file"])
+        for rel in ("app/installer/apply.d.mts", "app/installer/package-lock.json", "app/installer/notes.md", "app/installers/a.mjs"):
+            with self.subTest(rel): self.assertEqual(gp.path_kinds(rel, []), [])
+        self.write("app/installer/apply.mjs", "export const a = 1\n"); self.commit("installer"); self.base = git(self.root, "rev-parse", "HEAD")
+        self.assertEqual(self.kinds({"app/installer/apply.mjs": None}), {"installer-file"})
+        self.assertEqual(self.kinds({"app/installer/apply.mjs": None, "app/lib/apply.mjs": "export const a = 1\n"}), {"installer-file"})
+
+    def test_guard_lists_hold_real_files(self):   # a list entry that names no file of this repository guards nothing
+        app = REPO / "app"
+        if not (app / "src").is_dir(): self.skipTest("this checkout holds no application")
+        have = {n.casefold() for n in git(REPO, "ls-files", "app").split("\n")}
+        for rel in set(gp.GUARD_FILES) - {"app/src/proxy.ts"}:   # the name that a later Next.js gives to middleware.ts
+            with self.subTest(rel): self.assertIn(rel, have)
+        for d in (*gp.GUARD_DIRS, *gp.GUARD_NAME_DIRS, *gp.GUARD_TOP_DIRS, *gp.CODE_DIRS, *gp.TEST_DIRS):
+            with self.subTest(d): self.assertTrue(any(n.startswith(d + "/") for n in have))
+
     def test_every_kind_is_declared(self):
         self.assertEqual(set(gp.DANGER_KINDS), {"gate-rule", "github", "config", "tool", "approved-text", "records",
-                                                "discipline", "gate-input", "nosem", "grant-migration", "grant-file", "kept"})
+                                                "discipline", "gate-input", "nosem", "grant-migration", "grant-file", "guard-file", "security-test",
+                                                "access-rule", "installer-file", "kept"})
         self.assertEqual(gp.KEPT, "kept")
 
     # --- a GOD holder (REQ-MERGE-06, AC-GRANT-02, plan §6 row GRANT-02; T-MERGE01-19) -----------------------------------
