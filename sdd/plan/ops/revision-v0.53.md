@@ -31,6 +31,7 @@ The approved text is the file 02 of the Gate 1 package, together with the rows a
 - The items of section 3 are left out, and the words of the approved text that name them are left out with them.
 - The baseline keeps its additive pattern: the non-goal on the public listing is an appended clause, the clauses name their version and their decision, and D-084 is divided over the two cells of its row.
 - Where the package gives an instruction and not the words (the plan rows and the paragraphs of plan section 18, the Context and points 6 and 7 of ADR-011, the first paragraph of tasks section 45, the version lines, the Decided paragraph and the package row), this revision holds our words for that instruction.
+- Two sentences that the package does not have: the one in REQ-SCOPE-06, which names the Android application in the scope of 1.0, and the one in the phase close of tasks section 45, which says that the phone code part waits (section 3).
 - The ids AC-APP-05, ADR-011 point 9 and plan row APP-05 are the ids of the approved text. AC-APP-04, ADR-011 point 8, T-ANDR-07 and T-ANDR-08 are held for the push part.
 
 The readings that the verdict confirms (list A of the Gate page, 24 points, and list B, 1 point). The bad points that the Gate page showed for each reading are not published.
