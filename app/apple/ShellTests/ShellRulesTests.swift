@@ -166,18 +166,22 @@ final class ClearingTests: XCTestCase {
 import WebKit
 enum WKWebsiteDataStoreTypes { static var all: Set<String> { WKWebsiteDataStore.allWebsiteDataTypes() } }
 
-// REC-AUDIT-006 R2-L6: every transition of the sign-out state (4 states x 5 events).
+// REC-AUDIT-006 R2-L6: every transition of the sign-out state (4 states x 7 events).
 final class SignOutTests: XCTestCase {
     func testEveryTransition() {
         typealias T = (SignOut, SignOut.Event, SignOut, SignOut.Effect)
         let table: [T] = [
+            (.idle, .pageSignedOut, .answered, .none), (.idle, .signInReturned, .idle, .none),
             (.idle, .pagePosted, .posted, .none), (.idle, .forgetStarted, .forgetting, .none), (.idle, .serverAnswered, .idle, .none),
             (.idle, .loadFinished, .idle, .none), (.idle, .loadFailed, .idle, .none),
+            (.posted, .pageSignedOut, .answered, .none), (.posted, .signInReturned, .idle, .none),
             (.posted, .pagePosted, .posted, .none), (.posted, .forgetStarted, .forgetting, .none), (.posted, .serverAnswered, .answered, .none),
             (.posted, .loadFinished, .idle, .clearAndReload), (.posted, .loadFailed, .idle, .none),
+            (.answered, .pageSignedOut, .answered, .none), (.answered, .signInReturned, .idle, .none),
             (.answered, .pagePosted, .answered, .none), (.answered, .forgetStarted, .forgetting, .none),
             (.answered, .serverAnswered, .answered, .none), (.answered, .loadFinished, .idle, .clearAndReload),
             (.answered, .loadFailed, .idle, .clearAndShowUnreachable),
+            (.forgetting, .pageSignedOut, .forgetting, .none), (.forgetting, .signInReturned, .forgetting, .none),
             (.forgetting, .pagePosted, .forgetting, .none), (.forgetting, .forgetStarted, .forgetting, .none),
             (.forgetting, .serverAnswered, .forgetting, .none), (.forgetting, .loadFinished, .idle, .forget),
             (.forgetting, .loadFailed, .idle, .forget),
@@ -188,5 +192,22 @@ final class SignOutTests: XCTestCase {
             XCTAssertEqual(next, to, "\(from) + \(event)")
             XCTAssertEqual(got, effect, "\(from) + \(event)")
         }
+    }
+
+    func testTheAddressesOfASignOut() {
+        let origin = URL(string: "https://sdd.example.org")!
+        func isOne(_ s: String) -> Bool { SignedOutAddress.isOne(URL(string: s)!, origin: origin) }
+        for value in ["done", "device", "unconfirmed"] { XCTAssertTrue(isOne("https://sdd.example.org/?signout=\(value)"), value) }
+        for other in ["/", "/?signout", "/?signout=", "/?signout=other", "/?signin=expired", "/?signin=ended", "/?signout=done&x=1", "/notes?signout=done", "/#signout=done"] {
+            XCTAssertFalse(isOne("https://sdd.example.org\(other)"), other)
+        }
+        XCTAssertFalse(isOne("https://other.example.org/?signout=done")); XCTAssertFalse(isOne("http://sdd.example.org/?signout=done"))
+    }
+
+    func testThePageAfterTheClearOfASignOut() {
+        let origin = URL(string: "https://sdd.example.org")!
+        for same in ["/?signout=unconfirmed", "/?signout=done", "/"] { XCTAssertTrue(SignedOutAddress.loadsAgain(URL(string: "https://sdd.example.org\(same)"), origin: origin), same) }
+        for home in ["https://sdd.example.org/auth/signout", "https://other.example.org/?signout=done", "about:blank"] { XCTAssertFalse(SignedOutAddress.loadsAgain(URL(string: home), origin: origin), home) }
+        XCTAssertFalse(SignedOutAddress.loadsAgain(nil, origin: origin))
     }
 }
