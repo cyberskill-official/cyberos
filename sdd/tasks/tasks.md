@@ -757,6 +757,6 @@ Guide words (the same in the iPhone and the Android parts):
 - Rooted or jailbroken phone: "On a rooted or jailbroken phone the system no longer protects your session. The application does not detect it and gives no protection there."
 - Phone code on the same phone: "Keep your authenticator application on another device than this application, or lock the authenticator with its own code. One unlocked phone with both gives a finder your sign-in and your phone code."
 
-Phase close: SDD-ANDR-01 is offered to Gate 2 when T-ANDR-01 to -03, -05, -09, -10 and T-APPS01-09 are complete with evidence, with T-ANDR-04 and -06 done. The push part of the Android application is not in this package (DEC-779).
+Phase close: SDD-ANDR-01 is offered to Gate 2 when T-ANDR-01 to -03, -05, -09, -10 and T-APPS01-09 are complete with evidence, with T-ANDR-04 and -06 done. The push part of the Android application is not in this package (DEC-779). The phone code comes with a revision that is not approved yet. The act of T-ANDR-05 that asks for it, and the guide words on it, are done when that revision governs; the phase close does not wait for them.
 
 Order and parallel work: T-ANDR-04 starts at once (Stephen's wait). T-ANDR-01 runs alone first; T-ANDR-02 and -03 follow in the same implementer session only if the hand-over and all three proofs pass. The Apple and Android tracks share no file except the version scripts and the guide. They share one tag, so one candidate covers the three applications.

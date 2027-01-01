@@ -2,7 +2,7 @@
 id: REV-SDD-053
 title: Revision v0.53 - change manifest (the Android application)
 date: 2027-01-01
-status: approved at Gate 1 (DEC-780, package manifest SHA-256 fcc3601ad86401152a592a60048e859990fae91f7b475c7a01219c4aaa5523e2, scope SDD-ANDR-01 and T-APPS01-09, in one-person mode with the overrides of DEC-283); baseline v0.17 accepted with it, its subject SHA-256 to be confirmed by Stephen. Spec v0.60, plan v0.62, tasks v0.66 and ADR-011 govern from DEC-780. The push part of the package is not applied (section 3). Next: section 4, steps 2 to 5.
+status: approved at Gate 1 (DEC-780, package manifest SHA-256 fcc3601ad86401152a592a60048e859990fae91f7b475c7a01219c4aaa5523e2, scope SDD-ANDR-01 and T-APPS01-09, in one-person mode with the overrides of DEC-283); baseline v0.17 is not yet accepted: Stephen accepts it by a statement that names its subject SHA-256. Spec v0.60, plan v0.62, tasks v0.66 and ADR-011 govern from DEC-780. The push part of the package is not applied (section 3). Next: section 4, steps 2 to 5.
 owner: Stephen Cheng (Gate 1); Claude (analyst, record)
 ---
 
@@ -10,12 +10,12 @@ owner: Stephen Cheng (Gate 1); Claude (analyst, record)
 
 ## 0. Id, versions, scope and what governs
 
-The id is REV-SDD-053 and the version is v0.53. It puts two answers of Stephen into the approved text: the first release makes the macOS, iOS and Android applications (DEC-778), and the readings that the Gate 1 verdict confirms (DEC-780). The Gate 1 package gave its ids and version numbers at Gate 1; this revision uses the next free numbers of main at d68ce41ec: baseline v0.17, spec v0.60, plan v0.62, tasks v0.66, the new row D-084 and the task T-APPS01-09. The constitution does not change (v0.23). The package was written apart from the other open revisions; it waits for none of them, except its push part (section 3).
+The id is REV-SDD-053 and the version is v0.53. It puts one answer of Stephen into the approved text: the first release makes the macOS, iOS and Android applications (DEC-778). It adds our readings, which the Gate 1 verdict confirms (DEC-780). The Gate 1 package gave its ids and version numbers at Gate 1; this revision uses the next free numbers of main at d68ce41ec: baseline v0.17, spec v0.60, plan v0.62, tasks v0.66, the new row D-084 and the task T-APPS01-09. The constitution does not change (v0.23). The package was written apart from the other open revisions; it waits for none of them, except its push part and its phone code part (section 3).
 
 | Item | Change | Place | Source |
 |---|---|---|---|
 | A. The baseline row | an Android application under the rules of D-037; Google Play internal testing, the fallback file, no public listing; Windows and Linux after the first customer build | baseline D-084 and clauses on D-037 and the non-goals of §6 (v0.17, docs/product/baseline-v0.17-draft.md) | DEC-778, DEC-780 |
-| B. The spec | §20 title and text: REQ-APP-01, REQ-APP-03 (Auth Tab or Custom Tab), REQ-APP-04 (the web view's check of dangerous pages off in the three applications; metrics off on Android; the Kotlin standard library and the AndroidX libraries that the build check lists), REQ-APP-05 (no backup or transfer; downloads only to the place the person picks), REQ-APP-07 (Google Play internal testing; Play App Signing; the fallback file), REQ-APP-08 (no Google Play listing; other platforms than the three), AC-76, AC-APP-01 to AC-APP-03 and the new AC-APP-05 | spec §20, §15, §16, §17 | DEC-778, DEC-780 |
+| B. The spec | REQ-SCOPE-06 (an Android application in 1.0); §20 title and text: REQ-APP-01, REQ-APP-03 (Auth Tab or Custom Tab), REQ-APP-04 (the web view's check of dangerous pages off in the three applications; metrics off on Android; the Kotlin standard library and the AndroidX libraries that the build check lists), REQ-APP-05 (no backup or transfer; downloads only to the place the person picks), REQ-APP-07 (Google Play internal testing; Play App Signing; the fallback file), REQ-APP-08 (no Google Play listing; other platforms than the three), AC-76, AC-APP-01 to AC-APP-03 and the new AC-APP-05 | spec §20, §15, §16, §17 | DEC-778, DEC-780 |
 | C. The ADR | ADR-011: the Context, points 6 and 7, the new point 9 (Android) with the Android part of point 5, the Apple shell's check of dangerous pages, and two refused alternatives | ADR-011 | DEC-780 |
 | D. The plan | §18 title, text, order and environments; rows APP-01 to APP-03 and 76 name the Android tests; new row APP-05 | plan §6, §18 | - |
 | E. The tasks | new package SDD-ANDR-01 (T-ANDR-01 to T-ANDR-06, T-ANDR-09, T-ANDR-10), the Apple task T-APPS01-09, the guide words shared with the iPhone part, the phase close and the order | tasks §1, §45 | DEC-780 |
@@ -23,12 +23,14 @@ The id is REV-SDD-053 and the version is v0.53. It puts two answers of Stephen i
 
 ## 1. The text as applied
 
-The approved text is the file 02 of the Gate 1 package, together with the rows and settings of its file 01 that it names; the package is a private working folder and is not in the repository. The text of this revision is that text with these changes only, and no other word changed:
+The approved text is the file 02 of the Gate 1 package, together with the rows and settings of its file 01 that it names; the package is a private working folder and is not in the repository. The text of this revision is that text with these changes only:
 
 - The ids and numbers given at Gate 1: the baseline row is D-084, the Apple task is T-APPS01-09, the baseline is v0.17 and the revision is v0.53.
 - Each reading label of the package is replaced by DEC-780, the verdict that confirms the reading.
 - Each place where the package said "as 01 says" holds the rows of file 01 that it names: the manifest settings and the clearing moments in ADR-011 point 9.
 - The items of section 3 are left out, and the words of the approved text that name them are left out with them.
+- The baseline keeps its additive pattern: the non-goal on the public listing is an appended clause, the clauses name their version and their decision, and D-084 is divided over the two cells of its row.
+- Where the package gives an instruction and not the words (the plan rows and the paragraphs of plan section 18, the Context and points 6 and 7 of ADR-011, the first paragraph of tasks section 45, the version lines, the Decided paragraph and the package row), this revision holds our words for that instruction.
 - The ids AC-APP-05, ADR-011 point 9 and plan row APP-05 are the ids of the approved text. AC-APP-04, ADR-011 point 8, T-ANDR-07 and T-ANDR-08 are held for the push part.
 
 The readings that the verdict confirms (list A of the Gate page, 24 points, and list B, 1 point). The bad points that the Gate page showed for each reading are not published.
@@ -77,12 +79,13 @@ The push part of the package is not applied. Stephen chose that the Android appl
 - in REQ-APP-08, the words on push in an installation other than CyberSkill's own and on the reading of messages with no network (REQ-APP-08 keeps "push notifications" as a non-goal);
 - ADR-011 point 8 (push), the words "except the push library of point 8" of point 9, and the ADR-012 sentences for Android;
 - the tasks T-ANDR-07 and T-ANDR-08, the Firebase step of T-ANDR-04, the push part of the capture of T-ANDR-09, and the push sentences of the phase close and the order.
+- not left out, but it waits: the act of T-ANDR-05 that asks for the phone code, and the guide words on the phone code, because that code comes with a revision that is not approved.
 
 No requirement other than those of the spec revision-table row "Revision v0.53 (SPEC v0.60)" changes, and no ADR other than ADR-011. The baseline keeps each sentence of v0.16; the draft only adds one row and appended clauses, and merge_v017.py checks that a delete of the added text gives back the v0.16 subject byte for byte.
 
 ## 4. Path to governing and the build work (ordered, no dates; DEC-359)
 
-1. The Gate 1 verdict (DEC-780) and the records commit: the DEC rows, this manifest, the acceptance record of baseline v0.17.
+1. The Gate 1 verdict (DEC-780) and the records commit: the DEC rows, this manifest, the merged text of baseline v0.17, prepared for acceptance.
 2. Stephen's statement that names the subject SHA-256 of baseline v0.17, before the merge of the pull request that carries this revision.
 3. The pull request merges. Stephen approves it, because it changes approved text.
 4. Stephen's own steps, in the order of the Gate page: an Android phone with Google Play services or a named tester who has one; the Android SDK licence on the build machine; the Google Play Console organization account and its fee, which he decides apart; the package name; the upload key and Play App Signing; the names of the testers.
