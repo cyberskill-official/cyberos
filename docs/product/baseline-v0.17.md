@@ -1,18 +1,24 @@
 ---
 id: BASELINE-SDD-001
 version: 0.17
-status: draft - merged full text prepared for acceptance; not accepted
+status: accepted
+acceptance_scope: detailed-engineering-planning
+reviewed: 2027-01-01 (independent agent review of the applied text of revision v0.53 and of this merged text by a3b63603df8e61b58: 0 high, 5 medium, 5 low, then 0 high, 0 medium, 2 low, all repaired; the last read 0 high, 0 medium, 0 low at 9038991eb)
+accepted_by: Stephen Cheng
+acceptance_recorded_at: 2027-01-01 17:30:32 +07 (Stephen's statement that names the subject SHA-256, DEC-781)
 owner: Stephen Cheng
 prepared: 2027-01-01
 derives_from: v0.16 (docs/product/baseline-v0.16.md, sha256 c18f6f323abbfcc4e497546b9fcaf464840e870ea559bfd0bf44b757ff2567a2, DEC-775, DEC-776)
 revision_scope: D-084 and clauses on D-037 and the non-goals of §6 (DEC-778, DEC-780; revision v0.53; docs/product/baseline-v0.17-draft.md)
-subject_sha256: 045898ab11cbdbf343c17a6c85b7f0684f77a296972072e4d442a36d92f71fd2
-subject_bytes: 489722
+accepted_subject_sha256: 045898ab11cbdbf343c17a6c85b7f0684f77a296972072e4d442a36d92f71fd2
+accepted_subject_bytes: 489722
 ---
 
-# Product Baseline v0.17 - merged text for acceptance
+# Product Baseline v0.17 - acceptance record
 
-**Not accepted.** This file holds v0.16's frozen subject with the additive v0.17 row and clauses inserted and nothing removed; the readable list of the deltas is `docs/product/baseline-v0.17-draft.md`, and the script that merged them is `sdd/records/evidence/baseline/v017-merge-2027-01-01/merge_v017.py`. Stephen accepts it by a statement that names the SHA-256 above. Acceptance is not Gate 1.
+**Accepted by Stephen Cheng for detailed engineering planning** - his statement as written: "v0.17 xác nhận" (2027-01-01 17:30:32 +07), to the question that named the subject SHA-256 045898ab11cbdbf343c17a6c85b7f0684f77a296972072e4d442a36d92f71fd2 (DEC-781). The Gate 1 of revision v0.53 approved the text of D-084 and its clauses (DEC-780). This file holds v0.16's frozen subject with the additive v0.17 row and clauses inserted and nothing removed; the readable list of the deltas is `docs/product/baseline-v0.17-draft.md`, and the script that merged them is `sdd/records/evidence/baseline/v017-merge-2027-01-01/merge_v017.py`.
+
+Acceptance of v0.17 is not Gate 1 and not authorization to implement, provision, spend, release, push, merge or deploy. The Gate 1 verdict of revision v0.53 is DEC-780.
 
 ## Frozen subject
 

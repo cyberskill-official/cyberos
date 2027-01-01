@@ -2,7 +2,7 @@
 id: REV-SDD-053
 title: Revision v0.53 - change manifest (the Android application)
 date: 2027-01-01
-status: approved at Gate 1 (DEC-780, package manifest SHA-256 fcc3601ad86401152a592a60048e859990fae91f7b475c7a01219c4aaa5523e2, scope SDD-ANDR-01 and T-APPS01-09, in one-person mode with the overrides of DEC-283); baseline v0.17 is not yet accepted: Stephen accepts it by a statement that names its subject SHA-256. Spec v0.60, plan v0.62, tasks v0.66 and ADR-011 govern from DEC-780. The push part of the package is not applied (section 3). Next: section 4, steps 2 to 5.
+status: approved at Gate 1 (DEC-780, package manifest SHA-256 fcc3601ad86401152a592a60048e859990fae91f7b475c7a01219c4aaa5523e2, scope SDD-ANDR-01 and T-APPS01-09, in one-person mode with the overrides of DEC-283); baseline v0.17 accepted by Stephen's statement that names its subject SHA-256 (DEC-781). Spec v0.60, plan v0.62, tasks v0.66 and ADR-011 govern from DEC-780. The push part of the package is not applied (section 3). Next: section 4, steps 3 to 5.
 owner: Stephen Cheng (Gate 1); Claude (analyst, record)
 ---
 
@@ -86,8 +86,8 @@ No requirement other than those of the spec revision-table row "Revision v0.53 (
 
 ## 4. Path to governing and the build work (ordered, no dates; DEC-359)
 
-1. The Gate 1 verdict (DEC-780) and the records commit: the DEC rows, this manifest, the merged text of baseline v0.17, prepared for acceptance.
-2. Stephen's statement that names the subject SHA-256 of baseline v0.17, before the merge of the pull request that carries this revision.
+1. The Gate 1 verdict (DEC-780) and the records commit: the DEC rows, this manifest, the merged text of baseline v0.17.
+2. Stephen's statement that names the subject SHA-256 of baseline v0.17, before the merge of the pull request that carries this revision (done, DEC-781).
 3. The pull request merges. Stephen approves it, because it changes approved text.
 4. Stephen's own steps, in the order of the Gate page: an Android phone with Google Play services or a named tester who has one; the Android SDK licence on the build machine; the Google Play Console organization account and its fee, which he decides apart; the package name; the upload key and Play App Signing; the names of the testers.
 5. T-ANDR-01 first, alone; the other tasks in the order of tasks §45.

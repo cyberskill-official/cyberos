@@ -5932,7 +5932,16 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 - Loại: Quy tắc
 - Trạng thái: Còn hiệu lực (có hiệu lực khi PR mang quyết định này được ghép)
 - Chuyện gì: Đưa ứng dụng Android vào văn bản của sản phẩm: văn bản nền (dòng D-084), đặc tả phần 20, ADR-011, kế hoạch phần 18 và nhóm việc mới SDD-ANDR-01.
-- Đã quyết: Ngày 1/1 lúc 14:46, bạn gõ "android chọn 1" (phương án được đề xuất): duyệt gói có SHA-256 fcc3601a..., cùng danh sách A và B, không loại điểm nào. Các cách đọc của hai danh sách là cách đọc được lần duyệt này xác nhận, không phải lời bạn. Phần thông báo đẩy chưa đưa vào (DEC-779). Phí 25 USD của Google Play chưa được duyệt; bạn quyết riêng. Bản văn bản nền v0.17 đã ghép chờ bạn xác nhận mã SHA-256 của nó.
+- Đã quyết: Ngày 1/1 lúc 14:46, bạn gõ "android chọn 1" (phương án được đề xuất): duyệt gói có SHA-256 fcc3601a..., cùng danh sách A và B, không loại điểm nào. Các cách đọc của hai danh sách là cách đọc được lần duyệt này xác nhận, không phải lời bạn. Phần thông báo đẩy chưa đưa vào (DEC-779). Phí 25 USD của Google Play chưa được duyệt; bạn quyết riêng. Bạn xác nhận mã SHA-256 của văn bản nền v0.17 đã ghép sau đó (DEC-781).
 - Rủi ro: chưa có bản dựng Android nào và chưa thử gì trên máy thật, nên việc đầu tiên (T-ANDR-01) có thể dừng và quay lại bạn; các việc chỉ bạn làm được (điện thoại, tài khoản Google Play, tên gói, khóa tải lên, người thử) vẫn chờ bạn.
 - Nếu muốn đổi: Gửi lại kèm điều cần đổi. Lợi: sửa được một điểm trước khi xây. Hại: ứng dụng Android chờ thêm một vòng.
+- Nên xem lại: không
+
+### DEC-781 - Xác nhận SHA-256 của văn bản nền v0.17
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Lần duyệt Gate 1 của ứng dụng Android nêu mã của gói, không nêu mã (SHA-256) của văn bản nền v0.17 đã ghép.
+- Đã quyết: Ngày 1/1 lúc 17:30, bạn trả lời "v0.17 xác nhận" (phương án được đề xuất) cho văn bản có SHA-256 045898ab... (489.722 byte): v0.16 giữ nguyên chữ, thêm một dòng mới và ba câu nối thêm. Điều kiện còn mở của DEC-780 đã xong.
+- Rủi ro: không có rủi ro mới.
+- Nếu muốn đổi: Chưa xác nhận. Lợi: bạn đọc lại văn bản trước. Hại: PR của bản sửa đổi v0.53 không ghép được.
 - Nên xem lại: không
