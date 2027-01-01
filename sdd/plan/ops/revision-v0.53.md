@@ -94,5 +94,5 @@ No requirement other than those of the spec revision-table row "Revision v0.53 (
 
 ## 5. Review history
 
-- The package: five reads by an independent agent reviewer before the freeze, the findings of each repaired; after the fifth read three small points were repaired in the reviewer's words. No Android build exists and nothing was tried on a device.
+- The package: five reads by an independent agent reviewer before the freeze, the findings of each repaired; after the fifth read three small points were repaired in the reviewer's words. At the freeze no Android build existed, and nothing was tried on a device.
 - Approved at Gate 1 (DEC-780), with no point of list A or B excluded.
