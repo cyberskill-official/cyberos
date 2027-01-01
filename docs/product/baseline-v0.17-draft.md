@@ -1,7 +1,7 @@
 ---
 id: BASELINE-SDD-001
 version: 0.17
-status: accepted with the merged text (DEC-780); the readable list of the v0.17 deltas. The merged text docs/product/baseline-v0.17.md is built by sdd/records/evidence/baseline/v017-merge-2027-01-01/merge_v017.py from the accepted v0.16 subject and this file.
+status: the text of D-084 and its clauses approved at Gate 1 (DEC-780); the merged text is accepted by Stephen's statement that names its subject SHA-256 045898ab11cbdbf343c17a6c85b7f0684f77a296972072e4d442a36d92f71fd2 (489722 bytes), not yet given; the readable list of the v0.17 deltas. The merged text docs/product/baseline-v0.17.md is built by sdd/records/evidence/baseline/v017-merge-2027-01-01/merge_v017.py from the accepted v0.16 subject and this file.
 derives_from: v0.16 accepted subject sha256 c18f6f323abbfcc4e497546b9fcaf464840e870ea559bfd0bf44b757ff2567a2 (docs/product/baseline-v0.16.md, DEC-775, DEC-776)
 revision_scope: D-084 and clauses on D-037 and the non-goals of §6 (the Android application; revision v0.53; DEC-778, DEC-780)
 open_item: none
