@@ -22,7 +22,7 @@ On the web side (F-11):
 **Decision (proposed).**
 1. **Session cookies (AC-37).**
    - The server-side Supabase client sets `httpOnly`, `sameSite: "lax"`, `secure` everywhere except `localhost`, and a bounded `maxAge`; a session unused for 7 days (DEC-072) is refused and needs a new sign-in.
-   - The cookie never carries authority: membership is still checked on every protected request, so a removed member with a live cookie is denied (REQ-SEC-01).
+   - The cookie never carries authority: the current membership or holding is still checked on every protected request, so a removed member with a live cookie is denied (REQ-SEC-01). A person whose holding ended is denied in the same way.
    - The app already uses only the server client, so no browser code needs the session. The page of the device step of D-086 (REQ-GOD-09) runs with no session: it reads no session cookie, it is bound to its step by an `HttpOnly` cookie for that step only, it answers with `frame-ancestors 'none'`, and its one-time address and code never appear in a log (REQ-CH-08).
    - Delivered by T-SEC01-01.
 2. **Security headers (AC-38).**
