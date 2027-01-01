@@ -4,7 +4,7 @@ ledger must pass. Runs against a throw-away clone, never the working repository.
 
   python3 -m unittest sdd/tools/test_status.py
 """
-import atexit, contextlib, datetime, hashlib, io, json, os, re, shutil, subprocess, sys, tempfile, time, unittest, unittest.mock, zlib
+import atexit, contextlib, datetime, hashlib, io, json, os, re, shutil, subprocess, sys, tempfile, time, tracemalloc, unittest, unittest.mock, zlib
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
@@ -89,8 +89,10 @@ def unset_god_key(root):
     of every commit after the excluded ones, so a commit of that ref after them gets a new id too. With the ref in the
     same stream, it names the same rewritten commit that HEAD holds. So the merge-base of the two stays where it was.
     It takes that line out of each blob that a commit of the stream writes at sdd/sdd.toml, and only there. Then it
-    imports the stream again. Each such ref, and HEAD, then names the rewritten commit. The commits before the first
-    of them keep their ids, so the gate commits, the custody tags and the baselines do not change. Every rewritten
+    imports the stream again. The export has no file contents (--no-data): it names each blob by its id, and the blobs are
+    in the copy already. With the contents, the stream holds each version of each file after the first of the commits, and
+    its size was 2.8 GB on 2027-01-01. Without them it was 3.6 MB. Each such ref, and HEAD, then names the rewritten
+    commit. The commits before the first of them keep their ids, so the gate commits, the custody tags and the baselines do not change. Every rewritten
     commit, and every ref that holds one, gets a new id. The old commits stay readable in the copy by their old ids.
     Commit and tag signatures are taken out of the rewritten objects. No status check reads them.
     A record that names a rewritten commit then names a commit that is not in the copy's history. carry_commit_ids()
@@ -103,10 +105,9 @@ def unset_god_key(root):
     `god_risks_from_dec = <n>` at the start of a line is found and taken out. status.py reads every spelling (quoted,
     dotted, an inline table), so another spelling stays set in the copy and the tests show it. (3) A blob of the same
     bytes at another path is the same object, so the line is taken out there too; only sdd/sdd.toml holds the line.
-    (4) A blob that the stream names by its id, not by a mark, is not rewritten: the function fails when such a blob at
-    sdd/sdd.toml holds the line. (5) Cost: the export, the filter and the import run once for each test class in each
-    process, so once in each of the gate's slices. Their time grows with the commits after the first one that sets the
-    key: about a second with a few commits, 40 seconds with 1842 commits on a busy developer machine (2026-12-24)."""
+    (4) Cost: the export, the filter and the import run once for each test class in each process, so once in each of the
+    gate's slices. Their time and their memory grow with the commits after the first one that sets the key, and not with
+    the size of the files: about 2 seconds and 100 MB with 2816 commits on a developer machine (2027-01-01)."""
     def git(*a, **k):
         return subprocess.run(["git", *a], cwd=root, capture_output=True, check=True, **k).stdout
     setters = git("log", "--all", "--reverse", "--format=%H", "-G", r"^god_risks_from_dec[[:space:]]*=", "--",
@@ -122,30 +123,28 @@ def unset_god_key(root):
     if subprocess.run(["git", "rev-parse", "-q", "--verify", wk], cwd=root, capture_output=True).returncode == 0:
         refs = sorted(set(refs) | {wk})
     exclude = [f"^{p}" for p in git("rev-list", "--no-walk", "--parents", setters[0]).decode().split()[1:]]
-    export = ["git", "fast-export", "--reference-excluded-parents", "--show-original-ids", "--signed-tags=strip", *refs, *exclude]
+    export = ["git", "fast-export", "--no-data", "--reference-excluded-parents", "--show-original-ids", "--signed-tags=strip", *refs, *exclude]
     r = subprocess.run(export[:2] + ["--signed-commits=strip"] + export[2:], cwd=root, capture_output=True)
     if r.returncode != 0 and b"signed-commits" in r.stderr:   # a git before 2.48 drops commit signatures anyway
         r = subprocess.run(export, cwd=root, capture_output=True)
     if r.returncode != 0: raise RuntimeError(r.stderr.decode("utf-8", "replace"))
     items = list(fast_export_items(r.stdout))
-    # pass 1: the marks of the blobs that a commit writes at sdd/sdd.toml ("M <mode> <dataref> <path>")
-    marks = set()
-    for line, _ in items:
-        m = re.fullmatch(rb"M \d+ (\S+) (.+)", line or b"")
-        if not m or m[2] != CONFIG_PATH: continue
-        if m[1].startswith(b":"): marks.add(m[1])
-        elif GOD_KEY_LINE.search(git("cat-file", "blob", m[1].decode())):
-            raise RuntimeError(f"fast-export names the sdd/sdd.toml blob {m[1].decode()} by its id, and it sets the key")
-    # pass 2: write the stream again, each of those blobs without the key's line
+    # pass 1: the blobs that a commit writes at sdd/sdd.toml ("M <mode> <id> <path>"), and a new blob without the key's line
+    # for each one that holds it: {old id: new id}
+    entry, blobs = re.compile(rb"(M \d+ )(\S+)( (.+))"), {}
+    for oid in {m[2] for line, _ in items if (m := entry.fullmatch(line)) and m[4] == CONFIG_PATH}:
+        data = git("cat-file", "blob", oid.decode())
+        if GOD_KEY_LINE.search(data): blobs[oid] = git("hash-object", "-w", "--stdin", input=GOD_KEY_LINE.sub(b"", data)).strip()
+    # pass 2: write the stream again, with the new ids of those blobs. A payload (a message) does not change.
     out, kind, mark, old_ids = [], b"", None, {}
     for line, data in items:
         if data is not None:
-            if kind == b"blob" and mark in marks: data = GOD_KEY_LINE.sub(b"", data)
             out.append(b"data %d\n" % len(data) + data + b"\n")
             continue
         if line.startswith(b"mark "): mark = line[5:]
         elif line.startswith(b"original-oid "):
             if kind == b"commit": old_ids[mark.decode()] = line[13:].decode()
+        elif m := entry.fullmatch(line): line = m[1] + blobs.get(m[2], m[2]) + m[3]
         elif line: kind, mark = line.split(b" ", 1)[0], None
         out.append(line + b"\n")
     with tempfile.TemporaryDirectory(prefix="sdd-marks-") as d:
@@ -5505,6 +5504,43 @@ class AlwaysReadText(unittest.TestCase):
             for p, t in (("AGENTS.md", "one <!-- BEGIN GENERATED STATUS x -->long<!-- END GENERATED STATUS --> two"), ("CLAUDE.md", ""), ("docs/guide/agent.md", "")):
                 (root / p).write_text(t, encoding="utf-8")
             self.assertEqual(always_read(root)["AGENTS.md"], "one  two")
+
+
+class UnsetGodKey(unittest.TestCase):
+    def test_the_key_leaves_a_small_history_and_no_other_file_is_read(self):
+        """unset_god_key on a small repository: each commit from the first one that sets the key is written again without the
+        key's line, with the same message and the same other files. The function reads no content of another file: its peak
+        memory stays under the size of one large file, and the history holds three versions of that file."""
+        size = 4_000_000
+        with tempfile.TemporaryDirectory(prefix="sdd-unset-") as d:
+            root = Path(d); (root / "sdd").mkdir()
+            def g(*a): return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *a], cwd=root, capture_output=True, text=True, check=True).stdout.strip()
+            g("init", "-q", "-b", "work")
+            plain = '[implementation]\nbranch = "work"\n[enforcement]\n'; key = "god_risks_from_dec = 439\n"; other = "other = 1\n"
+            def commit(n, config, message):
+                (root / "sdd/sdd.toml").write_text(config, encoding="utf-8")
+                (root / "large.txt").write_text(f"{n}\n" * (size // 2), encoding="ascii")
+                g("add", "-A"); g("commit", "-q", "--no-verify", "--no-gpg-sign", "-m", message)
+                return g("rev-parse", "HEAD")
+            first = commit(1, plain, "before the key"); sets = commit(2, plain + key, "sets the key")
+            g("branch", "aside", first)   # it holds no commit that sets the key
+            blob = g("rev-parse", "HEAD:sdd/sdd.toml")
+            last = commit(3, plain + key + other, f"a message that looks like a command\n\nM 100644 {blob} sdd/sdd.toml")
+            g("update-ref", "refs/remotes/origin/work", sets)
+            show = lambda rev: [g("show", "-s", "--format=%B%n%an %ae %ad %cn %ce %cd", rev), g("rev-parse", f"{rev}:large.txt")]
+            was = [show(sets), show(last)]
+            tracemalloc.start()
+            try: ids = unset_god_key(root); peak = tracemalloc.get_traced_memory()[1]
+            finally: tracemalloc.stop()
+            self.assertLess(peak, size, "unset_god_key holds the content of files: export with --no-data")
+            self.assertEqual(sorted(ids), sorted([sets, last]))
+            self.assertEqual([g("rev-parse", r) for r in ("HEAD", "refs/heads/work", "refs/remotes/origin/work", f"{ids[sets]}^", "aside")],
+                             [ids[last], ids[last], ids[sets], first, first])
+            self.assertEqual([g("show", f"{ids[c]}:sdd/sdd.toml") + "\n" for c in (sets, last)], [plain, plain + other])
+            self.assertEqual([show(ids[sets]), show(ids[last])], was)
+            self.assertEqual(g("symbolic-ref", "HEAD"), "refs/heads/work")
+            self.assertEqual(g("for-each-ref", "--format=%(refname)").split(), ["refs/heads/aside", "refs/heads/work", "refs/remotes/origin/work"])
+            self.assertEqual(unset_god_key(root), {})   # no commit of a ref sets the key now
 
 
 class CarryCommitIds(unittest.TestCase):

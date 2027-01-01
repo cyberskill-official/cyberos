@@ -5909,3 +5909,39 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 - Rủi ro: thêm khoảng 6 tới 8 trong 120 lần gộp của tháng 12 chờ bạn; bản sửa gấp cũng phải chờ.
 - Nếu muốn đổi: Chỉ làn nhanh từ chối các tệp này. Lợi: không thêm gì chờ bạn hằng ngày. Hại: thay đổi đó vào bản phát hành thường kế tiếp, tới CyberSkill và khách, mà chưa người nào đọc.
 - Nên xem lại: không
+
+### DEC-778 - Bản đầu có ứng dụng cho macOS, iOS và Android
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Ứng dụng cho Android, Windows và Linux có từ khi nào. Trước đó bản đầu chỉ có ứng dụng cho Mac và iPhone.
+- Đã quyết: Ngày 1/1 lúc 02:59, bạn viết "bản đầu làm macos, ios và android", không theo đúng lựa chọn nào trong bốn lựa chọn. Windows và Linux có sau bản cho khách đầu tiên, tới lúc đó dùng trình duyệt: đó là cách đọc của chúng tôi, lần duyệt Gate 1 (DEC-780) xác nhận nó; đó không phải lời bạn.
+- Rủi ro: bản đầu muộn hơn, vì Android chưa có văn bản và mã; bạn phải tạo tài khoản và khóa ở Google.
+- Nếu muốn đổi: Android sau bản đầu, trước khách đầu tiên (lựa chọn được đề xuất lúc đó). Lợi: bản đầu không muộn thêm. Hại: người dùng Android ở CyberSkill chờ lâu hơn.
+- Nên xem lại: không
+
+### DEC-779 - Ứng dụng Android có thông báo đẩy ở bản đầu, chỉ trong hệ thống của CyberSkill
+- Loại: Bảo mật
+- Trạng thái: Còn hiệu lực; văn bản của phần này chưa được duyệt
+- Chuyện gì: Thông báo đẩy tới Android phải đi qua dịch vụ của Google, trong khi quy tắc hiện nay chỉ cho ứng dụng nối tới hệ thống và nơi đăng nhập.
+- Đã quyết: Ngày 1/1 lúc 03:25, bạn chọn 1 (phương án được đề xuất): có thông báo đẩy, chỉ trong hệ thống của CyberSkill, cùng câu cố định như iPhone, không có nội dung tin. Văn bản của phần này dựa trên quy tắc thông báo đẩy của một bản sửa đổi chưa duyệt, nên nó đi cùng bản đó và quay lại bạn. Tới lúc đó phần này không được xây.
+- Rủi ro: mã của Google nằm trong ứng dụng của mọi khách, dù ở khách nó tắt; khi bật, Google biết mã nhận dạng của bản cài, loại máy và giờ có thông báo; máy không có dịch vụ Google không nhận được; CyberSkill giữ thêm một khóa Google.
+- Nếu muốn đổi: Chưa có thông báo đẩy, thêm ở bản sau. Lợi: ứng dụng nhỏ hơn, không sửa quy tắc kết nối. Hại: khi ứng dụng đóng, người dùng Android không thấy gì.
+- Nên xem lại: có, khi bản sửa đổi có thông báo đẩy tới Gate 1
+
+### DEC-780 - Gate 1 duyệt bản sửa đổi v0.53: ứng dụng Android
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực (có hiệu lực khi PR mang quyết định này được ghép)
+- Chuyện gì: Đưa ứng dụng Android vào văn bản của sản phẩm: văn bản nền (dòng D-084), đặc tả phần 20, ADR-011, kế hoạch phần 18 và nhóm việc mới SDD-ANDR-01.
+- Đã quyết: Ngày 1/1 lúc 14:46, bạn gõ "android chọn 1" (phương án được đề xuất): duyệt gói có SHA-256 fcc3601a..., cùng danh sách A và B, không loại điểm nào. Các cách đọc của hai danh sách là cách đọc được lần duyệt này xác nhận, không phải lời bạn. Phần thông báo đẩy chưa đưa vào (DEC-779). Phí 25 USD của Google Play chưa được duyệt; bạn quyết riêng. Bạn xác nhận mã SHA-256 của văn bản nền v0.17 đã ghép sau đó (DEC-781).
+- Rủi ro: chưa có bản dựng Android nào và chưa thử gì trên máy thật, nên việc đầu tiên (T-ANDR-01) có thể dừng và quay lại bạn; các việc chỉ bạn làm được (điện thoại, tài khoản Google Play, tên gói, khóa tải lên, người thử) vẫn chờ bạn.
+- Nếu muốn đổi: Gửi lại kèm điều cần đổi. Lợi: sửa được một điểm trước khi xây. Hại: ứng dụng Android chờ thêm một vòng.
+- Nên xem lại: không
+
+### DEC-781 - Xác nhận SHA-256 của văn bản nền v0.17
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Lần duyệt Gate 1 của ứng dụng Android nêu mã của gói, không nêu mã (SHA-256) của văn bản nền v0.17 đã ghép.
+- Đã quyết: Ngày 1/1 lúc 17:30, bạn trả lời "v0.17 xác nhận" (phương án được đề xuất) cho văn bản có SHA-256 045898ab... (489.722 byte): v0.16 giữ nguyên chữ, thêm một dòng mới và ba câu nối thêm. Điều kiện còn mở của DEC-780 đã xong.
+- Rủi ro: không có rủi ro mới.
+- Nếu muốn đổi: Chưa xác nhận. Lợi: bạn đọc lại văn bản trước. Hại: PR của bản sửa đổi v0.53 không ghép được.
+- Nên xem lại: không
