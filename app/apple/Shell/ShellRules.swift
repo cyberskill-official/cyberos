@@ -226,6 +226,24 @@ enum Clearing {
 
 // MARK: - Sign-out of the web view (REQ-APP-05; AC-APP-03; AC-76; REC-AUDIT-006 R2-H1, R2-L6)
 
+/// The addresses where the sign-out control of the page goes after the answer (signOutAddress in app/src/ui/signOutText.ts). The control
+/// sends the sign-out by request, so the web view gives no navigation for the request itself. Only these three addresses are a signal.
+/// The home address alone is none, because a session that ends leads there too.
+enum SignedOutAddress {
+    static let values: Set<String> = ["done", "device", "unconfirmed"]
+    static func isOne(_ url: URL, origin: URL) -> Bool {
+        guard Address.originString(url) == Address.originString(origin), url.path == "/",
+              let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems, items.count == 1 else { return false }
+        return items[0].name == "signout" && values.contains(items[0].value ?? "")
+    }
+    /// After the clear: does the shell load the page that shows again? Its address holds the result that the person reads. Else it loads
+    /// the home address: a reload of an answer to the sign-out post, which has the address of the post, would send the post again.
+    static func loadsAgain(_ shown: URL?, origin: URL) -> Bool {
+        guard let shown, Address.originString(shown) == Address.originString(origin) else { return false }
+        return shown.path != "/auth/signout"
+    }
+}
+
 /// The one state of a sign-out in the web view, declared once (DEC-248 clause 1). The controller keeps one value and changes it
 /// only through `on(_:)`; it then carries out the effect.
 enum SignOut: Equatable {
@@ -233,16 +251,17 @@ enum SignOut: Equatable {
     case idle
     /// The page posted /auth/signout to its own origin. The installation did not answer yet, so the session can still be live.
     case posted
-    /// The installation answered the post (a redirect or a response for /auth/signout). The session ended on the server.
+    /// The installation answered (a redirect or a response for /auth/signout, or the page went to a `SignedOutAddress` with no session
+    /// cookie). The session ended on this device.
     case answered
     /// "Sign out and forget this address": every website data type and the address go, whether the installation answers or not.
     case forgetting
 
-    enum Event: CaseIterable { case pagePosted, forgetStarted, serverAnswered, loadFinished, loadFailed }
+    enum Event: CaseIterable { case pagePosted, pageSignedOut, signInReturned, forgetStarted, serverAnswered, loadFinished, loadFailed }
 
     enum Effect: Equatable {
         case none
-        /// Remove every website data type, then load the origin again (the page shows sign-in).
+        /// Remove every website data type, then load the same page again (it shows sign-in and the result of the sign-out).
         case clearAndReload
         /// Remove every website data type, then show the unreachable screen. The session ended on the server, so local data must
         /// not stay, and the person must not need a second sign-out.
@@ -256,6 +275,10 @@ enum SignOut: Equatable {
         switch (self, event) {
         case (_, .forgetStarted): return (.forgetting, .none)
         case (.forgetting, .pagePosted), (.forgetting, .serverAnswered): return (.forgetting, .none)
+        case (.forgetting, .pageSignedOut), (.forgetting, .signInReturned): return (.forgetting, .none)
+        case (_, .pageSignedOut): return (.answered, .none)
+        // a new session starts: a load that finishes now must not remove it
+        case (_, .signInReturned): return (.idle, .none)
         // The session already ended on the server. A second post does not bring back a live session. So the state stays
         // answered, and a later failed load still removes the data (REC-AUDIT-006 review round 3, M-1).
         case (.answered, .pagePosted): return (.answered, .none)

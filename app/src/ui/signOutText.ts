@@ -9,6 +9,8 @@ const SIGNOUT_NOTICES: Record<string, string> = { device: DEVICE_SIGNED_OUT, unc
 /** The sentence for a `?signout=` value, or null for any other value (an own key only, so "constructor" gives null). */
 export const signOutNotice = (value: string | undefined): string | null =>
   value !== undefined && Object.hasOwn(SIGNOUT_NOTICES, value) ? SIGNOUT_NOTICES[value] : null;
-/** Where the control goes after a sign-out: the signed-out frame then shows the same sentence. "Signed out." needs no notice. */
+/** Where the control goes after a sign-out: the signed-out frame then shows the same sentence. "Signed out." needs no notice, so the
+ *  frame shows nothing for `done`. The Apple shell knows the end of a sign-out from the three values (SignedOutAddress in
+ *  apple/Shell/ShellRules.swift), so each answer has one. Nothing on the server trusts the value. */
 export const signOutAddress = (said: string): string =>
-  said === NOT_CONFIRMED ? "/?signout=unconfirmed" : said === DEVICE_SIGNED_OUT ? "/?signout=device" : "/";
+  said === NOT_CONFIRMED ? "/?signout=unconfirmed" : said === DEVICE_SIGNED_OUT ? "/?signout=device" : "/?signout=done";

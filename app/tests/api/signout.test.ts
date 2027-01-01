@@ -108,19 +108,26 @@ describe("sign-out is a POST (audit4-F039)", () => {
     expect(res.headers.getSetCookie().join("\n")).toMatch(new RegExp(`${AUTH_COOKIE}-code-verifier=;[^\\n]*Max-Age=0`, "i"));
   });
   it("the control goes to an address that names the result; the signed-out frame shows its fixed sentence and ignores any other value (round 6, M-1)", () => {
-    expect(signOutAddress(SIGNED_OUT)).toBe("/");
+    expect(signOutAddress(SIGNED_OUT)).toBe("/?signout=done");
     expect(signOutAddress(DEVICE_SIGNED_OUT)).toBe("/?signout=device");
     expect(signOutAddress(NOT_CONFIRMED)).toBe("/?signout=unconfirmed");
     const notice = (v?: string) => /<p role="status"[^>]*>([^<]*)<\/p>/.exec(renderToStaticMarkup(SignInScreen({ signout: v })))?.[1] ?? null;
     expect(notice("device")).toBe(DEVICE_SIGNED_OUT);
     expect(notice("unconfirmed")).toBe(NOT_CONFIRMED);
-    for (const v of [undefined, "", "revoked", "<b>made-up</b>", "constructor", "__proto__", "Device"]) {
+    // a confirmed sign-out shows the same page as the home address alone
+    expect(renderToStaticMarkup(SignInScreen({ signout: "done" }))).toBe(renderToStaticMarkup(SignInScreen({})));
+    for (const v of [undefined, "", "done", "revoked", "<b>made-up</b>", "constructor", "__proto__", "Device"]) {
       expect(notice(v), String(v)).toBeNull();
       expect(signOutNotice(v)).toBeNull();
       if (v) expect(renderToStaticMarkup(SignInScreen({ signout: v }))).not.toContain(v.replace(/</g, "&lt;").replace(/>/g, "&gt;"));
     }
     const src = readFileSync(join(__dirname, "..", "..", "src", "app", "page.tsx"), "utf8");
     expect(src).toMatch(/<Gate state="signed-out" signin=\{[^}]*\} signout=\{typeof signout === "string" \? signout : undefined\} \/>/);
+  });
+  it("the Apple shell knows each address of a sign-out", () => {
+    const rules = readFileSync(join(__dirname, "..", "..", "apple", "Shell", "ShellRules.swift"), "utf8");
+    const values = /static let values: Set<String> = \[([^\]]*)\]/.exec(rules)?.[1].match(/[a-z]+/g) ?? [];
+    expect(values.map((v) => `/?signout=${v}`).sort()).toEqual([SIGNED_OUT, DEVICE_SIGNED_OUT, NOT_CONFIRMED].map(signOutAddress).sort());
   });
   it("a GET (a cross-site link or a prefetch) signs nobody out", async () => {
     expect(routes.GET).toBeUndefined();   // Next.js answers 405 for a method the route does not export

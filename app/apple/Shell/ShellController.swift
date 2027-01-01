@@ -50,10 +50,13 @@ final class ShellController: NSObject, ObservableObject {
     func started() async {
         removeDownloads()
         guard let origin else { await clear(.startWithoutSession); return }
-        let cookies = await webView.configuration.websiteDataStore.httpCookieStore.allCookies()
-        let session = Clearing.hasSession(cookieNames: cookies.map { ($0.name, $0.domain) }, origin: origin)
-        await clear(session ? .startOrBackground : .startWithoutSession)
+        await clear(await sessionIsThere(origin) ? .startOrBackground : .startWithoutSession)
         webView.load(URLRequest(url: origin))
+    }
+
+    private func sessionIsThere(_ origin: URL) async -> Bool {
+        let cookies = await webView.configuration.websiteDataStore.httpCookieStore.allCookies()
+        return Clearing.hasSession(cookieNames: cookies.map { ($0.name, $0.domain) }, origin: origin)
     }
 
     /// Leaving the foreground: caches and stored pages only, so unsaved draft text in session storage survives (REQ-J02-04).
@@ -109,6 +112,9 @@ final class ShellController: NSObject, ObservableObject {
         webView.load(URLRequest(url: origin))
     }
 
+    /// The load after the clear of a sign-out. A reload is no second sign-out.
+    private func loadAgain() { if let origin, SignedOutAddress.loadsAgain(webView.url, origin: origin) { webView.reload() } else { retry() } }
+
     // MARK: sign-in hand-over (REQ-APP-03; ADR-011 point 4)
 
     func startSignIn() {
@@ -127,6 +133,12 @@ final class ShellController: NSObject, ObservableObject {
     private func finishSignIn(callback: URL?) {
         defer { authSession = nil; handOver = nil }
         guard let origin, let h = handOver, let callback, let code = HandOver.code(fromCallback: callback) else { return }
+        exchange(code: code, of: h, origin: origin)
+    }
+
+    /// A new session starts with this load. Internal so that a test can start it with a code of its own.
+    func exchange(code: String, of h: HandOver, origin: URL) {
+        signOutEvent(.signInReturned)
         webView.load(h.exchangeRequest(origin: origin, code: code))
     }
 
@@ -154,6 +166,8 @@ extension ShellController: WKNavigationDelegate {
         switch decision {
         case .allow, .allowIfDownload:
             if url.path == "/auth/signout", action.request.httpMethod == "POST", Address.originString(url) == Address.originString(origin) { signOutEvent(.pagePosted) }
+            // The page goes to the address by script. A link, a reload and a step back have another type and are no sign-out.
+            if action.navigationType == .other, action.targetFrame?.isMainFrame == true, SignedOutAddress.isOne(url, origin: origin), await !sessionIsThere(origin) { signOutEvent(.pageSignedOut) }
             return action.shouldPerformDownload ? .download : .allow
         case .startSignIn: startSignIn(); return .cancel
         case .systemBrowser: openInSystemBrowser(url); return .cancel
@@ -184,7 +198,7 @@ extension ShellController: WKNavigationDelegate {
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         switch signOutEvent(.loadFinished) {
-        case .clearAndReload: Task { await clear(.signOut); retry() }
+        case .clearAndReload: Task { await clear(.signOut); loadAgain() }
         case .forget: Task { await forget() }
         case .none, .clearAndShowUnreachable: break
         }
