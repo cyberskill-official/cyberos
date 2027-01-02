@@ -1,7 +1,7 @@
 ---
 id: ADR-004
 title: Recovery design — 30-minute logical exports plus content-addressed Vercel Blob mirror (PITR permanently off)
-status: decided; amended by DEC-027 (Stephen Cheng, 2026-10-01 02:36 +07), superseding the PITR-based variant of DEC-002; retention qualified by revision v0.26.4 (DEC-376)
+status: decided; amended by DEC-027 (Stephen Cheng, 2026-10-01 02:36 +07), superseding the PITR-based variant of DEC-002; retention qualified by revision v0.26.4 (DEC-376); the Decision amended in revision v0.56 (the temporary copies of archives)
 derives_from: SPEC-SDD-001 §12; baseline D-025, D-017, §8; PLAN-SDD-001 §3; DEC-002, DEC-017, DEC-023, DEC-026, DEC-027; DEC-376 and SPEC v0.22 (revision v0.26.4)
 ---
 

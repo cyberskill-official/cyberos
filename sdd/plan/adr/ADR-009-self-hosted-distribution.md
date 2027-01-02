@@ -1,7 +1,7 @@
 ---
 id: ADR-009
 title: Self-hosted distribution — release package, installer, upgrade and first owner
-status: proposed (revision v0.12; point 5 qualified by revision v0.27; point 3 qualified by revision v0.27.2, DEC-452; revision v0.28.1, DEC-477, changes the catalog path; revision v0.35 restates the derives_from citations (rv12-01), the helper's path in point 2 (pr375-review-lows L4) and the preflight bullet of point 2 (DEC-540 Q10); revision v0.44 qualifies points 2 and 5)
+status: proposed (revision v0.12; point 5 qualified by revision v0.27; point 3 qualified by revision v0.27.2, DEC-452; revision v0.28.1, DEC-477, changes the catalog path; revision v0.35 restates the derives_from citations (rv12-01), the helper's path in point 2 (pr375-review-lows L4) and the preflight bullet of point 2 (DEC-540 Q10); revision v0.44 qualifies points 2 and 5; point 2 amended in revision v0.56 (the storage check))
 derives_from: baseline v0.3 D-027 to D-035, §6 "Self-hosted distribution of SDD 1.0", §9 "Distribution criteria" AC-DIST-01 to 09, §10 U-07 to U-19 (DEC-157, DEC-162, DEC-165, DEC-166); spec §18 REQ-DIST-01 to 13 (v0.8); ADR-007; ADR-008; DEC-066, DEC-103, DEC-105, DEC-107, DEC-108, DEC-112, DEC-123, DEC-126; OPS-PILOT-0083-0085-20261019; plan §12; DEC-452 (revision v0.27.2); DEC-477 (revision v0.28.1); DEC-540 (revision v0.35)
 ---
 

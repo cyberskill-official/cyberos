@@ -1,7 +1,7 @@
 ---
 id: ADR-011
 title: Application shells — web view, sign-in hand-over, limits and distribution
-status: proposed (revision v0.22; amended in revisions v0.23 and v0.24; the Context, points 6 and 7, the new point 9 and the alternatives amended in revision v0.53 for Android; points 1, 5 and 7 and the Decided line amended in revision v0.57)
+status: proposed (revision v0.22; amended in revisions v0.23 and v0.24; the Context, points 6 and 7, the new point 9 and the alternatives amended in revision v0.53 for Android; points 1, 5 and 7 and the Decided line amended in revision v0.57; points 1, 5 and 9 and the Decided paragraph amended in revision v0.56)
 derives_from: baseline v0.4 D-037, D-001, D-033, D-035, §6 "Application shells (D-037)", AC-APP-01 to 03, U-21 A, U-22 A, R-18, R-20 (DEC-284, DEC-287, DEC-289); spec §20 REQ-APP-01…08, AC-76 (v0.14); REQ-ACC-01; REQ-SEC-01, REQ-SEC-02; ADR-008; ADR-009; plan §18; as restated by revision v0.24: pull request #584's build (DEC-320's open items), spec v0.16; as amended by revision v0.53: baseline v0.17 D-084, spec §20 (v0.60), DEC-778, DEC-780
 ---
 

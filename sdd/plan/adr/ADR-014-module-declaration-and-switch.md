@@ -1,7 +1,7 @@
 ---
 id: ADR-014
 title: The module declaration and the module switch - one declaration, one state function, the guard at every entry
-status: proposed (revision v0.26; points 1, 2, 4 and 6 restated by revision v0.26.1; points 1 and 4 qualified by revision v0.26.8; the Context qualified by revision v0.27.2; points 1 and 4 qualified by revision v0.30; point 2 restated by revision v0.35; point 5 amended in revision v0.43; point 2 qualified by revision v0.52)
+status: proposed (revision v0.26; points 1, 2, 4 and 6 restated by revision v0.26.1; points 1 and 4 qualified by revision v0.26.8; the Context qualified by revision v0.27.2; points 1 and 4 qualified by revision v0.30; point 2 restated by revision v0.35; point 5 amended in revision v0.43; point 2 qualified by revision v0.52; point 3 amended in revision v0.56)
 derives_from: baseline v0.6 D-046, D-047, U-41 A, U-50 A, proposals 1, 2, 5 and 30, AC-MOD-01 to 04, R-40 (DEC-341); baseline v0.7 D-065 (a GOD act may set the switch's refusal aside; DEC-358); DEC-342 answer 1; spec §24 REQ-MOD-01 to 06, 09, 10, AC-85 (v0.18); ADR-008; DEC-248; plan §22; DEC-361 and SPEC v0.19 REQ-MOD-09 (revision v0.26.1); DEC-414 and SPEC v0.27 REQ-MOD-02, REQ-MOD-09 (revision v0.26.8); DEC-452, DEC-453 (revision v0.27.2)
 ---
 

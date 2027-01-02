@@ -1,7 +1,7 @@
 ---
 id: ADR-010
 title: Provider keys — storage, encryption, use and the server's cloud requests
-status: proposed (revision v0.22; amended in revisions v0.24 and v0.28; point 4 amended in revision v0.43; point 6 amended in revision v0.44)
+status: proposed (revision v0.22; amended in revisions v0.24 and v0.28; point 4 amended in revision v0.43; point 6 amended in revision v0.44; point 6 amended in revision v0.56)
 derives_from: baseline v0.4 D-036, D-019, D-022, D-023, §6 "Key source (D-036)", AC-KEY-01 to 04, U-20 C, R-19, R-21 (DEC-284, DEC-288, DEC-289); spec §19 REQ-KEY-01…12, AC-73 to AC-75 (v0.14); REQ-AI-02, REQ-AI-04, REQ-AI-07, REQ-AI-13; ADR-003; ADR-008; ADR-009; DEC-248; plan §17; as restated by revision v0.24: DEC-318, DEC-323, DEC-324, spec v0.16; DEC-366, DEC-367 and SPEC v0.20 (revision v0.26.2: the recheck for a service identity); DEC-426 and SPEC v0.28 (revision v0.28: the GOD read of a key row)
 ---
 

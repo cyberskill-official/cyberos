@@ -1,7 +1,7 @@
 ---
 id: ADR-020
 title: The simple CHAT - places, readers from the home of each place, and content-free push
-status: proposed (revision v0.55, REV-SDD-055; point 3 amended in revision v0.57)
+status: proposed (revision v0.55, REV-SDD-055; point 3 amended in revision v0.57; point 3 amended in revision v0.56)
 derives_from: spec §33 REQ-CHAT-01 to REQ-CHAT-19 and spec §2 REQ-ACC-15, with the read check of plan §32 (revision v0.55); DEC-697, DEC-699, DEC-700, DEC-701, DEC-702, DEC-704, DEC-705, DEC-706, DEC-707, DEC-711, DEC-712, DEC-713, DEC-725, DEC-726, DEC-779
 ---
 

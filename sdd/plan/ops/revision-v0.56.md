@@ -2,7 +2,7 @@
 id: REV-SDD-056
 title: Revision v0.56 - change manifest (the installation gives the files at its own address)
 date: 2027-01-02
-status: draft for Gate 1
+status: approved at Gate 1 (DEC-877)
 owner: Stephen Cheng (Gate 1); Claude (analyst, draft)
 ---
 
@@ -37,6 +37,8 @@ Until this revision a page made the files that a person saves. The Android appli
 
 The verdict of Gate 1 (DEC-877) binds the frozen source folder by the hash above. `docs/product/baseline-v0.21-draft.md` is the readable list of the baseline changes. Applied to the subject of baseline v0.20, it gives the subject of baseline v0.21 byte for byte.
 
+The merged text differs from the approved folder in these places only. The placeholders are replaced by DEC-871 and DEC-873 to DEC-877. Three places are filled: the range of decisions in the paragraph "Decided for SPEC v0.64", the hash above, and the reviewed line of baseline v0.21. This manifest also has its status line, these sentences, the words on baseline v0.20 in section 3, and section 6. The lines of section 6 are beyond the approved folder.
+
 ## 2. Files
 
 - sdd/specs/sdd-first-gui/spec.md
@@ -59,7 +61,7 @@ The verdict of Gate 1 (DEC-877) binds the frozen source folder by the hash above
 
 ## 3. Header lines
 
-The version lines and the `derives_from` lines of the spec, the plan and the tasks name this revision and baseline v0.21. Their other words do not change.
+The version lines and the `derives_from` lines of the spec, the plan and the tasks name this revision and baseline v0.21. Their other words do not change, except the state of baseline v0.20 (row I).
 
 ## 4. Reviews
 
@@ -71,3 +73,13 @@ Before the freeze, one independent agent read the whole source folder and the dr
 2. The Gate 1 records commit: the DEC rows, and the number of each placeholder.
 3. The text merges in one pull request after the one of revisions v0.54 and v0.55, and after revision v0.57. Stephen approves it, because it changes approved text.
 4. The tasks of tasks section 49, in the order that the section gives.
+
+## 6. Beyond the approved folder
+
+The reads of the merged text found these lines. They are not in the approved folder, and Stephen agreed to them apart. No rule, no test condition and no meaning changes.
+
+- sdd/specs/sdd-first-gui/spec.md, line 883, the row of revision v0.56: it also names REQ-APP-01, REQ-CHAT-08 and AC-CHAT-04, the corrections after revision v0.57.
+- sdd/specs/sdd-first-gui/spec.md, line 957, REQ-APP-07: the list of sources also names DEC-871.
+- sdd/tasks/tasks.md, line 94, the package row: it also names the guide places of section 46, by heading.
+- sdd/tasks/tasks.md, line 755, T-ANDR-06: "It is installed on one phone" becomes "The signed apk is installed on one phone". The test does not change.
+- line 4 of ADR-004, ADR-008, ADR-009, ADR-010, ADR-011, ADR-014, ADR-016, ADR-017, ADR-018 and ADR-020: the status line names the points that revision v0.56 changes.

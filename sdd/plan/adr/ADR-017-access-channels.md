@@ -1,7 +1,7 @@
 ---
 id: ADR-017
 title: The access surface - one API, the CLI, local and remote MCP, and the paired credential
-status: proposed (revision v0.27); point 4 qualified by revision v0.26.8 and by revision v0.27.1; point 2 qualified by revision v0.27.2; point 4 qualified by revision v0.27.5 and by revision v0.27.6; point 4 qualified by revision v0.29 (DEC-427, DEC-429, DEC-507; baseline v0.11 D-082; points 2 and 4 qualified by revision v0.30; points 2, 4, 6 and 7 amended in revision v0.43; point 4 qualified by revision v0.52; point 2 amended in revision v0.57)
+status: proposed (revision v0.27); point 4 qualified by revision v0.26.8 and by revision v0.27.1; point 2 qualified by revision v0.27.2; point 4 qualified by revision v0.27.5 and by revision v0.27.6; point 4 qualified by revision v0.29 (DEC-427, DEC-429, DEC-507; baseline v0.11 D-082; points 2 and 4 qualified by revision v0.30; points 2, 4, 6 and 7 amended in revision v0.43; point 4 qualified by revision v0.52; point 2 amended in revision v0.57; point 4 amended in revision v0.56)
 derives_from: baseline v0.8 D-067, D-068, proposals 1, 2, 12 and 13, AC-CH-01 to 03, R-57, R-58 (DEC-379, DEC-380); baseline v0.9 D-075 (DEC-382, DEC-383); spec §27 REQ-CH-01 to 09, AC-CH-04, AC-90 (v0.23); ADR-003; ADR-014; ADR-016; DEC-414 (revision v0.26.8); DEC-448 and DEC-449 (revision v0.27.1); DEC-452 (revision v0.27.2); spec v0.33 REQ-GOD-05 and AC-89 (revision v0.27.5); DEC-468, spec v0.34 REQ-CH-03 (revision v0.27.6)
 ---
 

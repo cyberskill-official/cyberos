@@ -1,7 +1,7 @@
 ---
 id: ADR-018
 title: The entitlement file, its fetch and the update notice
-status: proposed (revision v0.27); point 5 qualified by revision v0.29 (DEC-427, DEC-429; baseline v0.11 D-082; points 2 and 5a qualified by revision v0.30; point 7 restated by revision v0.44; point 5a amended by revision v0.48; point 5 qualified by revision v0.52)
+status: proposed (revision v0.27); point 5 qualified by revision v0.29 (DEC-427, DEC-429; baseline v0.11 D-082; points 2 and 5a qualified by revision v0.30; point 7 restated by revision v0.44; point 5a amended by revision v0.48; point 5 qualified by revision v0.52; point 5a amended in revision v0.56)
 derives_from: baseline v0.8 D-070, D-071, proposals 4, 5 and 8 to 11, AC-ENT-01 to 03, AC-UPD-01, R-59, R-61 (DEC-374, DEC-379, DEC-380); spec §29 REQ-ENT-01 to 07, REQ-UPD-01 to 03, AC-90 (v0.23); ADR-014
 ---
 
