@@ -17,8 +17,8 @@
 // when the message names another person and the page holds typed text, the page stays. It keeps none of that text in the browser.
 // Limits:
 // - Without localStorage, only the message tells it. So the page keeps no text there: unsaved text does not survive a closed page.
-// - Such a page with typed text and no mark loads again at its next wake, and then the text goes. This occurs when the store is full, or
-//   when the person starts to type just after the sign-out of another person.
+// - A page that stayed with typed text and no mark loads again at its next wake, and then the text goes. This occurs when the store is
+//   full, or when the person starts to type just after the sign-out of another person.
 // - LAST does not change when another person signs in after a session that ended by itself. Text that is typed in a page of the first
 //   person is then kept for the first person. It goes when a page of the new person loads in that tab, or when a save of the draft is refused.
 

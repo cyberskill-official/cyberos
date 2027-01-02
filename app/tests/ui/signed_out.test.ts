@@ -69,7 +69,7 @@ describe("a sign-out is told to the other tabs", () => {
     win.fire("pageshow"); expect(b.acts).toEqual([ONE]);
   });
   it("after its own sign-out a page makes no mark, also when it had none before", async () => {
-    const a = await tab(ONE); a.m.tellSignedOut(ONE); expect(a.m.ensureMark(ONE)).toBeNull(); expect(keys()).toEqual([]);
+    const a = await tab(ONE); a.m.tellSignedOut(ONE); store.delete(LAST); expect(a.m.ensureMark(ONE)).toBeNull(); expect(keys()).toEqual([]);   // also when the browser did not take the value
   });
   it("the page of the sign-out itself acts only when the browser shows it again", async () => {
     const a = await tab(ONE); a.m.tellSignedOut(ONE);
@@ -107,6 +107,10 @@ describe("a page with no mark that heard nothing of a sign-out", () => {
       win = Object.assign(events(), { location: { reload } }); vi.stubGlobal("window", win); store.clear();
     }
   });
+  it("a wake after a new sign-in of the same person: one load, and the page keeps nothing under the new mark", async () => {
+    const p = await frame(ONE); await lostSignOut(ONE); (await tab(ONE)).m.ensureMark(ONE); const before = [...store]; win.fire("pageshow"); expect(reload).toHaveBeenCalledTimes(1);
+    p.keptText.set(p.key, "late"); expect(p.texts.size).toBe(0); expect([...store]).toEqual(before);
+  });
   it("takes the storage event of the value when the message is lost; the message comes first when there is one, and says why", async () => {
     const p = await frame(ONE); await lostSignOut(ONE); win.fire("storage", { key: LAST, newValue: "x" }); await new Promise((r) => setTimeout(r, p.m.ASK_MS + 50)); expect(reload).toHaveBeenCalledTimes(1); expect(p.texts.size).toBe(0);
     open.clear(); reload.mockClear(); win = Object.assign(events(), { location: { reload } }); vi.stubGlobal("window", win); const q = await frame(ONE);
@@ -132,7 +136,7 @@ describe("a page with no mark that heard nothing of a sign-out", () => {
   });
   it("a sign-out of another person: a page with no mark loads again one time, also when it missed its own sign-out before", async () => {
     for (const before of [false, true]) {
-      const p = await frame(ONE); if (before) await lostSignOut(ONE); (await tab(null)).m.tellSignedOut(TWO); await settle(); win.fire("storage", { key: LAST, newValue: "x" }); await new Promise((r) => setTimeout(r, p.m.ASK_MS + 50));
+      const p = await frame(ONE); if (before) await lostSignOut(ONE); (await tab(null)).m.tellSignedOut(TWO); await settle(); expect(reload).toHaveBeenCalledTimes(1); win.fire("storage", { key: LAST, newValue: "x" }); await new Promise((r) => setTimeout(r, p.m.ASK_MS + 50));
       expect(reload).toHaveBeenCalledTimes(1); p.keptText.set(p.key, "late"); expect(p.texts.size).toBe(0); open.clear(); reload.mockClear(); win = Object.assign(events(), { location: { reload } }); vi.stubGlobal("window", win);
     }
   });
