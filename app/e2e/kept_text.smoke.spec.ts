@@ -267,3 +267,21 @@ test("KEPT-TEXT 9 a page that never hears of the sign-out keeps nothing after it
   await signOut(); await harness.signInAs("approver"); await second.goto(address); await box(second).fill("new-text"); await box(page).fill("late-text");
   expect(await kept(page)).toBe("{}"); await wake(); await expect(box(page)).toHaveValue("{}"); expect(await kept(second)).toContain("new-text");
 });
+
+for (const heard of [true, false]) test(`KEPT-TEXT 10 the Back button over the sign-in screen shows no page of before a sign-out (${heard ? "message" : "no message"})`, async ({ page, context, harness }) => {
+  const project = await harness.project(`KEPT-TEXT tenth project ${heard}`);
+  const d = await harness.rpc<{ draft_id: string }>("create_draft", { p_project: project, p_title: "Back", p_actor: harness.id("approver"), p_request_id: randomUUID() });
+  if (!heard) await page.addInitScript(() => { Object.defineProperty(BroadcastChannel.prototype, "onmessage", { set: () => undefined, get: () => null }); });
+  const signIn = (p: Page) => p.getByRole("heading", { level: 1, name: "Sign in" });
+  await harness.signInAs("approver"); await page.goto(`/projects/${project}/drafts/${d.draft_id}`); await expect(page.getByRole("textbox", { name: "Draft content (JSON)" })).toBeVisible();
+  await page.evaluate(() => { document.documentElement.dataset.first = "1"; });
+  // the session ends by itself, and a link shows the sign-in screen in the same document
+  await harness.signOut(); await page.getByRole("banner").getByRole("link", { name: "Approval inbox" }).click(); await expect(signIn(page)).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.dataset.first)).toBe("1");
+  // the person signs in and out in another tab
+  await harness.signInAs("approver"); const second = await context.newPage(); await second.goto("/help");
+  await second.getByRole("button", { name: "Sign out", exact: true }).click(); await expect(signIn(second)).toBeVisible();
+  await page.bringToFront(); await page.goBack();
+  await expect.poll(() => page.evaluate(() => document.documentElement.dataset.first ?? "new").catch(() => "")).toBe("new"); await expect(signIn(page)).toBeVisible();
+  expect(await page.evaluate(() => Object.keys(localStorage).filter((k) => /signed-in|holds-text/.test(k)))).toEqual([]); expect(await kept(page)).toBe("{}");
+});
