@@ -262,8 +262,8 @@ describe("approvals are never given with a credential (REQ-CH-06; ADR-017 point 
     // 12, the ten session-only acts of revision v0.27.1 (DEC-448, DEC-449), the grant and decline of a request (T-AGT01-02), the
     // approval of a pairing (T-CH01-02), S's switches of the entitlement fetch (T-ENT01-03) and of the update check (T-ENT01-04), and a runner's caps and the clear of its
     // stop switch (T-RUN01-01), the send of improvement notes (revision v0.43, DEC-574; T-NOTE01-01), and S's switch of remote MCP (T-CH01-05):
-    // 31. Then the ten of the rule of revision v0.46 (T-CH01-07)
-    expect(routes.length).toBe(41);
+    // 31. Then the ten of the rule of revision v0.46 (T-CH01-07). Less one: only a command on the server stops an owner recovery (REQ-DIST-15)
+    expect(routes.length).toBe(40);
     for (const r of routes) expect(r.file, `${r.method} ${r.path}`).toBeDefined();
     for (const r of routes) expect(isApprovalRoute(r.method, r.path), `${r.method} ${r.path}`).toBe(true);
   });

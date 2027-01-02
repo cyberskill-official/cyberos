@@ -10,6 +10,7 @@ import { createRequire } from "node:module";
 import { createElement, type ReactElement } from "react";
 vi.mock("next/navigation", async (orig) => ({ ...(await orig<object>()), useRouter: () => ({ refresh: () => undefined, push: () => undefined }) }));
 import { RequestList, actScreen, doneWords, nobodyGrants } from "@/app/inbox/RequestList";
+import { OWNER_ACCESS_ENDED_WAITS, ownerAccessEnded } from "@/ui/ownerAccessEnded";
 import { REQUEST_KIND_WORDS, REQUEST_STATE_WORDS, STALE_CODE_WORDS } from "@/app/inbox/words";
 import { IDENTITY_PURPOSE_WORDS, IdentityRegister, identityBody, offersUnattended } from "@/app/admin/AdminActions";
 import { Frame } from "@/ui/Shell";
@@ -204,5 +205,18 @@ describe("the frame links to the Approval inbox for every signed-in person (REQ-
     for (const html of [member, owner]) expect(html).toContain(link);
     expect(owner.indexOf('href="/keys"')).toBeLessThan(owner.indexOf(link));
     expect(owner.indexOf(link)).toBeLessThan(owner.indexOf('href="/admin"'));
+  });
+});
+
+describe("the organization owner whose access ended reads the inbox and acts on nothing (REQ-DIST-14, AC-LAD-20; DEC-248)", () => {
+  it("each waiting request shows, with the sentence that the acts wait, and no grant, decline or act link", () => {
+    const requests = [request("spending", "pending", { granter: null }), request("gate1", "pending", { granter: null })];
+    const h = renderToStaticMarkup(createElement(RequestList, { requests, list: "inbox", states: { sdd: "on" }, waits: true }));
+    expect(h).toContain(OWNER_ACCESS_ENDED_WAITS); expect(item(h, "spending")).toContain("The agent needs it");
+    for (const control of ["Grant this request", "Decline this request", "Open the act&#x27;s own screen"]) expect(h).not.toContain(control);
+    expect(render(requests)).toContain("Grant this request");   // with the access, the same list offers the acts
+  });
+  it("the access ended only for the owner who is not admitted", () => {
+    expect([ownerAccessEnded({ owner: true, admitted: false }), ownerAccessEnded({ owner: true, admitted: true }), ownerAccessEnded({ owner: false, admitted: false })]).toEqual([true, false, false]);
   });
 });

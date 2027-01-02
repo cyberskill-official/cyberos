@@ -269,9 +269,8 @@ describe("the identity is an actor, never a person (ADR-016 point 1)", () => {
     const { id } = await register();
     const NOT_OWNER_STATUS = { status: "refused", reason: "core:not_owner" }, NOT_ADMITTED_STATUS = { status: "refused", reason: "core:not_admitted" };
     expect(await rpc("end_admission", [U.demo, "Left the organization", id, randomUUID()])).toEqual(NOT_OWNER_STATUS);
-    // handing over the owner's role and cancelling an owner recovery change who is S: god:not_owner, raised (review round 1, H3)
+    // handing over the owner's role changes who is S: god:not_owner, raised (review round 1, H3)
     await expect(rpc("hand_over_org_admin", [U.demo, id, randomUUID()])).rejects.toThrow(/\[god:not_owner\] Only the organization owner hands over the organization owner's role\./);
-    await expect(rpc("cancel_owner_recovery", [id, randomUUID(), randomUUID()])).rejects.toThrow(/\[god:recovery_cancel_not_owner\] Only the organization owner who did not get the role by a GOD act cancels a pending owner recovery, also not by a GOD act\./);
     expect(await rpc("set_member_keys", [randomUUID(), true, null, id, randomUUID()])).toEqual(NOT_OWNER_STATUS);
     for (const kind of ["member", "organization"])
       expect(await rpc("save_provider_key", [randomUUID(), randomUUID(), kind, "A".repeat(40), "B".repeat(16), 1, id, randomUUID()]), kind).toEqual(NOT_ADMITTED_STATUS);

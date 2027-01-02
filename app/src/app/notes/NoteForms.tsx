@@ -5,6 +5,7 @@
 // or saves the export file: this page makes no request to the origin.
 // Each action uses the shared action hook: busy until settled, one request id for each intent, and the result read back from the
 // server's answer and announced.
+import { OWNER_ACCESS_ENDED_WAITS } from "@/ui/ownerAccessEnded";
 import Link from "next/link";
 import { useState } from "react";
 import { useAction } from "@/ui/announce";
@@ -140,7 +141,7 @@ export const tooManyWords = (n: number): string => `You selected ${n} notes, and
 const readPreview = async (notes: Note[]): Promise<ApiResult> => readAnswer(await api(`/api/v1/notes/preview?notes=${notes.map((n) => n.id).join(",")}`));
 
 /** The notes that the person reads. He selects one, or more of one module and version, and makes the preview. Then he can send. */
-export function NoteList({ notes, more, older = false, modules, maySend, sendStopped = null }: { notes: Note[]; more: boolean; older?: boolean; modules: ModuleName[]; maySend: boolean; sendStopped?: string | null }) {
+export function NoteList({ notes, more, older = false, modules, maySend, sendStopped = null, waits = false }: { notes: Note[]; more: boolean; older?: boolean; modules: ModuleName[]; maySend: boolean; sendStopped?: string | null; waits?: boolean }) {
   const { run, region, busy } = useAction({ lead: "Not done: " });
   const [picked, setPicked] = useState<string[]>([]); const [editing, setEditing] = useState<string | null>(null);
   const [preview, setPreview] = useState<NotePreview | null>(null); const [sent, setSent] = useState<NoteSend | null>(null);
@@ -153,6 +154,7 @@ export function NoteList({ notes, more, older = false, modules, maySend, sendSto
   return (
     <div>
       {sendStopped !== null ? <p data-note-send-stopped>{sendStopped}</p> : null}
+      {waits ? <p data-owner-waits>{OWNER_ACCESS_ENDED_WAITS}</p> : null}
       <ul data-notes>{notes.map((n) => (
         <li key={n.id} data-note-state={n.state}>
           <label><input type="checkbox" checked={picked.includes(n.id)} disabled={busy} onChange={(e) => { clear(); setPicked(e.target.checked ? [...picked, n.id] : picked.filter((x) => x !== n.id)); }} />{" "}
@@ -160,7 +162,7 @@ export function NoteList({ notes, more, older = false, modules, maySend, sendSto
           <p>{NOTE_STATE_WORDS[n.state]}{n.sent_at ? ` by ${n.sent_by_name ?? "a person"} in the browser, ${when(n.sent_at)}` : ""}. {n.project_name ? `Project: ${n.project_name}.` : "No project."} Written
             by {n.written_by_name ?? "a person or an agent"}, {when(n.written_at)}{n.edited_at ? `; changed by ${n.edited_by_name ?? "a person or an agent"}, ${when(n.edited_at)}` : ""}.</p>
           {editing === n.id && n.state === "written" ? <NoteEdit key={n.content_sha256} note={n} modules={modules} done={() => { clear(); setEditing(null); }} />
-            : n.state === "written" ? <button disabled={busy} aria-describedby={`note-${n.id}`} onClick={() => { clear(); setEditing(n.id); }}>Edit the note</button> : null}
+            : n.state === "written" && !waits ? <button disabled={busy} aria-describedby={`note-${n.id}`} onClick={() => { clear(); setEditing(n.id); }}>Edit the note</button> : null}
         </li>))}</ul>
       {newest}
       {more ? <p data-notes-more>This page shows {notes.length} notes. <Link href={`/notes?before=${notes[notes.length - 1].id}`}>Show the older notes</Link></p> : null}
@@ -172,7 +174,7 @@ export function NoteList({ notes, more, older = false, modules, maySend, sendSto
       {preview && !sent ? <>
         <PreviewText p={preview} />
         {maySend ? <button disabled={busy || !canSend(preview, sendStopped)} onClick={() => void run({ url: "/api/v1/notes/send", key: `note-send:${ids.join(",")}`, body: { notes: ids, textSha256: preview.text_sha256 } },
-          sendWords, { onOk: (r) => setSent(r.data as NoteSend) })}>{preview.notes.every((n) => n.state === "sent") ? "Get the sent text again" : "Send this text"}</button> : <p>Only a person sends a note.</p>}
+          sendWords, { onOk: (r) => setSent(r.data as NoteSend) })}>{preview.notes.every((n) => n.state === "sent") ? "Get the sent text again" : "Send this text"}</button> : waits ? null : <p>Only a person sends a note.</p>}
       </> : null}
       {sent ? <SentText s={sent} /> : null}
       {region}

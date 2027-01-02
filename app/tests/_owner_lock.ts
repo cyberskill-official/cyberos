@@ -140,6 +140,8 @@ export function ownerLockReport(fns: Fn[]): Map<string, Report> {
       else if (at(i + 1) === "(" && bodies.has(w!)) {
         if (w === "owner_lock") { ask(argMode()); return; }
         if (w === "maintenance_guard") { window(); ask(argMode()); return; }
+        // the guard of the way back of the owner: the locks of maintenance_guard, with the mode as its second value
+        if (w === "owner_way_back_guard") { window(); let k = i + 2; for (let d = 0; at(k) !== undefined && (d > 0 || at(k) !== ","); k++) { if (at(k) === "(") d++; else if (at(k) === ")") d--; } ask(at(k + 1) === "false" ? "shared" : "exclusive"); return; }
         if (w === self) return;
         if (CHECKS.includes(w!)) check(w!);
         const each = st.map((p) => summary(w!, p));

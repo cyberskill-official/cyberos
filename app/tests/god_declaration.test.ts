@@ -128,7 +128,7 @@ describe("the declaration equals the database (AC-89 declaration part; DEC-248 c
     expect(Object.keys(GOD_CODES).sort()).toEqual(["act_not_proposed", "act_not_usable", "approver_missing", "credential_change_person_only", "credential_expired", "direction_expiry_too_far", "direction_missing",
       "direction_not_admitted", "god_record_append_only", "holder_not_admitted", "identity_change_person_only", "identity_retired", "identity_unattended",
       "not_act_party", "not_answerable_changer", "not_corrector", "not_direction_maker", "not_god_holder", "not_owner", "not_token_revoker",
-      "owner_identity_unattended", "pairing_own_account_only", "recovery_cancel_not_owner", "secret_in_input", "session_only", "standing_statement_missing", "statement_not_approved", "statement_not_for_person",
+      "owner_access_ended", "owner_identity_unattended", "pairing_own_account_only", "recovery_cancel_not_owner", "secret_in_input", "session_only", "standing_statement_missing", "statement_not_approved", "statement_not_for_person",
       "statement_stale", "subject_stale", "token_created_fixed"]);
     for (const [code, c] of Object.entries(GOD_CODES)) {
       expect(c.sentence, code).toMatch(/^[A-Z].*\.$/);
@@ -192,6 +192,7 @@ describe("the declaration equals the database (AC-89 declaration part; DEC-248 c
     expect([...GOD_NEVER_SET_ASIDE].sort()).toEqual(["god:act_not_proposed", "god:act_not_usable", "god:approver_missing", "god:credential_change_person_only", "god:credential_expired", "god:direction_missing",
       "god:direction_not_admitted", "god:god_record_append_only", "god:holder_not_admitted", "god:identity_change_person_only", "god:identity_retired", "god:identity_unattended",
       "god:not_act_party", "god:not_direction_maker", "god:not_god_holder",
+      "god:owner_access_ended",
       "god:owner_identity_unattended",   // the audit of SDD-GOD-02, GO-6
       "god:pairing_own_account_only",
       // queue_holder_not_identity went with T-GOD03-05 (DEC-422 option 2, under DEC-427)
@@ -205,13 +206,13 @@ describe("the declaration equals the database (AC-89 declaration part; DEC-248 c
       "god:not_token_revoker", "god:session_only"]);
     expect(Object.keys(GOD_CODES).map((c) => `god:${c}`).filter((c) => !(GOD_NEVER_SET_ASIDE as readonly string[]).includes(c) && !settable.includes(c))).toEqual([]);
     expect(settable.filter((c) => (GOD_NEVER_SET_ASIDE as readonly string[]).includes(c))).toEqual([]);
-    // a settable code's sentence no longer says "also not by a GOD act"; the never list's sentences of god_record_append_only, the
-    // cancel and the fixed time of a token still say it
+    // a settable code's sentence no longer says "also not by a GOD act"; the never list's sentences of god_record_append_only
+    // and the fixed time of a token still say it
     for (const c of settable) {
       const code = GOD_CODES[c.slice(4) as GodCode] as { sentence: string; also?: readonly { sentence: string }[] };
       for (const t of [code.sentence, ...(code.also ?? []).map((a) => a.sentence)]) expect(t, c).not.toMatch(/also not by a GOD act/);
     }
-    for (const c of ["god_record_append_only", "recovery_cancel_not_owner", "token_created_fixed"] as const) expect(GOD_CODES[c].sentence, c).toMatch(/, also not by a GOD act\.$/);
+    for (const c of ["god_record_append_only", "token_created_fixed"] as const) expect(GOD_CODES[c].sentence, c).toMatch(/, also not by a GOD act\.$/);
     // the database's list is this one and GOD_STATUS_NEVER_CODES: god_never_set_aside() declares it once (T-GOD02-04c), and
     // god_set_aside and propose_god_act read it
     const body = /^CREATE OR REPLACE FUNCTION public\.god_never_set_aside\(\)[\s\S]*?\$function\$;/m.exec(snapshot)?.[0] ?? "";
@@ -399,11 +400,11 @@ describe("every function a route calls is declared, as an operation or outside (
     expect([...ops].filter((n) => out.has(n))).toEqual([]);
     expect(outside().map(([fn]) => fn).filter((fn) => !g.has(fn)), "declared outside but not granted to service_role").toEqual([]);
     expect(new Set(outside().map(([fn]) => fn)).size).toBe(outside().length);
-    // grant_god and revoke_god are operations again (revision v0.29, Q32 A, DEC-507; T-GOD03-02); the cancel of a pending owner
-    // recovery is outside the act's operations (DEC-429)
-    expect([out.has("grant_god"), out.has("revoke_god"), out.get("cancel_owner_recovery")]).toEqual([false, false, "owner"]);
+    // grant_god and revoke_god are operations again (revision v0.29, Q32 A, DEC-507; T-GOD03-02); the stop of a pending owner
+    // recovery is a command on the server, so no route calls it and no act runs it
+    expect([out.has("grant_god"), out.has("revoke_god"), out.has("stop_owner_recovery"), g.has("stop_owner_recovery")]).toEqual([false, false, false, false]);
     expect(Object.keys(GOD_OPERATIONS)).toEqual(expect.arrayContaining(["grant_god", "revoke_god", "hand_over_org_admin"]));
-    expect(Object.keys(GOD_OPERATIONS)).not.toContain("cancel_owner_recovery");
+    expect(Object.keys(GOD_OPERATIONS)).not.toContain("stop_owner_recovery");
   });
   it("each operation runs a function granted to service_role, its id argument, reads and fixed arguments its parameters; each names one subject kind", async () => {
     const g = granted();
@@ -478,8 +479,6 @@ describe("every function a route calls is declared, as an operation or outside (
         else expect(guard, fn).not.toMatch(/god_set_aside/);
       }
     }
-    expect(GOD_OUTSIDE_OPERATIONS.owner).toEqual(["cancel_owner_recovery"]);
-    expect(ops.has("cancel_owner_recovery")).toBe(false);
     expect(GOD_NEVER_SET_ASIDE).not.toContain("god:session_only");
     expect(Object.keys(GOD_SETTABLE_CODES)).toContain("god:session_only");
   });
@@ -689,12 +688,12 @@ describe("the act path's own refusals are never set aside (REQ-GOD-05, REQ-GOD-1
     expect(problems).toEqual([]);
     expect([...sessionRaisers].sort()).toEqual(SESSION_CODE_RAISERS);
     // each code of the never list is raised by one of them, but statement_stale, which the approval answers in its status form and
-    // godActs.ts raises (approveGodAct), credential_expired, which only the credential lookup raises (identities.ts), the cancel's
-    // code, which cancel_owner_recovery raises, token_created_fixed, identity_change_person_only, credential_change_person_only and pairing_own_account_only, which a trigger function raises (0178, T-GOD03-03; 0278), and the three codes of a
+    // godActs.ts raises (approveGodAct), credential_expired, which only the credential lookup raises (identities.ts), the code of a pending
+    // recovery, which the triggers, set_maintenance and hand_over_org_admin raise, owner_access_ended, which owner_access_guard raises, token_created_fixed, identity_change_person_only, credential_change_person_only and pairing_own_account_only, which a trigger function raises (0178, T-GOD03-03; 0278), and the three codes of a
     // grant's statement, which grant_god raises: from revision v0.29 a declared operation, no longer a function of the act path
     // (T-GOD03-02); a GOD act names none of the three, as each is on the never list
     expect(GOD_NEVER_SET_ASIDE.filter((c) => !raised.has(c))).toEqual(["god:standing_statement_missing", "god:statement_stale",
-      "god:holder_not_admitted", "god:statement_not_for_person", "god:credential_expired", "god:token_created_fixed", "god:recovery_cancel_not_owner", "god:identity_change_person_only", "god:credential_change_person_only", "god:pairing_own_account_only"]);
+      "god:holder_not_admitted", "god:statement_not_for_person", "god:credential_expired", "god:token_created_fixed", "god:recovery_cancel_not_owner", "god:owner_access_ended", "god:identity_change_person_only", "god:credential_change_person_only", "god:pairing_own_account_only"]);
     // create_direction_token's two codes before revision v0.26.7 are raised by none of them
     expect([...raised].filter((c) => c.startsWith("core:") && !Object.hasOwn(GOD_NOT_A_RULE_CODES, c))).toEqual([]);
   });

@@ -12,14 +12,12 @@ import { createElement, type ReactElement } from "react";
 import { boot, as, req, res, state, serverMock } from "../api/_harness";
 import { AUTH_STAND_IN, U } from "../db";
 import { when } from "@/ui/ItemList";
-import { pageStateMoved } from "@/ui/outcomes";
 vi.mock("@/db/server", () => serverMock());
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => undefined, push: () => undefined }),
   forbidden: () => { throw new Error("403 forbidden page"); }, notFound: () => { throw new Error("404 page"); } }));
-import { OwnerHandover, OwnerRecoveryCancel, confirmsName, type AdminIdentity, type AdminUser } from "@/app/admin/AdminActions";
+import { OwnerHandover, confirmsName, type AdminIdentity, type AdminUser } from "@/app/admin/AdminActions";
 import AdminPage from "@/app/admin/page";
 import { POST as handover } from "@/app/api/v1/admin/owner/handover/route";
-import { POST as cancelRecovery } from "@/app/api/v1/admin/owner/recovery/cancel/route";
 
 const { renderToStaticMarkup } = createRequire(import.meta.url)("react-dom/server") as { renderToStaticMarkup: (el: ReactElement) => string };
 const user = (n: number, o: Partial<AdminUser> = {}): AdminUser => ({ user_id: `u${n}`, email: `person${n}@example.test`, admitted_at: "2026-11-01T00:00:00Z", is_god: false, is_org_admin: false, ...o });
@@ -126,53 +124,29 @@ describe.skipIf(!!process.env.STAGING_DATABASE_URL)("the administration screen (
 });
 
 // T-OWNER01-02 (REQ-DIST-15, AC-65; REQ-UI-01, REQ-UI-02; DEC-248 (5)): the administration screen's "Owner recovery" section shows S a
-// pending owner recovery with the person it names, its start and its expiry, and a "Cancel the owner recovery" control that names the
-// person, goes through the shared action hook and announces its result; with none pending it says so in plain words.
-describe("the owner recovery cancel control (AC-65)", () => {
-  const html = renderToStaticMarkup(createElement(OwnerRecoveryCancel, { decisionId: "d1", email: "person2@example.test" }));
-  it("is a button with an accessible name naming the person, its result announced in the page's live regions", () => {
-    expect(html).toContain('<button aria-label="Cancel the owner recovery naming person2@example.test">Cancel the owner recovery</button>');
-    expect(html).toMatch(/<div role="status"[^>]*><\/div><div role="alert"/);
-  });
-  it("goes through the shared action hook: one request id per intent, busy until settled", () => {
-    const src = readFileSync(join(__dirname, "..", "..", "src", "app", "admin", "AdminActions.tsx"), "utf8");
-    const fn = src.slice(src.indexOf("export function OwnerRecoveryCancel("), src.indexOf("\n}\n", src.indexOf("export function OwnerRecoveryCancel(")));
-    expect(fn).toContain("useAdminAction()");
-    // the decision id of the owner recovery shown: the server cancels that one or refuses (replaced), never another
-    expect(fn).toMatch(/run\(\{ url: "\/api\/v1\/admin\/owner\/recovery\/cancel", key: `owner-recovery-cancel:\$\{decisionId\}`, body: \{ decisionId \} \}/);
-    expect(fn).toMatch(/disabled=\{busy\}/);
-  });
-  it("a refusal as replaced is announced by the hook and the page is re-read, so the one pending now is shown", () => {
-    const src = readFileSync(join(__dirname, "..", "..", "src", "app", "admin", "AdminActions.tsx"), "utf8");
-    const fn = src.slice(src.indexOf("export function OwnerRecoveryCancel("), src.indexOf("\n}\n", src.indexOf("export function OwnerRecoveryCancel(")));
-    expect(fn).toContain("useAdminAction()"); expect(src).toContain(`useAction({ lead: "Not done: ", refreshAfter: pageStateMoved })`);
-    expect(pageStateMoved({ status: 409, data: { reason: "core:recovery_replaced" } })).toBe(true);
-    const hook = readFileSync(join(__dirname, "..", "..", "src", "ui", "announce.tsx"), "utf8");
-    expect(hook).toContain(`else s.say(opt.fail?.(r) ?? refusal(r, lead, "", { ended: opt.ended ?? o.ended }), { tone: "alert", refresh: (opt.refreshAfter ?? o.refreshAfter)?.(r) ?? false });`);
-  });
-});
-
+// pending owner recovery with the person it names, its start and its expiry, and says that only a command on the server stops it. While it waits the screen has
+// no handover control, because the handover is refused. With none pending it says so in plain words.
 // PGlite only, as the block above: its own installation, an owner recovery recorded as the installer's command records it
 describe.skipIf(!!process.env.STAGING_DATABASE_URL)("the administration screen's owner recovery section (AC-65)", () => {
   const named = `named.${randomUUID().slice(0, 8)}@first-owner.example.test`;
   beforeAll(async () => { await boot(); await state.db!.exec(AUTH_STAND_IN); });
   const admin = async () => renderToStaticMarkup(await AdminPage());
-  const shown = async () => (await state.db!.query<{ d: string }>(`select owner_recovery_decision_id as d from installation_settings`)).rows[0].d;
-  it("none pending: says so; pending: the person, its start and expiry and the cancel control; after the cancel: none pending again", async () => {
+  const stop = async () => expect((await state.db!.query<{ r: { status: string } }>(`select stop_owner_recovery('Pat Operator', 'Not needed', $1) as r`, [randomUUID()])).rows[0].r.status).toBe("stopped");
+  it("none pending: says so; pending: the person, its start and expiry, who can stop it, and no handover control; after the operator's stop: none pending again", async () => {
     as(U.stephen);
     const none = onScreen(await admin());
     expect(none).toContain("No owner recovery is pending.");
-    expect(none).not.toContain("Cancel the owner recovery");
+    expect(none).toContain("Hand over the organization owner role"); expect(none).not.toContain("An owner recovery is pending");
     const r = (await state.db!.query<{ r: { started_at: string; expires_at: string } }>(`select start_owner_recovery($1, 'Pat Operator', 'The owner left', $2) as r`, [named, randomUUID()])).rows[0].r;
     const page = await admin();
     expect(page).toContain('<section id="owner-recovery">');
     const text = onScreen(page).replace(/\s+/g, " ");
     expect(text).toContain(`An owner recovery is pending since ${when(r.started_at)}: ${named} becomes the organization owner at their next verified sign-in, which ends your role. It lapses on ${when(r.expires_at)}.`);
-    expect(page).toContain(`<button aria-label="Cancel the owner recovery naming ${named}">Cancel the owner recovery</button>`);
+    expect(text).toContain("ask your operator to stop it: only a command on the server does that."); expect(text).toContain("An owner recovery is pending, so you cannot hand the role over now."); expect(text).not.toContain("Hand over the organization owner role");
     expect(onScreen(page)).not.toMatch(RULE_IDS);
     expect(onScreen(page)).not.toMatch(/\bGOD\b/);
     expect(text).toContain("Started by the operator Pat Operator, who gave this reason: The owner left");
-    expect((await res(cancelRecovery(req("POST", { decisionId: await shown(), requestId: randomUUID() })))).status).toBe(200);
+    await stop();
     expect(onScreen(await admin())).toContain("No owner recovery is pending.");
   });
   it("the operator and reason are the operator's text: shown as text, never as markup", async () => {
@@ -182,14 +156,18 @@ describe.skipIf(!!process.env.STAGING_DATABASE_URL)("the administration screen's
     expect(page).toContain("Started by the operator &lt;b&gt;Op&lt;/b&gt;, who gave this reason: &lt;img src=x onerror=alert(1)&gt; gone");
     expect(page).not.toContain("<b>Op</b>");
     expect(page).not.toContain("<img src=x");
-    expect((await res(cancelRecovery(req("POST", { decisionId: await shown(), requestId: randomUUID() })))).status).toBe(200);
+    await stop();
   });
-  it("a member's request to cancel is refused through the route and the screen is the role's 403 page for them", async () => {
-    await state.db!.query(`select start_owner_recovery($1, 'Pat Operator', 'The owner left', $2)`, [named, randomUUID()]);
-    as(U.demo);
-    expect((await res(cancelRecovery(req("POST", { decisionId: await shown(), requestId: randomUUID() })))).status).toBe(403);
-    await expect(admin()).rejects.toThrow("403 forbidden page");
-    as(U.stephen);
-    expect(await admin()).toContain(`Cancel the owner recovery naming ${named}`);
+  it("the screen is the role's 403 page for a member", async () => {
+    as(U.demo); await expect(admin()).rejects.toThrow("403 forbidden page");
+  });
+  it("the owner whose admission ended sees what to do, and an admitted owner does not", async () => {
+    as(U.stephen); expect(onScreen(await admin())).not.toContain("Your access ended.");
+    await state.db!.query(`update users set admitted_at = null, admitted_by = null where id = $1`, [U.stephen]);
+    const text = onScreen(await admin()).replace(/\s+/g, " "); expect(text).toContain("Your access ended. You are still the organization owner, and you can read this screen. Your other acts wait, and so does the final export of the projects."); expect(text).toContain("Admit this person"); expect(text).toContain("admit yourself again, or hand the role over.");
+    // while a recovery waits, the line offers no handover
+    await state.db!.query(`select start_owner_recovery('waits.synthetic@example.test', 'Op', 'The owner left', $1)`, [randomUUID()]); const waits = onScreen(await admin()).replace(/\s+/g, " "); await stop();
+    expect(waits).toMatch(/Admit yourself again on the People tab ?\. This works during recovery mode too\. You cannot hand the role over now, because an owner recovery is pending\./); expect(waits).not.toContain("or hand the role over.");
+    expect(text).not.toMatch(RULE_IDS); expect(text).not.toMatch(/\bGOD\b/); await state.db!.query(`update users set admitted_at = now(), admitted_by = $1 where id = $1`, [U.stephen]);
   });
 });

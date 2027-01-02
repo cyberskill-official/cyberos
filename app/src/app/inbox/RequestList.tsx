@@ -11,6 +11,7 @@
 // server says when the holder cannot grant it (holder_may_grant): the inbox then offers no grant and says why.
 // Grant, decline and withdraw use the shared action hook: busy until settled, one request id for each intent, the result read
 // back from the server's answer and announced, and the page read again.
+import { OWNER_ACCESS_ENDED_WAITS } from "@/ui/ownerAccessEnded";
 import { useAction } from "@/ui/announce";
 import type { ApiResult } from "@/ui/api";
 import { when } from "@/ui/ItemList";
@@ -63,20 +64,22 @@ const subjectLines = (s: Record<string, unknown>) =>
   Object.entries(s).map(([k, v]) => <li key={k}><code>{k}</code>: <code>{typeof v === "string" ? v : JSON.stringify(v)}</code></li>);
 
 /** `inbox`: the requests the actor grants or declines. `raised`: the requests the actor raised. `states`: the module states that the
- *  page read. */
-export function RequestList({ requests, list, states }: { requests: ApprovalRequest[]; list: "inbox" | "raised"; states: ModuleStates }) {
+ *  page read. `waits`: the reader is the organization owner whose access ended, who reads the requests of the owner place and acts on none. */
+export function RequestList({ requests, list, states, waits = false }: { requests: ApprovalRequest[]; list: "inbox" | "raised"; states: ModuleStates; waits?: boolean }) {
   const { run, region, busy } = useAction({ lead: "Not done: " });
   if (requests.length === 0) return <p>{list === "inbox" ? "No request waits for you." : "You raised no request."}</p>;
+  const acts = list === "inbox" && !waits;   // the controls of the inbox
   // a request that the organization owner raised: a holder does not grant it for the owner
   const ownersOwn = (r: ApprovalRequest) => r.as_holder === true && r.holder_may_grant === false;
   // why the screen of a request's act is not offered; null when it is, or when the request has no such screen
   const actHidden = (r: ApprovalRequest) => { const to = isActKind(r.kind) ? actScreen(r) : null; return to ? hiddenAt(states, to) : null; };
   // the inbox's primary action is the way in of the first waiting request that this person can grant: the grant control, or the
   // link to the act's screen
-  const first = list === "inbox" ? requests.find((r) => r.state === "pending" && !ownersOwn(r) && !actHidden(r))?.id : undefined;
+  const first = acts ? requests.find((r) => r.state === "pending" && !ownersOwn(r) && !actHidden(r))?.id : undefined;
   const primary = (id: string) => (id === first ? PRIMARY : {});
   return (
     <div>
+      {list === "inbox" && waits ? <p data-owner-waits>{OWNER_ACCESS_ENDED_WAITS}</p> : null}
       <ul data-requests={list}>{requests.map((r) => {
         const act = isActKind(r.kind) ? actScreen(r) : null;
         const hidden = actHidden(r);
@@ -93,15 +96,15 @@ export function RequestList({ requests, list, states }: { requests: ApprovalRequ
             <p>If it is granted: {r.if_granted}</p>
             <p>If it is declined: {r.if_declined}</p>
             <details><summary>Subject</summary><ul>{subjectLines(r.subject)}</ul><p>Digest: <code>{r.subject_sha256}</code></p></details>
-            {list === "inbox" && waiting && isActKind(r.kind) && (hidden ? <ModuleOffStatement hidden={hidden} /> : act
+            {acts && waiting && isActKind(r.kind) && (hidden ? <ModuleOffStatement hidden={hidden} /> : act
               ? <>{" "}<a href={act} {...about} {...primary(r.id)}>Open the act&apos;s own screen</a></>
               : <p>The act&apos;s own screen is not available to you here.</p>)}
-            {list === "inbox" && waiting && !isActKind(r.kind) && !ownersOwn(r) && <>{" "}
+            {acts && waiting && !isActKind(r.kind) && !ownersOwn(r) && <>{" "}
               <button disabled={busy} {...about} {...primary(r.id)} onClick={() => void run({ url: `/api/v1/requests/${r.id}/grant`, body: {} },
                 (x) => doneWords(x, `Granted. ${r.if_granted}`), { refreshAfter: requestStateMoved })}>Grant this request</button></>}
-            {list === "inbox" && waiting && ownersOwn(r) && <p>The organization owner raised this request, so you cannot grant it for the owner. Only the owner withdraws it.</p>}
-            {list === "inbox" && waiting && r.as_holder && !ownersOwn(r) && <p>You act for the organization owner here. You grant this request for the owner. For a gate request, you record the owner&apos;s verdict on its own screen. The record names the owner and you. Only the owner declines the request.</p>}
-            {list === "inbox" && open && !r.as_holder && <>{" "}
+            {acts && waiting && ownersOwn(r) && <p>The organization owner raised this request, so you cannot grant it for the owner. Only the owner withdraws it.</p>}
+            {acts && waiting && r.as_holder && !ownersOwn(r) && <p>You act for the organization owner here. You grant this request for the owner. For a gate request, you record the owner&apos;s verdict on its own screen. The record names the owner and you. Only the owner declines the request.</p>}
+            {acts && open && !r.as_holder && <>{" "}
               <button disabled={busy} {...about} onClick={() => void run({ url: `/api/v1/requests/${r.id}/decline`, body: {} },
                 (x) => doneWords(x, `Declined. ${r.if_declined}`), { refreshAfter: requestStateMoved })}>Decline this request</button></>}
             {list === "raised" && open && <>{" "}

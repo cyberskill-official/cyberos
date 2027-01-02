@@ -27,3 +27,7 @@ export const ADDED_SINCE = [
   "GET /api/v1/notes/preview", "POST /api/v1/notes", "POST /api/v1/notes/send", "PUT /api/v1/notes/:param",   // T-NOTE01-01 (REQ-NOTE-01, REQ-NOTE-02)
   "GET /api/v1/exports", "FETCH GET {url}",   // T-ENT01-07 (REQ-EXP-02): the next pages of a complete archive, and each attached file by its short link
 ];
+/** The requests of the stored inventory that no screen sends now, each with its rule. */
+export const REMOVED_SINCE = [
+  "POST /api/v1/admin/owner/recovery/cancel",   // REQ-DIST-15: only the operator's command on the server stops an owner recovery
+];

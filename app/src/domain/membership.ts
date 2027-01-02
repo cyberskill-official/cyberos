@@ -47,37 +47,22 @@ export const firstOwner = (db: SupabaseClient, a: { userId: string; requestId: s
 
 /** The methods of an installation decision, declared once (DEC-248 (1)): pinned to installation_decisions_method_check in
  *  tests/value_sets.test.ts. owner-recovery-started is the operator's command (no actor user: the operator as named, a reason);
- *  owner-recovery-cancelled is the current S's cancel; owner-recovery-sign-in the named person's recovered sign-in (0111). */
-export const INSTALLATION_DECISION_METHODS = ["first-owner", "handover", "owner-recovery-started", "owner-recovery-cancelled", "owner-recovery-sign-in",
+ *  owner-recovery-stopped is the operator's command that stops it, with the same facts; owner-recovery-cancelled is a cancel by S in an earlier release;
+ *  owner-recovery-sign-in the named person's recovered sign-in (0111). */
+export const INSTALLATION_DECISION_METHODS = ["first-owner", "handover", "owner-recovery-started", "owner-recovery-stopped", "owner-recovery-cancelled", "owner-recovery-sign-in",
   "member-keys-allowed", "member-keys-withdrawn",   // S's permission for member keys per cloud profile (0115, REQ-KEY-02)
   "admission-ended",   // S ends a person's admission (0116, REQ-KEY-09)
   "owner-recovery-address-moved"] as const;   // the recovery moved another row off the named address (revision v0.30, R22; 0203)
 
 // Owner recovery (REQ-DIST-15, AC-65; migration 0111). The operator's installer command records a pending owner recovery; it is
 // pending for OWNER_RECOVERY_DAYS from the command (the database computes it from the stored time: owner_recovery_pending) and ends
-// when it is replaced by a second command, cancelled by the current S, ended by a handover or used by the named person's verified
-// sign-in. No route starts one.
+// when it is replaced by a second command, stopped by the operator's command (stop-owner-recovery) or used by the named person's verified
+// sign-in. While it is pending the role is not handed over. No route starts or stops one.
 export const OWNER_RECOVERY_DAYS = 7;
-/** The pending owner recovery as S's screen reads it: the decision that recorded it (the cancel names it), the email, the times,
+/** The pending owner recovery as S's screen reads it: the decision that recorded it, the email, the times,
  *  and the operator and reason the command recorded (operator-typed text). */
 export type OwnerRecoveryView = { pending: false }
   | { pending: true; decision_id: string; email: string; started_at: string; expires_at: string; operator: string; reason: string };
-/** The cancel's refusals, each naming its state; the sentence for each is here, the route reads it. */
-export const OWNER_RECOVERY_CANCEL_REFUSALS = {
-  // anyone but S is raised god:recovery_cancel_not_owner, never set aside, so it is no reason here. Nothing pending
-  // and a lapsed recovery are facts; a replaced one is a rule a GOD act may set aside (T-GOD02-04c, DEC-403)
-  "core:record_missing": "No owner recovery is pending",
-  "core:recovery_lapsed": "The owner recovery has already lapsed; nothing is pending",
-  "core:recovery_replaced": "The operator replaced that owner recovery with a new one, which is still pending; check the one shown now and cancel it if you did not expect it",
-} as const;
-export type OwnerRecoveryCancelRefusal = keyof typeof OWNER_RECOVERY_CANCEL_REFUSALS;
-export type OwnerRecoveryCancelResult =
-  | { status: "cancelled"; method: "owner-recovery-cancelled"; decision_id: string; decided_at: string }
-  | { status: "refused"; reason: OwnerRecoveryCancelRefusal };
-/** Cancels the pending owner recovery the screen showed, named by its decision id: another one pending is refused as
- *  `core:recovery_replaced`. */
-export const cancelOwnerRecovery = (db: SupabaseClient, a: { actorId: string; decisionId: string; requestId: string }) =>
-  call<OwnerRecoveryCancelResult>(db, "cancel_owner_recovery", { p_actor: a.actorId, p_decision_id: a.decisionId, p_request_id: a.requestId });
 /** The sign-in callback's recovered sign-in: `nothing` for every sign-in a pending owner recovery does not name, whatever the reason. */
 export type RecoverOwnerResult =
   | { status: "moved"; method: "owner-recovery-sign-in"; from_user_id: string | null; to_user_id: string; decision_id: string; decided_at: string }

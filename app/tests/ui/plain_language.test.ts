@@ -267,8 +267,9 @@ describe("refusal messages (AC-55): one sentence saying what happened and what t
       // revision v0.27 (T-CH01-01): S's session-only acts; settable under revision v0.29 (T-GOD03-01)
       session_only: ["This act is done only in the organization owner's signed-in browser session.", "The organization owner, signed in, in the browser. An override act can do it when it names this code."],
       // revision v0.29 (T-GOD03-01): the cancel's own code and the fixed time of a direction token, never set aside
-      recovery_cancel_not_owner: ["Only the organization owner who did not get the role by an override act cancels a pending owner recovery, also not by an override act.",
+      recovery_cancel_not_owner: ["The owner recovery waits, and only the command of the operator on the server stops it. While it waits, no override act changes it, the owner role is not handed over, and no maintenance window starts.",
         GOD_CODES.recovery_cancel_not_owner.clears],
+      owner_access_ended: [GOD_CODES.owner_access_ended.sentence, GOD_CODES.owner_access_ended.clears],
       token_created_fixed: ["The time when a direction token was made is never changed, also not by an override act.", GOD_CODES.token_created_fixed.clears],
       identity_change_person_only: ["An override act changes whether an account is a person or an identity, or registers, changes or retires an agent or service identity, only when a person holds the act.",
         "The organization owner does it, or a person who is a current override-right holder does it in an act of their own."],

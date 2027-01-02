@@ -1,4 +1,5 @@
 import { frameData, loadView } from "@/ui/load";
+import { ownerAccessEnded } from "@/ui/ownerAccessEnded";
 import { Gate, Panel, Shell } from "@/ui/Shell";
 import { offScreen } from "@/ui/ModuleOff";
 import { notesInstallation } from "@/domain/notes";
@@ -26,7 +27,7 @@ export default async function NotesPage({ searchParams }: { searchParams?: Promi
         <NoteForm projects={v.data.projects} modules={noteModules()} readsOutside={v.data.reads_outside} version={release_version} />
       </Panel> : null}
       <Panel title="Notes">
-        <NoteList key={before ?? ""} notes={v.data.notes} more={v.data.more} older={before !== null} modules={noteModules()} maySend={v.data.may_send} sendStopped={send_stopped} />
+        <NoteList key={before ?? ""} notes={v.data.notes} more={v.data.more} older={before !== null} modules={noteModules()} maySend={v.data.may_send} sendStopped={send_stopped} waits={ownerAccessEnded(frame)} />
       </Panel>
     </Shell>
   );

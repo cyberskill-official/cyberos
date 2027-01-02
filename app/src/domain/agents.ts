@@ -126,6 +126,10 @@ export const AGENT_CODES = {
    *  refuse an agent account that has a runner, also when a GOD act runs them. No GOD act sets it aside: god.ts
    *  GOD_STATUS_NEVER_CODES lists it, and godRuleCodes leaves it out, as request_stale. */
   runner_owner_act: "This is refused because an agent account that has a runner does not do the acts of the organization owner: a gate verdict, an acceptance, the grant of a request or a decision on member keys. No GOD act sets this aside.",
+  /** migration owner_access: who accepts a delivery (REQ-GOD-05). gate2_accept raises it, and the proposal of an act that gives the acceptance.
+   *  An act of an identity is refused too when it takes a part or an assessment away. The same holds when it changes the maker of a run that an identity
+   *  made, or when it names the code. */
+  own_delivery: "This is refused because an agent or service identity does not accept a delivery in which it did a part or whose evidence it assessed. Its act does not take such a part or assessment away from any account. It does not change the maker of a run that an identity made. Another account accepts the delivery.",
 } as const;
 export type AgentCode = keyof typeof AGENT_CODES;
 /** The refusals of runner_refusal, in the order it decides them (ADR-019 point 4; REQ-RUN-03, REQ-RUN-04, REQ-RUN-07). Each of

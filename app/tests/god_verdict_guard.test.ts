@@ -63,8 +63,9 @@ describe("which changes have the effect", () => {
 // ---- Each column that Gate 1 reads ----
 /** The functions that decide readiness, the verdict of Gate 1, the team case and the superseded rule. The walk below follows each function that they call. */
 const GATE_ROOTS = ["readiness_blockers", "mark_ready", "gate1_approve", "gate1_rule_codes", "team_case", "revision_out_of_date"];
-/** What these functions call and that decides no condition of the gate: the maintenance window, the answer of a repeated request, the question of an act, and the row that the verdict writes. */
-const NO_CONDITION = ["maintenance_guard", "replay", "log_and_return", "god_set_aside", "gate_verdict_row"];
+/** What these functions call and that decides no condition of this gate. These are the work of identities in a delivery (tests/god_gate2_rule.test.ts has its
+ *  columns), the maintenance window, the answer of a repeated request, the question of an act, and the row that the verdict writes. */
+const NO_CONDITION = ["delivery_answered_for", "maintenance_guard", "replay", "log_and_return", "god_set_aside", "gate_verdict_row"];
 /** The functions of the walk that make SQL as text. They read the runners, which god_act_stale_reason and owner_act_runner_guard ask with the same function. */
 const EXECUTES = ["agent_has_runner: execute"];
 /** One row of each table of the list, and the revisions that the special values need. */
@@ -311,8 +312,10 @@ describe("each person with a part, and only what an act sets aside", () => {
       const base = await names(); expect(base).toContain("sdd:not_approver"); expect(base).not.toContain("C-11");
       const request = (kind: string) => `insert into approval_requests (kind, project_id, subject, subject_sha256, reason, if_granted, if_declined, raised_by) select '${kind}', project_id, jsonb_build_object('submission', id), content_sha256, 'r', 'g', 'd', $2 from submissions where id = $1`;
       const parts = [`update submissions set submitter_id = $2 where id = $1`, `update submission_declarations set human_id = $2 where submission_id = $1`, request("gate2"), request("acceptance")];
-      for (const sql of parts) {
+      for (const [i, sql] of parts.entries()) {
         await db.exec("savepoint part"); await db.exec("set local session_replication_role = replica"); await q(sql, [sub.id, who]); await db.exec("set local session_replication_role = origin");
+        // an agent account that submitted or contributed never accepts the delivery (tests/delivery_acceptance_roles.test.ts)
+        if (w !== "person holder" && i < 2) { await expect(names(), sql).rejects.toThrow("agent:own_delivery"); await db.exec("rollback to savepoint part"); continue; }
         expect(await names(), sql).toEqual(expect.arrayContaining([...base, "C-11"]));
         await f.deliveryReview(sub, e); expect(await names(), sql).toEqual(base);   // a review by another person meets it
         await db.exec("rollback to savepoint part");

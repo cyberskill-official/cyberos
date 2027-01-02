@@ -37,6 +37,10 @@ const declared = (sub: Sub) => idOf("submission_declarations", "submission_id = 
 const part = () => state("the approver contributed and no member reviewed")("");
 const request = async (who: string, sub: Sub, project: string, o: { kind?: string; subject?: Obj } = {}) => row(`insert into approval_requests (kind, project_id, subject, subject_sha256, reason, if_granted, if_declined, raised_by) values ($1, $2, $3, $4, 'r', 'g', 'd', $5) returning id`,
   [o.kind ?? "gate2", project, JSON.stringify(o.subject ?? { submission: sub.id }), sub.sha, who]);
+/** An agent account submitted a delivery while the approver answered for it; another person answers for it now. */
+const other = async () => (await rpc("register_service_identity", ["Agent", S, false, "agent", FAR, rid().replace(/-/g, "").repeat(2), S, rid(), "session"])).identity_id as string;
+const answered = async () => { const b = await base(); const a = await other(); await set("submissions", b.sub.id, { submitter_id: a }); await raw(`update service_identities set answerable_user_id = $2 where user_id = $1`, [a, b.x]);
+  return { ...b, change: await row(`insert into service_identity_answerable_changes (identity, from_user, to_user, changed_by, changed_at) values ($1, $2, $3, $2, $4) returning id`, [a, S, b.x, FAR]) }; };
 const single = () => state("one person and no independent review")("") as unknown as Promise<{ sub: Sub }>;
 const home = async (sub: Sub) => one<{ project_id: string; package_id: string; revision_id: string }>(`select project_id, package_id, revision_id from submissions where id = $1`, [sub.id]);
 const report = async (sub: Sub, identity: string) => { const h = await home(sub); return f.independentReview(h.project_id, sub, S, identity, "delivery"); };
@@ -151,15 +155,28 @@ const CASES: Case[] = [
   { column: "memberships: delete", why: "the case of two persons does not take this assessor", goes: [C12], make: async () => { const x = await f.person(); const { project, pkg } = await f.project(S, [x]); const rev = await f.revision(pkg, S); await f.review(rev, x); await f.approve(rev, S);
     const sub: Sub = await f.submit(pkg, rev, S); await f.designate(project, x); await f.assess(sub, x); await set("assessments", await idOf("assessments", "submission_id = $1", [sub.id]), { assessor_id: S }); return { sub, kind: "memberships", key: await idOf("memberships", "project_id = $1 and user_id = $2", [project, x]) }; } },
   { column: "approver_assignments.user_id", why: "the approver assessed", goes: [C12], make: async () => { const b = await assessed("satisfied"); await set("assessments", b.key, { assessor_id: S }); return { sub: b.sub, kind: "approver_assignments", key: await idOf("approver_assignments", "project_id = $1", [b.project]), to: { user_id: b.x } }; } },
+  ...([["from_user", async (b) => ({ from_user: b.m })], ["changed_at", async () => ({ changed_at: PAST })], ["identity", async () => ({ identity: await other() })], [": delete", null]] as [string, ((b: { m: string }) => Promise<Obj>) | null][]).map(([column, to]): Case => (
+    { column: `service_identity_answerable_changes${to ? "." : ""}${column}`, why: "the approver answered for the identity that submitted", goes: ["C-11"], make: async () => { const b = await answered(); return { sub: b.sub, kind: "service_identity_answerable_changes", key: b.change, ...(to ? { to: await to(b) } : {}) }; } })),
   { column: "users.kind", why: "the reviewer is no person", goes: ["C-11"], make: async () => { const b = await part(); const r = await f.person(); await rpc("add_member", [b.project, r, S, rid()]); await f.deliveryReview(b.sub, r); await set("users", r, { kind: "service", admitted_at: null }); return { sub: b.sub, kind: "users", key: r, to: { kind: "person" } }; } },
 ];
 const gate2 = (codes: string[]) => codes.filter((c) => GATE2_CODES.includes(c)).sort();
+/** No act of an agent or service identity takes away an assessment of a person that counts, also when it names the code (migration owner_access). */
+const TAKE = "only a GOD act of a person takes away an assessment that counts";
+/** The cases whose act takes away such an assessment: of the delivery, or of the delivery that the assessment leaves. */
+const TAKES = ["assessments.submission_id", "assessments.criterion_id", "assessments.assessor_id", "memberships: delete"];
 
 describe.each(WHO)("%s: an act names each condition of an acceptance that goes with it", (w) => {
   it.each(CASES)("$column: $why", ({ column, goes, make }) => withRollback(db, async () => {
     const who = id[w]; const a = await make(who); const args = a.to ? { p_fields: a.to } : {}; const op = a.to ? "god_change" : "god_delete";
     if (column === "users.kind" && w !== "person holder") {   // only an act of a person changes the kind of an account (identity_change_person_only, 0278)
       const all = ["C-26", ...await mustName(id["person holder"], op, a.kind, a.key, args)]; expect(await refusal(() => act(who, op, all, a.kind, a.key, args))).toContain("[god:identity_change_person_only]"); return;
+    }
+    if (column === "submissions.submitter_id" && w !== "person holder") {   // an agent account takes no part of its own off a delivery (tests/delivery_acceptance_roles.test.ts)
+      expect(await refusal(() => act(who, op, ["C-26", KEPT, "C-11"], a.kind, a.key, args))).toContain("agent:own_delivery"); return;
+    }
+    if (TAKES.includes(column) && w !== "person holder") {
+      const all = ["C-26", ...new Set([...await mustName(who, op, a.kind, a.key, args), "sdd:separation_of_duties", ...goes])];
+      expect(await refusal(() => act(who, op, all, a.kind, a.key, args))).toContain(TAKE); return;
     }
     const named = await mustName(who, op, a.kind, a.key, args); expect(gate2(named), column).toEqual([...goes].sort());
     // the act without one of these codes says which one, and changes nothing; with each code it applies, and its statement gives the codes
@@ -195,7 +212,11 @@ describe("one cause does not hide that another one goes", () => {
   const each = async (code: string, acts: [op: string, kind: string, key: string, fields?: Obj][]) => {
     expect(acts.length).toBeGreaterThan(1);
     for (const w of WHO) for (const [op, kind, key, fields] of acts) {
-      const named = await mustName(id[w], op, kind, key, fields ? { p_fields: fields } : {}); expect(gate2(named), `${w} ${op} ${kind} ${JSON.stringify(fields)}`).toContain(code);
+      const named = await mustName(id[w], op, kind, key, fields ? { p_fields: fields } : {});
+      if (w !== "person holder" && kind === "assessments" && fields && "assessor_id" in fields) {   // it takes away the assessment of a person that counts
+        expect(await refusal(() => act(id[w], op, ["C-26", ...new Set([...named, "sdd:separation_of_duties", code])], kind, key, { p_fields: fields }))).toContain(TAKE); continue;
+      }
+      expect(gate2(named), `${w} ${op} ${kind} ${JSON.stringify(fields)}`).toContain(code);
     }
   };
   it("C-12: findings, criteria, assessors, evidence, attachments and runs", () => withRollback(db, async () => {

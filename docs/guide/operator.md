@@ -296,9 +296,16 @@ with Google, with exactly that address: that sign-in admits them if they were no
 and ends the former owner's role in one step, recorded as a decision. Their account must be a Google sign-in verified for that
 address, with no password and no other sign-in method; any other sign-in changes nothing. The pending owner recovery lapses
 seven days after the command; run the command again to start a new one. A wrong address is replaced by running the command again
-with the right one (only the latest is honoured); an owner who can still sign in cancels it on Organization (Maintenance tab), in the
-"Owner recovery" panel, or ends it by a handover. Diagnostics (section 8) show a pending owner recovery by its time and method, never its
+with the right one (only the latest is honoured). While it is pending, the owner cannot hand the role over. Diagnostics (section 8) show a pending owner recovery by its time and method, never its
 email. It grants nothing else. It ends the rule-override right of each other person, agent and service identity, and the new owner can grant it again.
+
+**To stop a pending owner recovery.** Only you, the operator, can do it, on the server. No screen of the application does it, and no override act does it. The owner sees the pending recovery on Organization (Maintenance tab) and asks you.
+
+```bash
+node installer/cli.mjs stop-owner-recovery --operator "Your Name" --reason "The owner can sign in again" --config install.env
+```
+
+The command makes the same checks before it connects. It records a decision with the time, your name and the reason, and it writes a report (default `stop-owner-recovery-report.json`). No role changes. When no owner recovery is pending, or it lapsed, the command is refused and changes nothing.
 
 ## 6. Upgrade
 
@@ -743,13 +750,13 @@ A holder of the override right can do almost everything that the product can do.
 In these other cases the owner still has the "Organization" screen and needs no recovery. A recovery that is not necessary ends the override right of each other holder.
 
 - **The owner's admission ended.** The home page says that the account waits for admission. The owner opens the "Organization" screen and presses "Admit this person again" on their own row of the People tab.
-- **The owner's override right ended.** When the admission also ended, the owner does that step first. Then the owner presses "Grant override right" on their own row of the People tab. After that they press "Revoke override right" or "Revoke the override right of ..." for the holder who did the act, if that is necessary. The command `recover-owner` refuses this case (`current-owner`).
+- **The owner's override right ended.** When the admission also ended, the owner does that step first, because each other act of the owner waits for it. Then the owner presses "Grant override right" on their own row of the People tab. After that they press "Revoke override right" or "Revoke the override right of ..." for the holder who did the act, if that is necessary. The command `recover-owner` refuses this case (`current-owner`).
 - **The owner's address in the records changed.** The owner loses nothing, because the access goes by their account. To correct the address, run `recover-owner` with the address that they sign in with, and ask them to sign in again. That also ends the override right of each other holder. Another way is a new override act.
 - **Recovery mode is on.** It stops most writes (section 7). The owner ends it on the Maintenance tab first, and then does the other steps.
 
 1. Speak with the owner, and make sure that the message comes from them. Agree on the person who becomes the owner and on their exact Google address.
 2. Run `recover-owner` with that address (section 5, "When no owner can sign in"). You can name the owner's own address again: the command refuses it only while that owner is still admitted and their address in the records is the address that they sign in with. The command also ends an open maintenance window, and the report names the window. So do not run it while an upgrade or a restore runs.
-3. Ask the named person to sign in with Google at once. Until that sign-in, each holder still has the override right. No override act cancels, changes or deletes the pending recovery, and a person who got the owner's role by an override act cannot cancel it. Nobody can start recovery mode while the recovery is pending, also not by an override act.
+3. Ask the named person to sign in with Google at once. Until that sign-in, each holder still has the override right. No override act stops, changes or deletes the pending recovery, and the owner of that time cannot hand the role over. Only the command `stop-owner-recovery` stops it (section 5). Nobody can start recovery mode while the recovery is pending, also not by an override act.
 4. After the sign-in, the named person is the only organization owner, and the override right of each other holder has ended. Nothing else ends: another person stays admitted, and the credential of an agent stays valid.
 5. Ask the new owner to open the override record (`/god`) and read the newest entries. They name the holder, the approver and the rules of each act. The owner then ends the admission of a person ("End admission of ...") or retires an identity ("Retire ...") on the People tab, if that is necessary.
 
