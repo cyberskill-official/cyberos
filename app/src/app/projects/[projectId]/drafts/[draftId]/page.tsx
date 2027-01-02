@@ -3,6 +3,7 @@ import { readDraft } from "@/domain/drafts";
 import { DraftEditor } from "./DraftEditor";
 import { notFound } from "next/navigation";
 import Link from "next/link";
+import { PagePerson } from "@/ui/announce";
 import { Gate, Panel, Shell } from "@/ui/Shell";
 import { Tabs, draftTabs } from "@/ui/Tabs";
 import { DraftPrimary, MakePackage, StartDiscovery } from "./DraftActions";
@@ -39,7 +40,7 @@ export default async function DraftPage({ params, searchParams }: { params: Prom
     <Shell frame={frame} trail={[{ href: `/projects/${projectId}`, label: names.project }, { href: `/projects/${projectId}/drafts/${draftId}`, label: title }]}>
       <h1>{title}</h1>
       <Tabs label="Draft" tabs={tabs} current={discover ? tabs[1].href : tabs[0].href} upFront={arrange("draft", ["member"], { ai: await aiOn(projectId) }).upFront} />
-      {discover ? <>
+      <PagePerson key={actorId} id={actorId}>{discover ? <>
         <p data-purpose>Write this draft through questions and proposals: a discovery asks, you answer, and a proposal you accept changes the draft.</p>
         <Panel title="Start a discovery"><StartDiscovery projectId={projectId} draftId={draftId} primary /></Panel>
         <Panel title="Discoveries of this draft">
@@ -50,15 +51,14 @@ export default async function DraftPage({ params, searchParams }: { params: Prom
         <p data-purpose>Write this draft by hand. Once it has content, make a package from it.</p>
         {/* an open save conflict (read here, or met while editing) holds the one primary act in the editor (F-UX-08) */}
         <DraftPrimary initial={!!draft.conflict}>
-          {/* the key: the editor and its state belong to one person */}
-          <DraftEditor key={actorId} person={actorId} projectId={projectId} draftId={draftId} initialVersion={draft.current_version} primary={!hasContent}
+          <DraftEditor person={actorId} projectId={projectId} draftId={draftId} initialVersion={draft.current_version} primary={!hasContent}
             initialContent={content} initialConflict={draft.conflict} />
           <Panel title="Make a package">
             <p>A package is one piece of work, from its plan to its accepted delivery. Its first revision is filled from this draft for you to review.</p>
             <MakePackage projectId={projectId} draftId={draftId} primary={hasContent} />
           </Panel>
         </DraftPrimary>
-      </>}
+      </>}</PagePerson>
     </Shell>
   );
 }

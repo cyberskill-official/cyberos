@@ -6,6 +6,7 @@ import { OWN_MODULE_SCREEN } from "@/ui/terms";
 import { viewerRoles, loadView, frameData } from "@/ui/load";
 import { sessionClient } from "@/db/server";
 import { discoveryName } from "@/ui/ItemList";
+import { PagePerson } from "@/ui/announce";
 import { Gate, OverrideBadge, OverrideList, Panel, Shell, sha, type Override } from "@/ui/Shell";
 import { StartDraft, StartPackage } from "./ProjectActions";
 import { ArchiveExport } from "./ArchiveExport";
@@ -69,7 +70,7 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
       <div data-tab-panel role="region" aria-label="Work" hidden={tab !== "work"}>
         <p data-purpose>The project&apos;s drafts and packages, each with its stage and next step.</p>
         <Panel title="Drafts">
-          <StartDraft projectId={projectId} />
+          <PagePerson key={l.actorId} id={l.actorId}><StartDraft projectId={projectId} /></PagePerson>
           {v.drafts.length === 0 ? <p>No draft yet. Start one above.</p> : <ul>{v.drafts.map((d) => <li key={d.draft_id}><Link href={`/projects/${projectId}/drafts/${d.draft_id}`}>{d.title || "Untitled"}</Link> — version {d.current_version}
             {v.conversations.filter((c) => c.draft_id === d.draft_id).map((c) => <span key={c.id}> · <Link href={`/projects/${projectId}/discovery/${c.id}`}>{discoveryName(c.intent, times.get(c.id))}</Link></span>)}</li>)}</ul>}
         </Panel>

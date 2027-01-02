@@ -2,7 +2,8 @@
 // shared by client components and server pages, so each state is tested without a browser. Refusals are worded by @/ui/refusal
 // (T-PILOT01-09, AC-55): one sentence saying what to do, the code in a detail.
 import type { ReactNode } from "react";
-import { ENDED_TEXT_KEPT, idUsedAgain, refusal, resultUnknown } from "@/ui/refusal";
+import { ENDED_TEXT_KEPT, idUsedAgain, personChanged, refusal, resultUnknown } from "@/ui/refusal";
+import { PERSON_HEADER } from "@/domain/channels";
 import type { InferenceAllowance } from "@/domain/inference";
 
 // ---------- AI unavailable states (F-055) ----------
@@ -59,7 +60,8 @@ export function saveOutcome<C = unknown>(r: Resp): { kind: "saved"; version: num
   const d = r.data as Record<string, unknown> | null;
   if (r.status === 409 && d && d.status === "conflict") return { kind: "conflict", conflict: d as C };
   if (r.ok && d && typeof d.version === "number") return { kind: "saved", version: d.version };
-  return { kind: "message", message: refusal(r, "Not saved: ", kept) };
+  // on the page of another account the text stays in the box, and the tab keeps no copy (DraftEditor)
+  return { kind: "message", message: refusal(r, "Not saved: ", personChanged(r) ? " Your text is still in the box." : kept) };
 }
 
 // ---------- context selections (F-061): a removal is not optimistic ----------
@@ -192,19 +194,21 @@ export function intentIds(fresh: () => string) {
  *  (idUsedAgain), which ends the intent, and the screen asks for a reload. When it recorded nothing, the changed request is
  *  recorded as usual. */
 export type IntentCall = { url: string; body: Record<string, unknown>; method?: string; idIn?: "query";
-  settled?: (r: { ok: boolean; status?: number; data?: unknown }) => boolean; version?: number | string; key?: string };
+  settled?: (r: { ok: boolean; status?: number; data?: unknown }) => boolean; version?: number | string; key?: string;
+  /** The id of the person whom the page shows (PERSON_HEADER): the server refuses the write of another person. useIntentSend gives it. */ person?: string };
 
 /** Sends each request with the request id of its intent (DEC-248 clause 5; REC-AUDIT-006 UI-1). The intent is the method, the
  *  route and the body (or `key` alone), and `version` when given. Two sends of one intent before an answer, or a retry after no
  *  answer or a server error, use the same id, so the server records the intent once and replays its answer. intentIds.settle
  *  says when the intent ends; then the next send is new. */
-export function intentSender<R extends { ok: boolean }>(intents: ReturnType<typeof intentIds>, fetcher: (url: string, body?: unknown, method?: string) => Promise<R>) {
+export function intentSender<R extends { ok: boolean }>(intents: ReturnType<typeof intentIds>, fetcher: (url: string, body?: unknown, method?: string, headers?: Record<string, string>) => Promise<R>) {
   return async (c: IntentCall): Promise<R> => {
     const key = JSON.stringify([...(c.key === undefined ? [c.method ?? "POST", c.url, c.body] : ["key", c.key]), ...(c.version === undefined ? [] : [c.version])]);
     const id = intents.id(key);
+    const named: [Record<string, string>] | [] = c.person ? [{ [PERSON_HEADER]: c.person }] : [];
     const r = c.idIn === "query"
-      ? await fetcher(`${c.url}${c.url.includes("?") ? "&" : "?"}requestId=${encodeURIComponent(id)}`, undefined, c.method ?? "POST")
-      : await fetcher(c.url, { ...c.body, requestId: id }, c.method ?? "POST");
+      ? await fetcher(`${c.url}${c.url.includes("?") ? "&" : "?"}requestId=${encodeURIComponent(id)}`, undefined, c.method ?? "POST", ...named)
+      : await fetcher(c.url, { ...c.body, requestId: id }, c.method ?? "POST", ...named);
     // the rule of intentIds.settle: in doubt after no answer; the conflict ends the intent (T-STATE02-08)
     intents.settle(key, id, r as unknown as { ok: boolean; status?: number; data?: unknown }, c.settled);
     // a success whose body cannot be read is no success for the screen: `ok: false` sends each caller to its refusal branch, which
@@ -309,7 +313,7 @@ export const putStored = (r: { ok: boolean; status: number }) => r.ok || r.statu
 
 /** The codes of a refusal that is only about the input: the form shows the state correctly, and the person corrects the form. Each
  *  code of the declarations that is not here tells of the state (tests/ui/refused_controls.test.ts names the side of each code). */
-export const INPUT_CODES: readonly string[] = ["core:catalog_entry_incomplete", "core:estimate_not_cloud", "core:evaluation_missing", "core:input_shape",
+export const INPUT_CODES: readonly string[] = ["channel:person_changed", "core:catalog_entry_incomplete", "core:estimate_not_cloud", "core:evaluation_missing", "core:input_shape",
   "core:member_keys_cloud_only", "core:tier_not_allowed", "core:workstation_route_local", "core:workstation_runtime", "god:standing_statement_missing",
   "god:statement_not_for_person", "sdd:input_shape", "sdd:provenance_missing"];
 /** Whether the page is read again after a refusal (DEC-248 clause 4). The answer is yes for each refusal of the server, except those
@@ -318,6 +322,7 @@ export const INPUT_CODES: readonly string[] = ["core:catalog_entry_incomplete", 
  *  - A code of INPUT_CODES, and a request id used again (409): they say nothing of the state.
  *  - 401, the session ended. The new page would be the sign-in screen, and the typed text would be lost. A form that
  *    keeps its text says so, and says how to go on (ui/refusal.tsx ENDED_TEXT_KEPT). Each other refusal says only: sign in again.
+ *  - The account of the browser changed (channel:person_changed in INPUT_CODES). The new page would be of that account, and the typed text would be lost.
  *  - No answer that the screen can read (noAnswer: also a fault of the server, 5xx). It is not a refusal. One 503 is a refusal: a maintenance window is open. */
 export const pageStateMoved = (r: { status?: number; data?: unknown } | null): boolean => {
   if (!r || idUsedAgain(r) || r.status === 401) return false;

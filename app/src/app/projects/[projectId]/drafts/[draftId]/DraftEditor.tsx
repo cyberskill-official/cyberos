@@ -9,6 +9,7 @@ import { keptText as store, unsavedKey } from "@/ui/keptText";
 import { ConflictState } from "./ConflictState";
 import { draftPrimary, useEditorHolds } from "./DraftActions";
 import { PRIMARY } from "@/ui/primary";
+import { personChanged } from "@/ui/refusal";
 
 // Unsaved text survives failures (REQ-J02-04; spec section 13; REC-AUDIT-004 F-097): every save outcome is a visible state, and the
 // text is kept in this tab's session storage until a save succeeds, so a reload offers it back. It is kept per person (ui/keptText.tsx).
@@ -49,9 +50,10 @@ export function DraftEditor({ person, projectId, draftId, initialVersion, initia
   const atConflict = useRef<string | null>(saved);  // the box's text when the conflict appeared (keptContent); a read one: at load
 
   useEffect(() => { store.keepOnly(person); const copy = store.get(key); if (copy === saved) store.del(key); else if (copy !== null) setRecovered(copy); }, [person, key, saved]);
+  const other = useRef(false);   // another account is signed in: the tab keeps no text of this page until a save succeeds
   const put = (v: string) => { setText(v); typed.current = v; };
   // text equal to the saved content is not unsaved text, so nothing is kept and the sign-out does not ask
-  const edit = (v: string) => { put(v); if (v === saved && version === initialVersion) store.del(key); else store.set(key, v); };
+  const edit = (v: string) => { put(v); if (v === saved && version === initialVersion) store.del(key); else if (!other.current) store.set(key, v); };
 
   // `sent` is the box's text at the click; `shown`: put the saved content in the box when it is not what the box holds
   async function save(expectedVersion: number, content: DraftContent, sent: string, shown = false) {
@@ -61,8 +63,10 @@ export function DraftEditor({ person, projectId, draftId, initialVersion, initia
       const r = await sendIntent({ url: `/api/v1/projects/${projectId}/drafts/${draftId}`, body: { expectedVersion, content }, method: "PUT",
         settled: (x) => saveOutcome({ ok: x.ok, status: x.status ?? 0, data: x.data }).kind !== "message" });
       const o = saveOutcome<Extract<SaveResult, { status: "conflict" }>>(r);
+      if (personChanged(r)) { other.current = true; store.del(key); }
       if (o.kind === "message") { s.fail(o.message); return; }   // no answer or a refusal: the same intent keeps its request id
       if (o.kind === "conflict") { atConflict.current = typed.current === sent ? sent : null; setConflict(o.conflict); s.fail("Not saved: someone saved a newer version (both are shown below)."); return; }
+      other.current = false;
       // the kept copy goes only when it is the text that was saved: text typed while the save was in flight stays kept
       if (store.get(key) === sent) store.del(key);
       if (shown && typed.current === sent) put(JSON.stringify(content, null, 2));

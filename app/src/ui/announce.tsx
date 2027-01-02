@@ -75,6 +75,14 @@ export function PageRead({ id, children }: { id: string; children: ReactNode }) 
   return <PageReadContext.Provider value={id}>{children}</PageReadContext.Provider>;
 }
 
+const PagePersonContext = createContext<string | null>(null);
+/** The person whom the page shows, from the server read of the page. Each write of a control below it names this person
+ *  (useIntentSend), so the server refuses the write when another account is signed in. Give it the person as its key too: the
+ *  controls and the text in them then belong to one person. */
+export function PagePerson({ id, children }: { id: string; children: ReactNode }) {
+  return <PagePersonContext.Provider value={id}>{children}</PagePersonContext.Provider>;
+}
+
 /** One action area's live regions and focus return. `begin()` first in each action handler (before any await; pass the event when
  *  there is one) remembers the control the person used; `say(message)` shows the result (`tone: "alert"` for a refusal or error)
  *  and, with `refresh`, re-reads the server page in a transition (pass the router); focus moves when the result and the refreshed
@@ -158,7 +166,8 @@ export function useLeaving() {
  *  A screen with its own busy state and result region (useActionStatus) sends through it too. */
 export function useIntentSend(): (c: ActionCall) => Promise<ApiResult> {
   const [send] = useState(() => intentSender(intentIds(rid), api));
-  return send;
+  const person = useContext(PagePersonContext);
+  return useCallback((c) => send(person ? { ...c, person } : c), [send, person]);
 }
 
 /** Run `f` with the area marked pending until it settles, a refusal or a throw included (DEC-248 clause 5). */

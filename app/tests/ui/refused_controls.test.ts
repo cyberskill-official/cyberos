@@ -167,7 +167,7 @@ const STATE_CODES = [
   "agent:not_request_party", "agent:not_runner_manager", "agent:request_not_approvable_now", "agent:request_own_grant", "agent:request_stale", "agent:runner_budget_reached",
   "agent:runner_cap_reached", "agent:runner_caps_unset", "agent:runner_limit_not_confirmed", "agent:runner_owner_act", "agent:runner_profile_not_enabled",
   "agent:runner_spend_refused", "agent:runner_stopped", "channel:agent_credential_unknown", "channel:approval_needs_session", "channel:credential_invalid", "channel:credential_not_self",
-  "channel:credential_wrong_route", "channel:foreign_origin", "channel:not_credential_party", "channel:paired_not_god", "channel:person_changed", "channel:remote_mcp_off", "channel:session_and_credential", "connector:pair_person_only",
+  "channel:credential_wrong_route", "channel:foreign_origin", "channel:not_credential_party", "channel:paired_not_god", "channel:remote_mcp_off", "channel:session_and_credential", "connector:pair_person_only",
   "core:admission_not_current", "core:answerable_not_admitted", "core:answerable_not_person", "core:conditions_not_confirmed", "core:handover_expired",
   "core:handover_unknown", "core:handover_used", "core:handover_verifier", "core:identity_retired", "core:invariant", "core:key_unavailable",
   "core:maintenance", "core:member_keys_not_allowed", "core:merge_request_not_agent", "core:never_owned", "core:not_admitted", "core:not_key_owner",

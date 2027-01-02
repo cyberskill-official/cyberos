@@ -75,3 +75,31 @@ test("KEPT-TEXT 3 the sign-out asks when the tab keeps unsaved text", async ({ p
   await out.click();
   await expect(page.getByRole("heading", { level: 1, name: "Sign in" })).toBeVisible();
 });
+
+test("KEPT-TEXT 4 a save goes out only for the account that its page shows", async ({ page, context, harness }) => {
+  const project = await harness.project("KEPT-TEXT fourth project", ["developer"]);
+  const d = await harness.rpc<{ draft_id: string }>("create_draft", { p_project: project, p_title: "Two tabs", p_actor: harness.id("approver"), p_request_id: randomUUID() });
+  const address = `/projects/${project}/drafts/${d.draft_id}`;
+  const box = page.getByRole("textbox", { name: "Draft content (JSON)" }); const save = page.getByRole("button", { name: "Save", exact: true });
+  await harness.signInAs("approver");
+  await page.goto(address);
+  await box.fill('{"intent":"first-text"}');
+  // a second tab of the same browser with another account
+  const second = await context.newPage();
+  await harness.signInAs("developer");
+  await second.goto(address);
+  await expect(second.getByRole("banner").getByText(PEOPLE.developer.email)).toBeVisible();
+  const answer = page.waitForResponse((r) => r.request().method() === "PUT");
+  await save.click();
+  expect((await answer).status()).toBe(403);
+  await expect(page.getByRole("alert").filter({ hasText: "Copy the text that you want to keep." })).toBeVisible();
+  await expect(box).toHaveValue('{"intent":"first-text"}');
+  expect(await kept(page)).toBe("{}");
+  await second.reload();
+  await expect(second.getByText("version 0")).toBeVisible();
+  await expect(second.getByRole("textbox", { name: "Draft content (JSON)" })).toHaveValue("{}");
+  // the first account signs in again in the second tab, and the same press saves
+  await harness.signInAs("approver");
+  await save.click();
+  await expect(page.getByText("Saved as version 1")).toBeVisible();
+});

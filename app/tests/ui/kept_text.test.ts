@@ -95,6 +95,44 @@ describe("unsaved text is kept per person", () => {
   });
 });
 
+describe("a save of a page that shows another account", () => {
+  const refused = { ok: false, status: 403, data: { error: "FORBIDDEN", reason: "channel:person_changed", message: "[channel:person_changed] x" } };
+  const save = async (t: ReactElement) => { (button(t, "Save")!.props.onClick as () => void)(); await new Promise((r) => setTimeout(r)); };
+  beforeEach(() => { send.mockReset(); });
+  it("the text stays in the box and the tab keeps no copy; a later save goes on as before", async () => {
+    type(open(ONE), '{"a":1}');
+    send.mockResolvedValue(refused); await save(render(ONE));
+    expect(box(render(ONE)).props.value).toBe('{"a":1}'); expect(tab.size).toBe(0);
+    type(render(ONE), '{"a":2}'); expect(tab.size).toBe(0);
+    send.mockResolvedValue({ ok: true, status: 200, data: { status: "saved", version: 1 } }); await save(render(ONE));
+    type(render(ONE), '{"a":3}'); expect(everything()).toContain("a");
+  });
+  it("the sentence says what to do, and the page is not read again", async () => {
+    const { refusalSentence } = await import("@/ui/refusal"); const { pageStateMoved } = await import("@/ui/outcomes");
+    expect(refusalSentence(refused)).toBe("The account that is signed in now is not the one that this page showed. Copy the text that you want to keep. Open the page again and read the account before you go on. If you did not start this, close the page.");
+    expect(pageStateMoved(refused)).toBe(false);
+  });
+});
+
+describe("each write of a draft names the person of its page", () => {
+  const src = (...p: string[]) => readFileSync(join(__dirname, "..", "..", "src", ...p), "utf8");
+  it("the sender puts the person in the header, and sends no header without one", async () => {
+    const { intentIds, intentSender } = await import("@/ui/outcomes"); const { PERSON_HEADER } = await import("@/domain/channels");
+    const fetcher = vi.fn(async (..._: unknown[]) => ({ ok: true, status: 200, data: {} })); const s = intentSender(intentIds(() => "id"), fetcher);
+    await s({ url: "/u", body: {}, person: ONE }); await s({ url: "/u", body: {}, idIn: "query", person: ONE }); await s({ url: "/u", body: {} });
+    expect(fetcher.mock.calls.map((c) => c[3])).toEqual([{ [PERSON_HEADER]: ONE }, { [PERSON_HEADER]: ONE }, undefined]);
+  });
+  it("the hook takes the person of the page, and the three screens that write a draft give it", () => {
+    expect(src("ui", "announce.tsx")).toContain("send(person ? { ...c, person } : c)");
+    const P = ["app", "projects", "[projectId]"];
+    expect(src(...P, "page.tsx")).toMatch(/<PagePerson key=\{[\w.]+\} id=\{[\w.]+\}><StartDraft projectId/);
+    expect(src(...P, "discovery", "[conversationId]", "page.tsx")).toContain("<PagePerson key={actorId} id={actorId}><Discovery ");
+    // these controls send only through the hook
+    for (const f of [["ProjectActions.tsx"], ["drafts", "[draftId]", "DraftEditor.tsx"], ["drafts", "[draftId]", "DraftActions.tsx"], ["discovery", "[conversationId]", "Discovery.tsx"]])
+      expect(src(...P, ...f)).not.toMatch(/\bfetch\(|\bapi\([^)]*,/);
+  });
+});
+
 describe("the sign-out and unsaved text", () => {
   const go = vi.fn();
   beforeEach(() => { h.slots = []; h.effects = []; send.mockReset(); go.mockReset(); vi.stubGlobal("window", { location: { assign: go } }); });
@@ -136,7 +174,7 @@ describe("each signed-in screen names its person", () => {
     expect(src("app", "page.tsx")).toContain("const frame = <Frame person={actorId} ");
   });
   it("the draft page binds the editor to its person", () => {
-    expect(src("app", "projects", "[projectId]", "drafts", "[draftId]", "page.tsx")).toContain("<DraftEditor key={actorId} person={actorId} ");
+    expect(src("app", "projects", "[projectId]", "drafts", "[draftId]", "page.tsx")).toMatch(/<PagePerson key=\{actorId\} id=\{actorId\}>[\s\S]*<DraftEditor person=\{actorId\} /);
   });
 });
 
