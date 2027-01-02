@@ -20,7 +20,7 @@ import { requestOriginFrom } from "@/config/installation";
 import { currentUserId, transitionClient } from "@/db/server";
 import { runWithChannel, setChannel } from "@/db/channel";
 import { runWithRequestHash } from "@/db/requestHashInputs";
-import { channelClears, channelRefusal, loggableUrl, PAIRED_CREDENTIAL_PREFIX, PERSON_HEADER, type Channel } from "@/domain/channels";
+import { channelClears, channelRefusal, loggableUrl, PAIRED_CREDENTIAL_PREFIX, PERSON_HEADER, samePerson, type Channel } from "@/domain/channels";
 import { bearer, deviceTokenValid, type Claimant } from "@/domain/connector";
 import { AGENT_CODES, isAgentCode, RUNNER_SPENDING_REQUEST_REFUSALS, type RequestKind } from "@/domain/agents";
 import { DomainError, fromPostgres } from "@/domain/errors";
@@ -238,7 +238,7 @@ async function personGuard(req: Request): Promise<void> {
   const named = req.headers.get(PERSON_HEADER);
   if (named === null) return;
   const id = await actor();
-  if (requireUuid(named, PERSON_HEADER).toLowerCase() !== id.toLowerCase()) throw new DomainError("FORBIDDEN", channelRefusal("person_changed"));
+  if (!samePerson(requireUuid(named, PERSON_HEADER), id)) throw new DomainError("FORBIDDEN", channelRefusal("person_changed"));
 }
 
 /** The guard (ADR-014 point 3): null to go on, or the answer of a job of an off module. Throws the route's refusal. */

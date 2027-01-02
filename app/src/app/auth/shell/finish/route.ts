@@ -9,6 +9,7 @@
 import { NextResponse } from "next/server";
 import { authClient, checkSessionIdle, parseCookieHeader, sessionCookieOptions, transitionClient } from "@/db/server";
 import { InstallationConfigError, organizationName } from "@/config/installation";
+import { samePerson } from "@/domain/channels";
 import { SHELL_CHALLENGE_COOKIE, SHELL_FINISH_REFUSALS, SHELL_SCHEME, codeHash, crossSite, isMaintenance, issueHandover, newCode, wellFormed,
   type ShellFinishRefusal } from "@/domain/shellHandover";
 
@@ -61,7 +62,7 @@ export async function POST(req: Request): Promise<Response> {
   if (c instanceof Response) return c;
   // the sign-in of a browser can change while the page is open: the click counts only for the account that the page named
   const person = await req.formData().then((f) => f.get("person"), () => null);
-  if (person !== c.user.id) return c.auth.withCookies(refusal(origin, "person-changed"));
+  if (!samePerson(person, c.user.id)) return c.auth.withCookies(refusal(origin, "person-changed"));
   const code = newCode();
   let issued: Awaited<ReturnType<typeof issueHandover>>;
   try { issued = await issueHandover(transitionClient(), { userId: c.user.id, challenge: c.challenge, codeHash: await codeHash(code) }); }

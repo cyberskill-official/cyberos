@@ -14,7 +14,7 @@ import { transitionClient } from "@/db/server";
 import { DomainError } from "@/domain/errors";
 import { requireUuid } from "@/domain/membership";
 import { approvePairing, CLI_CLIENT_ID, newPairingCode, pairingCodeMatches, pairingRequestOf, redirectWithCode, type FlowParams } from "@/domain/pairing";
-import { channelRefusal } from "@/domain/channels";
+import { channelRefusal, samePerson } from "@/domain/channels";
 import { mcpClient, mcpPairingRequestOf, requireRemoteMcpOn } from "@/domain/remoteMcp";
 import { actor, handle, json } from "@/app/api/_lib";
 
@@ -43,7 +43,7 @@ async function mcpApproval(req: Request, b: Record<string, unknown>, flow: FlowP
 
 export const POST = (req: Request) => handle(req, async () => {
   const actorId = await actor(); const b = await json(req);
-  if (requireUuid(b.person, "person") !== actorId) throw new DomainError("FORBIDDEN", channelRefusal("person_changed"));
+  if (!samePerson(requireUuid(b.person, "person"), actorId)) throw new DomainError("FORBIDDEN", channelRefusal("person_changed"));
   if (b.state != null && typeof b.state !== "string") throw bad("the state is text");
   const flow: FlowParams = { client_id: b.clientId as string, redirect_uri: b.redirectUri as string, code_challenge: b.codeChallenge as string,
     code_challenge_method: b.codeChallengeMethod as string, state: b.state ?? undefined };

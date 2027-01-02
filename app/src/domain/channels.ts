@@ -22,6 +22,8 @@ export const PAIRING_CODE_MINUTES = 10;
 /** The header in which a page names the person whom it shows, on a write: the id of the person, never an address. The sign-in of a browser can change while
  *  a page stays open. It is only a check: the rights always come from the sign-in (_lib.ts personGuard). */
 export const PERSON_HEADER = "x-cyberos-person";
+/** Is the person whom a page names the one who is signed in? Each check of a named person uses this one comparison. */
+export const samePerson = (named: unknown, signedIn: string): boolean => typeof named === "string" && named.toLowerCase() === signedIn.toLowerCase();
 
 /** The states of a paired credential (plan §25). paired_credential_state() decides them in this order, the last the else branch,
  *  and paired_credential_refusal() accepts only `valid`. */

@@ -4,6 +4,7 @@ import { currentUserId, transitionClient } from "@/db/server";
 import { when } from "@/ui/ItemList";
 import { Gate, Panel, Shell } from "@/ui/Shell";
 import { attestationEnds, noAttestationText, revokedDeviceText } from "@/ui/attestation";
+import { PagePerson } from "@/ui/announce";
 import { AttestForm, DeviceControls, PairingCode, RefreshOnReturn, type CurrentAttestation } from "./DeviceActions";
 import { nextStep, workstationSteps } from "./steps";
 import { offScreen } from "@/ui/ModuleOff";
@@ -54,6 +55,8 @@ export default async function DevicesPage() {
   const toConfirm = next === 3 ? active.find((d) => !current.has(d.id as string) && !unknown.has(d.id as string))?.id : undefined;
   return (
     <Shell frame={{ ...frame, here: "/devices" }}>
+      {/* each write names the person whom the page shows; with the key, a code on the screen goes away when the page is of another person */}
+      <PagePerson key={actorId} id={actorId}>
       <RefreshOnReturn />
       <h1>My workstation</h1>
       <p data-purpose>Connect your workstation in three steps, so AI work can run on it.</p>
@@ -82,6 +85,7 @@ export default async function DevicesPage() {
             </li>);
         })}</ul>}
       </Panel>
+      </PagePerson>
     </Shell>
   );
 }
