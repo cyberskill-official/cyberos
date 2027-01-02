@@ -59,6 +59,14 @@ describe("a sign-out is told to the other tabs", () => {
     store.set(`cyberos:signed-in:${ONE}`, "third"); doc.fire("visibilitychange"); expect(b.acts).toHaveLength(2);
     store.set(`cyberos:signed-in:${ONE}`, "fourth"); doc.fire("resume"); expect(b.acts).toHaveLength(3);
   });
+  it("a page that heard nothing of a sign-out makes no new mark, and learns it at the next wake", async () => {
+    const b = await tab(ONE); const mark = b.m.ensureMark(ONE); expect(b.m.ensureMark(ONE)).toBe(mark);
+    store.clear(); expect(b.m.ensureMark(ONE)).toBeNull(); expect(store.size).toBe(0);
+    win.fire("pageshow"); expect(b.acts).toEqual([ONE]);
+  });
+  it("after its own sign-out a page makes no mark, also when it had none before", async () => {
+    const a = await tab(ONE); a.m.tellSignedOut(ONE); expect(a.m.ensureMark(ONE)).toBeNull(); expect(store.size).toBe(0);
+  });
   it("the page of the sign-out itself acts only when the browser shows it again", async () => {
     const a = await tab(ONE); a.m.tellSignedOut(ONE);
     doc.fire("visibilitychange"); expect(a.acts).toEqual([]);
@@ -146,7 +154,8 @@ describe("the mark and the kept text", () => {
     const field = (o: { text?: boolean; main?: boolean; holder?: boolean } = {}) => ({ value: "", defaultValue: "before", isConnected: true, matches: () => o.text ?? true,
       closest: (q: string) => (q === "main" ? o.main ?? true : o.holder ?? false) ? {} : null });
     for (const o of [{ text: false }, { main: false }, { holder: true }]) { const f = field(o); f.value = "x"; doc.fire("input", { target: f }); expect(pageHolds(ONE)).toBe(false); }
-    const f = field(); doc.fire("input", { target: f }); expect(pageHolds(ONE)).toBe(false);
+    expect(store.size).toBe(0);
+    const f = field(); doc.fire("input", { target: f }); expect(pageHolds(ONE)).toBe(false); expect([...store.keys()]).toEqual([`cyberos:signed-in:${ONE}`]);   // typing makes the mark
     f.value = "typed"; expect(pageHolds(ONE)).toBe(true); expect(pageHolds(TWO)).toBe(false);
     f.value = "before"; expect(pageHolds(ONE)).toBe(false); f.value = "typed"; f.isConnected = false; expect(pageHolds(ONE)).toBe(false);
   });

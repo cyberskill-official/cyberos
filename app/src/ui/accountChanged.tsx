@@ -7,18 +7,20 @@ import { useEffect, useState } from "react";
 
 const MARK = "cyberos-account-changed";
 export const ACCOUNT_CHANGED = "This page loaded again because the account that is signed in to this browser changed. Unsent text of the earlier account was not kept.";
-/** With `once`, a page that came from such a load does not load again within this time. It loads when the time is over. */
+/** With `still`, a page that came from such a load does not load again within this time. */
 const ONCE_MS = 10_000;
 let came = false, waits = false;
 
 /** Hides the page and loads it again, so the text in its fields goes too. */
 export const loadAgain = () => { document.documentElement.style.visibility = "hidden"; window.location.reload(); };
-/** The page belongs to another person now. `once` is for CHAT (usePerson in ui/chat/Room.tsx, which comes with CHAT): it compares the
- *  person of the page with the person of a later answer. If the server names two persons each time, the page otherwise loads without end. */
-export function openForOther(once = false): void {
+/** The page belongs to another person now. `still` is for CHAT (usePerson in ui/chat/Room.tsx, which comes with CHAT): it compares the
+ *  person of the page with the person of a later answer. If the server names two persons each time, the page otherwise loads without end.
+ *  When the time is over, `still` looks again who is signed in. The page loads only if that is still another person; else, or with no
+ *  answer, it stays, so no text is lost. The caller calls again when it learns of another person. */
+export function openForOther(still?: () => boolean | Promise<boolean>): void {
   const rest = ONCE_MS - performance.now();
-  if (once && came && rest > 0) {
-    if (!waits) { waits = true; setTimeout(() => { waits = false; openForOther(); }, rest); }
+  if (still && came && rest > 0) {
+    if (!waits) { waits = true; setTimeout(async () => { const other = await Promise.resolve().then(still).catch(() => false); waits = false; if (other) openForOther(); }, rest); }
     return;
   }
   try { sessionStorage.setItem(MARK, "1"); } catch { /* unavailable: the page opens again with no line */ }

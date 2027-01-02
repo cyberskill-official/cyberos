@@ -175,7 +175,9 @@ describe("the sign-out and unsaved text", () => {
   it("another account is signed in now: the text of the person of the page goes, and the page loads again with no sign-out", async () => {
     const reload = vi.fn(); vi.stubGlobal("window", { location: { assign: go, reload } }); vi.stubGlobal("document", { documentElement: { style: {} } });
     keptText.set(unsavedKey(ONE, DRAFT), "first text"); tab.set(unsavedKey(TWO, DRAFT), "mark-two\nother text"); await submit();
-    send.mockResolvedValue({ ok: false, status: 403, data: { error: "FORBIDDEN", reason: "channel:person_changed" } }); await submit();
+    send.mockResolvedValue({ ok: false, status: 403, data: { error: "FORBIDDEN", reason: "channel:person_changed" } });
+    const words: unknown[] = [], other = new BroadcastChannel("cyberos:signed-out"); other.onmessage = (e) => { words.push(e.data); };
+    await submit(); other.close(); expect(words).toEqual([{ out: ONE, changed: true }]);   // the other tabs of this person show the line too
     expect(send).toHaveBeenCalledWith({ url: "/auth/signout", body: {}, person: ONE });
     expect([...tab.keys()]).toEqual([unsavedKey(TWO, DRAFT), "cyberos-account-changed"]); expect(reload).toHaveBeenCalledTimes(1); expect(go).not.toHaveBeenCalled();
   });
@@ -192,7 +194,7 @@ describe("the sign-out and unsaved text", () => {
 });
 
 describe("the line after the account changed", () => {
-  it("the next page shows it one time and takes the mark away; Close removes it and the focus goes to the page", () => {
+  it("the next page shows it one time and takes the mark away; Close removes it and the focus goes to the page", async () => {
     const focus = vi.fn(), removeAttribute = vi.fn(), left: Array<() => void> = []; const page = { tabIndex: 0, focus, removeAttribute, addEventListener: (_: string, f: () => void) => { left.push(f); } }, reload = vi.fn(), root = { style: { visibility: "" } };
     vi.stubGlobal("window", { location: { reload } }); vi.stubGlobal("document", { documentElement: root, getElementById: (id: string) => id === "main" ? page : null });
     const show = () => { h.i = 0; h.e = 0; h.due = []; const t = AccountChangedNote() as ReactElement; for (const f of h.due) f(); return t; };
@@ -204,11 +206,16 @@ describe("the line after the account changed", () => {
     (button(show(), "Close")!.props.onClick as () => void)(); expect(words(show())).toEqual([]); expect(focus).toHaveBeenCalledTimes(1); expect(page.tabIndex).toBe(-1);
     left.forEach((f) => f()); expect(removeAttribute).toHaveBeenCalledWith("tabindex");   // the page can take the focus only for this time
     h.slots = []; h.effects = []; show(); expect(words(show())).toEqual([]);
-    // with `once`, a page that came from such a load does not load again at once; without it, it does
-    const now = vi.spyOn(performance, "now").mockReturnValue(900); vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-    openForOther(true); openForOther(true); vi.advanceTimersByTime(9_099); expect(reload).toHaveBeenCalledTimes(1);
-    vi.advanceTimersByTime(1); expect(reload).toHaveBeenCalledTimes(2); vi.useRealTimers(); reload.mockClear(); reload();   // one time, when the 10 seconds are over
-    openForOther(); expect(reload).toHaveBeenCalledTimes(2); now.mockReturnValue(50_000); openForOther(true); expect(reload).toHaveBeenCalledTimes(3); now.mockRestore();
+    // with a check, a page that came from such a load does not load again at once; without it, it does
+    const now = vi.spyOn(performance, "now").mockReturnValue(900); vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] }); reload.mockClear();
+    const still = vi.fn<() => boolean | Promise<boolean>>(() => true); openForOther(still); openForOther(still);
+    await vi.advanceTimersByTimeAsync(9_099); expect(still).not.toHaveBeenCalled(); expect(reload).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1); expect(still).toHaveBeenCalledTimes(1); expect(reload).toHaveBeenCalledTimes(1);   // still another person, when the 10 seconds are over
+    // the account of the page is signed in again, or nobody knows: the page stays, and leaves no mark; a later change loads
+    tab.clear(); for (const same of [() => false, async () => false, async () => { throw new Error("no answer"); }]) { openForOther(same); await vi.advanceTimersByTimeAsync(9_100); }
+    expect(reload).toHaveBeenCalledTimes(1); expect(tab.size).toBe(0);
+    openForOther(async () => true); await vi.advanceTimersByTimeAsync(9_100); expect(reload).toHaveBeenCalledTimes(2); vi.useRealTimers();
+    openForOther(); expect(reload).toHaveBeenCalledTimes(3); now.mockReturnValue(50_000); openForOther(() => false); expect(reload).toHaveBeenCalledTimes(4); now.mockRestore();
   });
   it("it stands in the frame, so each signed-in page has it", () => {
     expect(readFileSync(join(__dirname, "..", "..", "src", "ui", "Shell.tsx"), "utf8")).toContain("</header><AccountChangedNote /></>");
