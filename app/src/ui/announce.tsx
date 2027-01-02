@@ -10,6 +10,7 @@
 // message of the screen's own (`note`: a failed load, a poll) neither takes nor cancels an action's focus return; the trigger is
 // the control the event came from, since Safari and Firefox on macOS do not focus a clicked button.
 import { PERSON_HEADER } from "@/domain/channels";
+import { textSent } from "@/ui/keptText";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { api, rid, type ApiResult } from "@/ui/api";
@@ -168,7 +169,7 @@ export function useLeaving() {
 export function useIntentSend(): (c: ActionCall) => Promise<ApiResult> {
   const [send] = useState(() => intentSender(intentIds(rid), api));
   const person = useContext(PagePersonContext);
-  return useCallback((c) => send(person ? { ...c, person } : c), [send, person]);
+  return useCallback(async (c) => { const r = await send(person ? { ...c, person } : c); if (r.ok) textSent(c.body); return r; }, [send, person]);
 }
 
 /** A write with a request id of its own, for the save of a key (the promise form of useAction). It names the person of the page too. */

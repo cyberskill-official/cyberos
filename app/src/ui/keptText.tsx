@@ -2,14 +2,14 @@
 // The one place that keeps text in the browser (REQ-J02-04; spec section 13). Each key names the person who typed the text, by the
 // person's id from the server, never by a mail address. The text stays in the session storage of the tab after a session ends, so
 // the person gets it back after a new sign-in. Each signed-in page keeps only the keys of its person. Each value starts with the mark
-// of the person in this browser (ui/signedOut.ts). A sign-out removes the mark, and the next sign-in makes a new one. So text from
+// of the person in this browser (ui/signedOut.ts). A sign-out removes the mark, and the next text makes a new one. So text from
 // before a sign-out has another mark: it is deleted, not shown. After the mark, the value has the random value of the tab (noteText).
 // A screen that must keep text in the browser uses this file; tests/ui/kept_text.test.ts refuses another use of a browser store.
 // Storage errors are ignored: the screen still holds the text.
 // Limit: the text of a draft that its person can no longer open stays until the sign-out, which asks about it.
 import { useEffect } from "react";
-import { loadAgain, openForOther } from "@/ui/accountChanged";
-import { addTextHolder, hearSignOuts, markOf, noteText, unnoteText } from "@/ui/signedOut";
+import { forgetChange, loadAgain, openForOther } from "@/ui/accountChanged";
+import { addTextHolder, ensureMark, hearSignOuts, isTextMark, markOf, noteText, unnoteText } from "@/ui/signedOut";
 
 const APP = "cyberos:";
 const own = (person: string) => `${APP}kept:${person}:`;
@@ -39,9 +39,9 @@ export const keptText = {
       keptText.del(k); return null;   // kept before a sign-out of the person
     } catch { return null; }
   },
-  /** With no mark the person signed out in this browser, so nothing is kept. */
+  /** After a sign-out of the person nothing is kept. */
   set: (k: string, v: string) => {
-    const mark = markOf(personOf(k)); if (mark === null) return;
+    const mark = ensureMark(personOf(k)); if (mark === null) return;
     try { const tab = tabOf(personOf(k)); sessionStorage.setItem(k, `${mark} ${tab}\n${v}`); noteText(personOf(k), tab); } catch { /* unavailable: the screen still holds it */ }
   },
   del: (k: string) => {
@@ -54,21 +54,38 @@ export const keptText = {
   keepOnly: (person: string) => { for (const k of appKeys()) if (!k.startsWith(own(person))) keptText.del(k); },
   /** Does this tab keep text of this person that is not saved? The sign-out asks before it deletes the text. */
   any: (person: string): boolean => appKeys().some((k) => k.startsWith(own(person)) && keptText.get(k) !== null),
+  /** Writes the mark of this tab again when the tab keeps text of this person (noteText). A copied tab has the same random value, so it
+   *  can take away the mark of the first tab. The first tab writes it again when it hears that, and when it loads. Limit: when the first
+   *  tab has no page of the application at that time, the mark stays away until it loads. */
+  noteAgain: (person: string): void => { if (keptText.any(person)) noteText(person, tabOf(person)); },
   /** Deletes the kept text of this person in this tab, after a sign-out. */
   drop: (person: string) => { for (const k of appKeys()) if (k.startsWith(own(person))) keptText.del(k); },
 };
 
 type Field = HTMLInputElement | HTMLTextAreaElement;
-const TYPED = "textarea, input:not([type]), input[type=text], input[type=url], input[type=email], input[type=tel], input[type=number], input[type=password]";
+export const TYPED = "textarea, input:not([type]), input[type=text], input[type=url], input[type=email], input[type=tel], input[type=number], input[type=password]";
 /** The mark of a field whose screen says itself whether its text is saved (addTextHolder). */
 export const OWN_HOLDER = { "data-own-holder": "" };
+const typed = new Map<Field, string>();   // each field that the person typed in, and its value of before
+/** A write of this body ended well, so its text is saved or sent: a field that still holds this text does not count. A screen can send
+ *  the lines, or the parts between commas, of one field as a list. */
+export function textSent(body: unknown): void {
+  const sent = new Set<string>();
+  const read = (v: unknown): void => { if (typeof v === "string" || typeof v === "number") sent.add(String(v).trim()); else if (v && typeof v === "object") Object.values(v).forEach(read); };
+  read(body);
+  const has = (s: string) => sent.has(s) || (s !== "" && !Number.isNaN(Number(s)) && sent.has(String(Number(s))));
+  for (const f of typed.keys()) {
+    const v = f.value.trim();
+    if (has(v) || [/\n/, /[,\n]/].some((cut) => v.split(cut).map((x) => x.trim()).filter(Boolean).every(has))) typed.set(f, f.value);
+  }
+}
 /** Text that the person typed in a field of the page and that the field still holds counts as unsent text (pageHolds). A field that
  *  has the value of before, or no value, does not count. It returns the stop. */
-export function watchTyped(): () => void {
-  const typed = new Map<Field, string>();
+export function watchTyped(person?: string): () => void {
   const input = (e: Event) => {
     const f = e.target as Field;
-    if (!typed.has(f) && f.matches?.(TYPED) && f.closest("main") && !f.closest("[data-own-holder]")) typed.set(f, f.defaultValue);
+    for (const old of typed.keys()) if (!old.isConnected) typed.delete(old);
+    if (!typed.has(f) && f.matches?.(TYPED) && f.closest("main") && !f.closest("[data-own-holder]")) { typed.set(f, f.defaultValue); if (person) ensureMark(person); }
   };
   document.addEventListener("input", input, true);   // before the screen takes the new value, so defaultValue is the value of before
   const stop = addTextHolder(() => [...typed].some(([f, before]) => f.isConnected && f.value.trim() !== "" && f.value !== before));
@@ -80,8 +97,15 @@ let shown: string | null = null;   // the person of the frame in this document
  *  loads again. So the router keeps no page of the first person, and the Back button reads the page from the server. */
 export function ownText(person?: string): () => void {
   if (person && shown !== null && shown !== person) { openForOther(); return () => undefined; }
-  if (person) { shown = person; keptText.keepOnly(person); }
-  const stops = [watchTyped(), hearSignOuts(person ?? null, (id) => { keptText.drop(id); if (id === person) loadAgain(); }, keptText.any)];
+  if (person) { shown = person; keptText.keepOnly(person); } else forgetChange();
+  const stops = [watchTyped(person), hearSignOuts(person ?? null, (id, changed) => {
+    keptText.drop(id); if (id === person) { if (changed) openForOther(); else loadAgain(); }
+  }, keptText.any)];
+  if (person) {
+    keptText.noteAgain(person);
+    const gone = (e: StorageEvent) => { if (e.newValue === null && isTextMark(e.key, person)) keptText.noteAgain(person); };
+    window.addEventListener("storage", gone); stops.push(() => window.removeEventListener("storage", gone));
+  }
   return () => { for (const stop of stops) stop(); };
 }
 /** Part of the frame of each signed-in screen, and of the sign-in screen with no person. It shows nothing. It keeps only the keys of

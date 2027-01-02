@@ -32,7 +32,7 @@ const send = vi.fn(async (..._: unknown[]): Promise<unknown> => null);
 const { SignOut, TEXT_HELD, TEXT_UNKNOWN } = await import("@/ui/SignOut");
 const { keptText, unsavedKey } = await import("@/ui/keptText");
 const { ACCOUNT_CHANGED, AccountChangedNote, openForOther } = await import("@/ui/accountChanged");
-const { ASK_MS } = await import("@/ui/signedOut");
+const { ASK_MS, hearSignOuts } = await import("@/ui/signedOut");
 const { DraftEditor } = await import("@/app/projects/[projectId]/drafts/[draftId]/DraftEditor");
 
 const ONE = "11111111-1111-4111-8111-111111111111", TWO = "22222222-2222-4222-8222-222222222222";
@@ -50,6 +50,8 @@ beforeEach(() => {
   });
 });
 afterEach(() => { vi.unstubAllGlobals(); });
+/** A new page: the sign-out of the test before is over. */
+beforeEach(() => { const none = { addEventListener: () => undefined, removeEventListener: () => undefined }; vi.stubGlobal("window", none); vi.stubGlobal("document", none); hearSignOuts(null, () => undefined, () => false)(); });
 
 function elements(n: ReactNode): ReactElement<Record<string, unknown>>[] {
   if (Array.isArray(n)) return n.flatMap(elements);
@@ -130,7 +132,7 @@ describe("each write of a draft names the person of its page", () => {
     expect(fetcher.mock.calls.map((c) => c[3])).toEqual([{ [PERSON_HEADER]: ONE }, { [PERSON_HEADER]: ONE }, undefined]);
   });
   it("the hook takes the person of the page (every screen: page_person.test.ts)", () => {
-    expect(src("ui", "announce.tsx")).toContain("send(person ? { ...c, person } : c)");
+    expect(src("ui", "announce.tsx")).toContain("await send(person ? { ...c, person } : c); if (r.ok) textSent(c.body);");
   });
 });
 
@@ -172,13 +174,13 @@ describe("the sign-out and unsaved text", () => {
   });
   it("another account is signed in now: the text of the person of the page goes, and the page loads again with no sign-out", async () => {
     const reload = vi.fn(); vi.stubGlobal("window", { location: { assign: go, reload } }); vi.stubGlobal("document", { documentElement: { style: {} } });
-    keptText.set(unsavedKey(ONE, DRAFT), "first text"); keptText.set(unsavedKey(TWO, DRAFT), "other text"); await submit();
+    keptText.set(unsavedKey(ONE, DRAFT), "first text"); tab.set(unsavedKey(TWO, DRAFT), "mark-two\nother text"); await submit();
     send.mockResolvedValue({ ok: false, status: 403, data: { error: "FORBIDDEN", reason: "channel:person_changed" } }); await submit();
     expect(send).toHaveBeenCalledWith({ url: "/auth/signout", body: {}, person: ONE });
     expect([...tab.keys()]).toEqual([unsavedKey(TWO, DRAFT), "cyberos-account-changed"]); expect(reload).toHaveBeenCalledTimes(1); expect(go).not.toHaveBeenCalled();
   });
   it("text that only the box holds counts: a refused save of another account; a save ends it", async () => {
-    const { pageHolds, hearSignOuts } = await import("@/ui/signedOut"); vi.stubGlobal("window", { addEventListener: () => undefined, removeEventListener: () => undefined }); vi.stubGlobal("document", window); hearSignOuts(ONE, () => undefined, () => false)();
+    const { pageHolds } = await import("@/ui/signedOut"); vi.stubGlobal("window", { addEventListener: () => undefined, removeEventListener: () => undefined }); vi.stubGlobal("document", window); hearSignOuts(ONE, () => undefined, () => false)();
     const save = async () => { (button(render(ONE), "Save")!.props.onClick as () => void)(); await new Promise((r) => setTimeout(r)); };
     type(open(ONE), '{"a":1}'); send.mockResolvedValue({ ok: false, status: 403, data: { error: "FORBIDDEN", reason: "channel:person_changed" } }); await save();
     expect(tab.size).toBe(0); expect(pageHolds(ONE)).toBe(true);
@@ -191,22 +193,30 @@ describe("the sign-out and unsaved text", () => {
 
 describe("the line after the account changed", () => {
   it("the next page shows it one time and takes the mark away; Close removes it and the focus goes to the page", () => {
-    const focus = vi.fn(), reload = vi.fn(), root = { style: { visibility: "" } };
-    vi.stubGlobal("window", { location: { reload } }); vi.stubGlobal("document", { documentElement: root, getElementById: (id: string) => id === "main" ? { focus } : null });
+    const focus = vi.fn(), removeAttribute = vi.fn(), left: Array<() => void> = []; const page = { tabIndex: 0, focus, removeAttribute, addEventListener: (_: string, f: () => void) => { left.push(f); } }, reload = vi.fn(), root = { style: { visibility: "" } };
+    vi.stubGlobal("window", { location: { reload } }); vi.stubGlobal("document", { documentElement: root, getElementById: (id: string) => id === "main" ? page : null });
     const show = () => { h.i = 0; h.e = 0; h.due = []; const t = AccountChangedNote() as ReactElement; for (const f of h.due) f(); return t; };
     const words = (t: ReactElement) => elements(t).filter((e) => e.type === "span").map((e) => e.props.children);
     h.slots = []; h.effects = []; show(); expect(words(show())).toEqual([]);   // no mark, no line
     openForOther(); expect([[...tab], root.style.visibility, reload.mock.calls.length]).toEqual([[["cyberos-account-changed", "1"]], "hidden", 1]);   // the mark names nobody
     h.slots = []; h.effects = []; show(); expect(tab.size).toBe(1); expect(words(show())).toEqual([]);   // the page that leaves does not take the mark
     root.style.visibility = ""; h.slots = []; h.effects = []; show(); expect(tab.size).toBe(0); expect(words(show())).toEqual([ACCOUNT_CHANGED]);
-    (button(show(), "Close")!.props.onClick as () => void)(); expect(words(show())).toEqual([]); expect(focus).toHaveBeenCalledTimes(1);
+    (button(show(), "Close")!.props.onClick as () => void)(); expect(words(show())).toEqual([]); expect(focus).toHaveBeenCalledTimes(1); expect(page.tabIndex).toBe(-1);
+    left.forEach((f) => f()); expect(removeAttribute).toHaveBeenCalledWith("tabindex");   // the page can take the focus only for this time
     h.slots = []; h.effects = []; show(); expect(words(show())).toEqual([]);
     // with `once`, a page that came from such a load does not load again at once; without it, it does
-    const now = vi.spyOn(performance, "now").mockReturnValue(900); openForOther(true); expect(reload).toHaveBeenCalledTimes(1);
+    const now = vi.spyOn(performance, "now").mockReturnValue(900); vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    openForOther(true); openForOther(true); vi.advanceTimersByTime(9_099); expect(reload).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(1); expect(reload).toHaveBeenCalledTimes(2); vi.useRealTimers(); reload.mockClear(); reload();   // one time, when the 10 seconds are over
     openForOther(); expect(reload).toHaveBeenCalledTimes(2); now.mockReturnValue(50_000); openForOther(true); expect(reload).toHaveBeenCalledTimes(3); now.mockRestore();
   });
   it("it stands in the frame, so each signed-in page has it", () => {
     expect(readFileSync(join(__dirname, "..", "..", "src", "ui", "Shell.tsx"), "utf8")).toContain("</header><AccountChangedNote /></>");
+  });
+  it("the main part of a page has an id for it, and no tabindex in the markup: Safari would give it the focus of each click", () => {
+    const root = join(__dirname, "..", "..", "src"); const mains = (readdirSync(root, { recursive: true }) as string[]).filter((f) => f.endsWith(".tsx"))
+      .flatMap((f) => [...readFileSync(join(root, f), "utf8").matchAll(/<main\b[^>]*>/g)].map((m) => m[0]));
+    expect(mains.length).toBeGreaterThan(4); expect(mains.filter((m) => /tabindex/i.test(m))).toEqual([]); expect(mains.filter((m) => m === '<main id="main">')).toHaveLength(5);
   });
 });
 

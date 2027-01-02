@@ -4,17 +4,19 @@
 // (REC-AUDIT-004 F-039).
 // Two callers send the POST. The sign-out control in the page frame sends it through the intent sender with
 // `Accept: application/json` (ui/SignOut.tsx). The form fallback (no script) gets a 303 to "/", so the browser follows it with
-// a GET. On each path the route expires every Supabase session cookie that the request carries, by name, and the last-use
-// marker. It does this also when the revocation at Supabase Auth fails, because the client of Supabase then keeps the cookies
-// (T-STATE02-02 review round 4, M-2). The JSON caller gets one of three answers (review round 5, M-1):
+// a GET. On each path but one, the route expires every Supabase session cookie that the request carries, by name, and the
+// last-use marker. It does this also when the revocation at Supabase Auth fails, because the client of Supabase then keeps the
+// cookies (T-STATE02-02 review round 4, M-2). The one path is the 403 below, which ends nothing and expires nothing.
+// The JSON caller gets one of four answers (review round 5, M-1):
 // - 200 and `{"signed_out": true}`: the request had a session, and Supabase Auth revoked it.
 // - 200 and `{"signed_out": true, "had_session": false}`: the request had no session cookie, so there was nothing to revoke.
 //   A second click after a failed revocation gets this answer, so the screen cannot read it as a revocation.
 // - 503 and `{"signed_out": false, "device_cleared": true}`: the revocation failed. This device has no session cookie now, but
 //   the session can stay live at Supabase Auth until it expires. The screen says so and offers no retry.
-// The control names the person of its page (PERSON_HEADER). When the session is of another person, the answer is 403
-// `channel:person_changed`, and no session ends. A request that names no person signs out as before, and so does one whose session
-// Supabase Auth does not name: nobody is kept from a sign-out.
+// - 403 and `channel:person_changed`: the control names the person of its page (PERSON_HEADER), and the session is of another person.
+//   No session ends and no cookie expires. When the check renewed the session, the answer brings the new cookies.
+// A request that names no person signs out as before, and so does one whose session Supabase Auth does not name: nobody is kept
+// from a sign-out.
 // The form caller gets a 303 to the home address. Its address names the same result for the signed-out frame (review round 7,
 // M-1): "/" after a revocation, "/?signout=device" when the request had no session cookie, and "/?signout=unconfirmed" when
 // the revocation failed.

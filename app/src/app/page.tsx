@@ -73,7 +73,7 @@ export default async function Home({ searchParams }: { searchParams?: Promise<{ 
   const helpParts = helpShows(states).parts;
   const helpSays = helpParts.length === 0 ? null : <> <Link href="/help">Help</Link> explains {listWords(helpParts.map((p) => HELP_PART_WORDS[p].short))}.</>;
   if (notAdmitted) return (<PagePerson key={actorId} id={actorId}>{frame}
-    <main id="main" tabIndex={-1}>
+    <main id="main">
       <h1>My work</h1>
       {/* the owner whose admission ended waits for nobody else: the Organization screen stays open to them (REQ-J01-07 (2)) */}
       <p data-purpose role="status">Your account waits for admission by the organization owner{isS === true
@@ -103,7 +103,7 @@ export default async function Home({ searchParams }: { searchParams?: Promise<{ 
       {primary && i === 0 && href ? <> <Link href={href} {...PRIMARY}>{w.act}</Link></> : null}</li>; })}</ul>;
   // a new read id for each server read of the page: the default version of each action's intent (T-STATE02-02 review M-1)
   return (<PagePerson key={actorId} id={actorId}><PageRead id={crypto.randomUUID()}>{frame}
-    <main id="main" tabIndex={-1}>
+    <main id="main">
       <h1>My work</h1>
       <p data-purpose>{TERMS.find((t) => t.term === "My work")?.explain}</p>
       {projectsOff && <ModuleOffStatement hidden={projectsOff} />}

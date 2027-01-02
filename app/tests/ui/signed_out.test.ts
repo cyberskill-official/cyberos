@@ -30,8 +30,9 @@ const tabStore = (texts: Map<string, string>) => ({ get length() { return texts.
 const settle = () => new Promise((r) => setTimeout(r));
 
 describe("a sign-out is told to the other tabs", () => {
-  it("the message holds only the id of the person; the mark holds no text and goes at the sign-out", async () => {
+  it("the message holds only the id of the person; a load makes no mark; the mark holds no text and goes at the sign-out", async () => {
     const a = await tab(ONE), b = await tab(ONE);
+    expect(store.size).toBe(0); a.m.ensureMark(ONE);
     expect([...store.keys()]).toEqual([`cyberos:signed-in:${ONE}`]); expect([...store.values()][0]).toMatch(/^[0-9a-f-]{36}$/);
     a.m.tellSignedOut(ONE); await settle();
     expect(words).toEqual([{ out: ONE }]); expect(store.size).toBe(0);
@@ -51,8 +52,8 @@ describe("a sign-out is told to the other tabs", () => {
     expect(b.acts).toEqual([ONE]);
   });
   it("a tab that heard nothing learns it when it wakes", async () => {
-    const b = await tab(ONE);
-    win.fire("pageshow"); expect(b.acts).toEqual([]);
+    const b = await tab(ONE); win.fire("pageshow"); store.set(`cyberos:signed-in:${ONE}`, "other tab"); win.fire("pageshow"); expect(b.acts).toEqual([]);   // a page with no text
+    b.m.ensureMark(ONE); win.fire("pageshow"); expect(b.acts).toEqual([]);
     store.set(`cyberos:signed-in:${ONE}`, "new"); win.fire("pageshow"); win.fire("pageshow");
     expect(b.acts).toEqual([ONE]);
     store.set(`cyberos:signed-in:${ONE}`, "third"); doc.fire("visibilitychange"); expect(b.acts).toHaveLength(2);
@@ -116,6 +117,30 @@ describe("the mark and the kept text", () => {
     ownText(TWO)(); keptText.set(unsavedKey(TWO, "d1"), "first"); ownText(TWO)(); expect(reload).not.toHaveBeenCalled();
     ownText(ONE); expect(reload).toHaveBeenCalledTimes(1); expect([...texts.keys()]).toEqual([unsavedKey(TWO, "d1"), "cyberos-account-changed"]);
   });
+  it("another account is signed in now: the word says so, and the other page of the person brings the line; the sign-in screen takes the mark away", async () => {
+    const texts = own(); vi.resetModules(); const { ownText } = await import("@/ui/keptText"); ownText(ONE);
+    const b = await tab(TWO); b.m.tellSignedOut(ONE, true); win.fire("storage", { key: `cyberos:signed-in:${ONE}`, newValue: null }); await settle();
+    expect(words).toEqual([{ out: ONE, changed: true }]); expect(reload).toHaveBeenCalledTimes(1); expect([...texts]).toEqual([["cyberos-account-changed", "1"]]);
+    vi.resetModules(); (await import("@/ui/keptText")).ownText(); expect(texts.size).toBe(0);
+  });
+  it("the mark that this tab keeps text comes back when a copied tab takes it away, and at a load; not without text", async () => {
+    own(); vi.resetModules(); const { keptText, ownText, unsavedKey } = await import("@/ui/keptText"); (await import("@/ui/signedOut")).ensureMark(ONE);
+    const k = unsavedKey(ONE, "d1"); keptText.set(k, "first"); const mark = [...store.keys()].find((x) => x.startsWith("cyberos:holds-text:"))!;
+    const stop = ownText(ONE); store.delete(mark); win.fire("storage", { key: mark, newValue: null }); expect(store.has(mark)).toBe(true);
+    stop(); store.delete(mark); ownText(ONE); expect(store.has(mark)).toBe(true);
+    keptText.del(k); win.fire("storage", { key: mark, newValue: null }); expect(store.has(mark)).toBe(false);
+  });
+  it("a field whose text was sent does not count, until the person types again", async () => {
+    own(); vi.resetModules(); const { ownText, textSent } = await import("@/ui/keptText"); const { pageHolds } = await import("@/ui/signedOut"); ownText(ONE);
+    const type = (value: string) => { const f = { value: "", defaultValue: "", isConnected: true, matches: () => true, closest: (q: string) => q === "main" ? {} : null }; doc.fire("input", { target: f }); f.value = value; return f; };
+    for (const [value, body] of [["1.2.3", { version: "1.2.3" }], ["10.50", { cap: 10.5 }], [" a \n\nb", { tasks: [{ lines: ["a", "b"] }] }], ["C-1, C-2", { codes: ["C-1", "C-2"] }]] as const) {
+      const f = type(value); expect(pageHolds(ONE)).toBe(true); textSent({ other: "x" }); expect(pageHolds(ONE)).toBe(true); textSent(body); expect(pageHolds(ONE)).toBe(false);
+      f.value = `${value} more`; expect(pageHolds(ONE)).toBe(true); f.isConnected = false;
+    }
+  });
+  it("each kind of text field counts, a password too; no other control does", async () => {
+    const { TYPED } = await import("@/ui/keptText"); expect(TYPED.split(", ")).toEqual(["textarea", "input:not([type])", ...["text", "url", "email", "tel", "number", "password"].map((t) => `input[type=${t}]`)]);
+  });
   it("text that is typed in a field of the page counts, until the field is empty, as before, or gone", async () => {
     own(); vi.resetModules(); const { ownText } = await import("@/ui/keptText"); const { pageHolds } = await import("@/ui/signedOut"); ownText(ONE);
     const field = (o: { text?: boolean; main?: boolean; holder?: boolean } = {}) => ({ value: "", defaultValue: "before", isConnected: true, matches: () => o.text ?? true,
@@ -132,10 +157,10 @@ describe("the mark and the kept text", () => {
     a.m.tellSignedOut(ONE);
     keptText.set(after, "late"); expect(texts.has(after)).toBe(false);   // a page that is still open after the sign-out keeps nothing
     const sleeping = new Map(texts);   // a tab that heard nothing still has the text in its store
-    a.m.ensureMark(ONE);   // the next sign-in
+    vi.resetModules(); const next = await import("@/ui/signedOut"); next.hearSignOuts(ONE, () => undefined, () => false); next.ensureMark(ONE);   // the next sign-in, and a text in another tab
     expect(keptText.any(ONE)).toBe(false); expect(texts.size).toBe(0);
-    keptText.set(after, "second"); expect(keptText.get(after)).toBe("second");
+    const now = (await import("@/ui/keptText")).keptText; now.set(after, "second"); expect(now.get(after)).toBe("second");
     for (const [k, v] of sleeping) texts.set(k, v);
-    expect(keptText.get(before)).toBeNull(); expect(keptText.get(after)).toBe("second"); expect(store.size).toBe(2);   // the mark of the person, and the one of the tab that keeps text
+    expect(now.get(before)).toBeNull(); expect(now.get(after)).toBe("second"); expect(store.size).toBe(2);   // the mark of the person, and the one of the tab that keeps text
   });
 });

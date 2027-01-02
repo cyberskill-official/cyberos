@@ -16,13 +16,16 @@ const files = (readdirSync(ROOT, { recursive: true }) as string[]).filter((f) =>
 /** Each call and each element of a file, by name. */
 function parts({ f, text }: { f: string; text: string }) {
   const s = ts.createSourceFile(f, text, ts.ScriptTarget.Latest, true, f.endsWith("x") ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
-  const calls: Array<{ name: string; args: string[] }> = [], tags: Array<{ name: string; attributes: string }> = [];
+  const renamed: string[] = []; const calls: Array<{ name: string; args: string[] }> = [], tags: Array<{ name: string; attributes: string }> = [];
   const walk = (n: ts.Node) => {
     if (ts.isCallExpression(n)) calls.push({ name: n.expression.getText(s), args: n.arguments.map((a) => a.getText(s)) });
+    // api under another name, or the whole module, so that the check of the calls cannot miss it
+    if ((ts.isImportDeclaration(n) || ts.isExportDeclaration(n)) && n.moduleSpecifier && /(^|\/)api["']$/.test(n.moduleSpecifier.getText(s)) && /\bapi\s+as\b|\*/.test(n.getText(s))) renamed.push("api under another name");
+    if (ts.isVariableDeclaration(n) && /^((window|globalThis|self)\.)?(api|fetch)$/.test(n.initializer?.getText(s) ?? "")) renamed.push("api under another name");
     if (ts.isJsxOpeningLikeElement(n)) tags.push({ name: n.tagName.getText(s), attributes: n.attributes.getText(s) });
     n.forEachChild(walk);
   };
-  walk(s); return { calls, tags };
+  walk(s); return { calls, tags, renamed };
 }
 // Each of these sends no write of a person to this application, or is the sender itself.
 const OTHER: Record<string, string> = {
@@ -35,13 +38,15 @@ const OTHER: Record<string, string> = {
 /** The writes of the browser that do not go through the two senders. With `const api = useApi()`, api() is the second sender. */
 const writes = (file: { f: string; text: string }) => file.f.startsWith("app/api/") ? [] : parts(file).calls.filter((c) =>
   (/^(window\.|globalThis\.)?fetch$/.test(c.name) && /method/.test(c.args[1] ?? "") && !/method: "GET"/.test(c.args[1] ?? ""))
-  || (c.name === "api" && c.args.length > 1 && !(/const api = useApi\(\);/.test(file.text) && !/import \{[^}]*\bapi\b[^}]*\} from "@\/ui\/api"/.test(file.text))) || /sendBeacon$|XMLHttpRequest/.test(c.name)).map((c) => `${file.f} ${c.name}`);
+  || (c.name === "api" && c.args.length > 1 && !(/const api = useApi\(\);/.test(file.text) && !/import \{[^}]*\bapi\b[^}]*\} from "@\/ui\/api"/.test(file.text))) || /sendBeacon$|XMLHttpRequest/.test(c.name)).map((c) => c.name).concat(parts(file).renamed).map((name) => `${file.f} ${name}`);
 
 describe("each write names the person of its page", () => {
   it("every write goes through the two senders that name the person; each exception has its reason", () => {
     expect([...new Set(files.flatMap(writes))].sort()).toEqual(Object.keys(OTHER).sort());
     expect(files.filter((x) => x.f !== "ui/outcomes.ts" && parts(x).calls.some((c) => c.name === "intentSender")).map((x) => x.f)).toEqual(["ui/announce.tsx"]);
-    // the check finds a write with no person
+    // the check finds a write with no person, and api under another name
+    for (const text of ['import { api as plain } from "@/ui/api"; plain("/u", {});', 'import * as a from "@/ui/api"; a.api("/u", {});', 'import { api } from "./api"; const send = api;', 'export { api as x } from "@/ui/api";'])
+      expect(writes({ f: "app/x/X.tsx", text })).toEqual(["app/x/X.tsx api under another name"]);
     expect(writes({ f: "app/x/X.tsx", text: 'api("/api/v1/x", { a: 1 }); fetch("/api/v1/x", { method: "POST" }); api("/api/v1/x");' })).toEqual(["app/x/X.tsx api", "app/x/X.tsx fetch"]);
   });
   it("every screen has the frame of its person", () => {

@@ -52,6 +52,10 @@ describe("sign-out is a POST (audit4-F039)", () => {
     const res = await post("99999999-9999-4999-8999-999999999999");
     expect([res.status, (await res.json()).reason]).toEqual([403, "channel:person_changed"]); expect(auth.calls).not.toContain("POST /auth/v1/logout"); expect(res.headers.getSetCookie()).toEqual([]);
     for (const p of [DEMO, DEMO.toUpperCase()]) { expect((await post(p)).status).toBe(200); expect(auth.calls).toContain("POST /auth/v1/logout"); }
+    // an old access token: the check renews the session of the account of now, and the answer gives it back
+    auth = new FakeAuth(); vi.stubGlobal("fetch", auth.fetch); const old = auth.issue(DEMO, SID, -60);
+    const renewed = await routes.POST!(new Request(`${origin}/auth/signout`, { method: "POST", headers: { cookie: cookieHeader([sessionCookie(old)]), accept: "application/json", [PERSON_HEADER]: "99999999-9999-4999-8999-999999999999" }, body: "{}" }));
+    expect(renewed.status).toBe(403); expect(auth.calls).toContain("POST /auth/v1/token?grant_type=refresh_token"); expect(renewed.headers.getSetCookie().join("\n")).toMatch(new RegExp(`${AUTH_COOKIE}=base64-`));
     // the account service does not answer: the device is cleared, as without the name
     const plain = await request("POST"); auth.logoutFail = true; const served = auth.fetch;
     vi.stubGlobal("fetch", (async (u: RequestInfo | URL, o?: RequestInit) => /\/auth\/v1\/user/.test(String(u instanceof Request ? u.url : u)) ? new Response("{}", { status: 500 }) : served(u as never, o as never)) as typeof fetch);

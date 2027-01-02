@@ -12,7 +12,8 @@
 //
 // Evidence: screenshots go to sdd/records/evidence/e2e/<commit>/<journey>/ with SHA256SUMS and run.json, and a row in
 // sdd/records/evidence/e2e/MANIFEST.md (plan §3.1a, ADR-007); E2E_EVIDENCE=0 keeps them in test-results/ only.
-// Browsers: PLAYWRIGHT_BROWSERS_PATH as installed on the machine (this version uses Chromium build 1255).
+// Browsers: PLAYWRIGHT_BROWSERS_PATH as installed on the machine (this version uses Chromium build 1255). The focus smoke runs in
+// WebKit too (build 2388), because Safari does not focus a clicked button. `--project=chromium` leaves it out.
 import { defineConfig, devices } from "@playwright/test";
 import { E2E } from "./e2e/support/env";
 
@@ -35,6 +36,10 @@ export default defineConfig({
     timezoneId: "Asia/Saigon",
     trace: "retain-on-failure",
   },
+  projects: [
+    { name: "chromium" },
+    { name: "webkit", testMatch: /focus_main\.smoke\.spec\.ts$/, use: { ...devices["Desktop Safari"], browserName: "webkit", viewport: { width: 1280, height: 900 } } },
+  ],
   webServer: E2E.mode === "local" ? [
     { command: "node e2e/support/local-supabase.mjs", url: `${E2E.supabaseURL}/__health`, timeout: 120_000, reuseExistingServer: process.env.E2E_REUSE === "1", stdout: "pipe" },
     {

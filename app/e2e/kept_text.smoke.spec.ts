@@ -180,6 +180,7 @@ test("KEPT-TEXT 6 text in a form counts, and a press on a page of another accoun
   await expect(second.getByText("This browser holds text that you did not save or send.")).toBeVisible();
   await second.getByRole("button", { name: "Go back" }).click(); await expect(wrong).toHaveValue("typed-text");
 
+  const third = await context.newPage(); await third.goto("/help");   // one more page of the first account
   // another account signs in and writes in the second tab; the first page cannot write for it
   await harness.signInAs("developer");
   await second.goto(`/projects/${project}/drafts/${d.draft_id}`); const box = second.getByRole("textbox", { name: "Draft content (JSON)" }); await box.fill("other-text");
@@ -192,6 +193,8 @@ test("KEPT-TEXT 6 text in a form counts, and a press on a page of another accoun
   await expect(banner(page).getByText(PEOPLE.developer.email)).toBeVisible(); await expect(wrong).toHaveValue("");
   const line = page.getByText("This page loaded again because the account that is signed in to this browser changed. Unsent text of the earlier account was not kept.");
   await expect(line).toBeVisible(); expect(await kept(page)).toBe("{}");
+  // the other page of the first account loads again too, and says why
+  await expect(banner(third).getByText(PEOPLE.developer.email)).toBeVisible(); await expect(third.getByText("This page loaded again because the account that is signed in to this browser changed.")).toBeVisible();
   await page.getByRole("button", { name: "Close", exact: true }).click(); await expect(line).toHaveCount(0); await expect(page.getByRole("main")).toBeFocused();
   await page.reload(); await expect(banner(page).getByText(PEOPLE.developer.email)).toBeVisible(); await expect(line).toHaveCount(0);
   await expect(box).toHaveValue("other-text"); expect(await kept(second)).toContain("other-text");
@@ -207,4 +210,25 @@ test("KEPT-TEXT 7 the Back button shows no page of the account of before", async
   await expect(page.getByText("This page loaded again because the account that is signed in to this browser changed.")).toBeVisible();   // My work has no Shell
   await page.goBack();
   await expect(page).toHaveURL(/\/help$/); await expect(account("developer")).toBeVisible(); await expect(account("approver")).toHaveCount(0);
+});
+
+test("KEPT-TEXT 8 a field that keeps its text after the save does not count, and a copied tab takes no mark away", async ({ page, context, harness }) => {
+  const project = await harness.project("KEPT-TEXT eighth project");
+  const d = await harness.rpc<{ draft_id: string }>("create_draft", { p_project: project, p_title: "Copied tab", p_actor: harness.id("approver"), p_request_id: randomUUID() });
+  const out = (p: Page) => p.getByRole("button", { name: "Sign out", exact: true }); const signIn = (p: Page) => p.getByRole("heading", { level: 1, name: "Sign in" });
+  await harness.signInAs("approver");
+  await page.goto(`/projects/${project}?tab=people`);
+  const version = page.getByLabel("Declared Spec Kit version"); await version.fill("1.2.3");
+  await page.getByRole("button", { name: "Enable Spec Kit", exact: true }).click(); await expect(page.getByText("Saved as settings version 1")).toBeVisible(); await expect(version).toHaveValue("1.2.3");
+  await out(page).click(); await expect(signIn(page)).toBeVisible();
+
+  // a copy of the tab has the same session storage; it discards its text, and the first tab still keeps its own
+  await harness.signInAs("approver");
+  const address = `/projects/${project}/drafts/${d.draft_id}`; await page.goto(address);
+  await page.getByRole("textbox", { name: "Draft content (JSON)" }).fill("first-text");
+  const copy = await context.newPage(); await copy.goto("/help");
+  await copy.evaluate((s) => { for (const [k, v] of Object.entries(JSON.parse(s) as Record<string, string>)) sessionStorage.setItem(k, v); }, await kept(page));
+  await copy.goto(address); await copy.getByRole("button", { name: "Discard it" }).click(); await expect.poll(() => kept(copy)).toBe("{}");
+  await page.goto("about:blank"); await out(copy).click();
+  await expect(copy.getByText("This page cannot see if another tab holds such text.")).toBeVisible();
 });

@@ -59,7 +59,7 @@ export type TrailEntry = { href: string; label: string };
  *  screen names the person whom the frame shows (PagePerson). The key makes the screen new when the page is of another person. */
 export function Shell({ trail = [], frame, children }: { trail?: TrailEntry[]; frame?: FrameData; children: ReactNode }) {
   return (
-    <PagePerson key={frame?.person ?? ""} id={frame?.person ?? ""}><Frame {...frame} /><main id="main" tabIndex={-1}>
+    <PagePerson key={frame?.person ?? ""} id={frame?.person ?? ""}><Frame {...frame} /><main id="main">
       {trail.length > 0 && <nav aria-label="Trail" className="app-crumbs"><ol>{trail.map((c, i) =>
         <li key={i}><Link href={c.href} aria-current={i === trail.length - 1 ? "page" : undefined}>{c.label}</Link></li>)}</ol></nav>}
       {/* the page's result region: announces a result whose action area left the refreshed page (T-QUAL01-06, M-1) */}

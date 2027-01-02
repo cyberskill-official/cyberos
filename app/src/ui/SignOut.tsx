@@ -62,7 +62,7 @@ export function SignOut({ person }: { person?: string }) {
     s.begin(); setBusy(true);
     const r = await send({ url: "/auth/signout", body: {}, person });
     // another account is signed in now: its session and its text stay; the text of the person of this page goes, as the press says
-    if (person && personChanged(r)) { keptText.drop(person); tellSignedOut(person); openForOther(); return; }
+    if (person && personChanged(r)) { keptText.drop(person); tellSignedOut(person, true); openForOther(); return; }
     const said = signOutSaid(r);
     if (said) { if (person) { keptText.drop(person); tellSignedOut(person); } s.say(said); window.location.assign(signOutAddress(said)); return; }   // busy until the page leaves
     s.fail(refusal(r, "Not signed out: ")); setBusy(false);   // status 0 is no answer; any other status is a refusal
