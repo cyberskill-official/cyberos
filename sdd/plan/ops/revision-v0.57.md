@@ -2,7 +2,7 @@
 id: REV-SDD-057
 title: Revision v0.57 - change manifest (the simple CHAT in early use, with rich text, pictures and videos)
 date: 2027-01-02
-status: draft for Gate 1
+status: approved at Gate 1 (DEC-860)
 owner: Stephen Cheng (Gate 1); Claude (analyst, draft)
 ---
 
@@ -41,7 +41,7 @@ The frozen folder of this revision holds the files below. This manifest gives th
 
 Preparation, not part of the approval: 06-baseline-v0.21-draft.md (69946f711c5fcef7a9c845d3fa38b90c58810a97638495a5c5c1a0acd4950c61) and check-after-v056.py (005d2e086a4979c826b142b3cde30311fc3d2055182bd82f39609fac318dea37), the path when this revision merges first and revision v0.56 comes after it. The check runs in the folder of revision v0.56.
 
-The verdict of Gate 1 (DEC-860) binds the files above by their hashes. It also decides the proposals of the Gate page, each as the page states it. The verdict does not accept a new baseline, because a refused point changes the text and its hash. The draft with no refusal gives baseline v0.20 the subject SHA-256 53894afcb0dd2279b09a93f86a512ea96bd0f78f69f4d19df9c68844b1a7739c; when revision v0.56 comes after it, that revision gives baseline v0.21 the subject SHA-256 84c671e19de799b6d78056be773b189ab5d4ccc2b5bccbb9067d66a417abdb5f. When revision v0.56 merges first, this revision gives baseline v0.21 the subject SHA-256 f14be22e8866ba5c272e76c18846137aee3e8306259cdfdf9b5c2aef00f4a446. These values hold the placeholders DEC-862 and DEC-864; the real numbers change them. Stephen confirms the new baseline by its subject SHA-256 apart, after the review of the branch.
+The verdict of Gate 1 (DEC-860) binds the files above by their hashes. It also decides the proposals of the Gate page, each as the page states it. The verdict does not accept a new baseline, because a refused point changes the text and its hash. The draft with no refusal gives baseline v0.20 the subject SHA-256 53894afcb0dd2279b09a93f86a512ea96bd0f78f69f4d19df9c68844b1a7739c; when revision v0.56 comes after it, that revision gives baseline v0.21 the subject SHA-256 84c671e19de799b6d78056be773b189ab5d4ccc2b5bccbb9067d66a417abdb5f. When revision v0.56 merges first, this revision gives baseline v0.21 the subject SHA-256 f14be22e8866ba5c272e76c18846137aee3e8306259cdfdf9b5c2aef00f4a446. These values were computed with the placeholders DEC-V57-B and DEC-V57-D. With the real numbers the subject of v0.20 has SHA-256 e5e4c8cb245145bec15223514be245317e879f8bdd204efe1e7b73fd0717d58a. Stephen confirms the new baseline by its subject SHA-256 apart, after the review of the branch.
 
 ## 2. Files
 
@@ -63,4 +63,4 @@ The verdict of Gate 1 (DEC-860) binds the files above by their hashes. It also d
 
 ## 4. The public copy
 
-The public text has other words in five places of the approved 01-changes.md, with no change of a rule. Three places are in spec.md and two in tasks.md; none is inside a baseline subject. The approved file has SHA-256 4c8e808794aa4107392fd2a1ff3ea9f79fe053e36a07689ca3f12cccc3d133f8. The placeholders are replaced by their DEC numbers: DEC-860 for the verdict of this revision and DEC-861 to DEC-866 for DEC-V57-A to DEC-V57-F. This manifest is the approved file 1461c5b968d6ef7ab62a183832da6135c37d6987031979ee2861ab472b28172d, with its list of files, these numbers and this section.
+The public text has other words in five places of the approved 01-changes.md, with no change of a rule. Three places are in spec.md and two in tasks.md; none is inside a baseline subject. The approved file has SHA-256 4c8e808794aa4107392fd2a1ff3ea9f79fe053e36a07689ca3f12cccc3d133f8. The placeholders are replaced by their DEC numbers: DEC-860 for the verdict of this revision and DEC-861 to DEC-866 for DEC-V57-A to DEC-V57-F. This manifest is the approved file 1461c5b968d6ef7ab62a183832da6135c37d6987031979ee2861ab472b28172d, with its status line, its list of files, these numbers, the sentence on the subject of v0.20 and this section.
