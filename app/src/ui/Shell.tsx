@@ -47,7 +47,7 @@ export const Frame = ({ person, account = "", owner = false, keys = false, works
       {up.includes("My workstation") || !ws ? null : <More open={here === "/devices"}>{ws}</More>}<Link href="/help">Help</Link></nav>
     {/* the signed-in account opens My account (REQ-UI-03 (1); revision v0.26.8, T-GOD02-09) */}
     {account ? <Link href="/account" className="app-account" aria-current={here === "/account" ? "page" : undefined}>{account}</Link> : null}
-    <SignOut />
+    <SignOut person={person} />
     {person ? <KeptTextOwner person={person} /> : null}
   </header>
   );
@@ -81,7 +81,7 @@ export type Waiting = { connect: string | null };
 /** The one screen a signed-out person sees at every address (REQ-J01-07 (1)): the organization's name, the reason the last
  *  session ended when there is one, and sign-in as its only action. */
 export const SignInScreen = ({ signin, signout, waiting }: { signin?: string; signout?: string; waiting?: Waiting }) => (
-  <main className="app-signin"><h1>Sign in</h1><SignOutNotice value={signout} /><SignInReason reason={signin} />
+  <main className="app-signin"><KeptTextOwner /><h1>Sign in</h1><SignOutNotice value={signout} /><SignInReason reason={signin} />
     {waiting && <p data-waiting-request={waiting.connect ? "kept" : "not-kept"}>{waiting.connect ? "A device asks for a credential of yours. After the sign-in, you come back to its request. Sign in within 10 minutes."
       : "A device asks for a credential of yours. After the sign-in, start the pairing on the device again, because this request cannot be kept."}</p>}
     <SignInPrompt connect={waiting?.connect ?? null} /></main>

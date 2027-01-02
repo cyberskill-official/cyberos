@@ -30,6 +30,8 @@ vi.mock("@/ui/announce", () => ({
 }));
 const send = vi.fn(async (..._: unknown[]): Promise<unknown> => null);
 const { SignOut } = await import("@/ui/SignOut");
+const { keptText, unsavedKey } = await import("@/ui/keptText");
+const { ASK_MS } = await import("@/ui/signedOut");
 const { DraftEditor } = await import("@/app/projects/[projectId]/drafts/[draftId]/DraftEditor");
 
 const ONE = "11111111-1111-4111-8111-111111111111", TWO = "22222222-2222-4222-8222-222222222222";
@@ -87,7 +89,7 @@ describe("unsaved text is kept per person", () => {
   it("each draft of the person has its own key, and a key of another program stays", () => {
     type(open(ONE), "first text");
     const [key] = [...tab.keys()];
-    tab.set(key.replace(DRAFT, "another-draft"), "second text"); tab.set("other", "x");
+    tab.set(key.replace(DRAFT, "another-draft"), "\nsecond text"); tab.set("other", "x");
     open(ONE);
     expect(tab.size).toBe(3);
     open(TWO);
@@ -136,15 +138,15 @@ describe("each write of a draft names the person of its page", () => {
 describe("the sign-out and unsaved text", () => {
   const go = vi.fn();
   beforeEach(() => { h.slots = []; h.effects = []; send.mockReset(); go.mockReset(); vi.stubGlobal("window", { location: { assign: go } }); });
-  const show = () => { h.i = 0; h.e = 0; h.due = []; const t = SignOut() as ReactElement; for (const f of h.due) f(); return t; };
-  const submit = async () => { (show().props as { onSubmit: (e: unknown) => void }).onSubmit({ preventDefault: () => undefined }); await new Promise((r) => setTimeout(r)); };
+  const show = () => { h.i = 0; h.e = 0; h.due = []; const t = SignOut({ person: ONE }) as ReactElement; for (const f of h.due) f(); return t; };
+  const submit = async () => { (show().props as { onSubmit: (e: unknown) => void }).onSubmit({ preventDefault: () => undefined }); await new Promise((r) => setTimeout(r, ASK_MS + 50)); };
   it("without unsaved text, one press signs out", async () => {
     send.mockResolvedValue({ ok: true, status: 200, data: { signed_out: true } });
     await submit();
     expect(send).toHaveBeenCalledTimes(1); expect(go).toHaveBeenCalledWith("/?signout=done");
   });
   it("with unsaved text, the first press asks and sends nothing; Go back keeps the text", async () => {
-    tab.set(`cyberos:kept:${ONE}:draft:${DRAFT}`, "first text");
+    keptText.set(unsavedKey(ONE, DRAFT), "first text");
     await submit();
     expect(send).not.toHaveBeenCalled();
     expect(button(show(), "Sign out")).toBeUndefined();
@@ -152,7 +154,7 @@ describe("the sign-out and unsaved text", () => {
     expect(button(show(), "Sign out")).toBeDefined(); expect(everything()).toContain("first text");
   });
   it("the second press signs out and deletes the text; a refused sign-out keeps it and does not ask again", async () => {
-    tab.set(`cyberos:kept:${ONE}:draft:${DRAFT}`, "first text"); tab.set("other", "x");
+    keptText.set(unsavedKey(ONE, DRAFT), "first text"); tab.set("other", "x");
     await submit();
     send.mockResolvedValue({ ok: false, status: 500, data: { error: "INTERNAL" } });
     await submit();
@@ -178,11 +180,11 @@ describe("each signed-in screen names its person", () => {
   });
 });
 
-describe("one file keeps things in the browser", () => {
-  it("no other file of app/src uses a store of the browser", () => {
+describe("what the browser keeps", () => {
+  it("only these two files use a store of the browser: the text, and the mark of a sign-out", () => {
     const root = join(__dirname, "..", "..", "src");
     const uses = (readdirSync(root, { recursive: true }) as string[]).filter((f) => /\.(ts|tsx)$/.test(f))
       .filter((f) => /\b(sessionStorage|localStorage|indexedDB|cookieStore)\b|\bcaches\.(open|match|has|keys|delete)\b|\bserviceWorker\b|document\.cookie|window\.name\b|navigator\.storage/.test(readFileSync(join(root, f), "utf8")));
-    expect(uses).toEqual([join("ui", "keptText.tsx")]);
+    expect(uses.sort()).toEqual([join("ui", "keptText.tsx"), join("ui", "signedOut.ts")]);
   });
 });

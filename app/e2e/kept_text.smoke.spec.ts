@@ -61,7 +61,7 @@ test("KEPT-TEXT 3 the sign-out asks when the tab keeps unsaved text", async ({ p
   await page.goto("/help");
   const out = page.getByRole("button", { name: "Sign out", exact: true });
   await out.click();
-  await expect(page.getByText("This tab keeps text that you did not save. The sign-out deletes this text.")).toBeFocused();
+  await expect(page.getByText("This browser holds text that you did not save or send. The sign-out deletes this text, in this tab and in the other tabs.")).toBeFocused();
   await page.getByRole("button", { name: "Go back" }).click();
   await expect(out).toBeFocused();
   expect(await kept(page)).toContain("first-text");
@@ -102,4 +102,60 @@ test("KEPT-TEXT 4 a save goes out only for the account that its page shows", asy
   await harness.signInAs("approver");
   await save.click();
   await expect(page.getByText("Saved as version 1")).toBeVisible();
+});
+
+test("KEPT-TEXT 5 a sign-out reaches the other tabs of its person, and only a sign-out", async ({ page, context, harness }) => {
+  const project = await harness.project("KEPT-TEXT fifth project", ["developer"]);
+  const d = await harness.rpc<{ draft_id: string }>("create_draft", { p_project: project, p_title: "Other tab", p_actor: harness.id("approver"), p_request_id: randomUUID() });
+  const address = `/projects/${project}/drafts/${d.draft_id}`;
+  const box = page.getByRole("textbox", { name: "Draft content (JSON)" }); const restore = page.getByRole("button", { name: "Restore it" });
+  const second = await context.newPage(); const out = second.getByRole("button", { name: "Sign out", exact: true });
+  const signIn = (p: Page) => p.getByRole("heading", { level: 1, name: "Sign in" });
+  await harness.signInAs("approver");
+  await page.goto(address); await box.fill("first-text");
+
+  // the session ends by itself: the other tab keeps the text
+  await harness.signOut();
+  await second.goto("/help"); await expect(signIn(second)).toBeVisible();
+  await expect(box).toHaveValue("first-text"); expect(await kept(page)).toContain("first-text");
+
+  // another person signs out in the second tab: the tab of the first person keeps the text
+  await harness.signInAs("developer");
+  await second.goto("/help"); await second.bringToFront();
+  await out.click(); await expect(signIn(second)).toBeVisible();
+  await expect(box).toHaveValue("first-text"); expect(await kept(page)).toContain("first-text");
+
+  // the person signs out in the second tab, which holds no text; the first tab is in the background
+  await harness.signInAs("approver");
+  await second.goto("/help"); await second.bringToFront();
+  await out.click();
+  await expect(second.getByText("This browser holds text that you did not save or send.")).toBeVisible();
+  await second.getByRole("button", { name: "Sign out and delete the text" }).click();
+  await expect(signIn(second)).toBeVisible();
+  await expect(signIn(page)).toBeVisible();
+  expect(await kept(page)).toBe("{}");
+
+  // a frozen tab takes it when it wakes
+  await harness.signInAs("approver");
+  await page.goto(address); await box.fill("second-text");
+  await second.goto("/help"); await second.bringToFront();
+  const cdp = await context.newCDPSession(page);
+  await cdp.send("Page.setWebLifecycleState", { state: "frozen" });
+  await out.click();
+  await expect(signIn(second).or(second.getByRole("button", { name: "Sign out and delete the text" }))).toBeVisible();
+  if (!(await signIn(second).isVisible())) await second.getByRole("button", { name: "Sign out and delete the text" }).click();
+  await expect(signIn(second)).toBeVisible();
+  await cdp.send("Page.setWebLifecycleState", { state: "active" });
+  await expect(signIn(page)).toBeVisible();
+  expect(await kept(page)).toBe("{}");
+
+  // a tab with no page of the application at the sign-out offers nothing when it loads again
+  await harness.signInAs("approver");
+  await page.goto(address); await box.fill("third-text");
+  await page.goto("about:blank");
+  await second.goto("/help"); await out.click(); await expect(signIn(second)).toBeVisible();
+  await harness.signInAs("approver");
+  await page.goto(address);
+  await expect(box).toHaveValue("{}"); await expect(restore).toHaveCount(0);
+  expect(await kept(page)).toBe("{}");
 });
