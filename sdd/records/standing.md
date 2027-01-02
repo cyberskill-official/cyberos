@@ -518,6 +518,12 @@ authorized-packages: SDD-STATE-02 (T-STATE02-01 to -07) — DEC-415
 - **CyberSkill declares to Apple, for the iPhone and Mac applications, six kinds of data and Product Interaction, linked to the person, only for the function, no tracking; Device ID joins with push** (DEC-878).
 - **Each Android version code adds 100000000; the first code of 2027.1.1 is 100001001** (DEC-879; our choice under point A5 of the page of DEC-877).
 - **Baseline v0.21 is accepted** (subject `ceb1b7e2...`, 551303 bytes, docs/product/baseline-v0.21.md; scope detailed engineering planning; not Gate 1; no tag, DEC-772) - DEC-877; Stephen confirmed the subject SHA-256 (DEC-880).
+- **Revision v0.58, search and filters in the simple CHAT, is approved at Gate 1 (scope SDD-CHAT-01; spec v0.65, plan v0.67, tasks v0.71); its sentence of DEC-886 and its lines beyond the approved folder too** (DEC-885, DEC-887).
+- **Search and filters in the simple CHAT, in one place and in all places, with the further proposals** (DEC-882).
+- **The team starts to use CHAT first; search joins the start only if it is ready in time, in its own pull requests** (DEC-883).
+- **All steps of search and filters are complete before the first release 2027.1.1** (DEC-884).
+- **In the search results a sitting follows only the pause of 20 minutes and a new day; each result shows the hour of its own message** (DEC-886).
+- **The hosted trial of DEC-867 ran on 2027-01-03; its project and branch are deleted** (PRG-5846).
 - **Baseline v0.18 is accepted when Stephen names its subject SHA-256** (subject `e37797f9...`, 512412 bytes, docs/product/baseline-v0.18.md; scope detailed engineering planning; not Gate 1; no tag, DEC-772) - DEC-782.
 - **Baseline v0.19 is accepted when Stephen names its subject SHA-256** (subject `721e602c...`, 548497 bytes, docs/product/baseline-v0.19.md; scope detailed engineering planning; not Gate 1; no tag, DEC-772) - DEC-783.
 - **A secret value in a declared input of a GOD act is refused only for an AI holder of GOD; an act of the owner or of a granted person with such a value runs, and the value stays in the row of the act** (DEC-784).

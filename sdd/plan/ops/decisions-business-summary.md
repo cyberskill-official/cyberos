@@ -1,10 +1,10 @@
-# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-881)
+# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-887)
 
 Tài liệu này viết lại các quyết định của dự án bằng ngôn ngữ kinh doanh, để bạn đọc và kiểm tra lại. Bản gốc có hiệu lực là sdd/records/decisions.md. Nếu hai bản khác nhau, bản gốc đúng. Bản này viết theo bản gốc ở commit ee23b8011, với DEC-512 đến DEC-525 thêm sau. Các DEC của các nhánh khác sẽ có số mới và có mục khi các nhánh đó được gộp. Mỗi DEC mới có một mục ở đây (DEC-515). Tài liệu này viết cho Stephen; "bạn" trong tài liệu là Stephen.
 
 Cách đọc: "Quy tắc" thay đổi cách người, agent hoặc sản phẩm hoạt động. "Bảo mật" là một quy tắc thay đổi rủi ro về bí mật, quyền hoặc tài khoản. "Ghi nhận" là kết quả review, phán quyết hoặc sự kiện, không có quy tắc mới. "Kỹ thuật nội bộ" không có ảnh hưởng mà người dùng thấy được. Bạn có thể bỏ qua hai loại sau.
 
-Số lượng: 579 quy tắc, 58 bảo mật, 196 ghi nhận, 48 kỹ thuật nội bộ. 463 mục còn hiệu lực, 231 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
+Số lượng: 583 quy tắc, 58 bảo mật, 198 ghi nhận, 48 kỹ thuật nội bộ. 468 mục còn hiệu lực, 232 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
 
 ## Nên xem lại trước (128 mục)
 
@@ -6729,7 +6729,7 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 
 ### DEC-867 - Cho phép một dự án Supabase tạm để thử cách dọn và đổi khóa
 - Loại: Ghi nhận
-- Trạng thái: Còn hiệu lực
+- Trạng thái: Đã xong (buổi thử chạy ngày 3/1; dự án và nhánh tạm đã xóa lúc 02:18)
 - Chuyện gì: Trước khi dọn dự án chính, cần thử cách dọn và đổi khóa ở nơi không có dữ liệu thật.
 - Đã quyết: Ngày 2/1 lúc 15:13, bạn trả lời "OK làm đi" cho câu hỏi lúc 15:08: một dự án Supabase tạm và một nhánh của nó, chỉ dữ liệu giả, tối đa 1 USD, xóa cả hai trong ngày. Dòng này không cho phép gì trên production, staging hay nhánh thử của đội.
 - Rủi ro: tốn tối đa 1 USD; quên xóa thì dự án tạm còn lại.
@@ -6858,6 +6858,60 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 - Trạng thái: Còn hiệu lực (có hiệu lực khi PR mang quyết định này được ghép)
 - Chuyện gì: Khi ghép chữ v0.56, người soát thấy vài dòng nằm ngoài bản đã duyệt cần ghi cho đủ.
 - Đã quyết: Ngày 3/1 lúc 01:58, bạn trả lời "sửa thêm v0.56 đồng ý" (phương án được đề xuất). Bốn chỗ: bước thử Android ghi "Tệp apk đã ký"; yêu cầu về ứng dụng Android ghi thêm số quyết định; hai danh sách thay đổi; dòng trạng thái của mười tài liệu kiến trúc. Không dòng nào đổi quy tắc hay cách kiểm.
+- Rủi ro: không có rủi ro mới.
+- Nếu muốn đổi: Để các dòng này cho bản sửa đổi sau. Lợi: không có. Hại: văn bản chưa khớp nhau.
+- Nên xem lại: không
+
+### DEC-882 - Tìm kiếm và bộ lọc trong CHAT, kể cả các gợi ý thêm
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực (có hiệu lực khi PR mang quyết định này được ghép)
+- Chuyện gì: Bản dùng sớm của CHAT chưa có tìm kiếm; bạn hỏi cách lọc theo người, theo thời gian và theo loại tệp, cho cả CHAT và cho từng phòng.
+- Đã quyết: Ngày 3/1 lúc 00:04, bạn nêu ý; lúc 01:14, bạn viết "về các ý của bạn cho CHAT rất hợp lý, triển khai tất cả (kể cả các gợi ý thêm)". Tìm và lọc trong một phòng và ở mọi nơi, bảng tệp và tìm theo chữ đều được làm.
+- Rủi ro: nhiều việc xây hơn trước bản đầu.
+- Nếu muốn đổi: Chỉ lọc trong một phòng. Lợi: ít việc hơn. Hại: không tìm được ở mọi nơi.
+- Nên xem lại: không
+
+### DEC-883 - Đội vào dùng trước, tìm kiếm được xây cùng ngày
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực (có hiệu lực khi PR mang quyết định này được ghép)
+- Chuyện gì: Ngày đội vào dùng cũng là ngày phần mềm chat cũ dừng; cần quyết tìm kiếm có phải xong trước ngày đó không.
+- Đã quyết: Ngày 3/1 lúc 01:23, bạn chọn 3, rồi lúc 01:27 đổi sang 1 (phương án được đề xuất): đội vào trước; tìm kiếm vẫn được xây trong ngày, kịp thì đưa lên cùng. Lúc 01:28, bạn được báo rằng tìm kiếm có nhánh và PR riêng, không giữ chân ngày đội vào.
+- Rủi ro: những ngày đầu có thể phải cuộn để tìm tin cũ.
+- Nếu muốn đổi: Xong hết rồi đội mới vào. Lợi: ngày đầu đã tìm được. Hại: đội vào muộn hơn.
+- Nên xem lại: không
+
+### DEC-884 - Mọi bước tìm và lọc xong trước bản phát hành đầu
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực (có hiệu lực khi PR mang quyết định này được ghép)
+- Chuyện gì: Tìm kiếm không giữ chân ngày đội vào, nhưng cần quyết nó có phải xong trước bản 2027.1.1 không.
+- Đã quyết: Ngày 3/1 lúc 02:02, bạn chọn 1 (phương án được đề xuất): mọi bước của tìm và lọc xong trước bản phát hành đầu 2027.1.1; ngày đội vào không chờ.
+- Rủi ro: bản đầu chờ thêm phần tìm kiếm.
+- Nếu muốn đổi: Chỉ lọc trong một phòng xong trước. Lợi: bản đầu ra sớm hơn. Hại: bản đầu chưa tìm được ở mọi nơi.
+- Nên xem lại: không
+
+### DEC-885 - Duyệt Gate 1 bản sửa đổi v0.58: tìm kiếm và bộ lọc trong CHAT
+- Loại: Ghi nhận
+- Trạng thái: Còn hiệu lực (có hiệu lực khi PR mang quyết định này được ghép)
+- Chuyện gì: Bản sửa đổi v0.58 đưa tìm kiếm và bộ lọc vào văn bản đã duyệt, theo các lời của bạn ngày 3/1.
+- Đã quyết: Ngày 3/1 lúc 02:16, bạn trả lời "tìm kiếm chọn 1" (phương án được đề xuất), không trừ điểm nào. Các điểm của danh sách A và B được duyệt như trang nêu. Tin nhắn gửi trang lúc 02:15 ghi rằng đã có một bản thử phía máy chủ, dù trang ghi "chưa có gì được xây". Văn bản đã duyệt có ghi rằng khi bật tìm kiếm, trong lúc tạo bảng chữ không ai gửi được tin, dù trang duyệt không nêu điều này. Sau lời duyệt, lúc 02:23, bạn được báo thời gian đo thử: 1,4 giây với khoảng 8.000 tin; con số này không nằm trong lời duyệt.
+- Rủi ro: các điểm hại nằm ở trang Gate 1; thời gian trả lời với 200.000 tin chưa đo.
+- Nếu muốn đổi: Gửi lại, kèm điều cần đổi. Lợi: sửa được trước khi xây. Hại: tìm kiếm chậm thêm một vòng.
+- Nên xem lại: không
+
+### DEC-886 - Nhóm kết quả tìm kiếm chỉ chia theo 20 phút và ngày mới
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực (có hiệu lực khi PR mang quyết định này được ghép)
+- Chuyện gì: Văn bản vừa duyệt chia nhóm kết quả theo cùng quy tắc với dòng trò chuyện, nên máy chủ phải đọc cả đợt quanh mỗi kết quả.
+- Đã quyết: Ngày 3/1 lúc 02:27, bạn chọn 1 (phương án được đề xuất): trong danh sách kết quả, một đợt chỉ theo khoảng nghỉ 20 phút và ngày mới, không cắt thêm; mỗi kết quả ghi giờ của chính tin đó. Điều này đổi một câu của REQ-CHAT-23.
+- Rủi ro: ở buổi đông tin, giờ đầu đợt trên kết quả có thể khác giờ đầu đợt trên dòng trò chuyện.
+- Nếu muốn đổi: Bỏ đợt trong danh sách kết quả. Lợi: không bao giờ lệch. Hại: khó thấy tin nào đi cùng nhau.
+- Nên xem lại: không
+
+### DEC-887 - Duyệt vài dòng sửa thêm của v0.58
+- Loại: Ghi nhận
+- Trạng thái: Còn hiệu lực (có hiệu lực khi PR mang quyết định này được ghép)
+- Chuyện gì: Khi ghép chữ v0.58, người soát thấy vài dòng nằm ngoài bản đã duyệt cần ghi cho đủ.
+- Đã quyết: Ngày 3/1 lúc 02:27, bạn trả lời "sửa thêm v0.58 đồng ý" (phương án được đề xuất). Ba chỗ người dùng thấy: chữ tìm thấy có nền vàng nhạt và gạch chân; mỗi kết quả ghi giờ của chính tin đó; đợt rất dài được cắt nhiều lần, mỗi phần khoảng 40 tin. Các dòng còn lại về số đếm, thứ tự và phép thử không đổi điều gì người dùng thấy. Lúc 02:45, bạn viết "bức tranh ngày đồng ý" cho hai dòng nữa: số đếm trên bức tranh của ngày theo các đợt của cuộc trò chuyện, và một phép thử cho đợt hơn 40 tin. Bản sửa còn có một dòng gói việc trong danh sách công việc và vài ghi chú trong bản kê, không đặt quy tắc nào; bạn được báo điều này sau lời trả lời.
 - Rủi ro: không có rủi ro mới.
 - Nếu muốn đổi: Để các dòng này cho bản sửa đổi sau. Lợi: không có. Hại: văn bản chưa khớp nhau.
 - Nên xem lại: không
