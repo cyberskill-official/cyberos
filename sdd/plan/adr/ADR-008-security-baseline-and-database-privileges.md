@@ -52,6 +52,14 @@ On the web side (F-11):
    - A seeded undeclared grant, including EXECUTE on a trigger function, must make the sweep fail.
    - Tests change role only through one `asRole(db, role, fn)` helper, and a source check fails if `set role` appears anywhere else.
    - Delivered by T-SEC01-04.
+6. **The address of a file (revision v0.56; spec REQ-HND-06, AC-FILE-01).**
+   - The address holds the kind, the id, the person, the way in, the id of the credential if one asked, and the end time, and an HMAC over all of them. The key is made from a server key that exists, with a label for this purpose only. So there is no new secret and no new table.
+   - The GET reads no cookie. It checks the signature and the end time. Then it asks the reader function of that kind for the right of the person in the address. One database function says if the named credential still works.
+   - The answer is a stream with `content-length`, `content-disposition: attachment`, a name of ASCII letters, digits, hyphens and a dot, `cache-control: private, no-store`, `referrer-policy: no-referrer`, and the headers of point 2.
+   - The cost: nobody can end one address alone before its end time, as with a signed link of an attached file. A change of the server key ends all of them.
+   - Refused: the session cookie on the GET. The Android web view gives the shell only an address, and the shell sends its own request. It would have to read the cookie of the session and send it itself.
+   - Delivered by T-FILE01-01.
+   - The complete archive has a signed link of the file store instead (revision v0.56), because our function has a time limit and a phone on a slow connection needs longer. The link is valid for 10 minutes in a session and 60 seconds for a credential. Nobody can end one link alone; the delete of the copy ends all of them. Each person with the server key, or with the administration of the database project, can read the bucket, as the bucket of the attached files. Delivered by T-FILE01-04.
 
 **Alternatives considered.**
 - *Keep per-migration revoke lists.* This already missed one function. Each new author has to remember the rule, and nothing detects a slip.
