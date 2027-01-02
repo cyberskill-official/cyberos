@@ -6871,7 +6871,7 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 - Nếu muốn đổi: Chỉ lọc trong một phòng. Lợi: ít việc hơn. Hại: không tìm được ở mọi nơi.
 - Nên xem lại: không
 
-### DEC-883 - Đội vào dùng trước, tìm kiếm được xây cùng ngày
+### DEC-883 - Đội vào dùng trước, việc xây tìm kiếm vẫn tiếp tục trong ngày
 - Loại: Quy tắc
 - Trạng thái: Còn hiệu lực (có hiệu lực khi PR mang quyết định này được ghép)
 - Chuyện gì: Ngày đội vào dùng cũng là ngày phần mềm chat cũ dừng; cần quyết tìm kiếm có phải xong trước ngày đó không.
@@ -6901,7 +6901,7 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 ### DEC-886 - Nhóm kết quả tìm kiếm chỉ chia theo 20 phút và ngày mới
 - Loại: Quy tắc
 - Trạng thái: Còn hiệu lực (có hiệu lực khi PR mang quyết định này được ghép)
-- Chuyện gì: Văn bản vừa duyệt chia nhóm kết quả theo cùng quy tắc với dòng trò chuyện, nên máy chủ phải đọc cả đợt quanh mỗi kết quả.
+- Chuyện gì: Trang chia đợt theo các tin nó đã tải, còn máy chủ không biết cách chia đó, nên giờ đầu đợt trên kết quả và trên dòng trò chuyện có thể khác nhau.
 - Đã quyết: Ngày 3/1 lúc 02:27, bạn chọn 1 (phương án được đề xuất): trong danh sách kết quả, một đợt chỉ theo khoảng nghỉ 20 phút và ngày mới, không cắt thêm; mỗi kết quả ghi giờ của chính tin đó. Điều này đổi một câu của REQ-CHAT-23.
 - Rủi ro: ở buổi đông tin, giờ đầu đợt trên kết quả có thể khác giờ đầu đợt trên dòng trò chuyện.
 - Nếu muốn đổi: Bỏ đợt trong danh sách kết quả. Lợi: không bao giờ lệch. Hại: khó thấy tin nào đi cùng nhau.
@@ -6911,7 +6911,7 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 - Loại: Ghi nhận
 - Trạng thái: Còn hiệu lực (có hiệu lực khi PR mang quyết định này được ghép)
 - Chuyện gì: Khi ghép chữ v0.58, người soát thấy vài dòng nằm ngoài bản đã duyệt cần ghi cho đủ.
-- Đã quyết: Ngày 3/1 lúc 02:27, bạn trả lời "sửa thêm v0.58 đồng ý" (phương án được đề xuất). Ba chỗ người dùng thấy: chữ tìm thấy có nền vàng nhạt và gạch chân; mỗi kết quả ghi giờ của chính tin đó; đợt rất dài được cắt nhiều lần, mỗi phần khoảng 40 tin. Các dòng còn lại về số đếm, thứ tự và phép thử không đổi điều gì người dùng thấy. Lúc 02:45, bạn viết "bức tranh ngày đồng ý" cho hai dòng nữa: số đếm trên bức tranh của ngày theo các đợt của cuộc trò chuyện, và một phép thử cho đợt hơn 40 tin. Bản sửa còn có một dòng gói việc trong danh sách công việc và vài ghi chú trong bản kê, không đặt quy tắc nào; bạn được báo điều này sau lời trả lời.
-- Rủi ro: không có rủi ro mới.
+- Đã quyết: Ngày 3/1 lúc 02:27, bạn trả lời "sửa thêm v0.58 đồng ý". Ba chỗ người dùng thấy: chữ tìm thấy có nền vàng nhạt và gạch chân; mỗi kết quả ghi giờ của chính tin đó; đợt rất dài được cắt nhiều lần, mỗi phần khoảng 40 tin. Các dòng còn lại về số thứ tự, thứ tự việc và phép thử không đổi điều gì người dùng thấy. Lúc 02:45, bạn viết "bức tranh ngày đồng ý" cho hai dòng nữa: số đếm trên bức tranh của ngày theo các đợt của cuộc trò chuyện, và một phép thử cho đợt hơn 40 tin. Bản sửa còn có một dòng gói việc trong danh sách công việc và vài ghi chú trong bản kê, không đặt quy tắc nào; bạn được báo điều này sau lời trả lời.
+- Rủi ro: trong phòng có thể thấy hai đợt 30 và 12, còn danh sách kết quả ở mọi nơi gộp thành một nhóm 42; tổng vẫn bằng nhau.
 - Nếu muốn đổi: Để các dòng này cho bản sửa đổi sau. Lợi: không có. Hại: văn bản chưa khớp nhau.
 - Nên xem lại: không

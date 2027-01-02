@@ -522,7 +522,7 @@ authorized-packages: SDD-STATE-02 (T-STATE02-01 to -07) — DEC-415
 - **Search and filters in the simple CHAT, in one place and in all places, with the further proposals** (DEC-882).
 - **The team starts to use CHAT first; search joins the start only if it is ready in time, in its own pull requests** (DEC-883).
 - **All steps of search and filters are complete before the first release 2027.1.1** (DEC-884).
-- **In the search results a sitting follows only the pause of 20 minutes and a new day; each result shows the hour of its own message** (DEC-886).
+- **In the list of the search results a sitting follows only the pause of 20 minutes and a new day; each result shows the hour of its own message** (DEC-886).
 - **The hosted trial of DEC-867 ran on 2027-01-03; its project and branch are deleted** (PRG-5846).
 - **Baseline v0.18 is accepted when Stephen names its subject SHA-256** (subject `e37797f9...`, 512412 bytes, docs/product/baseline-v0.18.md; scope detailed engineering planning; not Gate 1; no tag, DEC-772) - DEC-782.
 - **Baseline v0.19 is accepted when Stephen names its subject SHA-256** (subject `721e602c...`, 548497 bytes, docs/product/baseline-v0.19.md; scope detailed engineering planning; not Gate 1; no tag, DEC-772) - DEC-783.
