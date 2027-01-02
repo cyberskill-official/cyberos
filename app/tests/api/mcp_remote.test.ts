@@ -67,7 +67,7 @@ async function approve(person: string | null, p: Record<string, string>, headers
   try {
     return await res(authorize(new Request(`${ORIGIN}/connect/authorize`, { method: "POST", headers: { ...JSON_TYPE, ...headers },
       body: JSON.stringify({ ...mcpApprovalBody({ clientId: p.client_id, label: "", clientName: "", redirectUri: p.redirect_uri, codeChallenge: p.code_challenge,
-        codeChallengeMethod: p.code_challenge_method as "S256", state: p.state ?? null, resource: p.resource ?? null }), requestId: randomUUID() }) })));
+        codeChallengeMethod: p.code_challenge_method as "S256", state: p.state ?? null, resource: p.resource ?? null }), person: person ?? undefined, requestId: randomUUID() }) })));
   } finally { as(U.stephen); }
 }
 async function turnSwitch(s: unknown, who: string | null = U.stephen, o: { id?: string; headers?: Record<string, string> } = {}) {

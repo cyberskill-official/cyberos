@@ -97,8 +97,11 @@ async function browser(userId: string, challenge: string | null = CHALLENGE) {
   return { sid, header: cookieHeader(cs) };
 }
 const page = (cookieHdr: string) => finishPage(new Request(`${ORIGIN}/auth/shell/finish`, { headers: { cookie: cookieHdr } }));
-const click = (cookieHdr: string, origin: string | null = ORIGIN) =>
-  confirm(new Request(`${ORIGIN}/auth/shell/finish`, { method: "POST", headers: { cookie: cookieHdr, ...(origin ? { origin } : {}), "sec-fetch-site": origin === ORIGIN ? "same-origin" : "cross-site" } }));
+/** The click: it sends the person whom the page of this browser names, or `person`. */
+const click = async (cookieHdr: string, origin: string | null = ORIGIN, person?: string | null) => {
+  const named = person === undefined ? /name="person" value="([^"]+)"/.exec(await (await page(cookieHdr)).text())?.[1] : person;
+  return confirm(new Request(`${ORIGIN}/auth/shell/finish`, { method: "POST", body: new URLSearchParams(named ? { person: named } : {}), headers: { cookie: cookieHdr, ...(origin ? { origin } : {}), "sec-fetch-site": origin === ORIGIN ? "same-origin" : "cross-site" } }));
+};
 const post = (fields: Record<string, string>, headers: Record<string, string> = {}) =>
   exchange(new Request(`${ORIGIN}/auth/shell/exchange`, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded", ...headers }, body: new URLSearchParams(fields).toString() }));
 /** A confirmed hand-over for `userId`: the code the shell receives. */
@@ -183,6 +186,13 @@ describe("AC-76 /auth/shell/finish: no code before the confirmation click", () =
       expect(x.status).toBe(403); expect(await x.text()).toContain(`data-refusal="cross-site"`); expect(x.headers.getSetCookie()).toEqual([]);
     }
     expect(await rows()).toEqual(before);
+  });
+  it("a click for the account that the page named does nothing when another person signed in meanwhile, or when it names nobody", async () => {
+    const before = await rows(); const b = await browser(U.demo);
+    for (const named of [U.stephen, null]) {
+      const x = await click(b.header, ORIGIN, named); expect(x.status).toBe(403); expect(await x.text()).toContain(`data-refusal="person-changed"`); expect(x.headers.get("location")).toBeNull(); expect(cookie(x, SHELL_CHALLENGE_COOKIE)?.attrs.get("max-age")).toBe("0");
+    }
+    expect(await rows()).toEqual(before); expect(auth.revoked.has(b.sid)).toBe(false);   // the session of the other person goes on
   });
   it("the click issues one code bound to the challenge (60 seconds), ends the browser's sign-in, and redirects only to the fixed scheme", async () => {
     const before = await rows(); const b = await browser(U.demo);

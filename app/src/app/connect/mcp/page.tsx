@@ -22,7 +22,7 @@ export const dynamic = "force-dynamic";
 export default async function ConnectMcpPage({ searchParams }: { searchParams?: Promise<FlowParams> }) {
   const moduleOff = await offScreen("/connect/mcp"); if (moduleOff) return moduleOff;   // the module gate; the core's screen is never off
   const p = (await searchParams) ?? {};
-  if (!(await currentUserId())) return <Gate state="signed-out" waiting={waitingRequest("mcp", p)} signin={one(p, "signin") ?? undefined} />;
+  const person = await currentUserId(); if (!person) return <Gate state="signed-out" waiting={waitingRequest("mcp", p)} signin={one(p, "signin") ?? undefined} />;
   const states = await moduleStatesNow(); const frame = await frameData(states);
   const db = transitionClient();
   const on = await remoteMcpState(db) === "on";
@@ -49,7 +49,7 @@ export default async function ConnectMcpPage({ searchParams }: { searchParams?: 
           {others.length > 0 && <p data-same-name={others.length}>This approval does not end your other valid credentials of a client with this name: {others.map((c) => `paired ${when(c.created_at)}`).join("; ")}. A client that registers again gets a new credential each time. Revoke a credential that you do not use on <Link href="/connect">Connected devices</Link>.</p>}
           {known === null && <p>Your paired credentials could not be read. If this client already has a credential of yours, the new one replaces it.</p>}
           <p>If you did not start this connection just now, close this page.</p>
-          <ApproveMcpPairing request={r} />
+          <ApproveMcpPairing person={person} request={r} />
         </Panel>)}
     </Shell>
   );
