@@ -1,10 +1,10 @@
-# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-869)
+# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-872)
 
 Tài liệu này viết lại các quyết định của dự án bằng ngôn ngữ kinh doanh, để bạn đọc và kiểm tra lại. Bản gốc có hiệu lực là sdd/records/decisions.md. Nếu hai bản khác nhau, bản gốc đúng. Bản này viết theo bản gốc ở commit ee23b8011, với DEC-512 đến DEC-525 thêm sau. Các DEC của các nhánh khác sẽ có số mới và có mục khi các nhánh đó được gộp. Mỗi DEC mới có một mục ở đây (DEC-515). Tài liệu này viết cho Stephen; "bạn" trong tài liệu là Stephen.
 
 Cách đọc: "Quy tắc" thay đổi cách người, agent hoặc sản phẩm hoạt động. "Bảo mật" là một quy tắc thay đổi rủi ro về bí mật, quyền hoặc tài khoản. "Ghi nhận" là kết quả review, phán quyết hoặc sự kiện, không có quy tắc mới. "Kỹ thuật nội bộ" không có ảnh hưởng mà người dùng thấy được. Bạn có thể bỏ qua hai loại sau.
 
-Số lượng: 575 quy tắc, 56 bảo mật, 192 ghi nhận, 46 kỹ thuật nội bộ. 452 mục còn hiệu lực, 230 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
+Số lượng: 577 quy tắc, 56 bảo mật, 193 ghi nhận, 46 kỹ thuật nội bộ. 455 mục còn hiệu lực, 230 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
 
 ## Nên xem lại trước (128 mục)
 
@@ -5946,7 +5946,7 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 
 ### DEC-780 - Gate 1 duyệt bản sửa đổi v0.53: ứng dụng Android
 - Loại: Quy tắc
-- Trạng thái: Còn hiệu lực (có hiệu lực khi PR mang quyết định này được ghép); DEC-864 (Android bằng tệp apk, chưa dùng Google Play)
+- Trạng thái: Còn hiệu lực (có hiệu lực khi PR mang quyết định này được ghép); DEC-864 (Android bằng tệp apk, chưa dùng Google Play); đổi bởi DEC-871 (Google ký tệp apk)
 - Chuyện gì: Đưa ứng dụng Android vào văn bản của sản phẩm: văn bản nền (dòng D-084), đặc tả phần 20, ADR-011, kế hoạch phần 18 và nhóm việc mới SDD-ANDR-01.
 - Đã quyết: Ngày 1/1 lúc 14:46, bạn gõ "android chọn 1" (phương án được đề xuất): duyệt gói có SHA-256 fcc3601a..., cùng danh sách A và B, không loại điểm nào. Các cách đọc của hai danh sách là cách đọc được lần duyệt này xác nhận, không phải lời bạn. Phần thông báo đẩy chưa đưa vào (DEC-779). Phí 25 USD của Google Play chưa được duyệt; bạn quyết riêng. Bạn xác nhận mã SHA-256 của văn bản nền v0.17 đã ghép sau đó (DEC-781).
 - Rủi ro: chưa có bản dựng Android nào và chưa thử gì trên máy thật, nên việc đầu tiên (T-ANDR-01) có thể dừng và quay lại bạn; các việc chỉ bạn làm được (điện thoại, tài khoản Google Play, tên gói, khóa tải lên, người thử) vẫn chờ bạn.
@@ -6702,7 +6702,7 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 
 ### DEC-864 - Mac bằng tệp dmg, iPhone qua TestFlight, Android bằng tệp apk
 - Loại: Quy tắc
-- Trạng thái: Còn hiệu lực (có hiệu lực khi PR mang quyết định này được ghép)
+- Trạng thái: Còn hiệu lực (có hiệu lực khi PR mang quyết định này được ghép); đổi bởi DEC-871 (Google ký tệp apk, bản dựng đi qua Google Play)
 - Chuyện gì: Cách đưa ba ứng dụng tới người thử trong đội.
 - Đã quyết: Ngày 2/1 lúc 01:23, bạn viết "macos file cài dmg, ios qua testflight, android qua file apk". Mac nhận tệp dmg; Android nhận tệp apk. Khóa do bạn giữ và việc chuyển sang Google Play sau này đã được nêu với bạn lúc 01:41; việc Apple kiểm tệp dmg là cách đọc của chúng tôi; cả hai được duyệt ở DEC-860.
 - Rủi ro: mất khóa ký Android thì không cập nhật được ứng dụng đã cài.
@@ -6752,4 +6752,31 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 - Đã quyết: Ngày 2/1 lúc 23:12, bạn trả lời "v0.20 xác nhận". Văn bản nền v0.20 được nhận với mã SHA-256 e5e4c8cb... (550371 byte).
 - Rủi ro: không có rủi ro mới; nội dung là điều trang Gate 1 đã duyệt.
 - Nếu muốn đổi: Chưa nhận v0.20. Lợi: không có. Hại: việc lập kế hoạch chi tiết còn dựa vào v0.19.
+- Nên xem lại: không
+
+### DEC-870 - Ba ứng dụng dùng lại tên kỹ thuật os.cyberskill.world
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực (có hiệu lực khi PR mang quyết định này được ghép)
+- Chuyện gì: Ứng dụng Android, iPhone và Mac cần một tên kỹ thuật cố định trước lần tải lên đầu; tên này không đổi được về sau.
+- Đã quyết: Ngày 2/1 lúc 23:11, bạn viết "ứng dụng đã có sẵn ... từ trước khi đập di xây lại, chỉ cần tận dụng nó lại", kèm ảnh Play Console. Tên kỹ thuật của cả ba là os.cyberskill.world. Việc tên này dùng cho cả iPhone và Mac là cách đọc của chúng tôi, đã báo bạn lúc 23:14. Tên này chỉ là mã nhận dạng, không phải địa chỉ mà ứng dụng mở, nên quy tắc không gắn sẵn địa chỉ của CyberSkill vẫn giữ (cách đọc của chúng tôi).
+- Rủi ro: không có rủi ro mới; tên đã có sẵn ở Google.
+- Nếu muốn đổi: Đăng ký một tên mới. Lợi: không dính với bản cũ. Hại: không dùng lại được ứng dụng cũ.
+- Nên xem lại: không
+
+### DEC-871 - Tệp apk do Google ký và được gửi tay cho đội
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực (có hiệu lực khi PR mang quyết định này được ghép)
+- Chuyện gì: Ứng dụng cũ ở Google Play, và theo tài liệu cũ Google giữ khóa ký của nó; tệp ký bằng khóa khác không cài đè lên được. Ảnh Play Console của bạn ngày 3/1 lúc 01:38 xác nhận: khóa ký của ứng dụng đang dùng, tách khỏi khóa tải lên.
+- Đã quyết: Ngày 3/1 lúc 01:22, bạn chọn 1 (phương án được đề xuất): Google ký tệp apk, tệp được gửi tay cho đội. Bạn tải bản lên Google Play và tải tệp đã ký về; điều này đã được báo bạn lúc 23:44 ngày 2/1, trước khi bạn trả lời. Vẫn không niêm yết công khai: ứng dụng cũ đang công khai trên Google Play, nên trang đó phải được gỡ xuống.
+- Rủi ro: ứng dụng không tự cập nhật; bước tải tệp đã ký chưa ai thử.
+- Nếu muốn đổi: Kênh thử nội bộ của Google Play. Lợi: bản mới tự tới máy. Hại: mỗi người cần một tài khoản Google trong danh sách.
+- Nên xem lại: không
+
+### DEC-872 - Những câu trong văn bản đã duyệt mà DEC-871 đổi
+- Loại: Ghi nhận
+- Trạng thái: Còn hiệu lực (có hiệu lực khi PR mang quyết định này được ghép)
+- Chuyện gì: Văn bản đã duyệt ghi khóa ký do bạn giữ và chưa dùng Google Play; DEC-871 đổi điều đó.
+- Đã quyết: Các câu về khóa bạn giữ và về việc chưa dùng Google Play trong REQ-APP-07, văn bản nền (D-084), kế hoạch mục 18, ADR-011, T-ANDR-04, T-ANDR-06 và DEC-864 không còn áp dụng; tệp apk, tệp dmg và TestFlight vẫn giữ. Cho tới khi văn bản đổi theo, các phần đó của T-ANDR-04 và T-ANDR-06 chưa làm. Có thể phải xin Google đặt lại khóa tải lên; việc phải đặt lại là cách đọc của chúng tôi, vì lúc 23:20 ngày 2/1 bạn viết rằng thư mục của khóa cũ không còn. Bản sửa đổi ghi điều này, cùng một phiên bản văn bản nền mới, đang chờ Gate 1.
+- Rủi ro: cho tới Gate 1 đó, văn bản và quyết định nói khác nhau ở các câu trên.
+- Nếu muốn đổi: Giữ khóa riêng như v0.57. Lợi: không sửa văn bản. Hại: không dùng lại được ứng dụng cũ.
 - Nên xem lại: không
