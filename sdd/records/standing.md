@@ -512,7 +512,7 @@ authorized-packages: SDD-STATE-02 (T-STATE02-01 to -07) — DEC-415
 - **Revision v0.56 brings the text in line with DEC-871: REQ-APP-07, baseline D-084, T-ANDR-03, T-ANDR-04, T-ANDR-06, plan section 18 and ADR-011 say that Google signs the apk and that Stephen holds only the upload key; a reset of the upload key can be necessary** (DEC-872, DEC-877; the necessary reset is our reading).
 - **Revision v0.56, the files that the installation gives, Google signing the Android application and three pull requests for the early use, is approved at Gate 1 (scope SDD-FILE-01, SDD-ANDR-01, SDD-CHAT-01, SDD-ACCESS-01, SDD-GOD-04 and SDD-APPS-01; spec v0.64, plan v0.66, tasks v0.70); its lines beyond the approved folder too** (DEC-877, DEC-881).
 - **The installation makes all six kinds of files and gives each at an address of its own; each way in saves them with the same steps** (DEC-873).
-- **An AI holder of GOD that no person directs gets the texts only when it exports a project; a person, or an AI holder whose act a person approves, gets the complete archive** (DEC-874).
+- **An AI holder of GOD that no person directs gets the texts only when it exports a project; the owner or a granted person, or an AI holder whose act such a person approves, gets the complete archive** (DEC-874).
 - **The first release holds all six kinds of files, the complete archive too** (DEC-875).
 - **The named parts of the early use of access and CHAT go to the main branch in three pull requests, in order** (DEC-876; tasks section 48).
 - **CyberSkill declares to Apple, for the iPhone and Mac applications, six kinds of data and Product Interaction, linked to the person, only for the function, no tracking; Device ID joins with push** (DEC-878).

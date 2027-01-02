@@ -6812,7 +6812,7 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 - Loại: Kỹ thuật nội bộ
 - Trạng thái: Còn hiệu lực (có hiệu lực khi PR mang quyết định này được ghép)
 - Chuyện gì: Hiến chương cho gom nhiều việc vào một PR, còn danh sách công việc ghi mỗi việc một PR.
-- Đã quyết: Ngày 3/1 lúc 01:27, bạn chọn 1 (phương án được đề xuất): ba PR theo thứ tự, gồm nền quyền truy cập; máy chủ CHAT và khôi phục; màn hình và tệp. Bộ lọc nằm trong hai PR sau.
+- Đã quyết: Ngày 3/1 lúc 01:27, bạn chọn 1 (phương án được đề xuất): ba PR theo thứ tự, gồm nền quyền truy cập; máy chủ CHAT và khôi phục; màn hình và tệp. Ba PR không chứa bộ lọc và không chờ nó: bộ lọc có bản sửa đổi và PR riêng, chỉ vào cùng ngày đội bắt đầu nếu kịp.
 - Rủi ro: giữa PR thứ nhất và thứ hai không có bản phát hành nào.
 - Nếu muốn đổi: Một PR cho tất cả. Lợi: một lần duyệt. Hại: lần duyệt rất lớn.
 - Nên xem lại: không
@@ -6831,7 +6831,7 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 - Trạng thái: Còn hiệu lực (có hiệu lực khi PR mang quyết định này được ghép)
 - Chuyện gì: Apple yêu cầu khai những loại dữ liệu mà ứng dụng thu thập trước khi phát.
 - Đã quyết: Ngày 3/1 lúc 01:52, bạn chọn 1 (phương án được đề xuất): sáu loại (tên, email, tin nhắn, ảnh hoặc video, nội dung khác, mã người dùng) và "cách dùng ứng dụng". Mỗi loại gắn với người dùng, chỉ dùng cho chức năng của ứng dụng, không theo dõi. Mã thiết bị được khai thêm khi ứng dụng có thông báo đẩy.
-- Rủi ro: khai thiếu thì Apple có thể từ chối hoặc gỡ ứng dụng.
+- Rủi ro: có thể khai nhiều hơn mức Apple đòi; chưa biết Apple có đòi khai địa chỉ IP trong nhật ký đăng nhập không, và Apple làm gì khi lời khai thiếu hoặc sai.
 - Nếu muốn đổi: Chỉ sáu loại. Lợi: trang khai ngắn hơn. Hại: thiếu một loại mà máy chủ có giữ.
 - Nên xem lại: không
 
