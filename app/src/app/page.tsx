@@ -65,7 +65,7 @@ export default async function Home({ searchParams }: { searchParams?: Promise<{ 
   const resume: Resume = projectsOff ? { projects: [], admission } : { ...read, admission };
   // the frame's count (REQ-DAY-04; T-DAY01-04): from this page's own read, no second call; 0 and no refresh for a person not yet
   // admitted; "not known" when the queue could not be read
-  const frame = <Frame account={(me?.email as string | undefined) ?? "Your account"} owner={isS === true} keys={keys === true} workstation={workstation}
+  const frame = <Frame person={actorId} account={(me?.email as string | undefined) ?? "Your account"} owner={isS === true} keys={keys === true} workstation={workstation}
     count={notAdmitted ? 0 : rvError ? null : turnCount(resume)} admitted={!notAdmitted} hidden={FRAME_ENTRIES.filter((h) => !ok(h))} />;
   // signed in but not admitted (REQ-J01-07 (2)): one statement in place of the work queue, no project list; every refusal elsewhere
   // is unchanged. Unknown (a failed read) is not "not admitted": the queue is shown as before.

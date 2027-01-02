@@ -1,0 +1,115 @@
+// unsaved-text (REQ-J02-04; spec section 13): unsaved text is kept per person. The draft editor runs here with a stand-in for
+// session storage. The suite has no DOM. A small hook runner stands in for React, as in independent_review_attach.test.ts: useState
+// keeps one slot per call, and the effects run after each render. The browser run of the same rules is e2e/kept_text.smoke.spec.ts.
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
+import type { ReactElement, ReactNode } from "react";
+
+type Effect = { deps: unknown[] | undefined };
+const h = { slots: [] as unknown[], effects: [] as Effect[], due: [] as Array<() => void>, i: 0, e: 0 };
+const effect = (fn: () => unknown, deps?: unknown[]) => {
+  const k = h.e++; const prev = h.effects[k];
+  if (prev && deps && prev.deps && deps.every((d, j) => Object.is(d, prev.deps![j]))) return;
+  h.due.push(() => { h.effects[k] = { deps }; fn(); });
+};
+vi.mock("react", async (orig) => ({
+  ...(await orig<typeof import("react")>()),
+  useState: (init: unknown) => {
+    const k = h.i++;
+    if (!(k in h.slots)) h.slots[k] = typeof init === "function" ? (init as () => unknown)() : init;
+    return [h.slots[k], (v: unknown) => { h.slots[k] = typeof v === "function" ? (v as (x: unknown) => unknown)(h.slots[k]) : v; }];
+  },
+  useRef: (init: unknown) => { const k = h.i++; if (!(k in h.slots)) h.slots[k] = { current: init }; return h.slots[k]; },
+  useEffect: effect, useLayoutEffect: effect,
+  useCallback: (f: unknown) => f, useMemo: (f: () => unknown) => f(),
+  useContext: () => ({ holds: false, setHolds: () => undefined, saved: false, setSaved: () => undefined }),
+}));
+vi.mock("@/ui/announce", () => ({
+  useActionStatus: () => ({ begin: () => undefined, say: () => undefined, fail: () => undefined, region: null }), useIntentSend: () => async () => null,
+}));
+const { DraftEditor } = await import("@/app/projects/[projectId]/drafts/[draftId]/DraftEditor");
+
+const ONE = "11111111-1111-4111-8111-111111111111", TWO = "22222222-2222-4222-8222-222222222222";
+const DRAFT = "33333333-3333-4333-8333-333333333333";
+let tab: Map<string, string>;   // the session storage of one tab
+beforeEach(() => {
+  tab = new Map();
+  vi.stubGlobal("sessionStorage", {
+    get length() { return tab.size; }, key: (i: number) => [...tab.keys()][i] ?? null, getItem: (k: string) => tab.get(k) ?? null,
+    setItem: (k: string, v: string) => { tab.set(k, v); }, removeItem: (k: string) => { tab.delete(k); },
+  });
+});
+afterEach(() => { vi.unstubAllGlobals(); });
+
+function elements(n: ReactNode): ReactElement<Record<string, unknown>>[] {
+  if (Array.isArray(n)) return n.flatMap(elements);
+  if (!n || typeof n !== "object" || !("props" in n)) return [];
+  const el = n as ReactElement<Record<string, unknown>>;
+  return [el, ...elements(el.props.children as ReactNode)];
+}
+/** One render of the editor for a person, then its effects. */
+function render(person: string): ReactElement {
+  h.i = 0; h.e = 0; h.due = [];
+  const out = DraftEditor({ person, projectId: "p", draftId: DRAFT, initialVersion: 0, initialContent: {} } as Parameters<typeof DraftEditor>[0]) as ReactElement;
+  for (const f of h.due) f();
+  return out;
+}
+/** A new load of the draft page for a person: the page state is new, the tab's session storage is not. */
+function open(person: string): ReactElement { h.slots = []; h.effects = []; render(person); return render(person); }
+const button = (t: ReactElement, name: string) => elements(t).find((e) => e.type === "button" && e.props.children === name);
+const box = (t: ReactElement) => elements(t).find((e) => e.type === "textarea")!;
+const type = (t: ReactElement, value: string) => (box(t).props.onChange as (e: unknown) => void)({ target: { value } });
+const everything = () => JSON.stringify([...tab]);
+
+describe("unsaved text is kept per person", () => {
+  it("the person gets the text back after a new sign-in", () => {
+    type(open(ONE), "first text");
+    const back = open(ONE);
+    (button(back, "Restore it")!.props.onClick as () => void)();
+    expect(box(render(ONE)).props.value).toBe("first text");
+  });
+  it("the editor offers and keeps only the text of its person", () => {
+    type(open(ONE), "first text");
+    const other = open(TWO);
+    expect(button(other, "Restore it")).toBeUndefined();
+    expect(box(other).props.value).toBe("{}");
+    expect(everything()).not.toContain("first text");
+  });
+  it("a key that names no person is removed", () => {
+    tab.set(`cyberos:draft:${DRAFT}:unsaved`, "no-person text");
+    tab.set("cyberos:draft:another-draft:unsaved", "no-person text");
+    expect(button(open(ONE), "Restore it")).toBeUndefined();
+    expect(everything()).not.toContain("no-person text");
+  });
+  it("each draft of the person has its own key, and a key of another program stays", () => {
+    type(open(ONE), "first text");
+    const [key] = [...tab.keys()];
+    tab.set(key.replace(DRAFT, "another-draft"), "second text"); tab.set("other", "x");
+    open(ONE);
+    expect(tab.size).toBe(3);
+    open(TWO);
+    expect([...tab.keys()]).toEqual(["other"]);
+  });
+});
+
+describe("each signed-in screen names its person", () => {
+  const src = (...p: string[]) => readFileSync(join(__dirname, "..", "..", "src", ...p), "utf8");
+  it("the frame gets the person from the server, on My work too", () => {
+    expect(src("ui", "Shell.tsx")).toContain("{person ? <KeptTextOwner person={person} /> : null}");
+    expect(src("ui", "load.ts")).toContain("return { person: actorId, account:");
+    expect(src("app", "page.tsx")).toContain("const frame = <Frame person={actorId} ");
+  });
+  it("the draft page binds the editor to its person", () => {
+    expect(src("app", "projects", "[projectId]", "drafts", "[draftId]", "page.tsx")).toContain("<DraftEditor key={actorId} person={actorId} ");
+  });
+});
+
+describe("one file keeps things in the browser", () => {
+  it("no other file of app/src uses a store of the browser", () => {
+    const root = join(__dirname, "..", "..", "src");
+    const uses = (readdirSync(root, { recursive: true }) as string[]).filter((f) => /\.(ts|tsx)$/.test(f))
+      .filter((f) => /\b(sessionStorage|localStorage|indexedDB|cookieStore)\b|\bcaches\.(open|match|has|keys|delete)\b|\bserviceWorker\b|document\.cookie|window\.name\b|navigator\.storage/.test(readFileSync(join(root, f), "utf8")));
+    expect(uses).toEqual([join("ui", "keptText.tsx")]);
+  });
+});

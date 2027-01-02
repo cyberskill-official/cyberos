@@ -50,7 +50,8 @@ export default async function DraftPage({ params, searchParams }: { params: Prom
         <p data-purpose>Write this draft by hand. Once it has content, make a package from it.</p>
         {/* an open save conflict (read here, or met while editing) holds the one primary act in the editor (F-UX-08) */}
         <DraftPrimary initial={!!draft.conflict}>
-          <DraftEditor projectId={projectId} draftId={draftId} initialVersion={draft.current_version} primary={!hasContent}
+          {/* the key: the editor and its state belong to one person */}
+          <DraftEditor key={actorId} person={actorId} projectId={projectId} draftId={draftId} initialVersion={draft.current_version} primary={!hasContent}
             initialContent={content} initialConflict={draft.conflict} />
           <Panel title="Make a package">
             <p>A package is one piece of work, from its plan to its accepted delivery. Its first revision is filled from this draft for you to review.</p>

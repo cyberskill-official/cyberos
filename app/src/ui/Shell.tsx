@@ -8,6 +8,7 @@ import { InstallationConfigError, organizationName } from "@/config/installation
 import { SHELL_EXCHANGE_REFUSALS } from "@/domain/shellHandover";
 import { arrange } from "@/ui/roles";
 import { More } from "@/ui/More";
+import { KeptTextOwner } from "@/ui/keptText";
 import { TurnCount } from "@/ui/TurnCount";
 import { PART_OPERATIONS, offeredIn } from "@/domain/modules";
 import { PRIMARY } from "./primary";
@@ -19,7 +20,7 @@ export { OverrideBadge, OverrideList, Panel, sha, type Override } from "@/ui/Pan
  *  organization owner Organization, while an enabled profile allows member keys My AI keys (REQ-KEY-03; T-KEYS01-03), for every
  *  signed-in person the Approval inbox (/inbox; REQ-INB-01; revision v0.27.4, T-AGT01-03), the signed-in account, which opens
  *  My account (/account), and sign-out. Each page passes the account (frameData in @/ui/load). */
-export type FrameData = { account: string; owner: boolean; keys?: boolean; workstation?: boolean;
+export type FrameData = { /** The id of the signed-in person, for the text that the browser keeps (ui/keptText.tsx). */ person?: string; account: string; owner: boolean; keys?: boolean; workstation?: boolean;
   /** The count of waiting items beside My work (REQ-DAY-04; T-DAY01-04): null when the read failed ("not known"); `admitted` false
    *  shows 0 and asks nothing. Left out (a screen that does not pass it), no count is shown. */
   count?: number | null; admitted?: boolean;
@@ -35,7 +36,7 @@ export const FRAME_ENTRIES = ["/devices", "/keys", PART_OPERATIONS.turnCount] as
 export const FRAME_HIDDEN_UNREAD: readonly string[] = FRAME_ENTRIES.filter((h) => !offeredIn({}, h));
 /** `workstation`: a workstation profile is selected in one of the person's projects; until then My workstation is behind "More"
  *  (REQ-DAY-02, roles.ts; T-DAY01-03). Left out, it stays up front as before. */
-export const Frame = ({ account = "", owner = false, keys = false, workstation = true, count, admitted = true, here, hidden = FRAME_HIDDEN_UNREAD }: Partial<FrameData>) => {
+export const Frame = ({ person, account = "", owner = false, keys = false, workstation = true, count, admitted = true, here, hidden = FRAME_HIDDEN_UNREAD }: Partial<FrameData>) => {
   const up = arrange("frame", ["member"], { workstation }).upFront;
   const shown = (href: string) => !hidden.includes(href);
   const ws = shown("/devices") ? <Link href="/devices">My workstation</Link> : null;
@@ -47,6 +48,7 @@ export const Frame = ({ account = "", owner = false, keys = false, workstation =
     {/* the signed-in account opens My account (REQ-UI-03 (1); revision v0.26.8, T-GOD02-09) */}
     {account ? <Link href="/account" className="app-account" aria-current={here === "/account" ? "page" : undefined}>{account}</Link> : null}
     <SignOut />
+    {person ? <KeptTextOwner person={person} /> : null}
   </header>
   );
 };

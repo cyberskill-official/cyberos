@@ -4,19 +4,14 @@ import { OWN_MODULE_SCREEN } from "@/ui/terms";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { DraftContent, SaveResult } from "@/domain/drafts";
 import { useActionStatus, useIntentSend } from "@/ui/announce";
-import { saveOutcome, unsavedKey } from "@/ui/outcomes";
+import { saveOutcome } from "@/ui/outcomes";
+import { keptText as store, unsavedKey } from "@/ui/keptText";
 import { ConflictState } from "./ConflictState";
 import { draftPrimary, useEditorHolds } from "./DraftActions";
 import { PRIMARY } from "@/ui/primary";
 
 // Unsaved text survives failures (REQ-J02-04; spec section 13; REC-AUDIT-004 F-097): every save outcome is a visible state, and the
-// text is kept in this tab's session storage until a save succeeds, so a reload offers it back. Storage errors are ignored: the
-// textarea still holds the text.
-const store = {
-  get: (k: string) => { try { return sessionStorage.getItem(k); } catch { return null; } },
-  set: (k: string, v: string) => { try { sessionStorage.setItem(k, v); } catch { /* unavailable: the textarea still holds it */ } },
-  del: (k: string) => { try { sessionStorage.removeItem(k); } catch { /* unavailable */ } },
-};
+// text is kept in this tab's session storage until a save succeeds, so a reload offers it back. It is kept per person (ui/keptText.tsx).
 
 /** What "Re-apply mine on top of current" saves (REC-AUDIT-005 db-discovery-ai-1#3): the text in the box when it was edited after
  *  the conflict appeared, else the contribution the conflict kept ("yours"). `atConflict` is the box's text when the conflict
@@ -24,7 +19,8 @@ const store = {
 export const keptContent = (text: string, atConflict: string | null, yours: DraftContent): { content: DraftContent; edited: boolean } =>
   text === atConflict ? { content: yours, edited: false } : { content: JSON.parse(text) as DraftContent, edited: true };
 
-export function DraftEditor({ projectId, draftId, initialVersion, initialContent, initialConflict = null, primary = false }: {
+export function DraftEditor({ person, projectId, draftId, initialVersion, initialContent, initialConflict = null, primary = false }: {
+  /** The id of the signed-in person, whose unsaved text this is. */ person: string;
   projectId: string; draftId: string; initialVersion: number; initialContent: Record<string, unknown>;
   /** Saving is the screen's primary action while the draft has no content (T-UX01-05, REQ-UI-04). */ primary?: boolean;
   /** The viewer's save conflict still to reconcile, read by the page (readDraft): opened from the resume queue, another tab or a
@@ -43,7 +39,7 @@ export function DraftEditor({ projectId, draftId, initialVersion, initialContent
   // before paint, so a conflict met while editing never shows beside a second primary (review L1)
   useLayoutEffect(() => { setHolds(!!conflict || continued); }, [conflict, continued, setHolds]);
   const s = useActionStatus();
-  const key = unsavedKey(draftId);
+  const key = unsavedKey(person, draftId);
   // busy while a save is in flight (a double click saved twice on one version and reported the user's own save as a conflict);
   // one request id per intent (this draft, this version, this content), reused after an unanswered save, so save_draft replays
   // the save that did happen instead of recording it again as a conflict (REC-AUDIT-005 db-discovery-ai-1#1, #2)
@@ -52,7 +48,7 @@ export function DraftEditor({ projectId, draftId, initialVersion, initialContent
   const typed = useRef(saved);                      // the box's text now, for a save's answer that arrives after an await
   const atConflict = useRef<string | null>(saved);  // the box's text when the conflict appeared (keptContent); a read one: at load
 
-  useEffect(() => { const copy = store.get(key); if (copy !== null && copy !== saved) setRecovered(copy); }, [key, saved]);
+  useEffect(() => { store.keepOnly(person); const copy = store.get(key); if (copy !== null && copy !== saved) setRecovered(copy); }, [person, key, saved]);
   const put = (v: string) => { setText(v); typed.current = v; };
   const edit = (v: string) => { put(v); store.set(key, v); };
 
