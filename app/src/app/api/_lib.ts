@@ -20,12 +20,13 @@ import { requestOriginFrom } from "@/config/installation";
 import { currentUserId, transitionClient } from "@/db/server";
 import { runWithChannel, setChannel } from "@/db/channel";
 import { runWithRequestHash } from "@/db/requestHashInputs";
-import { channelClears, channelRefusal, loggableUrl, PAIRED_CREDENTIAL_PREFIX, type Channel } from "@/domain/channels";
+import { channelClears, channelRefusal, loggableUrl, PAIRED_CREDENTIAL_PREFIX, PERSON_HEADER, type Channel } from "@/domain/channels";
 import { bearer, deviceTokenValid, type Claimant } from "@/domain/connector";
 import { AGENT_CODES, isAgentCode, RUNNER_SPENDING_REQUEST_REFUSALS, type RequestKind } from "@/domain/agents";
 import { DomainError, fromPostgres } from "@/domain/errors";
 import { CREDENTIAL_PREFIX, resolveCredential } from "@/domain/identities";
 import { isApprovalRoute, isExportRoute, moduleOf, moduleOffMessage, moduleStates, pathMatches, servedPath, type ModuleEntry } from "@/domain/modules";
+import { requireUuid } from "@/domain/membership";
 import { entitlementMessage, isEntitlementState } from "@/domain/entitlement";
 import { resolvePairedCredential, secretDigest } from "@/domain/pairing";
 import { REMOTE_MCP_ENDPOINT, requireRemoteMcpOn, resourceMetadataUrl } from "@/domain/remoteMcp";
@@ -230,6 +231,16 @@ export async function json(req: Request): Promise<Record<string, unknown>> {
   return b as Record<string, unknown>;
 }
 
+/** A write that names the person whom its page shows (PERSON_HEADER) is refused, 403 `[channel:person_changed]`, when the request is of another person. Nothing
+ *  ran before it. A write with no such header goes on. A read is not checked: a page learns of the other person by its read. */
+async function personGuard(req: Request): Promise<void> {
+  if (!WRITE_METHODS.has(req.method)) return;
+  const named = req.headers.get(PERSON_HEADER);
+  if (named === null) return;
+  const id = await actor();
+  if (requireUuid(named, PERSON_HEADER).toLowerCase() !== id.toLowerCase()) throw new DomainError("FORBIDDEN", channelRefusal("person_changed"));
+}
+
 /** The guard (ADR-014 point 3): null to go on, or the answer of a job of an off module. Throws the route's refusal. */
 async function moduleGuard(req: Request): Promise<NextResponse | null> {
   const path = servedPath(req.url);
@@ -292,12 +303,12 @@ export function refusalBody(e: DomainError): Record<string, unknown> {
     ...(e.conflict ? { conflict: e.conflict } : {}) };
 }
 
-/** Every route's wrapper: the sign-in by a bearer, the runner check, the module guard, then the route, its errors answered with the fixed codes. The
+/** Every route's wrapper: the sign-in by a bearer, the runner check, the person whom the page names, the module guard, then the route, its errors answered with the fixed codes. The
  *  route runs with the reader's channel (`session` unless a bearer signed the request in). Every call of a channel function
  *  carries it to the database (app/src/db/channel.ts). Every database call of a write request also carries the hash of its
  *  inputs, which replay compares (app/src/db/requestHash.ts; migration 0230). */
 export function handle(req: Request, fn: () => Promise<NextResponse>): Promise<NextResponse> {
-  return runWithChannel("session", () => runWithRequestHash(req, () => signedIn.run({}, async () => { await remoteMcpGuard(req); await bearerActor(req); await runnerWriteGuard(req); return (await moduleGuard(req)) ?? (await fn()); }))).catch((e: unknown) => {
+  return runWithChannel("session", () => runWithRequestHash(req, () => signedIn.run({}, async () => { await remoteMcpGuard(req); await bearerActor(req); await runnerWriteGuard(req); await personGuard(req); return (await moduleGuard(req)) ?? (await fn()); }))).catch((e: unknown) => {
     if (e instanceof DomainError) {
       const extra = "diagnostics" in e ? { diagnostics: (e as { diagnostics: unknown }).diagnostics } : {};   // attributed diagnostics (e.g. a refused projection)
       return NextResponse.json({ ...refusalBody(e), ...extra }, { status: e.status });
