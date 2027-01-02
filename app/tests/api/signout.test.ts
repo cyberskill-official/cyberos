@@ -6,6 +6,7 @@ import { describe, it, expect, beforeAll, afterEach, vi } from "vitest";
 import { createRequire } from "node:module";
 import type { ReactElement } from "react";
 import { AUTH_COOKIE, FakeAuth, authEnv, cookieHeader, sessionCookie } from "./_harness";
+import { PERSON_HEADER } from "@/domain/channels";
 import { LAST_USE_COOKIE, signLastUse } from "@/db/server";
 import * as signoutRoute from "@/app/auth/signout/route";
 import { Shell } from "@/ui/Shell";
@@ -44,6 +45,22 @@ describe("sign-out is a POST (audit4-F039)", () => {
       const set = res.headers.getSetCookie().join("\n");
       for (const name of [AUTH_COOKIE, LAST_USE_COOKIE]) expect(set).toMatch(new RegExp(`${name}=;[^\\n]*Max-Age=0`, "i"));
     }
+  });
+  it("the sign-out of a page of another person ends nothing: 403, no revocation, and the cookies stay; its own person, in each letter case, signs out", async () => {
+    const post = async (person: string, form = false) => { const plain = await request("POST"); return routes.POST!(new Request(plain.url, { method: "POST",
+      headers: { cookie: plain.headers.get("cookie")!, [PERSON_HEADER]: person, ...(form ? {} : { accept: "application/json", "content-type": "application/json" }) }, body: form ? null : "{}" })); };
+    const res = await post("99999999-9999-4999-8999-999999999999");
+    expect([res.status, (await res.json()).reason]).toEqual([403, "channel:person_changed"]); expect(auth.calls).not.toContain("POST /auth/v1/logout"); expect(res.headers.getSetCookie()).toEqual([]);
+    for (const p of [DEMO, DEMO.toUpperCase()]) { expect((await post(p)).status).toBe(200); expect(auth.calls).toContain("POST /auth/v1/logout"); }
+    // an old access token: the check renews the session of the account of now, and the answer gives it back
+    auth = new FakeAuth(); vi.stubGlobal("fetch", auth.fetch); const old = auth.issue(DEMO, SID, -60);
+    const renewed = await routes.POST!(new Request(`${origin}/auth/signout`, { method: "POST", headers: { cookie: cookieHeader([sessionCookie(old)]), accept: "application/json", [PERSON_HEADER]: "99999999-9999-4999-8999-999999999999" }, body: "{}" }));
+    expect(renewed.status).toBe(403); expect(auth.calls).toContain("POST /auth/v1/token?grant_type=refresh_token"); expect(renewed.headers.getSetCookie().join("\n")).toMatch(new RegExp(`${AUTH_COOKIE}=base64-`));
+    // the account service does not answer: the device is cleared, as without the name
+    const plain = await request("POST"); auth.logoutFail = true; const served = auth.fetch;
+    vi.stubGlobal("fetch", (async (u: RequestInfo | URL, o?: RequestInit) => /\/auth\/v1\/user/.test(String(u instanceof Request ? u.url : u)) ? new Response("{}", { status: 500 }) : served(u as never, o as never)) as typeof fetch);
+    const down = await routes.POST!(new Request(plain.url, { method: "POST", headers: { cookie: plain.headers.get("cookie")!, accept: "application/json", [PERSON_HEADER]: DEMO }, body: "{}" }));
+    expect(down.status).toBe(503); expect((await down.json()).device_cleared).toBe(true);
   });
   it("a failing auth server: the hook gets 503, signed_out false and device_cleared, the form still gets 303; both expire every session cookie by name (round 4, M-2)", async () => {
     for (const json of [true, false]) {
@@ -139,7 +156,7 @@ describe("sign-out is a POST (audit4-F039)", () => {
     expect(form).toContain(`method="post"`); expect(form).toContain(`action="/auth/signout"`); expect(form).toContain("data-sign-out");
     expect(html).not.toMatch(/<a[^>]*href="\/auth\/signout"/);
     const src = readFileSync(join(__dirname, "..", "..", "src", "ui", "SignOut.tsx"), "utf8");
-    expect(src).toMatch(/const r = await send\(\{ url: "\/auth\/signout", body: \{\} \}\);\s*const said = signOutSaid\(r\);\s*if \(said\) \{ s\.say\(said\); window\.location\.assign\(signOutAddress\(said\)\); return; \}[^\n]*\n\s*s\.fail\(refusal\(r, "Not signed out: "\)\); setBusy\(false\);/);
+    expect(src).toMatch(/const r = await send\(\{ url: "\/auth\/signout", body: \{\}, person \}\);[\s\S]*?const said = signOutSaid\(r\);\s*if \(said\) \{ if \(person\) \{ keptText\.drop\(person\); tellSignedOut\(person\); \} s\.say\(said\); window\.location\.assign\(signOutAddress\(said\)\); return; \}[^\n]*\n\s*s\.fail\(refusal\(r, "Not signed out: "\)\); setBusy\(false\);/);
     expect(src).toMatch(/onSubmit=\{\(e\) => \{ e\.preventDefault\(\); void signOut\(\); \}\}/);
     expect(src).toMatch(/const send = useIntentSend\(\); const s = useActionStatus\(\);/);
     expect(src).not.toMatch(/fetch\(/);

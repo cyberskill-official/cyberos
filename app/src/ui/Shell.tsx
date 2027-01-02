@@ -1,13 +1,15 @@
 import Link from "next/link";
 import { forbidden, notFound } from "next/navigation";
 import type { ReactNode } from "react";
-import { PageRead, PageStatus } from "@/ui/announce";
+import { PagePerson, PageRead, PageStatus } from "@/ui/announce";
 import { SignOut } from "@/ui/SignOut";
 import { signOutNotice } from "@/ui/signOutText";
 import { InstallationConfigError, organizationName } from "@/config/installation";
 import { SHELL_EXCHANGE_REFUSALS } from "@/domain/shellHandover";
 import { arrange } from "@/ui/roles";
 import { More } from "@/ui/More";
+import { AccountChangedNote } from "@/ui/accountChanged";
+import { KeptTextOwner } from "@/ui/keptText";
 import { TurnCount } from "@/ui/TurnCount";
 import { PART_OPERATIONS, offeredIn } from "@/domain/modules";
 import { PRIMARY } from "./primary";
@@ -19,7 +21,7 @@ export { OverrideBadge, OverrideList, Panel, sha, type Override } from "@/ui/Pan
  *  organization owner Organization, while an enabled profile allows member keys My AI keys (REQ-KEY-03; T-KEYS01-03), for every
  *  signed-in person the Approval inbox (/inbox; REQ-INB-01; revision v0.27.4, T-AGT01-03), the signed-in account, which opens
  *  My account (/account), and sign-out. Each page passes the account (frameData in @/ui/load). */
-export type FrameData = { account: string; owner: boolean; keys?: boolean; workstation?: boolean;
+export type FrameData = { /** The id of the signed-in person, for the text that the browser keeps (ui/keptText.tsx). */ person?: string; account: string; owner: boolean; keys?: boolean; workstation?: boolean;
   /** The count of waiting items beside My work (REQ-DAY-04; T-DAY01-04): null when the read failed ("not known"); `admitted` false
    *  shows 0 and asks nothing. Left out (a screen that does not pass it), no count is shown. */
   count?: number | null; admitted?: boolean;
@@ -35,33 +37,35 @@ export const FRAME_ENTRIES = ["/devices", "/keys", PART_OPERATIONS.turnCount] as
 export const FRAME_HIDDEN_UNREAD: readonly string[] = FRAME_ENTRIES.filter((h) => !offeredIn({}, h));
 /** `workstation`: a workstation profile is selected in one of the person's projects; until then My workstation is behind "More"
  *  (REQ-DAY-02, roles.ts; T-DAY01-03). Left out, it stays up front as before. */
-export const Frame = ({ account = "", owner = false, keys = false, workstation = true, count, admitted = true, here, hidden = FRAME_HIDDEN_UNREAD }: Partial<FrameData>) => {
+export const Frame = ({ person, account = "", owner = false, keys = false, workstation = true, count, admitted = true, here, hidden = FRAME_HIDDEN_UNREAD }: Partial<FrameData>) => {
   const up = arrange("frame", ["member"], { workstation }).upFront;
   const shown = (href: string) => !hidden.includes(href);
   const ws = shown("/devices") ? <Link href="/devices">My workstation</Link> : null;
   return (
-  <header data-app-frame className="app-frame">
+  <><header data-app-frame className="app-frame">
     <span className="app-product">CyberOS — SDD</span>
     <nav aria-label="Main" className="app-frame-links"><Link href="/">My work</Link>{count !== undefined && shown(PART_OPERATIONS.turnCount) ? <TurnCount initial={admitted ? count : 0} poll={admitted} rendered={globalThis.crypto.randomUUID()} /> : null}{up.includes("My workstation") ? ws : null}{keys && shown("/keys") ? <Link href="/keys">My AI keys</Link> : null}<Link href="/inbox">Approval inbox</Link>{owner ? <Link href="/admin">Organization</Link> : null}
       {up.includes("My workstation") || !ws ? null : <More open={here === "/devices"}>{ws}</More>}<Link href="/help">Help</Link></nav>
     {/* the signed-in account opens My account (REQ-UI-03 (1); revision v0.26.8, T-GOD02-09) */}
     {account ? <Link href="/account" className="app-account" aria-current={here === "/account" ? "page" : undefined}>{account}</Link> : null}
-    <SignOut />
-  </header>
+    <SignOut person={person} />
+    {person ? <KeptTextOwner person={person} /> : null}
+  </header><AccountChangedNote /></>
   );
 };
 /** One entry of the trail: a record by its own name and its address (REQ-UI-03 (1)). */
 export type TrailEntry = { href: string; label: string };
-/** A screen under a project: the trail names the project and its records, each a link, the last one this screen. */
+/** A screen under a project: the trail names the project and its records, each a link, the last one this screen. Each write of the
+ *  screen names the person whom the frame shows (PagePerson). The key makes the screen new when the page is of another person. */
 export function Shell({ trail = [], frame, children }: { trail?: TrailEntry[]; frame?: FrameData; children: ReactNode }) {
   return (
-    <><Frame {...frame} /><main>
+    <PagePerson key={frame?.person ?? ""} id={frame?.person ?? ""}><Frame {...frame} /><main id="main">
       {trail.length > 0 && <nav aria-label="Trail" className="app-crumbs"><ol>{trail.map((c, i) =>
         <li key={i}><Link href={c.href} aria-current={i === trail.length - 1 ? "page" : undefined}>{c.label}</Link></li>)}</ol></nav>}
       {/* the page's result region: announces a result whose action area left the refreshed page (T-QUAL01-06, M-1) */}
       {/* a new read id for each server read of the page: the default version of each action's intent (T-STATE02-02 review M-1) */}
       <PageRead id={crypto.randomUUID()}><PageStatus>{children}</PageStatus></PageRead>
-    </main></>
+    </main></PagePerson>
   );
 }
 /** A page the signed-in person may not see answers with a real status (denial-page-status, 1A): 404 for a missing thing or a
@@ -79,7 +83,7 @@ export type Waiting = { connect: string | null };
 /** The one screen a signed-out person sees at every address (REQ-J01-07 (1)): the organization's name, the reason the last
  *  session ended when there is one, and sign-in as its only action. */
 export const SignInScreen = ({ signin, signout, waiting }: { signin?: string; signout?: string; waiting?: Waiting }) => (
-  <main className="app-signin"><h1>Sign in</h1><SignOutNotice value={signout} /><SignInReason reason={signin} />
+  <main className="app-signin"><KeptTextOwner /><h1>Sign in</h1><SignOutNotice value={signout} /><SignInReason reason={signin} />
     {waiting && <p data-waiting-request={waiting.connect ? "kept" : "not-kept"}>{waiting.connect ? "A device asks for a credential of yours. After the sign-in, you come back to its request. Sign in within 10 minutes."
       : "A device asks for a credential of yours. After the sign-in, start the pairing on the device again, because this request cannot be kept."}</p>}
     <SignInPrompt connect={waiting?.connect ?? null} /></main>

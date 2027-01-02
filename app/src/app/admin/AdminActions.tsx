@@ -3,8 +3,8 @@ import type { ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
 import { Term } from "@/ui/Term";
 import { OWN_MODULE_SCREEN } from "@/ui/terms";
-import { api, rid } from "@/ui/api";
-import { useAction } from "@/ui/announce";
+import { rid } from "@/ui/api";
+import { useAction, useApi } from "@/ui/announce";
 import { pageStateMoved, selectedDraft, stillListed } from "@/ui/outcomes";
 import { ENDED_KEY_AGAIN, ENDED_TEXT_KEPT } from "@/ui/refusal";
 import { ADAPTER_NAMES, ADAPTERS, type AdapterName } from "@/domain/providers/registry";
@@ -670,7 +670,7 @@ export function ProfileControl({ profileId, name, enabled, conditions, condition
  *  into a password field with autocomplete off, sent once in the body of one request and cleared from the field after sending; the
  *  screen shows only the slot's state and time, loaded from the server (provider_keys_admin_view). */
 export function OrganizationKeyControl({ profileId, name, state }: { profileId: string; name: string; state: "none" | "saved" | "invalid" | "removed" }) {
-  const { run, region, busy } = useAdminAction(); const [key, setKey] = useState("");
+  const { run, region, busy } = useAdminAction(); const api = useApi(); const [key, setKey] = useState("");
   // This save uses the promise form and a new request id for each save, by design (spec REQ-UI-03 (7), AC-93). The intent form
   // keys a retry by the body, so the hook would keep the typed key after the send. The save clears the field as it sends the key.
   const save = () => { const k = key; setKey(""); void run(api(`/api/v1/admin/profiles/${profileId}/organization-key`, { key: k, requestId: rid() }), `Organization key for ${name} saved; it is never shown again.`,

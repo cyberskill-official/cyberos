@@ -96,7 +96,7 @@ async function pair(kind: "CLI" | "MCP", person: string, name: string) {
   const approval = async (as: string) => {
     const verifier = secret(`${as} verifier`, randomBytes(32).toString("base64url"));
     const a = await send("POST", "/connect/authorize", { session: person, keep: given, body: { clientId: client, redirectUri: CALLBACK, codeChallenge: createHash("sha256").update(verifier).digest("base64url"),
-      codeChallengeMethod: "S256", state: "s", ...(kind === "CLI" ? { deviceLabel: name } : {}), requestId: rid() } });
+      codeChallengeMethod: "S256", state: "s", person, ...(kind === "CLI" ? { deviceLabel: name } : {}), requestId: rid() } });
     expect(a.status, JSON.stringify(a.body)).toBe(200);
     return { grant_type: "authorization_code", code: secret(`${as} code`, new URL(a.body!.redirect).searchParams.get("code")!), code_verifier: verifier, client_id: client, redirect_uri: CALLBACK };
   };

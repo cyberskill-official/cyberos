@@ -19,6 +19,10 @@ describe("what the pairing code part shows (UI-6)", () => {
   it("the deadline counts from the click, so it is never later than the server's expiry", () => {
     expect(at).toBe(601_000);
   });
+  it("the page of another person is a new part: its key is the person, so a code on the screen goes, and each write of the page names the person", () => {
+    const p = src("page.tsx"); expect(p).toMatch(/<Shell frame=\{\{ \.\.\.frame, here: "\/devices" \}\}>[\s\S]*<PairingCode [\s\S]*<DeviceControls /);
+    expect(readFileSync(join(__dirname, "..", "..", "src", "ui", "Shell.tsx"), "utf8")).toContain('<PagePerson key={frame?.person ?? ""} id={frame?.person ?? ""}>'); expect(src("DeviceActions.tsx")).not.toMatch(/\bapi\(|fetch\(/);   // each write goes through useIntentSend
+  });
   it("the code until its deadline; expired from the deadline on", () => {
     const x = { code: "ABCD", deadline: at, serverOpen: true, confirmed: true };
     expect(codeShown({ ...x, now: at - 1 })).toBe("code");

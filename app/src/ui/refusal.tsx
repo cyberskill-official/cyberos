@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import type { Resp } from "@/ui/outcomes";
 import { isTeamCode, TEAM_CODES, teamClears } from "@/domain/team";
 import { MODULE_CODE_TEXT, MODULES, moduleOffIn, moduleOffStatement } from "@/domain/modules";
+import { CHANNEL_CODES } from "@/domain/channels";
 import { entitlementIn, entitlementStatement } from "@/domain/entitlement";
 
 /** Per error code the API returns (architecture §3: DomainError codes, plus INTERNAL from the route layer): what happened, used
@@ -39,6 +40,9 @@ export function codeOf(data: unknown, kind: string): string | null {
   const reason = str(data, "reason");
   return reason?.startsWith(`${kind}:`) ? reason.slice(kind.length + 1) : null;
 }
+
+/** The refusal of a write whose page shows an account that is not signed in now (403, `channel:person_changed`): nothing was written. */
+export const personChanged = (r: { data?: unknown } | null): boolean => codeOf(r?.data, "channel") === "person_changed";
 
 /** The conflict of a request id used again with another operation, another actor or other inputs (migration 0230; spec
  *  REQ-UI-03 (7), T-STATE02-08): the server recorded a first request under the id and refuses the changed one (409), so nothing is
@@ -80,6 +84,8 @@ export function refusalSentence(r: Resp, ended?: string): string {
   if (!r || r.status === 0) return "The server could not be reached; check your connection and try again.";   // status 0: api() got no answer
   if (resultUnknown(r)) return r.reloadOnly ? RESULT_UNKNOWN_RELOAD : RESULT_UNKNOWN;
   if (idUsedAgain(r)) return ID_USED_AGAIN;
+  // text that the person typed is only on this page now, so the sentence says to copy it. It is true also on a screen with no text
+  if (personChanged(r)) return `${CHANNEL_CODES.person_changed.sentence} If you typed text here that you want to keep, copy it. ${CHANNEL_CODES.person_changed.clears}`;
   // a module refusal (`[module:<code>]` first in the message, REQ-MOD-03): its declared sentence and who clears it, read before the
   // team codes, which share the name not_owner; the code stays in the detail (DEC-248 clause 4)
   // an off module's refusal (`[module:<id>:off]`, code module_off, REQ-MOD-04): the module-off statement of the module the code names

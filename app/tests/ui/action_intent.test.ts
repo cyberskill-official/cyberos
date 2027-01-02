@@ -206,7 +206,7 @@ describe("each screen action that sends a request uses the intent form (AC-93)",
     expect(hook).toMatch(/export function useIntentSend\(\)[\s\S]*intentSender\(intentIds\(rid\), api\)/);
     // the Shell and the home page give a new read id at each server read of the page
     expect(readFileSync(join(SRC, "ui/Shell.tsx"), "utf8")).toMatch(/<PageRead id=\{crypto\.randomUUID\(\)\}><PageStatus>\{children\}<\/PageStatus><\/PageRead>/);
-    expect(readFileSync(join(SRC, "app/page.tsx"), "utf8")).toMatch(/return \(<PageRead id=\{crypto\.randomUUID\(\)\}>\{frame\}/);
+    expect(readFileSync(join(SRC, "app/page.tsx"), "utf8")).toMatch(/return \(<PagePerson key=\{actorId\} id=\{actorId\}><PageRead id=\{crypto\.randomUUID\(\)\}>\{frame\}/);
     // no screen gives a hand-written version, except the propose step of discovery (one intent across the chain)
     const versions = MODULES.filter((f) => !HOOK.has(relative(SRC, f)))
       .flatMap((f) => [...readFileSync(f, "utf8").matchAll(/\burl: [^;]*?\bversion: ([\w.]+)/g)].map((m) => `${relative(SRC, f)} ${m[1]}`));
@@ -350,9 +350,9 @@ describe("a retry after a lost answer gets the first answer (AC-93)", () => {
   });
   it("the pairing approval and the revocation use the intent form; a 409 ends the approval's intent (T-CH01-02 screens)", async () => {
     const src = readFileSync(join(SRC, "app/connect/ConnectActions.tsx"), "utf8");
-    expect(src).toMatch(/approveOnce\(sendIntent, \{ url: "\/connect\/authorize", body: \{ \.\.\.request, deviceLabel: label\.trim\(\) \}, settled: approvalSettled \}\)/);
+    expect(src).toMatch(/approveOnce\(sendIntent, \{ url: "\/connect\/authorize", body: \{ \.\.\.request, person, deviceLabel: label\.trim\(\) \}, settled: approvalSettled \}\)/);
     // the approval of a remote MCP client sends the checked request to the same route, with no name (T-CH01-05)
-    expect(src).toMatch(/approveOnce\(sendIntent, \{ url: "\/connect\/authorize", body: mcpApprovalBody\(request\), settled: approvalSettled \}\)/);
+    expect(src).toMatch(/approveOnce\(sendIntent, \{ url: "\/connect\/authorize", body: \{ \.\.\.mcpApprovalBody\(request\), person \}, settled: approvalSettled \}\)/);
     const mcp = { clientId: "id", redirectUri: "https://client.example.test/cb", codeChallenge: "c", codeChallengeMethod: "S256" as const, state: "s", resource: null };
     expect(mcpApprovalBody({ ...mcp, label: "l", clientName: "n" })).toEqual(mcp);
     expect(src).toMatch(/sendIntent\(\{ url: `\/connect\/credentials\/\$\{credentialId\}`, body: \{\}, method: "DELETE", idIn: "query" \}\)/);

@@ -36,6 +36,7 @@ export const SHELL_FINISH_REFUSALS = {
   "not-started": { status: 400, title: "Sign-in not started here", text: `This sign-in was not started by the application, or it lapsed after ${SHELL_CHALLENGE_SECONDS / 60} minutes. Start it again from the application.` },
   "not-signed-in": { status: 401, title: "Not signed in", text: "Sign-in did not finish in this browser. Start it again from the application." },
   "cross-site": { status: 403, title: "Not confirmed", text: "This confirmation did not come from this installation's own page. Start the sign-in again from the application." },
+  "person-changed": { status: 403, title: "Not confirmed", text: "The account that is signed in now is not the one that the page showed. Start the sign-in again from the application." },
   "no-user-row": { status: 409, title: "Not available", text: "Your account is not recorded on this installation yet. Sign in again from the application." },
   maintenance: { status: 503, title: "Not available", text: "This installation is in maintenance and read-only. Start the sign-in again when it ends." },
   unavailable: { status: 503, title: "Not available", text: "The sign-in could not be handed to the application now. Try again later." },
