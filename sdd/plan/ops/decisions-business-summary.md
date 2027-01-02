@@ -6767,7 +6767,7 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 - Loại: Quy tắc
 - Trạng thái: Còn hiệu lực (có hiệu lực khi PR mang quyết định này được ghép)
 - Chuyện gì: Ứng dụng cũ ở Google Play, và theo tài liệu cũ Google giữ khóa ký của nó; tệp ký bằng khóa khác không cài đè lên được. Ảnh Play Console của bạn ngày 3/1 lúc 01:38 xác nhận: khóa ký của ứng dụng đang dùng, tách khỏi khóa tải lên.
-- Đã quyết: Ngày 3/1 lúc 01:22, bạn chọn 1 (phương án được đề xuất): Google ký tệp apk, tệp được gửi tay cho đội. Bạn tải bản lên Google Play và tải tệp đã ký về; điều này đã được báo bạn lúc 23:44 ngày 2/1, trước khi bạn trả lời. Vẫn không niêm yết công khai: ứng dụng cũ đang công khai trên Google Play, nên trang đó phải được gỡ xuống.
+- Đã quyết: Ngày 3/1 lúc 01:22, bạn chọn 1 (phương án được đề xuất): Google ký tệp apk, tệp được gửi tay cho đội. Bạn tải bản lên Google Play và tải tệp đã ký về; điều này đã được báo bạn lúc 23:44 ngày 2/1, trước khi bạn trả lời. Vẫn không niêm yết công khai: ứng dụng cũ đang công khai trên Google Play, nên trang đó phải được gỡ xuống, ngay sau lần đầu tải tệp apk đã ký về (bạn duyệt thứ tự này lúc 01:52 ngày 3/1).
 - Rủi ro: ứng dụng không tự cập nhật; bước tải tệp đã ký chưa ai thử.
 - Nếu muốn đổi: Kênh thử nội bộ của Google Play. Lợi: bản mới tự tới máy. Hại: mỗi người cần một tài khoản Google trong danh sách.
 - Nên xem lại: không
@@ -6776,7 +6776,7 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 - Loại: Ghi nhận
 - Trạng thái: Còn hiệu lực (có hiệu lực khi PR mang quyết định này được ghép)
 - Chuyện gì: Văn bản đã duyệt ghi khóa ký do bạn giữ và chưa dùng Google Play; DEC-871 đổi điều đó.
-- Đã quyết: Các câu về khóa bạn giữ và về việc chưa dùng Google Play trong REQ-APP-07, văn bản nền (D-084), kế hoạch mục 18, ADR-011, T-ANDR-04, T-ANDR-06 và DEC-864 không còn áp dụng; tệp apk, tệp dmg và TestFlight vẫn giữ. Cho tới khi văn bản đổi theo, các phần đó của T-ANDR-04 và T-ANDR-06 chưa làm. Có thể phải xin Google đặt lại khóa tải lên; việc phải đặt lại là cách đọc của chúng tôi, vì lúc 23:20 ngày 2/1 bạn viết rằng thư mục của khóa cũ không còn. Bản sửa đổi ghi điều này, cùng một phiên bản văn bản nền mới, đang chờ Gate 1.
-- Rủi ro: cho tới Gate 1 đó, văn bản và quyết định nói khác nhau ở các câu trên.
+- Đã quyết: Các câu về khóa bạn giữ và về việc chưa dùng Google Play trong REQ-APP-07, văn bản nền (D-084), kế hoạch mục 18, ADR-011, T-ANDR-04, T-ANDR-06 và DEC-864 không còn áp dụng; ở T-ANDR-03, số phiên bản đầu phải lớn hơn 29752454 mà Google Play đã có; tệp apk, tệp dmg và TestFlight vẫn giữ. Cho tới khi văn bản đổi theo, không ai làm các phần đó của T-ANDR-04 và T-ANDR-06. Có thể phải xin Google đặt lại khóa tải lên; việc phải đặt lại là cách đọc của chúng tôi, vì lúc 23:20 ngày 2/1 bạn viết rằng thư mục của khóa cũ không còn. Bản sửa đổi v0.56 ghi điều này. Trang công khai được gỡ ngay sau lần đầu tải tệp apk đã ký về; bạn duyệt thứ tự này cùng bản sửa đổi lúc 01:52 ngày 3/1.
+- Rủi ro: cho tới khi văn bản đổi theo, văn bản và quyết định nói khác nhau ở các câu trên.
 - Nếu muốn đổi: Giữ khóa riêng như v0.57. Lợi: không sửa văn bản. Hại: không dùng lại được ứng dụng cũ.
 - Nên xem lại: không
