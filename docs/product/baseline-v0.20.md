@@ -1,11 +1,11 @@
 ---
 id: BASELINE-SDD-001
 version: 0.20
-status: draft (accepted at the Gate 1 of revision v0.57 and Stephen's statement that names the subject SHA-256)
+status: accepted
 acceptance_scope: detailed-engineering-planning
-reviewed: [at the freeze: the independent agent review of revision v0.57 and of the merged text, with its final count]
-accepted_by: [at acceptance]
-acceptance_recorded_at: [at acceptance: the time of Stephen's statement and its DEC row]
+reviewed: the independent agent reads of revision v0.57 and of the merged text, ended with no high and no medium
+accepted_by: Stephen Cheng
+acceptance_recorded_at: 2027-01-02 23:12:16 +07 (Stephen's statement that names the subject SHA-256, DEC-869)
 owner: Stephen Cheng
 prepared: 2027-01-02
 derives_from: v0.19 (docs/product/baseline-v0.19.md; the accepted subject that Stephen's statement on v0.19 names)
@@ -16,7 +16,7 @@ accepted_subject_bytes: 550371
 
 # Product Baseline v0.20 - acceptance record
 
-**Not accepted; draft.** Stephen accepts it at the Gate 1 of revision v0.57 by a statement that names the subject SHA-256 of the front matter. This file holds v0.19's frozen subject with the changes of `docs/product/baseline-v0.20-draft.md` and the line of this revision; every other byte equals v0.19.
+**Accepted by Stephen Cheng for detailed engineering planning** - his statement as written: "v0.20 xác nhận" (2027-01-02 23:12:16 +07), to the question that named the subject SHA-256 of the front matter (DEC-869). The Gate 1 of revision v0.57 approved its text (DEC-860). This file holds v0.19's frozen subject with the changes of `docs/product/baseline-v0.20-draft.md` and the line of this revision; every other byte equals v0.19.
 
 Acceptance of v0.20 is not Gate 1 and not authorization to implement, provision, spend, release, push, merge or deploy. The Gate 1 verdict of revision v0.57 is DEC-860.
 

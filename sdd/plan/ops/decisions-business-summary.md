@@ -1,12 +1,12 @@
-# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-859)
+# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-869)
 
 Tài liệu này viết lại các quyết định của dự án bằng ngôn ngữ kinh doanh, để bạn đọc và kiểm tra lại. Bản gốc có hiệu lực là sdd/records/decisions.md. Nếu hai bản khác nhau, bản gốc đúng. Bản này viết theo bản gốc ở commit ee23b8011, với DEC-512 đến DEC-525 thêm sau. Các DEC của các nhánh khác sẽ có số mới và có mục khi các nhánh đó được gộp. Mỗi DEC mới có một mục ở đây (DEC-515). Tài liệu này viết cho Stephen; "bạn" trong tài liệu là Stephen.
 
 Cách đọc: "Quy tắc" thay đổi cách người, agent hoặc sản phẩm hoạt động. "Bảo mật" là một quy tắc thay đổi rủi ro về bí mật, quyền hoặc tài khoản. "Ghi nhận" là kết quả review, phán quyết hoặc sự kiện, không có quy tắc mới. "Kỹ thuật nội bộ" không có ảnh hưởng mà người dùng thấy được. Bạn có thể bỏ qua hai loại sau.
 
-Số lượng: 569 quy tắc, 56 bảo mật, 188 ghi nhận, 46 kỹ thuật nội bộ. 449 mục còn hiệu lực, 230 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
+Số lượng: 575 quy tắc, 56 bảo mật, 192 ghi nhận, 46 kỹ thuật nội bộ. 452 mục còn hiệu lực, 230 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
 
-## Nên xem lại trước (126 mục)
+## Nên xem lại trước (128 mục)
 
 Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, nghĩa vụ pháp lý hoặc người nắm quyền.
 
@@ -136,6 +136,8 @@ Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, n
 - DEC-833 - Chủ hết quyền chỉ còn đường quay lại
 - DEC-853 - Câu trả lời về GOD của người CyberSkill ở bản cài của khách đi vào bản sửa đổi sau
 - DEC-854 - Cài hay đổi điện thoại của chủ cần đăng nhập và mã in sẵn
+- DEC-862 - Đội CyberSkill dùng CHAT sớm, phần mềm chat cũ dừng cùng ngày
+- DEC-866 - Bản dùng sớm chạy trên dự án Supabase chính; tin của đội chuyển sang trước bản phát hành đầu
 
 ## Tất cả quyết định, theo thứ tự
 
@@ -521,7 +523,7 @@ Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, n
 
 ### DEC-066 - Cơ sở dữ liệu chính là môi trường chưa dùng thật; mỗi lần cập nhật phải xin phép
 - Loại: Quy tắc
-- Trạng thái: Còn hiệu lực
+- Trạng thái: Đã sửa bởi DEC-866 (chỉ tới dòng quyết định của bản dùng sớm; sau khi dọn không dựng lại, trừ T-CHAT-23)
 - Chuyện gì: Đợt kiểm tra quy trình thấy ủy quyền thường trực ở DEC-065 vi phạm quy tắc xin phép từng việc, và cơ sở dữ liệu chính chưa có trạng thái rõ.
 - Đã quyết: Cơ sở dữ liệu chính chỉ chứa dữ liệu thử có nhãn cho đến khi dựng môi trường dùng thật bằng một lần chuyển đổi sạch; từ đó không giữ khóa của môi trường thật trên máy nhà phát triển. Mỗi lần đẩy thay đổi cấu trúc vào đó cần bạn cho phép rõ trong phiên, nêu tên file, và được ghi lại kèm dấu vân tay. Không nạp dữ liệu, không chạy kiểm thử trên đó, không triển khai.
 - Nếu muốn đổi: Quay lại ủy quyền thường trực. Lợi: nhanh hơn, bạn ít bị hỏi. Hại: thay đổi vào cơ sở dữ liệu chính không còn có người kiểm từng lần.
@@ -1373,7 +1375,7 @@ Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, n
 
 ### DEC-201 - Chấp nhận thiếu một header bảo mật ở kho file
 - Loại: Quy tắc
-- Trạng thái: Còn hiệu lực
+- Trạng thái: Đã sửa bởi DEC-860 (với tệp của CHAT)
 - Chuyện gì: Kho file của nhà cung cấp không gửi một header bảo mật, và ứng dụng không thêm được.
 - Đã quyết: Chấp nhận và ghi là giới hạn đã biết. Rủi ro được chặn ở bước tải: file luôn tải về chứ không mở trên trình duyệt, file HTML bị từ chối, loại file phải khớp, link chỉ sống 60 giây.
 - Nếu muốn đổi: Cho mọi lượt tải đi qua ứng dụng để thêm header. Lợi: đóng hẳn lỗ hổng. Hại: ứng dụng chịu thêm tải và chi phí, chậm hơn cho người dùng.
@@ -1468,7 +1470,7 @@ Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, n
 
 ### DEC-218 - Chưa đẩy thay đổi lên cơ sở dữ liệu chính
 - Loại: Quy tắc
-- Trạng thái: Đã sửa bởi DEC-280
+- Trạng thái: Đã sửa bởi DEC-280; DEC-866 (sau khi dọn không dựng lại, trừ T-CHAT-23)
 - Chuyện gì: Các thay đổi cơ sở dữ liệu chờ quyết định cách chuyển sang hệ thống thật (làm lại từ đầu hay dự án mới).
 
 ### DEC-219 - Công cụ nạp ban đầu không đi theo bản phát hành
@@ -1480,7 +1482,7 @@ Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, n
 
 ### DEC-220 - Định nghĩa "xong" của bản 1.0.0 và thứ tự công việc
 - Loại: Quy tắc
-- Trạng thái: Đã sửa bởi DEC-281 và DEC-673 (phần người ngoài cài thử, theo cách đọc của chúng tôi)
+- Trạng thái: Đã sửa bởi DEC-281 và DEC-673 (phần người ngoài cài thử, theo cách đọc của chúng tôi); DEC-862 (đội dùng CHAT trước Gate 2)
 - Chuyện gì: Bạn muốn hoàn thiện sản phẩm cho đúng trước khi ai đó dựa vào nó.
 - Đã quyết: Bản 1.0.0 xong khi mọi task được chấp nhận ở Gate 2, không còn việc mở mức trung bình trở lên, diễn tập phục hồi đạt, và một người ngoài cài thành công bản đã ký. Thứ tự: làm song song phần sẵn sàng, đánh giá AI, mã còn lại, giấy phép; rồi vòng giao diện; rồi đóng băng, diễn tập, Gate 2 cuối, phát hành và cài ngoài.
 - Nếu muốn đổi: Cho pilot dùng thật trước, làm 1.0.0 song song. Lợi: người dùng có sản phẩm sớm hơn. Hại: phải diễn tập hai lần và có rủi ro dùng bản chưa hoàn thiện.
@@ -1844,7 +1846,7 @@ Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, n
 
 ### DEC-280 - Hoàn tất 1.0.0 trước, chuyển hệ thống chính sau
 - Loại: Quy tắc
-- Trạng thái: Đã sửa bởi DEC-281
+- Trạng thái: Đã sửa bởi DEC-281; DEC-866 (sau khi dọn không dựng lại, trừ T-CHAT-23)
 - Chuyện gì: Sau các nghiệm thu, cần chọn thứ tự giữa phát hành 1.0.0 và chuyển hệ thống chính.
 - Đã quyết: Làm xong, ký, công bố và cài đặt bên ngoài bản 1.0.0 trước. Việc chuyển hệ thống chính đến sau, từ bản phát hành đó. Lựa chọn này không tự kích hoạt phát hành.
 
@@ -1888,7 +1890,7 @@ Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, n
 
 ### DEC-287 - Ứng dụng macOS và iOS là vỏ bọc của ứng dụng web
 - Loại: Quy tắc
-- Trạng thái: Còn hiệu lực
+- Trạng thái: Đã sửa bởi DEC-864 (Mac bằng tệp dmg)
 - Chuyện gì: Cần chọn cách làm ứng dụng macOS và iOS.
 - Đã quyết: Ứng dụng là một lớp vỏ mỏng mở địa chỉ web của cài đặt mà người dùng nhập. Không viết lại màn hình. Phân phối trước bằng TestFlight hoặc phân phối nội bộ, vì App Store có thể từ chối ứng dụng dạng vỏ.
 - Nếu muốn đổi: Viết ứng dụng gốc (native). Lợi: trải nghiệm tốt nhất, dễ lên App Store. Hại: mỗi màn hình viết thêm hai lần, thêm khoảng ba đến sáu tuần.
@@ -1965,7 +1967,7 @@ Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, n
 
 ### DEC-300 - Tám câu hỏi về khóa AI và ứng dụng vỏ bọc
 - Loại: Quy tắc
-- Trạng thái: Còn hiệu lực
+- Trạng thái: Đã sửa bởi DEC-864 (Mac bằng tệp dmg, Android bằng tệp apk)
 - Chuyện gì: Bản sửa đổi về khóa AI và ứng dụng có tám câu hỏi mở.
 - Đã quyết: Theo khuyến nghị: owner được thêm cấu hình AI đám mây ngay trong 1.0.0, nhà cung cấp đầu tiên là Anthropic. Khi owner cho một thành viên rời, khóa của người đó bị xóa. Khóa thành viên bị từ chối thì yêu cầu thất bại, không tự chuyển sang khóa tổ chức. Tài khoản Apple là tài khoản tổ chức của CyberSkill nếu có số D-U-N-S. Phân phối qua TestFlight.
 - Nếu muốn đổi: Khi khóa thành viên bị từ chối thì dùng khóa tổ chức thay. Lợi: người dùng ít bị gián đoạn. Hại: công ty trả tiền cho yêu cầu mà thành viên lẽ ra tự trả.
@@ -2372,7 +2374,7 @@ Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, n
 
 ### DEC-365 - Nhóm dùng CHAT qua ứng dụng iOS và macOS
 - Loại: Quy tắc
-- Trạng thái: Còn hiệu lực
+- Trạng thái: Đã sửa bởi DEC-862 (trình duyệt trước, mỗi ứng dụng vào khi phần của nó sẵn sàng)
 - Chuyện gì: Bạn muốn nhân viên dùng CHAT trên điện thoại và máy Mac ngay khi CHAT xong.
 - Đã quyết: Dùng ứng dụng iOS và macOS đã có trong đặc tả. Năm điểm còn mở (thông báo đẩy, lưu tin nháp, xem khi mất mạng, Android, thời điểm phát hành) sẽ quyết khi đặc tả CHAT.
 - Nếu muốn đổi: Chỉ dùng bản web lúc đầu. Lợi: ít việc hơn. Hại: nhân viên khó dùng hằng ngày trên điện thoại.
@@ -2415,7 +2417,7 @@ Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, n
 
 ### DEC-372 - Số phiên bản đổi sang dạng năm.tháng.số
 - Loại: Quy tắc
-- Trạng thái: Đã sửa bởi DEC-373 (DEC-380 cho v0.8 và v0.27 giữ số cũ)
+- Trạng thái: Đã sửa bởi DEC-373 (DEC-380 cho v0.8 và v0.27 giữ số cũ); DEC-863 (bản dựng bị bỏ dùng lại số)
 - Chuyện gì: Bạn muốn mọi số phiên bản theo dạng năm.tháng.số (ví dụ 2027.1.5).
 - Đã quyết: Áp dụng cho bản phát hành, bộ công cụ, ứng dụng và tài liệu. Mỗi thứ có bộ đếm riêng, chỉ tăng, không quay về 1. Chưa đổi gì cho đến khi có bản sửa tài liệu được duyệt.
 
@@ -2910,7 +2912,7 @@ Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, n
 
 ### DEC-452 - Thu hồi thiết bị được cả khi đang bảo trì
 - Loại: Quy tắc
-- Trạng thái: Còn hiệu lực
+- Trạng thái: Đã sửa bởi DEC-860 (khôi phục làm hết hiệu lực mọi khóa của bản sao lưu)
 - Chuyện gì: Trong lúc bảo trì, không ai thu hồi được thiết bị đã ghép, nhưng thiết bị đó vẫn đọc được dữ liệu.
 - Đã quyết: Người dùng và owner thu hồi được thiết bị cả khi đang bảo trì. Nếu khôi phục từ bản sao lưu cũ hơn, việc thu hồi bị mất, và hướng dẫn vận hành phải nói rõ.
 - Nếu muốn đổi: Giữ luật mọi việc ghi đều bị chặn khi bảo trì. Lợi: luật đơn giản. Hại: thiết bị bị mất không chặn được kịp thời.
@@ -4864,7 +4866,7 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 
 ### DEC-660 - Gộp 274 bước cấu trúc dữ liệu trước bản đầu
 - Loại: Kỹ thuật nội bộ
-- Trạng thái: Còn hiệu lực
+- Trạng thái: Còn hiệu lực (DEC-866: tin của đội được xuất ra rồi nạp lại)
 - Chuyện gì: Mỗi bản cài mới chạy 274 bước thay đổi cấu trúc dữ liệu; chưa khách nào có bản cài.
 - Đã quyết: Ngày 27/12 lúc 01:54, bạn chọn "Gộp trước bản đầu" (phương án được đề xuất). Một cấu trúc khởi đầu thay 274 bước; một phép so sánh chứng minh kết quả giống hệt. Hai cơ sở dữ liệu của CyberSkill dựng lại, và bạn tự đẩy cơ sở dữ liệu chính.
 - Rủi ro: nếu so sánh sót, một khác biệt nhỏ lọt vào bản đầu.
@@ -4990,7 +4992,7 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 
 ### DEC-674 - Bản thử 1 dựng trong tháng 12 trên mã hiện có; số văn bản đổi sau bản đầu
 - Loại: Quy tắc
-- Trạng thái: Đã sửa bởi DEC-686 (phần số văn bản: số mới đến cùng bản chuẩn, trước bản đầu)
+- Trạng thái: Đã sửa bởi DEC-686 (phần số văn bản: số mới đến cùng bản chuẩn, trước bản đầu); DEC-863 (bản đầu tên 2027.1.1)
 - Chuyện gì: Tên bản lấy tháng dựng bản thử đầu. Câu 30b hỏi hai lần: lần đầu (02:41, bạn chọn "Đổi số tài liệu trước") câu hỏi nói sai rằng bạn đã xếp việc đổi số trước bản thử đầu, và thiếu một lựa chọn; lần hai thay lần đầu.
 - Đã quyết: Ngày 27/12 lúc 02:44, bạn chọn "Có, dựng trong tháng 12" (phương án được đề xuất). Bạn tạo nhãn sdd-v2026.12.1-candidate.1 trên mã hiện có và duyệt bước ký trước 07:00 ngày 1/1 giờ Việt Nam. Đây là dòng quyết định trước khi tạo nhãn; bản thử không phải bản phát hành. Số văn bản đổi sau bản đầu; bản đầu giữ số cũ.
 - Rủi ro: lần chạy phải thành công, dựng lại sau 07:00 ngày 1/1 là mất tên 2026.12.1; bản thử 1 chưa bật được SDD; văn bản trong bản đầu giữ số cũ.
@@ -5566,7 +5568,7 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 
 ### DEC-738 - Sản phẩm không có lời báo nào trước khi một người bị đọc hay bị đo
 - Loại: Quy tắc
-- Trạng thái: Còn hiệu lực
+- Trạng thái: Đã sửa bởi DEC-860 (một dòng báo sau khi khôi phục hay khôi phục chủ)
 - Chuyện gì: Câu 99b hỏi sau Câu 99, lời báo nào còn lại.
 - Đã quyết: Ngày 29/12 lúc 00:52, bạn chọn "Không lời báo nào" (không phải phương án được đề xuất). Không có lời báo ngày đầu, trước một vai trò mới, một lần chuyển mảng hay số về người; mỗi nơi chỉ ghi ai đọc được. Chưa có hiệu lực tới khi bạn duyệt một bản sửa đổi.
 - Rủi ro: người ta không biết mình bị đọc, bị đo; rủi ro pháp lý cao nhất.
@@ -5944,7 +5946,7 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 
 ### DEC-780 - Gate 1 duyệt bản sửa đổi v0.53: ứng dụng Android
 - Loại: Quy tắc
-- Trạng thái: Còn hiệu lực (có hiệu lực khi PR mang quyết định này được ghép)
+- Trạng thái: Còn hiệu lực (có hiệu lực khi PR mang quyết định này được ghép); DEC-864 (Android bằng tệp apk, chưa dùng Google Play)
 - Chuyện gì: Đưa ứng dụng Android vào văn bản của sản phẩm: văn bản nền (dòng D-084), đặc tả phần 20, ADR-011, kế hoạch phần 18 và nhóm việc mới SDD-ANDR-01.
 - Đã quyết: Ngày 1/1 lúc 14:46, bạn gõ "android chọn 1" (phương án được đề xuất): duyệt gói có SHA-256 fcc3601a..., cùng danh sách A và B, không loại điểm nào. Các cách đọc của hai danh sách là cách đọc được lần duyệt này xác nhận, không phải lời bạn. Phần thông báo đẩy chưa đưa vào (DEC-779). Phí 25 USD của Google Play chưa được duyệt; bạn quyết riêng. Bạn xác nhận mã SHA-256 của văn bản nền v0.17 đã ghép sau đó (DEC-781).
 - Rủi ro: chưa có bản dựng Android nào và chưa thử gì trên máy thật, nên việc đầu tiên (T-ANDR-01) có thể dừng và quay lại bạn; các việc chỉ bạn làm được (điện thoại, tài khoản Google Play, tên gói, khóa tải lên, người thử) vẫn chờ bạn.
@@ -6660,4 +6662,94 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 - Đã quyết: Ngày 2/1 lúc 19:19, bạn trả lời "v0.18 và v0.19 xác nhận" cho hai văn bản có SHA-256 e37797f9... (512.412 byte) và 721e602c... (548.497 byte), là nội dung mà hai trang Gate 1 đã duyệt. Điều kiện còn mở của DEC-782 và DEC-783 đã xong.
 - Rủi ro: không có rủi ro mới.
 - Nếu muốn đổi: Chưa xác nhận. Lợi: bạn đọc lại văn bản trước. Hại: PR của hai bản sửa đổi v0.54 và v0.55 không ghép được.
+- Nên xem lại: không
+
+### DEC-860 - Duyệt Gate 1 bản sửa đổi v0.57: đội dùng CHAT sớm, có chữ định dạng, ảnh và video
+- Loại: Ghi nhận
+- Trạng thái: Còn hiệu lực (có hiệu lực khi PR mang quyết định này được ghép)
+- Chuyện gì: Bản sửa đổi v0.57 sửa văn bản đã duyệt cho khớp lời bạn ngày 2/1: chữ định dạng, ảnh và video trong cuộc trò chuyện, đội dùng sớm trước Gate 2, cách phát ứng dụng Mac và Android, tên 2027.1.1 và giao diện "Nhịp ngày".
+- Đã quyết: Ngày 2/1 lúc 19:21, bạn trả lời "v0.57 chọn 1" (phương án được đề xuất), không từ chối điểm nào. Các đề xuất của trang Gate được duyệt như trang nêu. Văn bản nền v0.20 chưa được nhận: bạn xác nhận mã SHA-256 của nó sau.
+- Rủi ro: các điểm hại nằm ở trang Gate 1; bản dùng sớm chạy trước Gate 2.
+- Nếu muốn đổi: Gửi lại, kèm điều cần đổi. Lợi: sửa được một điểm trước khi đội bắt đầu. Hại: đội chờ thêm một vòng.
+- Nên xem lại: không
+
+### DEC-861 - Tin nhắn có chữ định dạng; ảnh và video xem ngay trong cuộc trò chuyện
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực (có hiệu lực khi PR mang quyết định này được ghép)
+- Chuyện gì: Đội cần một khung chat đủ cho việc hằng ngày để bỏ hẳn phần mềm chat cũ.
+- Đã quyết: Ngày 2/1 lúc 01:53, bạn viết "tôi muốn khung chat là một rich text hẳn hòi, gắn hình, video đều xem trực tiếp được". Trên trình duyệt và ba ứng dụng, tin có chữ định dạng, ảnh và video hiện ngay trong cuộc trò chuyện.
+- Rủi ro: các điểm hại nằm ở trang Gate 1 (địa chỉ tệp dùng được một thời gian ngắn mà không cần đăng nhập).
+- Nếu muốn đổi: Chỉ chữ thường và tệp tải về. Lợi: ít việc xây hơn. Hại: trái ý bạn, đội khó bỏ phần mềm cũ.
+- Nên xem lại: không
+
+### DEC-862 - Đội CyberSkill dùng CHAT sớm, phần mềm chat cũ dừng cùng ngày
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực (có hiệu lực khi PR mang quyết định này được ghép)
+- Chuyện gì: Đội dùng CHAT theo cách nào: song song với phần mềm cũ, chờ CHAT xong, hay bỏ phần mềm cũ ngay khi phần đầu chạy. Theo văn bản của DEC-860, một dòng quyết định sau đó cho bản cài của đội nhận bản ứng viên đã ký.
+- Đã quyết: Ngày 2/1 lúc 01:50, bạn chọn 3 (không phải phương án được đề xuất). Đội dùng bản ứng viên đã ký trong hệ thống của CyberSkill, trước Gate 2 và trước bản phát hành đầu. Phần mềm cũ dừng đúng ngày đội bắt đầu trên trình duyệt. Lúc 01:49 bạn viết tin nhắn cũ không cần mang sang.
+- Rủi ro: tin thật nằm trong một bản chưa nghiệm thu; CHAT hỏng là không còn chỗ nhắn khác; trong những ngày đầu điện thoại có thể chưa báo tin gấp.
+- Nếu muốn đổi: Dùng song song rồi mới bỏ phần mềm cũ. Lợi: có đường lui. Hại: nhắn ở hai nơi một thời gian.
+- Nên xem lại: có
+
+### DEC-863 - Bản phát hành đầu tên 2027.1.1; một bản dựng chưa phát hành bỏ được
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực (có hiệu lực khi PR mang quyết định này được ghép)
+- Chuyện gì: Bản phát hành đầu trước đây mang tên 2026.12.1.
+- Đã quyết: Ngày 2/1 lúc 01:23, bạn viết "release bản đầu tiên 2027.1.1". Tên này đúng khi bản thử đầu mới được dựng trong tháng 1/2027 (giờ UTC); nếu không, tên lấy tháng dựng bản đó (REQ-VER-04, duyệt ở DEC-860). Một bản dựng chưa phát hành được bỏ bằng một dòng quyết định nêu tên nó (đề xuất của chúng tôi, duyệt ở DEC-860). Các dòng cũ ghi 2026.12.1 nay chỉ bản phát hành này, và nhãn bản thử 2026.12.1-candidate.1 giữ nguyên như một bản thử bị bỏ (cách đọc của chúng tôi).
+- Rủi ro: không có rủi ro mới.
+- Nếu muốn đổi: Giữ tên 2026.12.1. Lợi: không phải sửa công cụ. Hại: tên không khớp tháng phát hành.
+- Nên xem lại: không
+
+### DEC-864 - Mac bằng tệp dmg, iPhone qua TestFlight, Android bằng tệp apk
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực (có hiệu lực khi PR mang quyết định này được ghép)
+- Chuyện gì: Cách đưa ba ứng dụng tới người thử trong đội.
+- Đã quyết: Ngày 2/1 lúc 01:23, bạn viết "macos file cài dmg, ios qua testflight, android qua file apk". Mac nhận tệp dmg; Android nhận tệp apk. Khóa do bạn giữ và việc chuyển sang Google Play sau này đã được nêu với bạn lúc 01:41; việc Apple kiểm tệp dmg là cách đọc của chúng tôi; cả hai được duyệt ở DEC-860.
+- Rủi ro: mất khóa ký Android thì không cập nhật được ứng dụng đã cài.
+- Nếu muốn đổi: Dùng Google Play. Lợi: cập nhật tự động. Hại: tốn phí và chờ duyệt.
+- Nên xem lại: không
+
+### DEC-865 - Giao diện CHAT "Nhịp ngày" (hướng B)
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực (có hiệu lực khi PR mang quyết định này được ghép)
+- Chuyện gì: Giao diện CHAT hiện tại trông cổ điển; bạn xem ba bản cạnh nhau: hiện tại, hướng A và hướng B.
+- Đã quyết: Ngày 2/1 lúc 15:12, bạn chọn B (không phải phương án được đề xuất là kết hợp), với lời "tôi rất ấn tượng với giao diện track B, khi xây hãy lưu ý trau chuốt những chi tiết nhỏ nhặt nhất (như motion...)". Tin gom thành từng đợt, đợt đã đọc thu gọn, có biểu đồ của ngày, hai cách đọc, nhảy tới lần nhắc tên và nút "Trả lời".
+- Rủi ro: phải làm quen một lần; nhiều việc xây hơn; phòng ít tin trông trống.
+- Nếu muốn đổi: Kết hợp khung A với hai điểm hay nhất của B. Lợi: đội dùng quen ngay. Hại: ít khác biệt.
+- Nên xem lại: không
+
+### DEC-866 - Bản dùng sớm chạy trên dự án Supabase chính; tin của đội chuyển sang trước bản phát hành đầu
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực (có hiệu lực khi PR mang quyết định này được ghép)
+- Chuyện gì: CHAT của đội chạy trên cơ sở dữ liệu nào, và tin của đội đi tiếp thế nào khi dựng lại cơ sở dữ liệu trước bản phát hành đầu.
+- Đã quyết: Ngày 2/1 lúc 14:33, bạn viết "trước giờ CyberOS toàn là dữ liệu rác, không cần giữ gì cả". Lúc 14:36 bạn chọn 1 (phương án được đề xuất): xuất tin, dựng lại, nạp tin vào. Lúc 14:38 bạn chọn 2 (không phải phương án được đề xuất): dọn sạch dự án chính rồi dùng. Không làm bản sao là cách đọc của chúng tôi về lời bạn, duyệt ở DEC-860. Dòng này không cho phép bước nào: mỗi bước dọn, đổi khóa và dựng lại vẫn chờ một lời riêng của bạn. Sau khi dọn, không chạy lệnh xóa làm lại nào nữa, trừ lần dựng lại của T-CHAT-23.
+- Rủi ro: dọn nhầm thì không có bản sao để lấy lại; trong lúc chuyển đội không có CHAT; tệp xuất chứa mọi tin, kể cả tin riêng.
+- Nếu muốn đổi: Tạo dự án mới, trống. Lợi: không phải dọn. Hại: thêm khoảng 10 đến 15 USD mỗi tháng.
+- Nên xem lại: có
+
+### DEC-867 - Cho phép một dự án Supabase tạm để thử cách dọn và đổi khóa
+- Loại: Ghi nhận
+- Trạng thái: Còn hiệu lực
+- Chuyện gì: Trước khi dọn dự án chính, cần thử cách dọn và đổi khóa ở nơi không có dữ liệu thật.
+- Đã quyết: Ngày 2/1 lúc 15:13, bạn trả lời "OK làm đi" cho câu hỏi lúc 15:08: một dự án Supabase tạm và một nhánh của nó, chỉ dữ liệu giả, tối đa 1 USD, xóa cả hai trong ngày. Dòng này không cho phép gì trên production, staging hay nhánh thử của đội.
+- Rủi ro: tốn tối đa 1 USD; quên xóa thì dự án tạm còn lại.
+- Nếu muốn đổi: Thử thẳng trên dự án chính. Lợi: không tốn thêm. Hại: thử sai thì hỏng nơi đội sắp dùng.
+- Nên xem lại: không
+
+### DEC-868 - Duyệt ở Gate 1 bản cuối của v0.57, có các câu sửa kéo theo
+- Loại: Ghi nhận
+- Trạng thái: Còn hiệu lực (có hiệu lực khi PR mang quyết định này được ghép)
+- Chuyện gì: Sau khi bạn duyệt v0.57, bản công khai có năm chỗ khác lời, và mười một câu ở nơi khác phải sửa cho khớp; không dòng nào đổi quy tắc bạn đã duyệt.
+- Đã quyết: Ngày 2/1 lúc 23:12, bạn trả lời "sửa thêm v0.57 đồng ý". Đây là lời duyệt Gate 1 cho bản cuối: năm chỗ khác lời và các câu sửa kéo theo được duyệt.
+- Rủi ro: một câu sửa kéo theo đổi nghĩa mà không ai thấy; các bài đọc độc lập đã tìm điều này.
+- Nếu muốn đổi: Bỏ các câu sửa kéo theo ra khỏi bản. Lợi: văn bản đúng như gói đã duyệt. Hại: các câu cũ nói khác văn bản mới.
+- Nên xem lại: không
+
+### DEC-869 - Xác nhận văn bản nền v0.20
+- Loại: Ghi nhận
+- Trạng thái: Còn hiệu lực (có hiệu lực khi PR mang quyết định này được ghép)
+- Chuyện gì: Văn bản nền v0.20 chờ bạn xác nhận mã SHA-256 của nó sau lời duyệt v0.57.
+- Đã quyết: Ngày 2/1 lúc 23:12, bạn trả lời "v0.20 xác nhận". Văn bản nền v0.20 được nhận với mã SHA-256 e5e4c8cb... (550371 byte).
+- Rủi ro: không có rủi ro mới; nội dung là điều trang Gate 1 đã duyệt.
+- Nếu muốn đổi: Chưa nhận v0.20. Lợi: không có. Hại: việc lập kế hoạch chi tiết còn dựa vào v0.19.
 - Nên xem lại: không
