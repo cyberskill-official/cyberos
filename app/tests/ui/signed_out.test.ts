@@ -12,14 +12,18 @@ class FakeChannel {
 }
 const events = () => { const l: Array<[string, (e: unknown) => void]> = []; return {
   addEventListener: (t: string, f: (e: unknown) => void) => { l.push([t, f]); }, removeEventListener: () => undefined, fire: (t: string, e: unknown = {}) => { for (const [n, f] of [...l]) if (n === t) f(e); } }; };
+const LAST = "cyberos:last-sign-out";
+/** The keys of the store without the value of the last sign-out, which stays. */
+const keys = () => [...store.keys()].filter((k) => k !== LAST);
 let win: ReturnType<typeof events>, doc: ReturnType<typeof events>, reload: ReturnType<typeof vi.fn>;
 beforeEach(() => {
   open = new Set(); words = []; store = new Map(); win = events();
+  vi.spyOn(performance, "now").mockReturnValue(0);   // each page asked the server now
   vi.stubGlobal("BroadcastChannel", FakeChannel); reload = vi.fn(); doc = Object.assign(events(), { documentElement: { style: {} } });
   vi.stubGlobal("window", Object.assign(win, { location: { reload } })); vi.stubGlobal("document", doc);
   vi.stubGlobal("localStorage", { get length() { return store.size; }, key: (i: number) => [...store.keys()][i] ?? null, getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => { store.set(k, v); }, removeItem: (k: string) => { store.delete(k); } });
 });
-afterEach(() => { vi.unstubAllGlobals(); });
+afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 /** A tab with a page of this person; `acts` holds the persons whose sign-out it heard. */
 async function tab(person: string | null, holds = false) {
   vi.resetModules(); const m = await import("@/ui/signedOut"); const acts: string[] = [];
@@ -35,7 +39,7 @@ describe("a sign-out is told to the other tabs", () => {
     expect(store.size).toBe(0); a.m.ensureMark(ONE);
     expect([...store.keys()]).toEqual([`cyberos:signed-in:${ONE}`]); expect([...store.values()][0]).toMatch(/^[0-9a-f-]{36}$/);
     a.m.tellSignedOut(ONE); await settle();
-    expect(words).toEqual([{ out: ONE }]); expect(store.size).toBe(0);
+    expect(words).toEqual([{ out: ONE }]); expect([...store.keys()]).toEqual([LAST]); expect(store.get(LAST)).toMatch(/^\d{13} [0-9a-f-]{36}$/);   // the time and a random part, no person
     expect(b.acts).toEqual([ONE]);
     expect(a.acts).toEqual([]);   // the tab that signed out leaves the page itself
   });
@@ -65,12 +69,90 @@ describe("a sign-out is told to the other tabs", () => {
     win.fire("pageshow"); expect(b.acts).toEqual([ONE]);
   });
   it("after its own sign-out a page makes no mark, also when it had none before", async () => {
-    const a = await tab(ONE); a.m.tellSignedOut(ONE); expect(a.m.ensureMark(ONE)).toBeNull(); expect(store.size).toBe(0);
+    const a = await tab(ONE); a.m.tellSignedOut(ONE); expect(a.m.ensureMark(ONE)).toBeNull(); expect(keys()).toEqual([]);
   });
   it("the page of the sign-out itself acts only when the browser shows it again", async () => {
     const a = await tab(ONE); a.m.tellSignedOut(ONE);
     doc.fire("visibilitychange"); expect(a.acts).toEqual([]);
     const b = await tab(ONE); b.m.tellSignedOut(ONE); win.fire("pageshow", { persisted: true }); expect(b.acts).toEqual([ONE]);
+  });
+});
+
+describe("a page with no mark that heard nothing of a sign-out", () => {
+  const MARK = `cyberos:signed-in:${ONE}`; const field = () => ({ value: "", defaultValue: "", isConnected: true, matches: () => true, closest: (q: string) => q === "main" ? {} : null });
+  /** The frame of a page with its text, in a tab with its own store. */
+  const frame = async (person: string) => {
+    const texts = new Map<string, string>(); vi.stubGlobal("sessionStorage", tabStore(texts)); vi.resetModules();
+    const { keptText, ownText, unsavedKey } = await import("@/ui/keptText"); const m = await import("@/ui/signedOut"); ownText(person); return { m, texts, keptText, key: unsavedKey(person, "d1") };
+  };
+  /** The sign-out in another tab, whose message and storage event this page never gets. */
+  const lostSignOut = async (person: string, changed = false) => { const mine = [...open]; for (const c of mine) open.delete(c); (await tab(null)).m.tellSignedOut(person, changed); await settle(); for (const c of mine) open.add(c); };
+  const WAKES = [["pageshow", () => win.fire("pageshow")], ["the Back button", () => win.fire("pageshow", { persisted: true })], ["visibilitychange", () => doc.fire("visibilitychange")], ["resume", () => doc.fire("resume")]] as const;
+  it("loads again at each kind of wake, and not without a sign-out", async () => {
+    for (const [name, wake] of WAKES) {
+      win = Object.assign(events(), { location: { reload } }); vi.stubGlobal("window", win); doc = Object.assign(events(), { documentElement: { style: {} } }); vi.stubGlobal("document", doc); reload.mockClear();
+      await frame(ONE); wake(); expect(reload, name).not.toHaveBeenCalled(); await lostSignOut(ONE); wake(); expect(reload, name).toHaveBeenCalled();
+    }
+  });
+  it("keeps no text and makes no mark when the person types first, in the draft and in a field; then the wake loads it again", async () => {
+    const p = await frame(ONE); await lostSignOut(ONE); const before = [...store];
+    p.keptText.set(p.key, "late"); doc.fire("input", { target: field() }); expect([...store]).toEqual(before); expect(p.texts.size).toBe(0);
+    win.fire("pageshow"); expect(reload).toHaveBeenCalledTimes(1);
+  });
+  it("does not take the mark of a new sign-in as its own, and the texts and marks of another person stay", async () => {
+    for (const next of [ONE, TWO]) {
+      const p = await frame(ONE); await lostSignOut(ONE); reload.mockClear();
+      const now = await tab(next); now.m.ensureMark(next); now.m.noteText(next, "tab-n"); const before = [...store];
+      p.keptText.set(p.key, "late"); expect(p.texts.size).toBe(0); win.fire("pageshow"); expect(reload).toHaveBeenCalled(); expect([...store]).toEqual(before);
+      win = Object.assign(events(), { location: { reload } }); vi.stubGlobal("window", win); store.clear();
+    }
+  });
+  it("takes the storage event of the value when the message is lost; the message comes first when there is one, and says why", async () => {
+    const p = await frame(ONE); await lostSignOut(ONE); win.fire("storage", { key: LAST, newValue: "x" }); await new Promise((r) => setTimeout(r, p.m.ASK_MS + 50)); expect(reload).toHaveBeenCalledTimes(1); expect(p.texts.size).toBe(0);
+    open.clear(); reload.mockClear(); win = Object.assign(events(), { location: { reload } }); vi.stubGlobal("window", win); const q = await frame(ONE);
+    store.set(LAST, "changed"); win.fire("storage", { key: LAST, newValue: "changed" }); await new Promise((r) => setTimeout(r, 50)); new FakeChannel().postMessage({ out: ONE, changed: true });   // the event comes before the message
+    await new Promise((r) => setTimeout(r, q.m.ASK_MS + 50)); expect(reload).toHaveBeenCalledTimes(1); expect([...q.texts]).toEqual([["cyberos-account-changed", "1"]]);
+  });
+  it("with no BroadcastChannel, the storage event of the value loads it again", async () => {
+    vi.stubGlobal("BroadcastChannel", undefined); await frame(ONE); (await tab(null)).m.tellSignedOut(ONE); win.fire("storage", { key: LAST, newValue: "x" }); await settle(); await settle(); expect(reload).toHaveBeenCalledTimes(1);
+  });
+  it("a sign-out of another person: the page stays and keeps its text, with text or without", async () => {
+    for (const text of [true, false]) {
+      const p = await frame(ONE); if (text) p.keptText.set(p.key, "mine");
+      (await tab(null)).m.tellSignedOut(TWO); await settle(); win.fire("storage", { key: LAST, newValue: "x" }); await new Promise((r) => setTimeout(r, p.m.ASK_MS + 50)); win.fire("pageshow");
+      if (!text) p.keptText.set(p.key, "mine"); expect(p.keptText.get(p.key)).toBe("mine"); expect(reload).not.toHaveBeenCalled(); store.clear(); win = Object.assign(events(), { location: { reload } }); vi.stubGlobal("window", win);
+    }
+    const p = await frame(ONE); p.keptText.set(p.key, "mine"); await lostSignOut(TWO); win.fire("pageshow"); expect(p.keptText.get(p.key)).toBe("mine"); expect(reload).not.toHaveBeenCalled();
+  });
+  it("a page that started after a sign-out, and that the server made before it, loads again one time and keeps nothing", async () => {
+    const now = Date.now(); store.set(LAST, `${now - 1_000} a`);
+    vi.spyOn(performance, "now").mockReturnValue(500); let p = await frame(ONE); expect(reload).not.toHaveBeenCalled(); p.keptText.set(p.key, "mine"); expect(p.keptText.get(p.key)).toBe("mine"); store.delete(MARK);   // older than the page
+    vi.spyOn(performance, "now").mockReturnValue(5_000); p = await frame(ONE); expect(reload).toHaveBeenCalledTimes(1); p.keptText.set(p.key, "late"); expect(p.texts.size).toBe(0); expect(store.has(MARK)).toBe(false);
+  });
+  it("a time in the future: no load at the start, no kept text until one load, then as usual", async () => {
+    store.set(LAST, `${Date.now() + 3_600_000} a`); const type = vi.spyOn(performance, "getEntriesByType").mockReturnValue([{ type: "navigate" } as unknown as PerformanceEntry]);
+    let p = await frame(ONE); expect(reload).not.toHaveBeenCalled(); p.keptText.set(p.key, "late"); expect(p.texts.size).toBe(0); win.fire("pageshow"); expect(reload).toHaveBeenCalledTimes(1);
+    type.mockReturnValue([{ type: "reload" } as unknown as PerformanceEntry]); win = Object.assign(events(), { location: { reload } }); vi.stubGlobal("window", win); reload.mockClear();
+    p = await frame(ONE); win.fire("pageshow"); p.keptText.set(p.key, "mine"); expect(p.keptText.get(p.key)).toBe("mine"); expect(reload).not.toHaveBeenCalled();
+  });
+  it("a browser whose store cannot be read or written keeps no text, and the message still tells the sign-out", async () => {
+    const refuse = () => { throw new Error("no store"); };
+    for (const store2 of [{ getItem: refuse, setItem: refuse, removeItem: refuse, key: refuse, length: 0 }, { getItem: () => null, setItem: refuse, removeItem: () => undefined, key: () => null, length: 0 }]) {
+      vi.stubGlobal("localStorage", store2); const p = await frame(ONE); reload.mockClear(); p.texts.set(p.key, " tab\nold"); expect(p.keptText.get(p.key)).toBeNull();
+      p.keptText.set(p.key, "first"); expect(p.texts.size).toBe(0); win.fire("pageshow"); expect(reload).not.toHaveBeenCalled();
+      (await tab(null)).m.tellSignedOut(ONE); await settle(); expect(reload).toHaveBeenCalledTimes(1); open.clear(); win = Object.assign(events(), { location: { reload } }); vi.stubGlobal("window", win);
+    }
+  });
+  it("the sign-out writes the value first, then removes the marks, then sends the message; a full store takes the value after the marks", async () => {
+    const a = await tab(ONE); a.m.ensureMark(ONE); a.m.noteText(ONE, "tab-x"); const order: string[] = []; const real = localStorage; let full = false;
+    vi.stubGlobal("localStorage", { get length() { return real.length; }, key: (i: number) => real.key(i), getItem: (k: string) => real.getItem(k), setItem: (k: string, v: string) => { if (full && store.size > 0) throw new Error("full"); order.push(k); real.setItem(k, v); }, removeItem: (k: string) => { order.push(`-${k}`); real.removeItem(k); } });
+    const post = vi.spyOn(FakeChannel.prototype, "postMessage").mockImplementation(() => { order.push("message"); });
+    a.m.tellSignedOut(ONE); expect(order).toEqual([LAST, `-${MARK}`, `-cyberos:holds-text:${ONE}:tab-x`, "message"]); post.mockRestore();
+    store.clear(); store.set(MARK, "m"); full = true; a.m.tellSignedOut(ONE); expect([...store.keys()]).toEqual([LAST]);
+  });
+  it("a sign-in in the same document starts new: the sign-in screen takes the value of now", async () => {
+    const m = (await tab(null)).m; const leave = m.hearSignOuts(null, () => undefined, () => false); await lostSignOut(ONE); leave();
+    const acts: string[] = []; m.hearSignOuts(ONE, (id) => { acts.push(id); }, () => false); win.fire("pageshow"); expect(acts).toEqual([]); expect(m.ensureMark(ONE)).not.toBeNull();
   });
 });
 
@@ -87,7 +169,7 @@ describe("the question to the other tabs", () => {
     expect(await a.m.askOtherTabs(ONE)).toBe("unknown"); expect(await a.m.askOtherTabs(TWO)).toBe("no");
     a.m.unnoteText(ONE, "tab-x"); expect(await a.m.askOtherTabs(ONE)).toBe("no");
     a.m.noteText(ONE, "tab-x"); a.m.noteText(TWO, "tab-y"); a.m.tellSignedOut(ONE);
-    expect([...store.keys()]).toEqual([`cyberos:holds-text:${TWO}:tab-y`]);
+    expect(keys()).toEqual([`cyberos:holds-text:${TWO}:tab-y`]);
   });
   it("unknown when the browser has no BroadcastChannel", async () => {
     const a = await tab(ONE); vi.stubGlobal("BroadcastChannel", undefined);
@@ -170,6 +252,6 @@ describe("the mark and the kept text", () => {
     expect(keptText.any(ONE)).toBe(false); expect(texts.size).toBe(0);
     const now = (await import("@/ui/keptText")).keptText; now.set(after, "second"); expect(now.get(after)).toBe("second");
     for (const [k, v] of sleeping) texts.set(k, v);
-    expect(now.get(before)).toBeNull(); expect(now.get(after)).toBe("second"); expect(store.size).toBe(2);   // the mark of the person, and the one of the tab that keeps text
+    expect(now.get(before)).toBeNull(); expect(now.get(after)).toBe("second"); expect(keys()).toHaveLength(2);   // the mark of the person, and the one of the tab that keeps text
   });
 });

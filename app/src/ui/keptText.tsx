@@ -35,8 +35,9 @@ export const keptText = {
     try {
       const v = sessionStorage.getItem(k); if (v === null) return null;
       const at = v.indexOf("\n");
-      if (at >= 0 && v.slice(0, at).split(" ")[0] === markOf(personOf(k))) return v.slice(at + 1);
-      keptText.del(k); return null;   // kept before a sign-out of the person
+      const mark = markOf(personOf(k));
+      if (at >= 0 && mark && v.slice(0, at).split(" ")[0] === mark) return v.slice(at + 1);
+      keptText.del(k); return null;   // kept before a sign-out of the person, or the browser cannot read the mark
     } catch { return null; }
   },
   /** After a sign-out of the person nothing is kept. */

@@ -20,6 +20,7 @@
 // then in this tab and in the other tabs of the person. Without such text, the control does not ask. It does not know
 // the text on another device, or text in a form of a tab that is asleep.
 // The form is a fallback: without the script, the browser posts it. With the script, the click goes through the hook.
+// Limit: a press without the script, or before the script starts, does not ask, and it tells the other tabs nothing.
 // The frame renders on every page, also where no app router is mounted (a server render in a test). So the control uses the
 // parts of useAction that need no router: useIntentSend and useActionStatus.
 import { useEffect, useRef, useState } from "react";

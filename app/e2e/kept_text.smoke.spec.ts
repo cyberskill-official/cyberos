@@ -232,3 +232,38 @@ test("KEPT-TEXT 8 a field that keeps its text after the save does not count, and
   await page.goto("about:blank"); await out(copy).click();
   await expect(copy.getByText("This page cannot see if another tab holds such text.")).toBeVisible();
 });
+
+test("KEPT-TEXT 9 a page that never hears of the sign-out keeps nothing after it, and loads again when it wakes", async ({ page, context, harness }) => {
+  const project = await harness.project("KEPT-TEXT ninth project", ["developer"]);
+  const d = await harness.rpc<{ draft_id: string }>("create_draft", { p_project: project, p_title: "No word", p_actor: harness.id("approver"), p_request_id: randomUUID() });
+  const address = `/projects/${project}/drafts/${d.draft_id}`; const box = (p: Page) => p.getByRole("textbox", { name: "Draft content (JSON)" });
+  // the message and the storage event do not come to this tab
+  await page.addInitScript(() => {
+    Object.defineProperty(BroadcastChannel.prototype, "onmessage", { set: () => undefined, get: () => null });
+    const add = window.addEventListener.bind(window) as (...a: unknown[]) => void; window.addEventListener = ((...a: unknown[]) => { if (a[0] !== "storage") add(...a); }) as typeof window.addEventListener;
+  });
+  const marks = () => page.evaluate(() => Object.keys(localStorage).filter((k) => /signed-in|holds-text/.test(k)));
+  const second = await context.newPage();
+  const signOut = async () => {
+    await second.goto("/help"); await second.bringToFront(); await second.getByRole("button", { name: "Sign out", exact: true }).click();
+    await expect(second.getByRole("heading", { level: 1, name: "Sign in" })).toBeVisible();
+  };
+  const wake = () => page.evaluate(() => { document.dispatchEvent(new Event("visibilitychange")); }).catch(() => undefined);   // the page can leave before the answer
+
+  // the person types in the old page: no mark and no kept text; then the page wakes
+  await harness.signInAs("approver"); await page.goto(address); await expect(box(page)).toBeVisible();
+  await signOut(); await box(page).fill("late-text");
+  expect(await marks()).toEqual([]); expect(await kept(page)).toBe("{}");
+  await wake(); await expect(page.getByRole("heading", { level: 1, name: "Sign in" })).toBeVisible();
+
+  // another person signs in, and the old page sends a save: it is refused, and no mark of the first person is there
+  await harness.signInAs("approver"); await page.goto(address); await expect(box(page)).toBeVisible();
+  await signOut(); await harness.signInAs("developer"); await box(page).fill('{"intent":"late"}');
+  const save = page.waitForResponse((r) => r.request().method() === "PUT"); await page.getByRole("button", { name: "Save", exact: true }).click(); expect((await save).status()).toBe(403);
+  expect(await marks()).toEqual([]); expect(await kept(page)).toBe("{}");
+
+  // the same person signs in again and types in another tab: the old page does not take the new mark
+  await harness.signInAs("approver"); await page.goto(address); await expect(box(page)).toBeVisible();
+  await signOut(); await harness.signInAs("approver"); await second.goto(address); await box(second).fill("new-text"); await box(page).fill("late-text");
+  expect(await kept(page)).toBe("{}"); await wake(); await expect(box(page)).toHaveValue("{}"); expect(await kept(second)).toContain("new-text");
+});

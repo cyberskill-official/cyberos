@@ -181,6 +181,12 @@ describe("the sign-out and unsaved text", () => {
     expect(send).toHaveBeenCalledWith({ url: "/auth/signout", body: {}, person: ONE });
     expect([...tab.keys()]).toEqual([unsavedKey(TWO, DRAFT), "cyberos-account-changed"]); expect(reload).toHaveBeenCalledTimes(1); expect(go).not.toHaveBeenCalled();
   });
+  it("each answer that means that the device is signed out writes the value of the last sign-out; a lost answer writes nothing, and the next press writes it", async () => {
+    vi.stubGlobal("window", { location: { assign: go, reload: vi.fn() } }); vi.stubGlobal("document", { documentElement: { style: {} } }); const last = () => localStorage.getItem("cyberos:last-sign-out");
+    send.mockResolvedValue({ ok: false, status: 0 }); await submit(); expect(last()).toBeNull();
+    for (const r of [{ ok: true, status: 200, data: { signed_out: true } }, { ok: true, status: 200, data: { signed_out: true, had_session: false } }, { ok: false, status: 503, data: { signed_out: false, device_cleared: true } },
+      { ok: false, status: 403, data: { error: "FORBIDDEN", reason: "channel:person_changed" } }]) { h.slots = []; h.effects = []; localStorage.removeItem("cyberos:last-sign-out"); send.mockResolvedValue(r); await submit(); expect(last(), JSON.stringify(r)).not.toBeNull(); }
+  });
   it("text that only the box holds counts: a refused save of another account; a save ends it", async () => {
     const { pageHolds } = await import("@/ui/signedOut"); vi.stubGlobal("window", { addEventListener: () => undefined, removeEventListener: () => undefined }); vi.stubGlobal("document", window); hearSignOuts(ONE, () => undefined, () => false)();
     const save = async () => { (button(render(ONE), "Save")!.props.onClick as () => void)(); await new Promise((r) => setTimeout(r)); };
