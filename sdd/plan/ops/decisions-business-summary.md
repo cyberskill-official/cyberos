@@ -1,10 +1,10 @@
-# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-872)
+# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-881)
 
 Tài liệu này viết lại các quyết định của dự án bằng ngôn ngữ kinh doanh, để bạn đọc và kiểm tra lại. Bản gốc có hiệu lực là sdd/records/decisions.md. Nếu hai bản khác nhau, bản gốc đúng. Bản này viết theo bản gốc ở commit ee23b8011, với DEC-512 đến DEC-525 thêm sau. Các DEC của các nhánh khác sẽ có số mới và có mục khi các nhánh đó được gộp. Mỗi DEC mới có một mục ở đây (DEC-515). Tài liệu này viết cho Stephen; "bạn" trong tài liệu là Stephen.
 
 Cách đọc: "Quy tắc" thay đổi cách người, agent hoặc sản phẩm hoạt động. "Bảo mật" là một quy tắc thay đổi rủi ro về bí mật, quyền hoặc tài khoản. "Ghi nhận" là kết quả review, phán quyết hoặc sự kiện, không có quy tắc mới. "Kỹ thuật nội bộ" không có ảnh hưởng mà người dùng thấy được. Bạn có thể bỏ qua hai loại sau.
 
-Số lượng: 577 quy tắc, 56 bảo mật, 193 ghi nhận, 46 kỹ thuật nội bộ. 455 mục còn hiệu lực, 230 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
+Số lượng: 579 quy tắc, 58 bảo mật, 196 ghi nhận, 48 kỹ thuật nội bộ. 463 mục còn hiệu lực, 231 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
 
 ## Nên xem lại trước (128 mục)
 
@@ -6747,7 +6747,7 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 
 ### DEC-869 - Xác nhận văn bản nền v0.20
 - Loại: Ghi nhận
-- Trạng thái: Còn hiệu lực (có hiệu lực khi PR mang quyết định này được ghép)
+- Trạng thái: Còn hiệu lực (có hiệu lực khi PR mang quyết định này được ghép); văn bản nền v0.21 theo sau (DEC-880)
 - Chuyện gì: Văn bản nền v0.20 chờ bạn xác nhận mã SHA-256 của nó sau lời duyệt v0.57.
 - Đã quyết: Ngày 2/1 lúc 23:12, bạn trả lời "v0.20 xác nhận". Văn bản nền v0.20 được nhận với mã SHA-256 e5e4c8cb... (550371 byte).
 - Rủi ro: không có rủi ro mới; nội dung là điều trang Gate 1 đã duyệt.
@@ -6774,9 +6774,90 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 
 ### DEC-872 - Những câu trong văn bản đã duyệt mà DEC-871 đổi
 - Loại: Ghi nhận
-- Trạng thái: Còn hiệu lực (có hiệu lực khi PR mang quyết định này được ghép)
+- Trạng thái: Đã xong (văn bản đổi theo ở bản sửa đổi v0.56, DEC-877)
 - Chuyện gì: Văn bản đã duyệt ghi khóa ký do bạn giữ và chưa dùng Google Play; DEC-871 đổi điều đó.
 - Đã quyết: Các câu về khóa bạn giữ và về việc chưa dùng Google Play trong REQ-APP-07, văn bản nền (D-084), kế hoạch mục 18, ADR-011, T-ANDR-04, T-ANDR-06 và DEC-864 không còn áp dụng; ở T-ANDR-03, số phiên bản đầu phải lớn hơn 29752454 mà Google Play đã có; tệp apk, tệp dmg và TestFlight vẫn giữ. Cho tới khi văn bản đổi theo, không ai làm các phần đó của T-ANDR-04 và T-ANDR-06. Có thể phải xin Google đặt lại khóa tải lên; việc phải đặt lại là cách đọc của chúng tôi, vì lúc 23:20 ngày 2/1 bạn viết rằng thư mục của khóa cũ không còn. Bản sửa đổi v0.56 ghi điều này. Trang công khai được gỡ ngay sau lần đầu tải tệp apk đã ký về; bạn duyệt thứ tự này cùng bản sửa đổi lúc 01:52 ngày 3/1.
-- Rủi ro: cho tới khi văn bản đổi theo, văn bản và quyết định nói khác nhau ở các câu trên.
+- Rủi ro: cho tới khi văn bản đổi theo, văn bản và quyết định nói khác nhau ở các câu trên; bản sửa đổi v0.56 (DEC-877) đã đổi văn bản.
 - Nếu muốn đổi: Giữ khóa riêng như v0.57. Lợi: không sửa văn bản. Hại: không dùng lại được ứng dụng cũ.
+- Nên xem lại: không
+
+### DEC-873 - Máy chủ đưa cả sáu loại tệp, trên mọi cổng vào
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực (có hiệu lực khi PR mang quyết định này được ghép)
+- Chuyện gì: Ứng dụng Android không lưu được tệp do trang web tự tạo; cần một cách lưu chung cho mọi cổng vào.
+- Đã quyết: Ngày 1/1 lúc 18:03, bạn chọn 3 (không phải phương án được đề xuất là 1), với lời "tôi muốn trải nghiệm của người dùng như nhau dù thông qua bất cứ cổng nào". Máy chủ tạo năm loại tệp nhỏ và bản lưu trữ đầy đủ, mỗi tệp ở một địa chỉ riêng; trình duyệt, Mac, iPhone và Android lưu bằng cùng các bước.
+- Rủi ro: phải xây bản lưu trữ lớn ở máy chủ trước bản đầu; phép thử với kho tệp thật chưa chạy.
+- Nếu muốn đổi: Chỉ năm loại nhỏ, bản lưu trữ mở trên trình duyệt. Lợi: ít việc xây hơn. Hại: trải nghiệm khác nhau giữa các cổng.
+- Nên xem lại: không
+
+### DEC-874 - AI giữ GOD tự chạy chỉ lấy được phần chữ
+- Loại: Bảo mật
+- Trạng thái: Còn hiệu lực (có hiệu lực khi PR mang quyết định này được ghép)
+- Chuyện gì: Bản lưu trữ đầy đủ của dự án kèm mọi tệp đính kèm; cần quyết ai lấy được nó bằng một việc GOD.
+- Đã quyết: Ngày 1/1 lúc 21:01, bạn chọn 1 (phương án được đề xuất). AI giữ GOD mà không người nào điều khiển chỉ nhận phần chữ. Chủ, người được cấp GOD, và AI giữ GOD khi một người như vậy duyệt việc đó, nhận bản đầy đủ.
+- Rủi ro: tệp đã tải ra ngoài thì không lấy lại được.
+- Nếu muốn đổi: Mọi việc GOD đều kèm tệp. Lợi: AI tự chạy làm được nhiều hơn. Hại: AI tự chạy lấy được mọi tệp mà không ai duyệt.
+- Nên xem lại: không
+
+### DEC-875 - Bản phát hành đầu có đủ sáu loại tệp
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực (có hiệu lực khi PR mang quyết định này được ghép)
+- Chuyện gì: Bản lưu trữ đầy đủ có thể tới gần 2 GB và cần một phép thử trước khi xây.
+- Đã quyết: Ngày 1/1 lúc 21:05, bạn chọn 1 (phương án được đề xuất; agent thiết kế phần này khuyên chọn 2). Bản đầu chứa cả sáu loại tệp và chờ bản lưu trữ đầy đủ.
+- Rủi ro: bản đầu chờ phần lớn nhất và chưa chắc nhất.
+- Nếu muốn đổi: Năm loại nhỏ trước, bản lưu trữ ở bản sau. Lợi: bản đầu ra sớm hơn. Hại: trải nghiệm chưa như nhau ở bản đầu.
+- Nên xem lại: không
+
+### DEC-876 - Mã quyền truy cập và CHAT vào nhánh chính bằng ba PR
+- Loại: Kỹ thuật nội bộ
+- Trạng thái: Còn hiệu lực (có hiệu lực khi PR mang quyết định này được ghép)
+- Chuyện gì: Hiến chương cho gom nhiều việc vào một PR, còn danh sách công việc ghi mỗi việc một PR.
+- Đã quyết: Ngày 3/1 lúc 01:27, bạn chọn 1 (phương án được đề xuất): ba PR theo thứ tự, gồm nền quyền truy cập; máy chủ CHAT và khôi phục; màn hình và tệp. Bộ lọc nằm trong hai PR sau.
+- Rủi ro: giữa PR thứ nhất và thứ hai không có bản phát hành nào.
+- Nếu muốn đổi: Một PR cho tất cả. Lợi: một lần duyệt. Hại: lần duyệt rất lớn.
+- Nên xem lại: không
+
+### DEC-877 - Duyệt Gate 1 bản sửa đổi v0.56: máy chủ đưa tệp, Google ký Android, ba PR
+- Loại: Ghi nhận
+- Trạng thái: Còn hiệu lực (có hiệu lực khi PR mang quyết định này được ghép)
+- Chuyện gì: Bản sửa đổi v0.56 sửa văn bản đã duyệt cho khớp các lời của bạn: máy chủ đưa sáu loại tệp, Google ký ứng dụng Android, ba PR cho phần dùng sớm.
+- Đã quyết: Ngày 3/1 lúc 01:52, bạn trả lời "v0.56 chọn 1" (phương án được đề xuất), không trừ điểm nào. Các điểm A1 tới A9 của trang được duyệt như trang nêu, kể cả ngoại lệ có hạn: trang công khai cũ trên Google Play được gỡ ngay sau lần đầu tải tệp apk đã ký về.
+- Rủi ro: các điểm hại nằm ở trang Gate 1; phần lưu tệp chưa xây và chưa ai thử gửi tệp lớn.
+- Nếu muốn đổi: Gửi lại, kèm điều cần đổi. Lợi: sửa được trước khi xây. Hại: CHAT chờ thêm một vòng.
+- Nên xem lại: không
+
+### DEC-878 - Dữ liệu CyberSkill khai với Apple cho ứng dụng iPhone và Mac
+- Loại: Bảo mật
+- Trạng thái: Còn hiệu lực (có hiệu lực khi PR mang quyết định này được ghép)
+- Chuyện gì: Apple yêu cầu khai những loại dữ liệu mà ứng dụng thu thập trước khi phát.
+- Đã quyết: Ngày 3/1 lúc 01:52, bạn chọn 1 (phương án được đề xuất): sáu loại (tên, email, tin nhắn, ảnh hoặc video, nội dung khác, mã người dùng) và "cách dùng ứng dụng". Mỗi loại gắn với người dùng, chỉ dùng cho chức năng của ứng dụng, không theo dõi. Mã thiết bị được khai thêm khi ứng dụng có thông báo đẩy.
+- Rủi ro: khai thiếu thì Apple có thể từ chối hoặc gỡ ứng dụng.
+- Nếu muốn đổi: Chỉ sáu loại. Lợi: trang khai ngắn hơn. Hại: thiếu một loại mà máy chủ có giữ.
+- Nên xem lại: không
+
+### DEC-879 - Số phiên bản Android cộng thêm một trăm triệu
+- Loại: Kỹ thuật nội bộ
+- Trạng thái: Còn hiệu lực (có hiệu lực khi PR mang quyết định này được ghép)
+- Chuyện gì: Google Play đã có số phiên bản 29752454 của ứng dụng cũ; số của bản mới phải lớn hơn (điểm A5 của trang v0.56).
+- Đã quyết: Lựa chọn của chúng tôi theo văn bản đã duyệt: mỗi số phiên bản cộng thêm 100000000. Số đầu của 2027.1.1 là 100001001. Số lớn nhất có thể là 2099999999, dưới giới hạn của Google.
+- Rủi ro: số phiên bản khó đọc hơn.
+- Nếu muốn đổi: Một số cộng thêm khác, trước lần tải lên đầu. Lợi: không có. Hại: sau lần tải lên đầu thì không hạ được.
+- Nên xem lại: không
+
+### DEC-880 - Xác nhận văn bản nền v0.21
+- Loại: Ghi nhận
+- Trạng thái: Còn hiệu lực (có hiệu lực khi PR mang quyết định này được ghép)
+- Chuyện gì: Văn bản nền v0.21 chờ bạn xác nhận mã SHA-256 của nó sau lời duyệt v0.56.
+- Đã quyết: Ngày 3/1 lúc 01:58, bạn trả lời "v0.21 xác nhận". Văn bản nền v0.21 được nhận với mã SHA-256 ceb1b7e2... (551303 byte).
+- Rủi ro: không có rủi ro mới; nội dung là điều trang Gate 1 đã duyệt.
+- Nếu muốn đổi: Chưa nhận v0.21. Lợi: không có. Hại: việc lập kế hoạch chi tiết còn dựa vào v0.20.
+- Nên xem lại: không
+
+### DEC-881 - Duyệt vài dòng sửa thêm của v0.56
+- Loại: Ghi nhận
+- Trạng thái: Còn hiệu lực (có hiệu lực khi PR mang quyết định này được ghép)
+- Chuyện gì: Khi ghép chữ v0.56, người soát thấy vài dòng nằm ngoài bản đã duyệt cần ghi cho đủ.
+- Đã quyết: Ngày 3/1 lúc 01:58, bạn trả lời "sửa thêm v0.56 đồng ý" (phương án được đề xuất). Bốn chỗ: bước thử Android ghi "Tệp apk đã ký"; yêu cầu về ứng dụng Android ghi thêm số quyết định; hai danh sách thay đổi; dòng trạng thái của mười tài liệu kiến trúc. Không dòng nào đổi quy tắc hay cách kiểm.
+- Rủi ro: không có rủi ro mới.
+- Nếu muốn đổi: Để các dòng này cho bản sửa đổi sau. Lợi: không có. Hại: văn bản chưa khớp nhau.
 - Nên xem lại: không

@@ -1,11 +1,11 @@
 ---
 id: BASELINE-SDD-001
 version: 0.21
-status: draft (accepted at the Gate 1 of revision v0.56 and Stephen's statement that names the subject SHA-256)
+status: accepted
 acceptance_scope: detailed-engineering-planning
 reviewed: the independent agent reads of revision v0.56 and of the dry-run text, ended with no high and no medium
-accepted_by: [at acceptance]
-acceptance_recorded_at: [at acceptance: the time of Stephen's statement and its DEC row]
+accepted_by: Stephen Cheng
+acceptance_recorded_at: 2027-01-03 01:58:59 +07 (Stephen's statement that names the subject SHA-256, DEC-880)
 owner: Stephen Cheng
 prepared: 2027-01-02
 derives_from: v0.20 (docs/product/baseline-v0.20.md; revision v0.57, Gate 1 verdict DEC-860; accepted by DEC-869 with the subject SHA-256 e5e4c8cb245145bec15223514be245317e879f8bdd204efe1e7b73fd0717d58a)
@@ -16,9 +16,9 @@ accepted_subject_bytes: 551303
 
 # Product Baseline v0.21 - acceptance record
 
-**Not accepted; draft.** Stephen accepts it at the Gate 1 of revision v0.56 by a statement that names the subject SHA-256 of the front matter (at acceptance). This file holds v0.20's frozen subject with one sentence of D-089 and the words of D-084 on signing and on the public page replaced, the line of this revision added, and the version and its source named; every other byte equals v0.20. The readable list of the deltas, with each old and new text, is `docs/product/baseline-v0.21-draft.md`.
+**Accepted by Stephen Cheng for detailed engineering planning** - his statement as written: "v0.21 xác nhận" (2027-01-03 01:58:59 +07), to the question that named the subject SHA-256 of the front matter (DEC-880). The Gate 1 of revision v0.56 approved its text (DEC-877). This file holds v0.20's frozen subject with one sentence of D-089 and the words of D-084 on signing and on the public page replaced, the line of this revision added, and the version and its source named; every other byte equals v0.20. The readable list of the deltas, with each old and new text, is `docs/product/baseline-v0.21-draft.md`.
 
-Acceptance of v0.21 is not Gate 1 and not authorization to implement, provision, spend, release, push, merge or deploy. The Gate 1 verdict of revision v0.56 is DEC-877 (at the Gate 1 commit).
+Acceptance of v0.21 is not Gate 1 and not authorization to implement, provision, spend, release, push, merge or deploy. The Gate 1 verdict of revision v0.56 is DEC-877.
 
 ## Frozen subject
 
