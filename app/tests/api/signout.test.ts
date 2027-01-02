@@ -139,7 +139,7 @@ describe("sign-out is a POST (audit4-F039)", () => {
     expect(form).toContain(`method="post"`); expect(form).toContain(`action="/auth/signout"`); expect(form).toContain("data-sign-out");
     expect(html).not.toMatch(/<a[^>]*href="\/auth\/signout"/);
     const src = readFileSync(join(__dirname, "..", "..", "src", "ui", "SignOut.tsx"), "utf8");
-    expect(src).toMatch(/const r = await send\(\{ url: "\/auth\/signout", body: \{\} \}\);\s*const said = signOutSaid\(r\);\s*if \(said\) \{ s\.say\(said\); window\.location\.assign\(signOutAddress\(said\)\); return; \}[^\n]*\n\s*s\.fail\(refusal\(r, "Not signed out: "\)\); setBusy\(false\);/);
+    expect(src).toMatch(/const r = await send\(\{ url: "\/auth\/signout", body: \{\} \}\);\s*const said = signOutSaid\(r\);\s*if \(said\) \{ keptText\.clear\(\); s\.say\(said\); window\.location\.assign\(signOutAddress\(said\)\); return; \}[^\n]*\n\s*s\.fail\(refusal\(r, "Not signed out: "\)\); setBusy\(false\);/);
     expect(src).toMatch(/onSubmit=\{\(e\) => \{ e\.preventDefault\(\); void signOut\(\); \}\}/);
     expect(src).toMatch(/const send = useIntentSend\(\); const s = useActionStatus\(\);/);
     expect(src).not.toMatch(/fetch\(/);

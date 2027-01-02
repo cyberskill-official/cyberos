@@ -50,3 +50,28 @@ test("KEPT-TEXT 2 each screen keeps only the text of its person", async ({ page,
   await page.goto("/");
   await expect.poll(() => kept(page)).not.toContain("first-text");
 });
+
+test("KEPT-TEXT 3 the sign-out asks when the tab keeps unsaved text", async ({ page, harness }) => {
+  const project = await harness.project("KEPT-TEXT third project");
+  const d = await harness.rpc<{ draft_id: string }>("create_draft", { p_project: project, p_title: "Sign-out draft", p_actor: harness.id("approver"), p_request_id: randomUUID() });
+  await harness.signInAs("approver");
+  await page.goto(`/projects/${project}/drafts/${d.draft_id}`);
+  await page.getByRole("textbox", { name: "Draft content (JSON)" }).fill("first-text");
+  // another page of the same tab asks too
+  await page.goto("/help");
+  const out = page.getByRole("button", { name: "Sign out", exact: true });
+  await out.click();
+  await expect(page.getByText("This tab keeps text that you did not save. The sign-out deletes this text.")).toBeFocused();
+  await page.getByRole("button", { name: "Go back" }).click();
+  await expect(out).toBeFocused();
+  expect(await kept(page)).toContain("first-text");
+  await out.click();
+  await page.getByRole("button", { name: "Sign out and delete the text" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Sign in" })).toBeVisible();
+  expect(await kept(page)).toBe("{}");
+  // with no unsaved text, one press signs out
+  await harness.signInAs("approver");
+  await page.goto("/help");
+  await out.click();
+  await expect(page.getByRole("heading", { level: 1, name: "Sign in" })).toBeVisible();
+});

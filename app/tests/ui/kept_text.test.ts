@@ -26,8 +26,10 @@ vi.mock("react", async (orig) => ({
   useContext: () => ({ holds: false, setHolds: () => undefined, saved: false, setSaved: () => undefined }),
 }));
 vi.mock("@/ui/announce", () => ({
-  useActionStatus: () => ({ begin: () => undefined, say: () => undefined, fail: () => undefined, region: null }), useIntentSend: () => async () => null,
+  useActionStatus: () => ({ begin: () => undefined, say: () => undefined, fail: () => undefined, region: null }), useIntentSend: () => send,
 }));
+const send = vi.fn(async (..._: unknown[]): Promise<unknown> => null);
+const { SignOut } = await import("@/ui/SignOut");
 const { DraftEditor } = await import("@/app/projects/[projectId]/drafts/[draftId]/DraftEditor");
 
 const ONE = "11111111-1111-4111-8111-111111111111", TWO = "22222222-2222-4222-8222-222222222222";
@@ -90,6 +92,39 @@ describe("unsaved text is kept per person", () => {
     expect(tab.size).toBe(3);
     open(TWO);
     expect([...tab.keys()]).toEqual(["other"]);
+  });
+});
+
+describe("the sign-out and unsaved text", () => {
+  const go = vi.fn();
+  beforeEach(() => { h.slots = []; h.effects = []; send.mockReset(); go.mockReset(); vi.stubGlobal("window", { location: { assign: go } }); });
+  const show = () => { h.i = 0; h.e = 0; h.due = []; const t = SignOut() as ReactElement; for (const f of h.due) f(); return t; };
+  const submit = async () => { (show().props as { onSubmit: (e: unknown) => void }).onSubmit({ preventDefault: () => undefined }); await new Promise((r) => setTimeout(r)); };
+  it("without unsaved text, one press signs out", async () => {
+    send.mockResolvedValue({ ok: true, status: 200, data: { signed_out: true } });
+    await submit();
+    expect(send).toHaveBeenCalledTimes(1); expect(go).toHaveBeenCalledWith("/?signout=done");
+  });
+  it("with unsaved text, the first press asks and sends nothing; Go back keeps the text", async () => {
+    tab.set(`cyberos:kept:${ONE}:draft:${DRAFT}`, "first text");
+    await submit();
+    expect(send).not.toHaveBeenCalled();
+    expect(button(show(), "Sign out")).toBeUndefined();
+    (button(show(), "Go back")!.props.onClick as () => void)();
+    expect(button(show(), "Sign out")).toBeDefined(); expect(everything()).toContain("first text");
+  });
+  it("the second press signs out and deletes the text; a refused sign-out keeps it and does not ask again", async () => {
+    tab.set(`cyberos:kept:${ONE}:draft:${DRAFT}`, "first text"); tab.set("other", "x");
+    await submit();
+    send.mockResolvedValue({ ok: false, status: 500, data: { error: "INTERNAL" } });
+    await submit();
+    expect(everything()).toContain("first text"); expect(go).not.toHaveBeenCalled();
+    send.mockResolvedValue({ ok: true, status: 200, data: { signed_out: true } });
+    await submit();
+    expect(send).toHaveBeenCalledTimes(2); expect([...tab.keys()]).toEqual(["other"]); expect(go).toHaveBeenCalledWith("/?signout=done");
+  });
+  it("text equal to the saved content is not unsaved text", () => {
+    const t = open(ONE); type(t, "x"); expect(tab.size).toBe(1); type(render(ONE), "{}"); expect(tab.size).toBe(0);
   });
 });
 

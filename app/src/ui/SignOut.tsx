@@ -12,11 +12,16 @@
 // - 503 and `{"signed_out": false, "device_cleared": true}`: the revocation failed, but the route expired the cookies. The screen
 //   says that the session ends when it expires, and offers no retry: the device has no session to send again.
 // Any other answer is a refusal: the button stays enabled, and the page stays.
+// When this tab keeps unsaved text (ui/keptText.tsx), the first press asks one time: sign out and delete the text, or go back. The
+// text goes only after an answer that means that this device has no session. Without such text, the control does not ask. The
+// control is in the frame, so each page of the tab asks the same. The browser gives each tab its own store, so the control does
+// not know the text of another tab or of another device.
 // The form is a fallback: without the script, the browser posts it. With the script, the click goes through the hook.
 // The frame renders on every page, also where no app router is mounted (a server render in a test). So the control uses the
 // parts of useAction that need no router: useIntentSend and useActionStatus.
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useActionStatus, useIntentSend } from "@/ui/announce";
+import { keptText } from "@/ui/keptText";
 import { refusal } from "@/ui/refusal";
 import { DEVICE_SIGNED_OUT, NOT_CONFIRMED, SIGNED_OUT, signOutAddress } from "@/ui/signOutText";
 
@@ -30,13 +35,22 @@ export function signOutSaid(r: { ok: boolean; status: number; data?: unknown }):
 
 export function SignOut() {
   const send = useIntentSend(); const s = useActionStatus(); const [busy, setBusy] = useState(false);
+  const [asking, setAsking] = useState(false);
+  // focus goes to the question when it opens, and back to the button when it closes
+  const question = useRef<HTMLParagraphElement>(null); const button = useRef<HTMLButtonElement>(null); const asked = useRef(false);
+  useEffect(() => { if (asking) question.current?.focus(); else if (asked.current) button.current?.focus(); asked.current = asking; }, [asking]);
   const signOut = async () => {
+    if (!asking && keptText.any()) { setAsking(true); return; }
     s.begin(); setBusy(true);
     const r = await send({ url: "/auth/signout", body: {} });
     const said = signOutSaid(r);
-    if (said) { s.say(said); window.location.assign(signOutAddress(said)); return; }   // busy until the page leaves
+    if (said) { keptText.clear(); s.say(said); window.location.assign(signOutAddress(said)); return; }   // busy until the page leaves
     s.fail(refusal(r, "Not signed out: ")); setBusy(false);   // status 0 is no answer; any other status is a refusal
   };
   return <form method="post" action="/auth/signout" className="app-inline" data-sign-out onSubmit={(e) => { e.preventDefault(); void signOut(); }}>
-    <button type="submit" disabled={busy}>Sign out</button>{s.region}</form>;
+    {asking ? <div role="group" aria-label="Confirm the sign-out">
+      <p id="sign-out-text" tabIndex={-1} ref={question}>This tab keeps text that you did not save. The sign-out deletes this text.</p>
+      <button type="submit" aria-describedby="sign-out-text" disabled={busy}>Sign out and delete the text</button>{" "}
+      <button type="button" disabled={busy} onClick={() => setAsking(false)}>Go back</button>
+    </div> : <button type="submit" ref={button} disabled={busy}>Sign out</button>}{s.region}</form>;
 }

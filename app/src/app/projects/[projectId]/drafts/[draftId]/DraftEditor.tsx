@@ -48,9 +48,10 @@ export function DraftEditor({ person, projectId, draftId, initialVersion, initia
   const typed = useRef(saved);                      // the box's text now, for a save's answer that arrives after an await
   const atConflict = useRef<string | null>(saved);  // the box's text when the conflict appeared (keptContent); a read one: at load
 
-  useEffect(() => { store.keepOnly(person); const copy = store.get(key); if (copy !== null && copy !== saved) setRecovered(copy); }, [person, key, saved]);
+  useEffect(() => { store.keepOnly(person); const copy = store.get(key); if (copy === saved) store.del(key); else if (copy !== null) setRecovered(copy); }, [person, key, saved]);
   const put = (v: string) => { setText(v); typed.current = v; };
-  const edit = (v: string) => { put(v); store.set(key, v); };
+  // text equal to the saved content is not unsaved text, so nothing is kept and the sign-out does not ask
+  const edit = (v: string) => { put(v); if (v === saved && version === initialVersion) store.del(key); else store.set(key, v); };
 
   // `sent` is the box's text at the click; `shown`: put the saved content in the box when it is not what the box holds
   async function save(expectedVersion: number, content: DraftContent, sent: string, shown = false) {
