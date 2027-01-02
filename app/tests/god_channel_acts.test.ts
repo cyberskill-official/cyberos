@@ -53,7 +53,6 @@ describe("god_run_operation gives the channel; the function refuses (REQ-CH-06; 
     // (revision v0.29, Q32 A, DEC-507)
     expect(fns).toEqual(expect.arrayContaining(["create_pairing_code", "admit_user", "end_admission", "appoint_approver", "set_module_state",
       "create_project", "designate_evidence_reviewer", "set_full_separation", "gate1_approve", "hand_over_org_admin", "grant_request", "decline_request"]));
-    expect(fns).not.toContain("cancel_owner_recovery");
     for (const op of fns) expect(await message(run(op, ["C-26"])), op).toMatch(/^ERR_FORBIDDEN: \[channel:approval_needs_session\]/);
   });
   it("an act that names the code reaches the function with the channel session, also when its arguments name another channel", async () => {

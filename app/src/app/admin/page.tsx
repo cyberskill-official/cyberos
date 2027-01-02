@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { arrange } from "@/ui/roles";
 import { admissionEndsNow, loadView, frameData, hiddenWhy, moduleStatesNow, offered, remoteMcpNow } from "@/ui/load";
 import { Term } from "@/ui/Term";
@@ -16,7 +17,7 @@ import { isServiceCredentialState, SERVICE_CREDENTIAL_STATES } from "@/domain/go
 import { identityName } from "@/domain/agents";
 import { ENTITLEMENT_REASON_TEXT } from "@/domain/entitlement";
 import { entitlementEndpointState, releaseFeedState, runningRelease, type EndpointState } from "@/config/installation";
-import { AddProfileForm, AdmissionEnd, AdmissionList, AnswerableControl, MemberKeyRemove, AttestationList, CreateProjectForm, GodToggle, IdentityControls, IdentityRegister, MaintenanceControl, MemberKeysControl, EntitlementFetchSwitch, UpdateCheckSwitch, ModuleSwitch, RemoteMcpSwitch, OrganizationKeyControl, OwnerHandover, OwnerRecoveryCancel, ProfileControl, ProjectRoles, RecoveryImportForm, SeparationControl, type AdminIdentity, type AdminUser } from "./AdminActions";
+import { AddProfileForm, AdmissionEnd, AdmissionList, AnswerableControl, MemberKeyRemove, AttestationList, CreateProjectForm, GodToggle, IdentityControls, IdentityRegister, MaintenanceControl, MemberKeysControl, EntitlementFetchSwitch, UpdateCheckSwitch, ModuleSwitch, RemoteMcpSwitch, OrganizationKeyControl, OwnerHandover, ProfileControl, ProjectRoles, RecoveryImportForm, SeparationControl, type AdminIdentity, type AdminUser } from "./AdminActions";
 import { ExportAfterEnd } from "./ExportAfterEnd";
 import { RevokeCredential } from "../connect/ConnectActions";
 import { credentialText, REMOTE_MCP_OFF_NOTE, SOURCE_TEXT, STATE_TEXT } from "../connect/text";
@@ -155,6 +156,10 @@ export default async function AdminPage(props?: AdminProps) {
       <Tabs label="Organization" tabs={TABS.filter(([k]) => ok(tabHref(k))).map(([k, label]) => ({ label, href: tabHref(k) }))} current={tabHref(tab)}
         upFront={arrange("organization", ["organization-owner"], { profile: (catalog?.profiles.length ?? 1) > 0,
           maintenance: !maint || !imports || !recovery || maint.active || imports.length > 0 || recovery.pending }, false, ok).upFront} />
+      {/* the owner's access ended: each act of the owner waits, and these two stay. The reads stay, except the list of the final export */}
+      {v.pending.some((u) => u.is_org_admin) && <p><strong>Your access ended.</strong> You are still the organization owner, and you can read this screen. Your other acts wait, and so does the final export of the projects. {recovery?.pending
+        ? <>Admit yourself again on the <Link href="/admin#admission">People tab</Link>. This works during recovery mode too. You cannot hand the role over now, because an owner recovery is pending.</>
+        : <>Do one of two things on the <Link href="/admin#admission">People tab</Link>: admit yourself again, or hand the role over. Both work during recovery mode too.</>}</p>}
       {panel("people", "People", <>
       <section id="admission">
         <Panel title="Admission">
@@ -215,7 +220,8 @@ export default async function AdminPage(props?: AdminProps) {
         <Panel title="Owner handover">
           <p>There is one organization owner at a time. Handing over ends your role and starts the chosen person&apos;s in one step, recorded
             with you, them and the time; your past actions stay as they are, and admissions, memberships, approvers and evidence reviewers do not change.</p>
-          <OwnerHandover users={v.users} identities={v.identities ?? []} absentHolders={absentHolders.map((u) => u.label)} />
+          {recovery?.pending ? <p>An owner recovery is pending, so you cannot hand the role over now. The operator can stop the recovery on the server. The Maintenance tab shows who started it.</p>
+            : <OwnerHandover users={v.users} identities={v.identities ?? []} absentHolders={absentHolders.map((u) => u.label)} />}
         </Panel>
       </section>
       </>)}
@@ -335,10 +341,9 @@ export default async function AdminPage(props?: AdminProps) {
           {!recovery ? <p>The owner recovery state is unavailable right now.</p> : !recovery.pending
             ? <p>No owner recovery is pending. Only the installation&apos;s operator starts one, with the installer, when no owner can sign in.</p>
             : <><p>An owner recovery is pending since {when(recovery.started_at)}: {recovery.email} becomes the organization owner at their next
-                verified sign-in, which ends your role. It lapses on {when(recovery.expires_at)}. A handover also ends it. If you did not expect
-                it, cancel it and ask your operator why it was started.</p>
-              <p>Started by the operator {recovery.operator}, who gave this reason: {recovery.reason}</p>
-              <OwnerRecoveryCancel decisionId={recovery.decision_id} email={recovery.email} /></>}
+                verified sign-in, which ends your role. It lapses on {when(recovery.expires_at)}. Until then you cannot hand the role over. If you did not expect
+                it, ask your operator to stop it: only a command on the server does that.</p>
+              <p>Started by the operator {recovery.operator}, who gave this reason: {recovery.reason}</p></>}
         </Panel>
       </section>
       </>)}

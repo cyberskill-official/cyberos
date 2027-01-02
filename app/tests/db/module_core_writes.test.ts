@@ -124,7 +124,7 @@ afterAll(async () => { await db.close?.(); });
 
 describe("(a) no function a core route or job calls writes an SDD record kind, unless it is a declared core writer", () => {
   const NAMED = ["admit_user", "grant_god", "revoke_god", "set_maintenance", "add_catalog_profile", "set_profile_enabled", "save_provider_key",
-    "remove_provider_key", "set_member_keys", "cancel_owner_recovery", "first_owner", "recover_owner", "shell_handover_issue",
+    "remove_provider_key", "set_member_keys", "first_owner", "recover_owner", "shell_handover_issue",
     "shell_handover_take", "record_export_run", "record_object_mirror", "record_mirror_parity", "end_admission", "hand_over_org_admin", "turn_notices_off"];
   it("the core's routes and jobs are found, and the functions they call include every core write the review named", () => {
     expect(CORE_ROUTES.map((r) => r.pattern)).toEqual(expect.arrayContaining(["/api/v1/admin/profiles/[profileId]/enablement", "/api/v1/cron/export",
@@ -201,13 +201,14 @@ describe("(b) the core's write transitions, with the arguments their routes pass
         p_request_id: randomUUID() })).toMatchObject({ status: "removed" });
     });
   });
+  const started = async (email: string) => (await q<{ r: unknown }>(`select start_owner_recovery($1, 'Operator', 'The owner left', $2) as r`, [email, randomUUID()]))[0].r;
   // the operator's start checks the named identity in auth.users: PGlite's stand-in (as tests/first_owner.test.ts)
-  it.skipIf(REMOTE)("owner recovery started by the operator and cancelled by S (start_owner_recovery, cancel_owner_recovery)", async () => {
+  it.skipIf(REMOTE)("owner recovery started and stopped by the operator (start_owner_recovery, stop_owner_recovery)", async () => {
     await whileOff(async () => {
       await db.exec(AUTH_STAND_IN);
-      const started = await rpc("start_owner_recovery", { p_email: `new.owner.${randomUUID()}@example.test`, p_operator: "Operator", p_reason: "The owner left", p_request_id: randomUUID() });
-      expect(started).toMatchObject({ status: "started" });
-      expect(await rpc("cancel_owner_recovery", { p_actor: U.stephen, p_decision_id: started.decision_id, p_request_id: randomUUID() })).toMatchObject({ status: "cancelled" });
+      // no role runs the start or the stop: the commands on the server do it as the owner of the database
+      expect(await started(`new.owner.${randomUUID()}@example.test`)).toMatchObject({ status: "started" });
+      expect((await q<{ r: unknown }>(`select stop_owner_recovery('Operator', 'Not needed', $1) as r`, [randomUUID()]))[0].r).toMatchObject({ status: "stopped" });
     });
   });
   // the identity checks read auth.users and auth.identities: PGlite's stand-in (as tests/first_owner.test.ts)
@@ -217,7 +218,7 @@ describe("(b) the core's write transitions, with the arguments their routes pass
       const email = `recovered.owner.${randomUUID()}@example.test`; const p = await person(email);
       await q(`insert into auth.users (id, email, email_confirmed_at) values ($1, $2, now())`, [p, email]);
       await q(`insert into auth.identities (provider_id, user_id, identity_data, provider) values ($1, $2, $3, 'google')`, [`g-${p}`, p, JSON.stringify({ email, email_verified: true })]);
-      expect(await rpc("start_owner_recovery", { p_email: email, p_operator: "Operator", p_reason: "The owner left", p_request_id: randomUUID() })).toMatchObject({ status: "started" });
+      expect(await started(email)).toMatchObject({ status: "started" });
       expect(await rpc("recover_owner", { p_actor: p, p_request_id: randomUUID() })).toMatchObject({ status: "moved" });
     });
   });

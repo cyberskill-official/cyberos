@@ -8,7 +8,7 @@ derives_from: DEC-660
 
 # The last run of schema-squash
 
-The last run replaces all migrations with one start schema. It is the last database change before the frozen candidate. The tool is `app/scripts/start-schema.mjs`. The numbers in this list come from a dry run on 2026-12-28 with 276 migrations (main 75b5d95bc, and 0275 and 0276). On 2026-12-29 the tool ran again with 277 migrations (0277 added): the start schema gives the same database, with the same four fresh values, and the two new test files of 0277 pass on it. With 278 migrations (0278 added) the tool gives the same result, with the same four fresh values. The tests did not run again on that start schema. Where a line gives 2026-12-27, it is from the first dry run, with 274 migrations. Count them again if migrations are added.
+The last run replaces all migrations with one start schema. It is the last database change before the frozen candidate. The tool is `app/scripts/start-schema.mjs`. The numbers in this list come from a dry run on 2026-12-28 with 276 migrations (main 75b5d95bc, and 0275 and 0276). On 2026-12-29 the tool ran again with 277 migrations (0277 added): the start schema gives the same database, with the same four fresh values, and the two new test files of 0277 pass on it. With 278 migrations (0278 added) the tool gives the same result, with the same four fresh values. With 279 migrations (0279 added) the tool gives the same result, with the same four fresh values. The tests did not run again on these two start schemas. Where a line gives 2026-12-27, it is from the first dry run, with 274 migrations. Count them again if migrations are added.
 
 ## The number
 

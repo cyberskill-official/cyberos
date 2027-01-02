@@ -35,6 +35,11 @@ type Sub = { id: string; version: number; revision_id: string; revision_rev: num
   criteria: string[]; acceptance_blockers: string[]; scope_blockers: string[]; runs: string[]; named_runs: NamedRun[]; approver_contributed: boolean; review_present: boolean; is_latest: boolean;
   /** 0132 (review H-1): the own-contribution review condition as the gate applies it by the case (review_condition_met) */
   review_condition_met: boolean;
+  /** migration owner_access: an assessment of this version that counts now is of the reader, in a project of two or more people (REQ-TEAM-03).
+   *  When the reader accepts for the owner, an assessment of the owner counts too. Then the reader does not accept it. */
+  assessed_by_reader?: boolean;
+  /** the assessment is of the owner for whom the reader accepts */
+  assessed_by_owner?: boolean;
   reviews: Array<{ id: string; reviewer: string; examined: string; at: string }>;
   independent_reviews: IndependentReview[];   // 0123 (REQ-TEAM-05, AC-81)
   decision: { id: string; verdict: string; actor: string; decided_at: string; subject_sha256: string; override: Override | null; generated_scope: GeneratedScope | null; rationale: string | null; team_label: TeamLabelView | null } | null;
@@ -180,7 +185,7 @@ export default async function DeliveryPage({ params }: { params: Promise<{ proje
           {/* one person (REQ-TEAM-03): the independent review of this exact version stands in for the other member's review */}
           {v.team_case === "one" && !s.decision && <p><strong><Term offered={OWN_MODULE_SCREEN}>Independent review</Term> of this exact version:</strong> {s.review_condition_met ? "recorded — it takes the place of the review by another member"
             : <em>required — {otherNeeded(s) ? "No independent review of this exact version that does not name you is recorded." : TEAM_CODES.independent_review_missing.sentence}</em>}</p>}
-          {v.team_case !== "one" && s.approver_contributed && <p><strong>Own-contribution review (by another member):</strong> {(s.decision ? s.reviews.length === 0 : !s.review_present) ? <em>required — the approver contributed to this delivery
+          {v.team_case !== "one" && s.approver_contributed && <p><strong>Own-contribution review (by another member):</strong> {(s.decision ? s.reviews.length === 0 : !s.review_present) ? <em>required — the approver contributed to this delivery, or answered for an agent account that did
             {s.reviews.length > 0 && " (the review on record is by the current approver, so it does not count)"}</em>
             : s.reviews.map((r) => `${r.reviewer}: ${r.examined}`).join("; ")}</p>}
           {s.overrides.length > 0 && <details><summary>Rule overrides on version {s.version} ({s.overrides.length})</summary><OverrideList overrides={s.overrides} title={`Rule overrides on version ${s.version}`} /></details>}
@@ -189,8 +194,13 @@ export default async function DeliveryPage({ params }: { params: Promise<{ proje
             subjectSha={s.content_sha256} reviews={s.independent_reviews} canRecord={v.is_approver && v.team_case === "one"} teamCase={v.team_case} fullSeparation={v.full_separation_required} decided={s.decision !== null} otherNeeded={otherNeeded(s)} />}
           <h3>Decision</h3>
           {v.for_owner && <p>You act for the organization owner, who is the approver here. You record the acceptance for the owner, and the decision names the owner and you.</p>}
+          {decides && decidable && s.assessed_by_reader && <p>{s.assessed_by_owner
+            ? "The organization owner, who is the approver here, recorded an assessment of this version that counts now. So nobody accepts it for the owner yet. Ask the evidence reviewer to record it again."
+            : v.for_owner && v.is_evidence_reviewer
+            ? "You recorded an assessment of this version that counts now, so you do not accept it. The organization owner, who is the approver here, can accept it."
+            : "You recorded an assessment of this version that counts now, so you do not accept it yet. Ask the evidence reviewer to record it again. Then you can accept."}</p>}
           <ReviewActions deliveryId={deliveryId} submissionId={s.id} submissionSha={s.content_sha256} outputRef={s.output_ref} criteria={s.criteria} findings={s.findings.filter((f) => f.can_resolve).map((f) => ({ id: f.id, code: f.code, status: f.status }))}
-            isApprover={decides} canAccept={decides && decidable} member={member}
+            isApprover={decides} canAccept={decides && decidable && !s.assessed_by_reader} member={member}
             needsReview={needsReviewOf(s)} reviewPrimary={reviewPrimary(s)} blockers={s.acceptance_blockers} scopeBlockers={s.scope_blockers}
             projectId={v.delivery.project_id} isGod={v.is_god && decidable} overrideRules={v.override_rules}
             reviewRequired={!s.review_condition_met} oneCase={v.team_case === "one"} otherNeeded={otherNeeded(s)} overrides={s.overrides.filter((o) => o.subject_sha256 === s.content_sha256)}

@@ -82,7 +82,6 @@ const CONTROLS: Array<[string, () => ReactNode, Array<Fill>, number, string?]> =
   ["Approve the statement and grant the override right to Nightly job", () => createElement(A.IdentityControls, { identity: identity() }), [input("The risks.", 1)], 422, "god:holder_not_admitted"],
   ["Grant override right", () => createElement(A.GodToggle, { userId: "ben", email: "ben@example.test", isGod: false }), [], 422, "god:holder_not_admitted"],
   ["Hand over the organization owner role to ann@example.test", () => createElement(A.OwnerHandover, { users: USERS }), [input("ann@example.test")], 422, "god:not_owner"],
-  ["Cancel the owner recovery", () => createElement(A.OwnerRecoveryCancel, { decisionId: "d1", email: "ben@example.test" }), [], 409, "core:recovery_lapsed"],
   ["Create project", () => createElement(A.CreateProjectForm, { users: USERS }), [input("Alpha")], 422, "core:not_admitted"],
   ["Require full separation", () => createElement(A.SeparationControl, { required: false }), [], 403, "team:not_owner"],
   ["Switch EVOLVE off", () => createElement(A.ModuleSwitch, { id: "evolve", name: "EVOLVE", state: "on" }), [], 403, "module:not_owner"],
@@ -164,7 +163,7 @@ describe("a refusal reads the page again, and a refused input does not", () => {
  *  INPUT_CODES. */
 const STATE_CODES = [
   "C-06-membership", "C-10", "C-11", "C-12", "C-26", "agent:account_not_current", "agent:agent_unattended", "agent:lease_lost", "agent:not_request_granter",
-  "agent:not_request_party", "agent:not_runner_manager", "agent:request_not_approvable_now", "agent:request_own_grant", "agent:request_stale", "agent:runner_budget_reached",
+  "agent:not_request_party", "agent:not_runner_manager", "agent:own_delivery", "agent:request_not_approvable_now", "agent:request_own_grant", "agent:request_stale", "agent:runner_budget_reached",
   "agent:runner_cap_reached", "agent:runner_caps_unset", "agent:runner_limit_not_confirmed", "agent:runner_owner_act", "agent:runner_profile_not_enabled",
   "agent:runner_spend_refused", "agent:runner_stopped", "channel:agent_credential_unknown", "channel:approval_needs_session", "channel:credential_invalid", "channel:credential_not_self",
   "channel:credential_wrong_route", "channel:foreign_origin", "channel:not_credential_party", "channel:paired_not_god", "channel:remote_mcp_off", "channel:session_and_credential", "connector:pair_person_only",
@@ -180,7 +179,7 @@ const STATE_CODES = [
   "entitlement:wrong_installation", "god:act_not_proposed", "god:act_not_usable", "god:approver_missing", "god:credential_expired", "god:direction_expiry_too_far",
   "god:credential_change_person_only", "god:pairing_own_account_only", "god:direction_missing", "god:direction_not_admitted", "god:god_record_append_only", "god:holder_not_admitted", "god:identity_change_person_only", "god:identity_retired",
   "god:identity_unattended", "god:not_act_party", "god:not_answerable_changer", "god:not_corrector", "god:not_direction_maker", "god:not_god_holder",
-  "god:not_owner", "god:not_token_revoker", "god:owner_identity_unattended", "god:recovery_cancel_not_owner", "god:secret_in_input", "god:session_only", "god:statement_not_approved", "god:statement_stale",
+  "god:not_owner", "god:not_token_revoker", "god:owner_access_ended", "god:owner_identity_unattended", "god:recovery_cancel_not_owner", "god:secret_in_input", "god:session_only", "god:statement_not_approved", "god:statement_stale",
   "god:subject_stale", "god:token_created_fixed", "inference:agent_needs_god", "inference:identity_unattested", "job:scheduler_only", "module:module_off",
   "module:not_owner", "module:stream_not_permitted", "sdd:acknowledgement_not_needed", "sdd:adapter_config_changed", "sdd:adapter_incompatible",
   "sdd:adapter_not_configured", "sdd:adapter_not_enabled", "sdd:adapter_pinned", "sdd:ai_paused", "sdd:allowance_cap", "sdd:approver_removal",

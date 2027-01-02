@@ -13,6 +13,7 @@ import { AUTO_MERGE_AT_STOP_WORDS, REQUIRED_CHECK_DANGEROUS_MARK, REQUIRED_CHECK
 import { CHECK_FAILED_AUTO_MERGE_TEXT, CHECK_FAILED_DANGEROUS_TEXT, MERGE_STEPS } from "../../cli/runner_merge.mjs";
 import { AGENT_CODES, RUNNER_REFUSALS, RUNNER_SILENT_MINUTES, RUNNER_STATES, WORK_ITEM_STATES, type RunnerState } from "@/domain/agents";
 import type { Runner, WorkItem } from "@/app/api/v1/runners/_runners";
+import { OWNER_ACCESS_ENDED_WAITS } from "@/ui/ownerAccessEnded";
 
 const { renderToStaticMarkup } = createRequire(import.meta.url)("react-dom/server") as { renderToStaticMarkup: (el: ReactElement) => string };
 const runner = (state: RunnerState, o: Partial<Runner> = {}): Runner => ({
@@ -238,5 +239,16 @@ describe("revision v0.34 G1 (DEC-537): the words of required_check_failed for a 
     const h = html(createElement(WorkItemList, { items: [work("stopped", { progress: dangerous })], projects }));
     expect(item(h, "data-work-item-state", "stopped")).toContain(`Stopped: ${REQUIRED_CHECK_DANGEROUS_WORDS}`);
     expect(item(h, "data-work-item-state", "stopped")).not.toContain("turned auto-merge off");
+  });
+});
+
+describe("the organization owner whose access ended reads the runners and acts on nothing (REQ-DIST-14, AC-LAD-20; DEC-248)", () => {
+  it("each runner and work item shows, with the sentence that the acts wait, and no stop control", () => {
+    const h = html(createElement(RunnerList, { runners: [runner("working")], owner: false, waits: true }));
+    expect(h).toContain(OWNER_ACCESS_ENDED_WAITS); expect(h).toContain("Runner working"); expect(h).not.toContain("Set the stop switch");
+    const w = html(createElement(WorkItemList, { items: [work("queued")], projects, waits: true }));
+    expect(w).toContain(OWNER_ACCESS_ENDED_WAITS); expect(w).toContain("T-EX-queued"); expect(w).not.toContain("Stop this work item");
+    expect(html(createElement(RunnerList, { runners: [runner("working")], owner: false }))).toContain("Set the stop switch");
+    expect(html(createElement(WorkItemList, { items: [work("queued")], projects }))).toContain("Stop this work item");
   });
 });
