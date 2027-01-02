@@ -53,6 +53,9 @@ export const GATE2: Case[] = [
   { name: "the criterion is not assessed", codes: ["C-12"], make: () => base({ verdict: "none" }) },
   { name: "an open blocking finding", codes: ["C-12"], make: async () => { const b = await base(); await rpc("raise_finding", [b.sub.id, b.sub.sha, "blocking", null, "Not correct", b.x, rid()]); return b; } },
   { name: "the approver contributed and no member reviewed", codes: ["C-11"], make: () => base({ declared: [S] }) },
+  { name: "the approver answered for the identity that submitted", codes: ["C-11"], make: async () => {
+    const b = await base(); const a = (await rpc("register_service_identity", ["Agent", S, false, "agent", "2099-01-01T00:00:00Z", rid().replace(/-/g, "").repeat(2), S, rid(), "session"])).identity_id;
+    await raw(`update submissions set submitter_id = $2 where id = $1`, [b.sub.id, a]); return b; } },
   { name: "one person and no independent review", codes: ["C-11", "team:independent_review_missing"], make: async () => {
     const { project, pkg } = await f.project(S); const rev = await f.revision(pkg, S); await f.independentReview(project, rev, S); await f.approve(rev, S);
     const sub: Sub = await f.submit(pkg, rev, S); await f.assess(sub, S); return { sub, scope: HAND }; } },

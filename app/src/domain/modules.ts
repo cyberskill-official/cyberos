@@ -213,7 +213,6 @@ const CORE: ModuleEntry = {
     "POST /api/v1/god/record/corrections",                                  // correct_god_entry
     // the session-only acts of revision v0.27.1 (DEC-448, DEC-449)
     "POST /api/v1/admin/owner/handover",                                    // hand_over_org_admin
-    "POST /api/v1/admin/owner/recovery/cancel",                             // cancel_owner_recovery
     "POST /api/v1/admin/users",                                             // admit_user
     "DELETE /api/v1/admin/users/[userId]/admission",                        // end_admission
     "PUT /api/v1/admin/modules/[module]",                                   // set_module_state

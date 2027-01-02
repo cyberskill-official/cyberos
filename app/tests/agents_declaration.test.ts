@@ -45,7 +45,7 @@ describe("agents.ts declares each list once (ADR-019)", () => {
     // T-RUN01-01 (ADR-019 point 6, revision v0.30, R3): runner_caps_unset, runner_profile_not_enabled, runner_budget_reached,
     // runner_limit_not_confirmed, not_runner_manager, lease_lost and runner_spend_refused
     expect(Object.keys(AGENT_CODES).sort()).toEqual(["account_not_current", "agent_unattended", "lease_lost", "not_request_granter", "not_request_party",
-      "not_runner_manager", "request_not_approvable_now", "request_own_grant", "request_stale", "runner_budget_reached", "runner_cap_reached", "runner_caps_unset",
+      "not_runner_manager", "own_delivery", "request_not_approvable_now", "request_own_grant", "request_stale", "runner_budget_reached", "runner_cap_reached", "runner_caps_unset",
       "runner_limit_not_confirmed", "runner_owner_act", "runner_profile_not_enabled", "runner_spend_refused", "runner_stopped"]);
     for (const [code, sentence] of Object.entries(AGENT_CODES)) {
       expect(isAgentCode(code)).toBe(true);

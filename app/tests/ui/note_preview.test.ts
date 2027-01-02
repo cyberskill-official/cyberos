@@ -17,6 +17,7 @@ import { releaseOfBuild } from "@/config/release";
 import { MODULES } from "@/domain/modules";
 import { secretFlags } from "@/domain/noteScan";
 import { exportWords, ISSUE_ADDRESS_MAX, issueAddress, NOTE_STATES, noteModules, sentText, SENT_TEXT_MAX, type Note, type NotePreview, type NoteSend } from "@/domain/noteText";
+import { OWNER_ACCESS_ENDED_WAITS } from "@/ui/ownerAccessEnded";
 import { canSend, fieldsOf, flagWords, isComplete, NOTE_STATE_WORDS, NoteForm, NoteList, PreviewText, SentText, sendWords, tooManyWords, unseenWords } from "@/app/notes/NoteForms";
 
 const { renderToStaticMarkup } = createRequire(import.meta.url)("react-dom/server") as { renderToStaticMarkup: (el: ReactElement) => string };
@@ -201,5 +202,13 @@ describe("the screens (REQ-NOTE-02; DEC-248 clauses 4 and 5)", () => {
     expect(html(createElement(NoteForm, { projects: [{ id: "p1", name: "Example project" }], modules, readsOutside: false, version: null }))).toContain("The current members of this project read the note.");
     expect(html(createElement(NoteForm, { projects: [], modules, readsOutside: false, version: null }))).toContain("You do not see it on this page after you write it.");
     expect(isComplete(fieldsOf(aNote()))).toBe(true); expect(isComplete({ ...fieldsOf(aNote()), evidence: " \n" })).toBe(false);
+  });
+});
+
+describe("the organization owner whose access ended reads the notes and edits none (REQ-DIST-14, AC-LAD-20; DEC-248)", () => {
+  it("each note shows, with the sentence that the acts wait, and no edit control", () => {
+    const h = html(createElement(NoteList, { notes: [aNote({ project_id: null, project_name: null })], more: false, modules, maySend: false, waits: true }));
+    expect(h).toContain(OWNER_ACCESS_ENDED_WAITS); expect(h).toContain("No project."); expect(h).not.toContain("Edit the note");
+    expect(html(createElement(NoteList, { notes: [aNote()], more: false, modules, maySend: false }))).toContain("Edit the note");
   });
 });

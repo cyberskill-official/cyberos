@@ -423,7 +423,7 @@ sm("sm-attest", "State: a workstation attestation",
 sm("sm-owner", "State: owner recovery",
    [("none", "No recovery pending"), ("pending", "Pending (7 days)"), ("moved", "Owner role moved")],
    [("*", "none", "first owner signs in"), ("none", "pending", "installer: recover-owner"),
-    ("pending", "pending", "installer: recover-owner again"), ("pending", "none", "current S cancels, or hands over"),
+    ("pending", "pending", "installer: recover-owner again"), ("pending", "none", "operator: stop-owner-recovery"),
     ("pending", "moved", "the named person signs in"), ("none", "moved", "S hands over the role")])
 SM = [("sm-revision", "Package revision", "4 states"), ("sm-job", "AI request", "7 states"),
       ("sm-proposal", "Proposal", "4 states"), ("sm-auth", "Authorization", "2 states"),

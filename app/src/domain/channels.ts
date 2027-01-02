@@ -94,16 +94,16 @@ export function channelClears(reason: string | undefined): string | null {
 
 /** The functions behind an approval or a session-only act (REQ-CH-06; ADR-017 point 4). Each takes `p_channel` and refuses
  *  every channel but `session`. Each refuses with `[channel:approval_needs_session]`, except those in
- *  SESSION_ONLY_GOD_FUNCTIONS. The last ten are the session-only acts of revision v0.27.1 (DEC-448, DEC-449): a workstation
- *  pairing code, the owner's handover, an admission and its end, an approver, a module switch, the cancel of an owner
- *  recovery, a new project, an evidence reviewer and full separation. Then come the inbox's grant and decline (T-AGT01-02),
+ *  SESSION_ONLY_GOD_FUNCTIONS. The nine from create_pairing_code are the session-only acts of revision v0.27.1 (DEC-448, DEC-449): a workstation
+ *  pairing code, the owner's handover, an admission and its end, an approver, a module switch,
+ *  a new project, an evidence reviewer and full separation. Then come the inbox's grant and decline (T-AGT01-02),
  *  and a runner's caps and the clear of its stop switch (T-RUN01-01). Later packages add their functions to this list. An
  *  example is the switch of the update check. */
 export const APPROVAL_FUNCTIONS = ["gate1_approve", "gate2_accept", "approve_god_act", "create_direction_token", "revoke_direction_token",
   "approve_pairing", "register_service_identity", "retire_service_identity", "rotate_service_credential",
   "grant_god", "revoke_god", "correct_god_entry", "set_answerable_person",
   "create_pairing_code", "hand_over_org_admin", "admit_user", "end_admission", "appoint_approver", "set_module_state",
-  "cancel_owner_recovery", "create_project", "designate_evidence_reviewer", "set_full_separation",
+  "create_project", "designate_evidence_reviewer", "set_full_separation",
   "grant_request", "decline_request",
   // T-ENT01-03: S's switch of the entitlement fetch (REQ-UPD-02, ADR-018 point 6)
   "set_entitlement_fetch",
@@ -259,7 +259,6 @@ export const OWNER_ACTS_OUTSIDE_RULE = {
   revoke_paired_credential: "REQ-CH-03 gives its own rule: a revocation in the browser, or by the credential itself.",
   set_first_owner_email: "The installer runs it as the operator, before the installation has an owner.",
   set_runner_stop: "It stops a runner, and stopping stays open on every channel. The clear of the stop is session-only (clear_runner_stop).",
-  start_owner_recovery: "The database operator runs it, with no sign-in.",
   stop_work_item: "It stops one task of a runner. The installation runs on.",
   withdraw_request: "A person takes back their own request. S has no act in it.",
 } as const satisfies Record<string, string>;

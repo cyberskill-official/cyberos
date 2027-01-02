@@ -46,7 +46,7 @@
 // - no fault, only a GOD act lets the call change what the check reads, and the second copy stops in approve_god_act or in
 //   propose_god_act: end_admission, retire_service_identity, revoke_god, remove_member of the caller;
 // - no fault, an exclusive lock and a look come before each check of a state that the call changes: hand_over_org_admin,
-//   cancel_owner_recovery, set_maintenance, create_direction_token;
+//   set_maintenance, create_direction_token;
 // - no fault, save_draft stores a row of a conflict and refuses nothing;
 // - no fault, each other function: before its first exclusive wait it reads only its input, the rights of the caller, and records that
 //   the call does not change.

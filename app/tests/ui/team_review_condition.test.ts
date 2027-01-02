@@ -171,12 +171,12 @@ describe("full separation: the proof control follows the proof that counts (plan
 });
 
 describe("S's separation view asks S's test as the writer does (L-2)", () => {
-  it("the org_admins row of a user whose admission was ended is refused [team:not_owner], as by set_full_separation", async () => {
+  it("the owner whose admission was ended still reads the view (REQ-DIST-14, AC-LAD-20), and set_full_separation refuses the act [team:not_owner]", async () => {
     expect((await t.rpc("separation_view", [U.stephen])).required).toBe(false);
     const was = (await t.one<{ a: string }>(`select admitted_at as a from users where id = $1`, [U.stephen])).a;
     await t.q(`update users set admitted_at = null where id = $1`, [U.stephen]);
     try {
-      await expect(t.rpc("separation_view", [U.stephen])).rejects.toThrow(/ERR_FORBIDDEN: \[team:not_owner\]/);
+      expect((await t.rpc("separation_view", [U.stephen])).required).toBe(false);
       await expect(t.rpc("set_full_separation", [true, U.stephen, rid()])).rejects.toThrow(/ERR_FORBIDDEN: \[team:not_owner\]/);
     } finally { await t.q(`update users set admitted_at = $2 where id = $1`, [U.stephen, was]); }
   });

@@ -540,15 +540,15 @@ describe("the lock-out recovery, the restore after an override act, and develope
     expect(cli).toContain("select public.end_maintenance_for_owner_recovery($1, $2) as r"); expect(cli).toContain("maintenance_window_ended:");
     expect(s16).toContain("Nobody can start recovery mode while the recovery is pending, also not by an override act.");
     expect(body("set_maintenance")).toMatch(/if not found and exists \(select 1 from owner_recovery_pending\(\)\) then\s+raise exception 'ERR_CONFLICT: \[god:recovery_cancel_not_owner\]/);
-    // no act cancels it, nor does an owner by a GOD act
-    expect(s16).toContain("No override act cancels, changes or deletes the pending recovery, and a person who got the owner's role by an override act cannot cancel it.");
-    expect(body("cancel_owner_recovery")).toContain("if not is_org_admin(p_actor) or owner_role_by_god_act() then"); expect(body("installation_settings_recovery_fixed")).toContain("god:recovery_cancel_not_owner");
+    // no act stops it, and no handover runs while it waits
+    expect(s16).toContain("No override act stops, changes or deletes the pending recovery, and the owner of that time cannot hand the role over. Only the command `stop-owner-recovery` stops it (section 5).");
+    expect(body("hand_over_org_admin")).toMatch(/exists \(select 1 from owner_recovery_pending\(\)\) then[^\n]*\s+raise exception 'ERR_FORBIDDEN: \[god:recovery_cancel_not_owner\]/); expect(cli).toContain("select public.stop_owner_recovery($1, $2, $3) as r"); expect(body("installation_settings_recovery_fixed")).toContain("god:recovery_cancel_not_owner");
     // an owner whose own holding, admission or recorded address changed keeps the owner's acts: who is S asks for none of them, and the
     // owner grants the right to themselves again (tests/ui/organization_screen.test.ts does it on the screen)
     for (const t of ["**The owner's admission ended.**", "**The owner's override right ended.**", "**The owner's address in the records changed.**", "**Recovery mode is on.** It stops most writes (section 7)."]) expect(s16, t).toContain(t);
     expect(body("is_org_admin")).not.toMatch(/god_revoked_at|god_owner_row_holds|admitted_at|email/);
     // the two guides say the same: only the loss of the role is a lock-out, and the admission comes before the right
-    expect(s16).toContain("When the admission also ended, the owner does that step first.");
+    expect(s16).toContain("When the admission also ended, the owner does that step first, because each other act of the owner waits for it.");
     const locked = dev.split("\n").find((l) => l.includes("**You can be locked out.**"))!;
     expect(locked).toContain("**You can be locked out.** An override act can give your role to another person or to an agent.");
     expect(locked).toContain('When an act ends only your admission or your override right, you still have that screen, and you need no recovery. On your own row of the People tab, press "Admit this person again" first, and then "Grant override right".');
@@ -567,7 +567,7 @@ describe("the lock-out recovery, the restore after an override act, and develope
     for (const s of ["it loses each change that people made after the export", "The restored database does not hold the entries that came after the export", "can hold the override right again", "a credential that somebody revoked after the export is valid again"]) expect(s16, s).toContain(s);
   });
   it("developer mode: what stays outside an override act, and each risk with its way back", () => {
-    for (const s of ["An override act cannot change or delete an entry of the override record.", "No act skips the statement of the risks and its approval.", "it does not cancel a pending owner recovery", "it does not send an improvement note", "it does not make a workstation confirmation valid for more than 30 days", "An act with a secret value in its inputs is refused."]) expect(dev, s).toContain(s);
+    for (const s of ["An override act cannot change or delete an entry of the override record.", "No act skips the statement of the risks and its approval.", "it does not stop a pending owner recovery", "it does not send an improvement note", "it does not make a workstation confirmation valid for more than 30 days", "An act with a secret value in its inputs is refused."]) expect(dev, s).toContain(s);
     expect(ATTESTATION_NEVER_SET_ASIDE).toHaveProperty(["sdd:attestation_too_long"]);
     for (const c of ["god:god_record_append_only", "god:statement_not_approved", "god:recovery_cancel_not_owner", "god:secret_in_input"]) expect(GOD_NEVER_SET_ASIDE).toContain(c);
     for (const s of ["**You can be locked out.**", "**A part of the audit trail can go.**", "**Records can break.**", "**A restore loses data.**", "**An agent can act when nobody is present.**", "**A holder can act for you.**"]) expect(dev, s).toContain(s);

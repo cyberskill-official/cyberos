@@ -265,13 +265,13 @@ describe("AC-64 the owner lock comes first on each path (T-OWNER01-03; ADR-015 p
     const fns = await functions(); const report = ownerLockReport(fns);
     expect([...report].filter(([, r]) => r.upgrade.length).map(([n, r]) => `${n}: ${r.upgrade[0]}`)).toEqual([]);
     const locks = fns.filter((f) => /lock table installation_settings/i.test(f.src));
-    expect(locks.map((f) => f.name).sort()).toEqual(["approve_god_act", "cancel_owner_recovery", "first_owner", "hand_over_org_admin", "move_org_admin",
-      "propose_god_act", "recover_owner", "set_first_owner_email", "start_owner_recovery"]);
+    expect(locks.map((f) => f.name).sort()).toEqual(["approve_god_act", "first_owner", "hand_over_org_admin", "move_org_admin",
+      "propose_god_act", "recover_owner", "set_first_owner_email", "start_owner_recovery", "stop_owner_recovery"]);
     for (const f of locks) {
       const src = f.src.replace(/--.*$/gm, "");
       expect(src, f.name).toMatch(["approve_god_act", "propose_god_act"].includes(f.name)
         ? /perform owner_lock\(v_owner\);\s+if v_owner then lock table installation_settings in exclusive mode; end if;/
-        : /perform maintenance_guard\(true\);\s+lock table installation_settings in exclusive mode;/);
+        : /perform (?:maintenance_guard\(true\)|owner_way_back_guard\([^;]*, true\));\s+lock table installation_settings in exclusive mode;/);
     }
   });
 
@@ -657,17 +657,15 @@ describe.skipIf(!REMOTE)("AC-64 the window's lock and the checks with no lock on
       expect((await q(`select 1 from maintenance_windows where ended_at is null`)).rows).toEqual([]);
     }
   }, 180_000);
-  it("a sign-in that waited while its owner recovery was cancelled gets nothing, and the owner stays", async () => {
-    // an owner who got the role by an owner recovery: one with a GOD act since the last recovery cannot cancel
+  it("a sign-in that waited while the operator stopped its owner recovery gets nothing, and the owner stays", async () => {
     const { s: before } = await ownerAndHolder(); const first = await CHANGES["an owner recovery"](before, before);
     expect(await run(first)).toMatchObject({ status: "moved" });
     const s = first.args[0] as string; const c = await CHANGES["an owner recovery"](s, s);
-    const decision = (await q(`select decision_id from owner_recovery_pending()`)).rows[0].decision_id;
-    await withSessions(state.db!, 2, async ([canceller, late]) => {
-      await canceller.query("begin");
-      expect(await run({ what: "cancel_owner_recovery", sql: sql("cancel_owner_recovery", 3), args: [s, decision, rid()] }, canceller)).toMatchObject({ status: "cancelled" });
-      const p = settle(c, late); await blockedOn(late, canceller, "the sign-in to wait for the cancel");
-      await canceller.query("commit");
+    await withSessions(state.db!, 2, async ([stopper, late]) => {
+      await stopper.query("begin");
+      expect(await run({ what: "stop_owner_recovery", sql: sql("stop_owner_recovery", 3), args: ["Pat Operator", "Not needed", rid()] }, stopper)).toMatchObject({ status: "stopped" });
+      const p = settle(c, late); await blockedOn(late, stopper, "the sign-in to wait for the stop");
+      await stopper.query("commit");
       expect(await p).toEqual({ ok: true, r: { status: "nothing" } });
     });
     expect(await owner()).toBe(s);

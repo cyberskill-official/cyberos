@@ -3857,7 +3857,7 @@
    "from": "sm-owner-pending",
    "to": "sm-owner-none",
    "props": {
-    "trigger": "current S cancels, or hands over"
+    "trigger": "operator: stop-owner-recovery"
    }
   },
   {

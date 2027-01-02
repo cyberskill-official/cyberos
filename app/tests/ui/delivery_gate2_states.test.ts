@@ -151,7 +151,7 @@ describe("the own-contribution review the page shows is the one Gate 2 counts (d
     try {
       as(U.demo);
       const html = await deliveryPage(pkg, s.delivery_id);
-      expect(html).toContain("required — the approver contributed to this delivery (the review on record is by the current approver, so it does not count)");
+      expect(html).toContain("required — the approver contributed to this delivery, or answered for an agent account that did (the review on record is by the current approver, so it does not count)");
       as(U.stephen);
       expect(await deliveryPage(pkg, s.delivery_id)).toContain("Record review");
     } finally {
@@ -177,5 +177,28 @@ describe("the own-contribution review the page shows is the one Gate 2 counts (d
     } finally {
       await q("appoint_approver", [state.project, U.stephen, U.stephen, rid()]);
     }
+  });
+});
+
+describe("the approver who assessed the evidence (REQ-TEAM-03)", () => {
+  it("the page gives the reason and no control that is refused; after the evidence reviewer records the assessment again, the control is back", async () => {
+    const pkg = (await q("create_package", [state.project, "Own assessment", U.stephen, rid()])).package_id; const r = await approved(pkg, null, "v1"); const s = await submit(pkg, null, r, "commit own"); await satisfied(s);
+    const CONTROL = "Accept this delivery"; const REASON = "You recorded an assessment of this version that counts now, so you do not accept it yet."; const before = await deliveryPage(pkg, s.delivery_id); expect(before).toContain(CONTROL); expect(before).not.toContain(REASON);
+    await state.db!.query(`insert into assessments (submission_id, project_id, criterion_id, version, verdict, rationale, assessor_id, request_id) values ($1, $2, 'AC-01', 2, 'satisfied', 'r', $3, $4)`, [s.submission_id, state.project, U.stephen, rid()]);
+    const after = await deliveryPage(pkg, s.delivery_id); expect(after).toContain(REASON); expect(after).not.toContain(CONTROL);
+    await satisfied(s); const later = await deliveryPage(pkg, s.delivery_id); expect(later).toContain(CONTROL); expect(later).not.toContain(REASON);
+  });
+  it("a holder who is the evidence reviewer, and accepts in the owner's place, reads who can accept, and not to ask themselves", async () => {
+    const pkg = (await q("create_package", [state.project, "Reviewer holds the right", U.stephen, rid()])).package_id; const r = await approved(pkg, null, "v1"); const s = await submit(pkg, null, r, "commit reviewer"); await satisfied(s);
+    await q("grant_god", [R, U.stephen, rid()]); as(R);
+    try { const html = await deliveryPage(pkg, s.delivery_id); expect(html).toContain("The organization owner, who is the approver here, can accept it."); expect(html).not.toContain("Ask the evidence reviewer to record it again."); expect(html).not.toContain("Accept this delivery"); }
+    finally { as(U.stephen); await q("revoke_god", [R, U.stephen, rid()]); }
+  });
+  it("when the owner assessed the version, a holder who accepts in the owner's place reads why nobody accepts it yet, and gets no control", async () => {
+    const pkg = (await q("create_package", [state.project, "Owner assessed", U.stephen, rid()])).package_id; const r = await approved(pkg, null, "v1"); const s = await submit(pkg, null, r, "commit owner assessed"); await satisfied(s);
+    await state.db!.query(`insert into assessments (submission_id, project_id, criterion_id, version, verdict, rationale, assessor_id, request_id) values ($1, $2, 'AC-01', 2, 'satisfied', 'r', $3, $4)`, [s.submission_id, state.project, U.stephen, rid()]);
+    await q("grant_god", [R, U.stephen, rid()]); as(R);
+    try { const html = await deliveryPage(pkg, s.delivery_id); expect(html).toContain("So nobody accepts it for the owner yet."); expect(html).not.toContain("can accept it."); expect(html).not.toContain("Accept this delivery"); }
+    finally { as(U.stephen); await q("revoke_god", [R, U.stephen, rid()]); }
   });
 });

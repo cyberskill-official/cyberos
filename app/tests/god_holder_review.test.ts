@@ -107,7 +107,7 @@ describe("the holder's review condition takes the team case (revision v0.30, R21
     const def = async (fn: string) => (await one<{ d: string }>(`select pg_get_functiondef($1::regprocedure) as d`, [fn])).d;
     const helper = await def("independent_reviews_valid(text, uuid, text)");
     for (const c of ["object_bindings", "approver_assignments", "tombstoned_at"]) expect([c, helper.includes(c)]).toEqual([c, true]);
-    for (const fn of ["independent_review_ok(text, uuid, text)", "holder_review_condition_met(text, uuid, uuid)"]) {
+    for (const fn of ["independent_review_ok(text, uuid, text)", "holder_review_condition_met(text, uuid, uuid, uuid)"]) {
       const d = await def(fn);
       expect([fn, d.includes("independent_reviews_valid("), /object_bindings|approver_assignments|tombstoned_at/.test(d)]).toEqual([fn, true, false]);
     }

@@ -106,7 +106,7 @@ export const GOD_CODES = {
   god_record_append_only: { sentence: "A GOD record entry is never changed or deleted, also not by a GOD act.",
     clears: "Nobody: a correction is a new entry that cites the entry it corrects." },
   // revision v0.29 (DEC-427, DEC-507; T-GOD03-01): every cause of not_owner is a rule that a GOD act sets aside, so its sentences
-  // no longer say "also not by a GOD act". The cancel of a pending owner recovery has its own code, recovery_cancel_not_owner.
+  // no longer say "also not by a GOD act". A pending owner recovery has its own code, recovery_cancel_not_owner.
   not_owner: { sentence: "Only the organization owner grants or revokes GOD.",
     clears: "The organization owner, on the Organization screen; or a GOD act that names this rule.",
     // the org_admins trigger owner_never_service: an identity is not S (DEC-370 B1; T-GOD02-04a)
@@ -246,27 +246,30 @@ export const GOD_CODES = {
   // revision v0.29 (DEC-427; T-GOD03-01) a GOD act that names the code sets it aside.
   session_only: { sentence: "This act is done only in the organization owner's signed-in browser session.",
     clears: "The organization owner, signed in, in the browser. A GOD act can do it when it names this code." },
-  // revision v0.29 (DEC-429; T-GOD03-01): two codes that no GOD act sets aside (GOD_NEVER_SET_ASIDE). The cancel of a pending owner
-  // recovery stays the act of the current organization owner who did not get the role by a GOD act (REQ-DIST-15; name provisional).
+  // revision v0.29 (DEC-429; T-GOD03-01): two codes that no GOD act sets aside (GOD_NEVER_SET_ASIDE). A pending owner
+  // recovery is stopped only by the operator's command on the server (REQ-DIST-15).
   // The time when a direction token was made is fixed, because the 90-day cap of the token counts from it (T-GOD03-03).
-  recovery_cancel_not_owner: { sentence: "Only the organization owner who did not get the role by a GOD act cancels a pending owner recovery, also not by a GOD act.",
-    clears: "The organization owner, signed in, on the Organization screen; or the operator completes the recovery.",
+  recovery_cancel_not_owner: { sentence: "The owner recovery waits, and only the command of the operator on the server stops it. While it waits, no GOD act changes it, the owner role is not handed over, and no maintenance window starts.",
+    clears: "The person the recovery names signs in, or the operator stops the recovery on the server.",
     // the owner recovery stays available after any GOD act (REQ-DIST-15; revision v0.29; T-GOD03-02): set_maintenance and the
-    // decisions of the owner's role, which the cancel's chain rule and the recovery read
+    // decisions of the owner's role, which the recovery reads
     also: [{ sentence: "A maintenance window does not start while an owner recovery is pending, also not by a GOD act.",
-      clears: "The person the recovery names signs in, or the organization owner cancels the recovery; then the window starts." },
+      clears: "The person the recovery names signs in, or the operator stops the recovery on the server; then the window starts." },
     // T-GOD03-03 (ADR-016 point 4): the decisions of the owner's role and the pending recovery's columns of the installation
     // settings refuse a GOD change or delete
     { sentence: "A GOD act does not change or delete a decision of the first owner, of a handover or of the owner recovery. It does not change the method, the time or the GOD act of a decision, and it adds no decision of the first owner or of the owner recovery.",
       clears: "Nobody: the decisions of the owner's role are kept as made." },
     { sentence: "A GOD act does not change or delete the pending owner recovery in the installation settings.",
-      clears: "The person the recovery names signs in, or the organization owner cancels the recovery." },
+      clears: "The person the recovery names signs in, or the operator stops the recovery on the server." },
     // the review of 0177, M-1 (D-082): the person whom a pending recovery names stays a person
     { sentence: "A GOD act does not change whether the person whom a pending owner recovery names is a person or an identity.",
-      clears: "The person the recovery names signs in, or the organization owner cancels the recovery." },
+      clears: "The person the recovery names signs in, or the operator stops the recovery on the server." },
     // the review of fc59262e5, M-7 (migration 0186): the address of a pending recovery stays free for the person it names
     { sentence: "A GOD act does not give the address that a pending owner recovery names to another person.",
-      clears: "The person the recovery names signs in, or the organization owner cancels the recovery." }] },
+      clears: "The person the recovery names signs in, or the operator stops the recovery on the server." }] },
+  // migration owner_access: the acts of an owner whose access ended. The owner's own admission and the handover stay
+  owner_access_ended: { sentence: "The access of the organization owner ended, so this act waits. The owner first admits themselves again on the Organization screen, or hands the role over.",
+    clears: "The organization owner admits themselves again, or hands the role over; or the operator starts the owner recovery on the server." },
   token_created_fixed: { sentence: "The time when a direction token was made is never changed, also not by a GOD act.",
     clears: "Nobody: revoke the token, and make a new one." },
   // migration god_kind_guards: a trigger of users and one of service_identities raise it for an act whose holder is an identity (is_identity)
@@ -316,7 +319,7 @@ export const GOD_ACT_PATH_FUNCTIONS = ["propose_god_act", "approve_god_act", "ca
  *  the codes of the act's own mechanism (who proposes and who approves, the statement and the standing statement, the act's state,
  *  its staleness and once-only use, the direction token); god_record_append_only (D-066); credential_expired, a fact that only the
  *  credential lookup raises (identities.ts resolveCredential); token_created_fixed; identity_change_person_only; credential_change_person_only; pairing_own_account_only; owner_identity_unattended; approver_missing;
- *  secret_in_input; and the cancel's own code. Qualified, so
+ *  secret_in_input; owner_access_ended; and the code of a pending owner recovery. Qualified, so
  *  team:not_owner and module:not_owner are not among them. god_set_aside never answers yes for these (migration god_core_guards).
  *  queue_holder_not_identity went with T-GOD03-05: a person may hold a queuing act (DEC-422 option 2, under DEC-427). The
  *  entitlement's code joins this list when SDD-ENT-01 declares it. Every other god: code is a rule code of GOD_SETTABLE_CODES. */
@@ -327,6 +330,8 @@ export const GOD_NEVER_SET_ASIDE = ["god:statement_not_approved", "god:god_recor
   "god:credential_expired",
   // revision v0.29 (DEC-429; T-GOD03-01)
   "god:token_created_fixed", "god:recovery_cancel_not_owner",
+  // migration owner_access
+  "god:owner_access_ended",
   // migration god_kind_guards
   "god:identity_change_person_only",
   "god:credential_change_person_only",
@@ -735,6 +740,7 @@ export const GOD_CORE_CODES = {
   person_is_approver: "This is refused because the person is a project's current approver. Appoint another approver first.",
   person_is_evidence_reviewer: "This is refused because the person is a project's evidence reviewer. Designate another evidence reviewer first.",
   member_keys_not_allowed: "This is refused because members' own keys are not allowed for this profile. Ask the organization owner to allow them.",
+  // no rule gives this code now: the entries of earlier releases name it
   recovery_replaced: "This is refused because the pending owner recovery is not the one shown. Reload the page.",
   // revision v0.26.8 (T-GOD02-09): end_admission's status-form refusal of an answerable person (REQ-GOD-02)
   person_is_answerable: "This is refused because the person answers for an agent or service identity that is not retired. Give the identity another answerable person, or retire it, first.",
@@ -871,7 +877,7 @@ type GodOperation = {
  *  secret function (REQ-KEY-08) (revision v0.26.5, DEC-385 S2; T-GOD02-04a; tests/god_declaration.test.ts finds the calls). Under
  *  revision v0.29 (Q32 A, DEC-507; T-GOD03-02) the grant and revocation of GOD, the owner's handover, correct_god_entry,
  *  revoke_direction_token, the approval inbox's four functions and two of the paired credential's are operations again, each guard
- *  asking god_set_aside; the cancel of a pending owner recovery left this list (DEC-429). A function whose subject kind depends on an
+ *  asking god_set_aside. A function whose subject kind depends on an
  *  argument is declared once per kind, its `fixed` argument naming the kind (export_review_bundle, record_independent_review).
  *  `god_change`, `god_delete` and `god_read` run on a record of any declared kind, named by the act's subject (migration
  *  god_change_delete, T-GOD02-05), by its primary key of any type (T-GOD03-04). `queue_inference` is the queued inference of an identity or, since T-GOD03-05, of a person (ADR-016 point 1a; DEC-367; DEC-422 option 2): its digest
@@ -1403,7 +1409,7 @@ export const GOD_STATEMENT_LINE_PREFIXES = {
  *  Equal to the list in the database's god_kind_named() of migration 0198
  *  (tests/god_declaration.test.ts, tests/god_acts.test.ts). Under revision v0.29 (DEC-430; T-GOD03-03) another act's row and a
  *  direction token are subjects. The rows that ADR-016 point 4 keeps out of a GOD change or delete refuse in their own triggers:
- *  the pending owner recovery's columns of installation_settings and the decisions of the owner's role (the cancel's code), a
+ *  the pending owner recovery's columns of installation_settings and the decisions of the owner's role (recovery_cancel_not_owner), a
  *  token's created_at (token_created_fixed) and the row of the act being applied. Under T-GOD03-04 an act names a row by its table
  *  and its primary key, of any type: a key of one column by its value, a key of more columns by one canonical JSON object of those
  *  columns. So every other table of schema public is a subject, the journal and the kinds keyed by user_id included, except the
@@ -1499,8 +1505,6 @@ export const GOD_JOB_ROUTE_NAME = "a scheduled job";
 /** The functions granted to service_role that a route calls and no GOD act runs (revision v0.26.5, DEC-385 S2; T-GOD02-04a). Each
  *  category says why, as the row lists them:
  *  - `act`: the act functions and create_direction_token.
- *  - `owner`: the cancel of a pending owner recovery. Only the current S who did not get the role by a GOD act can use it (ADR-016
- *    point 2; revision v0.29, DEC-429).
  *  - the read-only functions.
  *  - the sign-in functions. Each acts only for the person who signs in.
  *  - the functions that take no actor: pair_device, cloud_claim, cloud_fail, cloud_result, record_object_mirror, record_object_lines and
@@ -1523,7 +1527,6 @@ export const GOD_JOB_ROUTE_NAME = "a scheduled job";
  *  KEY_FUNCTIONS_WITHOUT_ACTOR). It also fails on a function in both. */
 export const GOD_OUTSIDE_OPERATIONS = {
   act: ["propose_god_act", "approve_god_act", "cancel_god_act", "use_god_act", "use_god_read_act", "create_direction_token"],
-  owner: ["cancel_owner_recovery"],
   read: ["adapter_config", "allowance_sum", "attestation_listing", "bootstrap_load_view", "bootstrap_provenance_of", "bootstrap_provenances_of", "canonical_sha256", "capability_view",
     "cloud_queued_jobs", "coverage_inventory", "current_attestation", "current_question", "delivery_view", "device_token_valid", "draft_view",
     "evidence_reviewer_history", "export_god_record", "export_snapshot", "god_act_view", "god_entries_for_project", "god_reads_record", "god_record_check",

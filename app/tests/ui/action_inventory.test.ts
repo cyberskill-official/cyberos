@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { testDir } from "../support/test_dir";
 import { difference, inventory } from "../../scripts/action-inventory.mjs";
-import { ADDED_SINCE } from "./action_inventory_added";
+import { ADDED_SINCE, REMOVED_SINCE } from "./action_inventory_added";
 
 const BEFORE = fileURLToPath(new URL("./action_inventory.before.txt", import.meta.url));
 const before = readFileSync(BEFORE, "utf8").split("\n").filter(Boolean);
@@ -18,7 +18,7 @@ describe("action inventory (AC-71)", () => {
     expect(inventory().filter((l) => l.startsWith("? "))).toEqual([]);
   });
   it("the screens send the same set of requests as before the round", () => {
-    expect(difference([...before, ...ADDED_SINCE], inventory())).toEqual({ removed: [], added: [] });
+    expect(difference([...before.filter((l) => !REMOVED_SINCE.includes(l)), ...ADDED_SINCE], inventory())).toEqual({ removed: [], added: [] });
   });
 });
 

@@ -28,7 +28,10 @@ const fields = async (who: string, sub: Sub, scope: Obj, codes: string[]) => {
 
 describe.each(WHO)("%s: a change of a decision names the codes of the gate", (w) => {
   it.each(GATE2)("Gate 2: $name", ({ codes, condition, make }) => withRollback(db, async () => {
-    const who = id[w]; const { sub, scope } = await make(who); const all = [SESSION, ...codes].sort(); const to = await fields(who, sub, scope, [...await raisedByGate2(who, sub, scope)]);
+    const who = id[w]; const { sub, scope } = await make(who); const all = [SESSION, ...codes].sort();
+    // an agent account never accepts a delivery in which it did a part (tests/delivery_acceptance_roles.test.ts)
+    if (w !== "person holder" && codes.includes("C-11") && (await one<{ own: boolean }>(`select identity_own_delivery($1, $2, null) as own`, [who, sub.id])).own) { await expect(raisedByGate2(who, sub, scope)).rejects.toThrow("agent:own_delivery"); return; }
+    const to = await fields(who, sub, scope, [...await raisedByGate2(who, sub, scope)]);
     expect((to.generated_scope as Obj).condition).toBe(condition ?? "not_applicable");
     // the row acknowledges each run that needs it, so the codes are those of an acceptance with this statement
     const wants = await raisedByGate2(who, sub, to.generated_scope as Obj); expect(wants).toEqual(all); const d = await gate1(sub);

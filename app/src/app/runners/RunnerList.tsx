@@ -5,6 +5,7 @@
 // DEC-531). The server gives each state, heard_from and the refusal (runner_state, runner_heard_from, work_item_state,
 // runner_refusal): this file does not compute them. Each action uses the shared action hook: busy until settled, one request id for each intent, the result read back from the
 // server's answer and announced, and the page read again.
+import { OWNER_ACCESS_ENDED_WAITS } from "@/ui/ownerAccessEnded";
 import { useState } from "react";
 import { useAction } from "@/ui/announce";
 import { ENDED_TEXT_KEPT } from "@/ui/refusal";
@@ -43,11 +44,12 @@ export function doneWords(r: ApiResult, done: string): string {
 
 /** Each runner the person reads. `owner`: S, who alone clears a stop switch. Anyone else who reads a runner on this screen manages
  *  it (S or the approver of a project where its agent account works), so the stop switch is offered to each of them. */
-export function RunnerList({ runners, owner }: { runners: Runner[]; owner: boolean }) {
+export function RunnerList({ runners, owner, waits = false }: { runners: Runner[]; owner: boolean; waits?: boolean }) {
   const { run, region, busy } = useAction({ lead: "Not done: " });
   if (runners.length === 0) return <p>No runner is set for an agent account that you see.</p>;
   return (
     <div>
+      {waits ? <p data-owner-waits>{OWNER_ACCESS_ENDED_WAITS}</p> : null}
       <ul data-runners>{runners.map((r) => {
         const about = { "aria-describedby": `runner-${r.id}` };
         const refusal = refusalWords(r.refusal);
@@ -65,7 +67,7 @@ export function RunnerList({ runners, owner }: { runners: Runner[]; owner: boole
               ? <ul data-current-work>{r.current_work.map((w) => <li key={w.id}>{w.task_ref}{w.light ? " (light)" : ""}: {workItemStateWords(w.state)}, lease until {when(w.lease_until)}</li>)}</ul>
               : <p>No current work.</p>}
             {r.stop_set_at === null
-              ? <button disabled={busy} {...about} onClick={() => void run({ url: `/api/v1/runners/${r.id}/stop`, key: `runner-stop:${r.id}`, stateful: true, body: {} },
+              ? waits ? null : <button disabled={busy} {...about} onClick={() => void run({ url: `/api/v1/runners/${r.id}/stop`, key: `runner-stop:${r.id}`, stateful: true, body: {} },
                   (x) => doneWords(x, `The stop switch of ${r.name} is set. It may not claim work or write until the organization owner clears it. It still reports that it lives and what it spends, and it keeps its work items.`))}>Set the stop switch</button>
               : <p>The stop switch is set, {when(r.stop_set_at)}.{owner ? "" : " Only the organization owner clears it."}</p>}
             {owner && r.stop_set_at !== null ? <>{" "}
@@ -168,7 +170,7 @@ export function WorkItemForm({ projects }: { projects: RunnersView["projects"] }
 
 /** The work items the person reads, newest first. A work item that is not done or stopped offers the stop control: on this screen
  *  only S and the project's approver read work items, and each of them stops one. */
-export function WorkItemList({ items, projects, runners = [] }: { items: WorkItem[]; projects: RunnersView["projects"]; runners?: Pick<Runner, "id" | "state">[] }) {
+export function WorkItemList({ items, projects, runners = [], waits = false }: { items: WorkItem[]; projects: RunnersView["projects"]; runners?: Pick<Runner, "id" | "state">[]; waits?: boolean }) {
   const { run, region, busy } = useAction({ lead: "Not stopped: " });
   if (items.length === 0) return <p>No work item that you see.</p>;
   const projectName = (id: string) => projects.find((p) => p.id === id)?.name ?? "a project";
@@ -176,12 +178,13 @@ export function WorkItemList({ items, projects, runners = [] }: { items: WorkIte
   const runnerStateOf = (id: string | null | undefined) => runners.find((r) => r.id === id)?.state ?? null;
   return (
     <div>
+      {waits ? <p data-owner-waits>{OWNER_ACCESS_ENDED_WAITS}</p> : null}
       <ul data-work-items>{items.map((w) => (
         <li key={w.id} data-work-item-state={w.state}>
           <span id={`work-${w.id}`}><strong>{w.task_ref}</strong>{w.light ? " (light)" : ""} in {projectName(w.project_id)}, for {w.agent_account_name ?? "an agent account"}: {workItemWordsOf(w, runnerStateOf(w.claimed_by))}</span>
           <p>{w.repository}, from {w.base_branch}. Made {when(w.created_at)}.</p>
           {w.progress ? <p>Progress: {w.progress}</p> : null}
-          {w.state !== "done" && w.state !== "stopped" ? <button disabled={busy} aria-describedby={`work-${w.id}`}
+          {!waits && w.state !== "done" && w.state !== "stopped" ? <button disabled={busy} aria-describedby={`work-${w.id}`}
             onClick={() => void run({ url: `/api/v1/work-items/${w.id}/stop`, key: `work-item-stop:${w.id}`, body: {} },
               (x) => doneWords(x, `The work item ${w.task_ref} is stopped. Its runner no longer holds it.`))}>Stop this work item</button> : null}
         </li>))}</ul>

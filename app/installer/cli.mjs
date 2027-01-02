@@ -23,6 +23,8 @@
 // Its report (default ./recover-owner-report.json) is written only when the owner recovery was recorded; a refusal of the
 // database is printed and changes nothing. Should the report still fail to be written after the call, the run prints that the
 // owner recovery is recorded, its time and expiry (never its email), and exits 1.
+// stop-owner-recovery (REQ-DIST-15) has the same order: it stops the pending owner recovery in one call, which records a decision with the operator and
+// the reason. It changes no role. It is the only way to stop one.
 // Exit codes: 0 done and verified, 1 refused or failed (the report says what ran), 2 usage. No secret is printed: every
 // line of output passes a filter that replaces the configured secrets.
 import { createHash, randomUUID } from "node:crypto";
@@ -54,6 +56,7 @@ const USAGE = "usage: cli.mjs install --archive FILE --signature FILE --operator
               "       cli.mjs restore --archive FILE --signature FILE --operator NAME --backup DIR --manifest-sha256 HEX [--objects DIR] [--accept-missing N] [--config FILE] [--report FILE]\n" +
               "       cli.mjs diagnostics --archive FILE --signature FILE [--upgrade-report FILE] [--config FILE]\n" +
               "       cli.mjs recover-owner --email ADDRESS --operator NAME --reason TEXT [--config FILE] [--report FILE]\n" +
+              "       cli.mjs stop-owner-recovery --operator NAME --reason TEXT [--config FILE] [--report FILE]\n" +
               KEYS_USAGE.replace("usage: ", "       ") + "\n" + NOTICES_USAGE.replace("usage: ", "       ") + "\n" + ENTITLEMENT_USAGE.replace("usage: ", "       ") + "\n" + GOD_SECRET_SCAN_USAGE.replace("usage: ", "       ");
 
 // The one way the installer opens a database connection: installer/pg-connect.mjs (verify-full against the given CA),
@@ -102,9 +105,9 @@ const OPTIONS = { "--archive": "archive", "--signature": "signature", "--config"
   "--email": "email", "--reason": "reason", "--entitlement": "entitlement", "--installation-id": "installationId",
   "--upgrade-report": "upgradeReport" };
 // options a mode may take but does not require
-const MODE_OPTIONAL = { install: [], upgrade: ["resume", "entitlement", "installationId"], restore: ["objects", "acceptMissing"], diagnostics: ["upgradeReport"], "recover-owner": [] };
+const MODE_OPTIONAL = { install: [], upgrade: ["resume", "entitlement", "installationId"], restore: ["objects", "acceptMissing"], diagnostics: ["upgradeReport"], "recover-owner": [], "stop-owner-recovery": [] };
 // the options each mode takes beyond --archive, --signature, --config and --report, all required
-const MODE_OPTIONS = { install: ["operator"], upgrade: ["operator", "target", "backup"], restore: ["operator", "backup", "manifestSha256"], diagnostics: [], "recover-owner": ["email", "operator", "reason"] };
+const MODE_OPTIONS = { install: ["operator"], upgrade: ["operator", "target", "backup"], restore: ["operator", "backup", "manifestSha256"], diagnostics: [], "recover-owner": ["email", "operator", "reason"], "stop-owner-recovery": ["operator", "reason"] };
 export function parseArgs(argv) {
   const [mode, ...rest] = argv;
   if (!MODE_OPTIONS[mode]) return null;
@@ -114,7 +117,7 @@ export function parseArgs(argv) {
     if (!key || rest[i + 1] === undefined || key in opts) return null;
     opts[key] = rest[i + 1];
   }
-  const fromRelease = mode !== "recover-owner";   // every other mode works from a verified release
+  const fromRelease = mode !== "recover-owner" && mode !== "stop-owner-recovery";   // every other mode works from a verified release
   if (fromRelease && (!opts.archive || !opts.signature)) return null;
   const allowed = new Set([...(fromRelease ? ["archive", "signature"] : []), "config", ...(mode === "diagnostics" ? [] : ["report"]), ...MODE_OPTIONS[mode], ...MODE_OPTIONAL[mode]]);
   if (opts.resume && !/^[0-9a-f]{8}$/.test(opts.resume)) return null;   // a run id as a report and the procedure print it
@@ -157,8 +160,25 @@ export const OWNER_RECOVERY_REFUSALS = {
   "current-owner": "--email is the current organization owner's own address",
 };
 
-/** recover-owner (REQ-DIST-15): see the header. Returns the exit code; refusals throw as in main. */
-async function recoverOwner(opts, { io, env, out, secrets, reportPath }) {
+/** The refusals of stop_owner_recovery that are not of the shape of an option. */
+export const OWNER_RECOVERY_STOP_REFUSALS = {
+  "core:record_missing": "no owner recovery is pending",
+  "core:recovery_lapsed": "the owner recovery has lapsed already; nothing is pending",
+};
+
+/** The codes that the database raises for both commands: a write that did not stop in time, and an open maintenance window. */
+export const OWNER_COMMAND_BUSY = {
+  "core:owner_lock_busy": "other writes did not stop in time; nothing was changed. Run this command again in a moment",
+  "core:maintenance": "a maintenance window is open; nothing was changed. The organization owner ends the window. When no owner can sign in, run recover-owner: it ends the window",
+};
+const ownerCommandError = (e) => {
+  const code = Object.keys(OWNER_COMMAND_BUSY).find((c) => String(e?.message ?? "").includes(`[${c}]`));
+  return code ? new PreflightError(OWNER_COMMAND_BUSY[code]) : e;
+};
+
+/** The part before any connection that the two owner recovery commands share: the environment, the report path, the configuration, and the operator and
+ *  the reason. `check` reads the configured values for the options of one command. */
+async function ownerCommand(opts, { io, env, out, secrets, reportPath }, check = () => {}) {
   const ambient = ambientRefusals(env);
   if (ambient.length) throw new PreflightError(`ambient environment: ${ambient.join("; ")}; unset them and run again`);
   checkReportPath(reportPath);
@@ -170,13 +190,65 @@ async function recoverOwner(opts, { io, env, out, secrets, reportPath }) {
   // until validation every file value is masked (a misplaced secret); after it, only the secret fields (APP_ORIGIN and the
   // other public values print as they are, dist01-run3 I1)
   secrets.splice(0, secrets.length, ...secretValues(values));
-  // the sign-in domain is the configuration's: the same rule as the first owner's email, checked here before any connection
-  const email = FIELDS.find((f) => f.name === "FIRST_OWNER_EMAIL").check(opts.email.trim(), values);
-  if (!email) throw new PreflightError("--email must be one address inside GOOGLE_WORKSPACE_DOMAIN");
+  check(values);
   const operator = opts.operator.trim(), reason = opts.reason.trim();
   const named = namedSecrets(values);
   const carried = secretFindings(JSON.stringify({ operator, reason }), named);
   if (carried.length) throw new PreflightError(`--operator or --reason would record ${[...new Set(carried)].join(", ")}; name no secret`);
+  const connect = io.connect ?? defaultConnect;
+  const verify = async () => {
+    await verifyConfig(values, { fetch: io.fetch ?? globalThis.fetch, connect });
+    out("configuration: every value set and verified");
+    return connect(values.SDD_DATABASE_URL, { ca: readFileSync(values.SDD_DATABASE_CA_FILE, "utf8") });
+  };
+  return { values, operator, reason, named, verify };
+}
+
+/** stop-owner-recovery (REQ-DIST-15): stops the pending owner recovery, in one call, and writes its report. No role changes. */
+async function stopOwnerRecovery(opts, ctx) {
+  const { out, reportPath } = ctx;
+  const { values, operator, reason, named, verify } = await ownerCommand(opts, ctx);
+  const report = {
+    format: REPORT_FORMAT, mode: opts.mode, outcome: "owner recovery stopped", operator, started_at: new Date().toISOString(), finished_at: null,
+    schema_version: null, configuration_digest: configDigest(values), configuration: FIELDS.map((f) => f.name),
+    owner_recovery: { email: null, reason, method: "owner-recovery-stopped", decision_id: null, decided_at: null },
+  };
+  const unsafe = secretFindings(JSON.stringify(report, null, 2), named);
+  if (unsafe.length) throw new PreflightError(`the report would carry ${[...new Set(unsafe)].join(", ")}; nothing was changed`);
+  const c = await verify();
+  let r, applied;
+  try {
+    await c.connect();
+    applied = await readAppliedMigrations(c);
+    r = (await c.query("select public.stop_owner_recovery($1, $2, $3) as r", [operator, reason, randomUUID()])).rows[0]?.r;
+  } catch (e) {
+    if (e?.code === "42883") throw new PreflightError("the database does not have this command yet; upgrade it to a release that has it, then run this again");
+    throw ownerCommandError(e);
+  } finally { await c.end?.().catch(() => {}); }
+  if (r?.status !== "stopped") throw new PreflightError(`${OWNER_RECOVERY_STOP_REFUSALS[r?.reason] ?? OWNER_RECOVERY_REFUSALS[r?.cause] ?? `the database refused (${String(r?.reason ?? "no answer").slice(0, 40)})`}; nothing was changed`);
+  Object.assign(report, { finished_at: new Date().toISOString(), schema_version: applied.length ? applied[applied.length - 1].version : "none" });
+  Object.assign(report.owner_recovery, { email: r.email, method: r.method, decision_id: r.decision_id, decided_at: r.decided_at });
+  let digest;
+  try { digest = writeReport(reportPath, report, named); }
+  catch (e) {   // stopped all the same: say so, with the time that identifies the decision
+    out(`failed: ${e instanceof ReportError ? e.message : "the report could not be written"}`);
+    out(`the owner recovery IS stopped (decision at ${r.decided_at}); diagnostics show that none is pending (cli.mjs diagnostics)`);
+    return 1;
+  }
+  out(`report: ${reportPath} sha256 ${digest}`);
+  out("owner recovery stopped: nobody takes the organization owner role through it; no role has changed");
+  return 0;
+}
+
+/** recover-owner (REQ-DIST-15): see the header. Returns the exit code; refusals throw as in main. */
+async function recoverOwner(opts, ctx) {
+  const { out, reportPath } = ctx;
+  let email;
+  const { values, operator, reason, named, verify } = await ownerCommand(opts, ctx, (configured) => {
+    // the sign-in domain is the configuration's: the same rule as the first owner's email, checked here before any connection
+    email = FIELDS.find((f) => f.name === "FIRST_OWNER_EMAIL").check(opts.email.trim(), configured);
+    if (!email) throw new PreflightError("--email must be one address inside GOOGLE_WORKSPACE_DOMAIN");
+  });
   // the report, built and scanned before anything is recorded: only the database's answer is filled in after the call
   const report = {
     format: REPORT_FORMAT, mode: opts.mode, outcome: "owner recovery pending", operator, started_at: new Date().toISOString(), finished_at: null,
@@ -186,11 +258,7 @@ async function recoverOwner(opts, { io, env, out, secrets, reportPath }) {
   };
   const unsafe = secretFindings(JSON.stringify(report, null, 2), named);
   if (unsafe.length) throw new PreflightError(`the report would carry ${[...new Set(unsafe)].join(", ")}; nothing was recorded`);
-  const fetchFn = io.fetch ?? globalThis.fetch;
-  const connect = io.connect ?? defaultConnect;
-  await verifyConfig(values, { fetch: fetchFn, connect });
-  out("configuration: every value set and verified");
-  const c = await connect(values.SDD_DATABASE_URL, { ca: readFileSync(values.SDD_DATABASE_CA_FILE, "utf8") });
+  const c = await verify();
   let r, applied, ended;
   try {
     await c.connect();
@@ -204,7 +272,7 @@ async function recoverOwner(opts, { io, env, out, secrets, reportPath }) {
   } catch (e) {
     await c.query("rollback").catch(() => {});
     if (e?.code === "42883") throw new PreflightError("the database has no owner recovery yet; upgrade it to a release that has it, then run this again");
-    throw e;
+    throw ownerCommandError(e);
   } finally { await c.end?.().catch(() => {}); }
   const state = r?.cause ?? (r?.reason === "core:never_owned" ? "never-owned" : r?.reason);
   if (r?.status !== "started") throw new PreflightError(`${OWNER_RECOVERY_REFUSALS[state] ?? `the database refused (${String(r?.reason ?? "no answer").slice(0, 40)})`}; nothing was changed`);
@@ -268,6 +336,7 @@ export async function main(argv, io = {}) {
       throw new PreflightError("the installer's dependencies are not installed; run `npm ci --omit=dev --ignore-scripts` in the installer directory first");
     }
     if (opts.mode === "recover-owner") return await recoverOwner(opts, { io, env, out, secrets, reportPath });
+    if (opts.mode === "stop-owner-recovery") return await stopOwnerRecovery(opts, { io, env, out, secrets, reportPath });
     let archive, signature;
     try { archive = readFileSync(opts.archive); signature = readFileSync(opts.signature); }
     catch { throw new PreflightError("the archive or signature file cannot be read"); }
