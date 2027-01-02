@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { forbidden, notFound } from "next/navigation";
 import type { ReactNode } from "react";
-import { PageRead, PageStatus } from "@/ui/announce";
+import { PagePerson, PageRead, PageStatus } from "@/ui/announce";
 import { SignOut } from "@/ui/SignOut";
 import { signOutNotice } from "@/ui/signOutText";
 import { InstallationConfigError, organizationName } from "@/config/installation";
@@ -54,16 +54,17 @@ export const Frame = ({ person, account = "", owner = false, keys = false, works
 };
 /** One entry of the trail: a record by its own name and its address (REQ-UI-03 (1)). */
 export type TrailEntry = { href: string; label: string };
-/** A screen under a project: the trail names the project and its records, each a link, the last one this screen. */
+/** A screen under a project: the trail names the project and its records, each a link, the last one this screen. Each write of the
+ *  screen names the person whom the frame shows (PagePerson). The key makes the screen new when the page is of another person. */
 export function Shell({ trail = [], frame, children }: { trail?: TrailEntry[]; frame?: FrameData; children: ReactNode }) {
   return (
-    <><Frame {...frame} /><main>
+    <PagePerson key={frame?.person ?? ""} id={frame?.person ?? ""}><Frame {...frame} /><main>
       {trail.length > 0 && <nav aria-label="Trail" className="app-crumbs"><ol>{trail.map((c, i) =>
         <li key={i}><Link href={c.href} aria-current={i === trail.length - 1 ? "page" : undefined}>{c.label}</Link></li>)}</ol></nav>}
       {/* the page's result region: announces a result whose action area left the refreshed page (T-QUAL01-06, M-1) */}
       {/* a new read id for each server read of the page: the default version of each action's intent (T-STATE02-02 review M-1) */}
       <PageRead id={crypto.randomUUID()}><PageStatus>{children}</PageStatus></PageRead>
-    </main></>
+    </main></PagePerson>
   );
 }
 /** A page the signed-in person may not see answers with a real status (denial-page-status, 1A): 404 for a missing thing or a

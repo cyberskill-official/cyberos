@@ -7,7 +7,6 @@ import type { Source } from "@/domain/valueSets";
 import { Discovery } from "./Discovery";
 import { notFound } from "next/navigation";
 import Link from "next/link";
-import { PagePerson } from "@/ui/announce";
 import { Gate, Shell } from "@/ui/Shell";
 import { Tabs, draftTabs } from "@/ui/Tabs";
 import { UUID } from "@/domain/membership";
@@ -78,7 +77,7 @@ export default async function DiscoveryPage({ params }: { params: Promise<{ proj
       <Tabs label="Draft" tabs={draftTabs(projectId, conv.draft_id as string, conversationId)} current={`/projects/${projectId}/discovery/${conversationId}`}
         upFront={arrange("draft", ["member"], { ai: aiState.available }).upFront} />
       <p data-purpose>Write this draft through questions and proposals{conv.intent ? `; this discovery: ${conv.intent as string}` : ""}. <Link href={`/projects/${projectId}/drafts/${conv.draft_id as string}?tab=discover`}>Start another discovery</Link></p>
-      <PagePerson key={actorId} id={actorId}><Discovery conversationId={conversationId} draftId={conv.draft_id as string} draftVersion={version} aiState={aiState} missing={missing} pausedReason={settings?.ai_paused ? (settings.paused_reason as string | null) : null} selections={selections} proposals={proposals} openJob={openJob} /></PagePerson>
+      <Discovery conversationId={conversationId} draftId={conv.draft_id as string} draftVersion={version} aiState={aiState} missing={missing} pausedReason={settings?.ai_paused ? (settings.paused_reason as string | null) : null} selections={selections} proposals={proposals} openJob={openJob} />
     </Shell>
   );
 }

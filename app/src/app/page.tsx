@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { currentUserId, transitionClient } from "@/db/server";
 import { Frame, Gate, Panel } from "@/ui/Shell";
-import { PageRead } from "@/ui/announce";
+import { PagePerson, PageRead } from "@/ui/announce";
 import { admissionEndsNow, FRAME_ENTRIES, moduleStatesNow, offered, resumeViewOf, workstationSelected } from "@/ui/load";
 import { PART_OPERATIONS, hiddenAt } from "@/domain/modules";
 import { ModuleOffStatement, offScreen } from "@/ui/ModuleOff";
@@ -72,13 +72,13 @@ export default async function Home({ searchParams }: { searchParams?: Promise<{ 
   // what help explains, named from the parts help shows under the same states (helpShows, the one decider; review round 5, Low-2)
   const helpParts = helpShows(states).parts;
   const helpSays = helpParts.length === 0 ? null : <> <Link href="/help">Help</Link> explains {listWords(helpParts.map((p) => HELP_PART_WORDS[p].short))}.</>;
-  if (notAdmitted) return (<>{frame}
+  if (notAdmitted) return (<PagePerson key={actorId} id={actorId}>{frame}
     <main>
       <h1>My work</h1>
       {/* the owner whose admission ended waits for nobody else: the Organization screen stays open to them (REQ-J01-07 (2)) */}
       <p data-purpose role="status">Your account waits for admission by the organization owner{isS === true
         ? <>, and you are the organization owner. {ADMIT_YOURSELF}</> : null}. Nothing else is needed from you; your work appears here once you are admitted.{helpSays}</p>
-    </main></>
+    </main></PagePerson>
   );
   // My work (REQ-J01-06, T-UX01-04): every item of the home view in three groups, one sentence each (composed in @/ui/steps from the
   // view's values), each linking to its record; the first item of "your turn" is the primary action. Nothing here writes.
@@ -102,7 +102,7 @@ export default async function Home({ searchParams }: { searchParams?: Promise<{ 
     return <li key={i}>{href && !lead ? <Link href={href}>{w.sentence}</Link> : w.sentence}<TeamLabel pending={w.team_case} />{w.building ? <> <small>{w.building}</small></> : null}
       {primary && i === 0 && href ? <> <Link href={href} {...PRIMARY}>{w.act}</Link></> : null}</li>; })}</ul>;
   // a new read id for each server read of the page: the default version of each action's intent (T-STATE02-02 review M-1)
-  return (<PageRead id={crypto.randomUUID()}>{frame}
+  return (<PagePerson key={actorId} id={actorId}><PageRead id={crypto.randomUUID()}>{frame}
     <main>
       <h1>My work</h1>
       <p data-purpose>{TERMS.find((t) => t.term === "My work")?.explain}</p>
@@ -128,6 +128,6 @@ export default async function Home({ searchParams }: { searchParams?: Promise<{ 
               {recent.length > 0 && <div><small>Your last actions: {recent.map((r, k) => { const t = `${actionPhrase(r.operation)} (${when(r.at)})`;
                 return <span key={k}>{k > 0 ? " · " : ""}{r.href ? <Link href={r.href}>{t}</Link> : t}</span>; })}</small></div>}</li>; })}</ul>}
       </Panel>}
-    </main></PageRead>
+    </main></PageRead></PagePerson>
   );
 }

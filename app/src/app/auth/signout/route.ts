@@ -12,10 +12,14 @@
 //   A second click after a failed revocation gets this answer, so the screen cannot read it as a revocation.
 // - 503 and `{"signed_out": false, "device_cleared": true}`: the revocation failed. This device has no session cookie now, but
 //   the session can stay live at Supabase Auth until it expires. The screen says so and offers no retry.
+// The control names the person of its page (PERSON_HEADER). When the session is of another person, the answer is 403
+// `channel:person_changed`, and no session ends. A request that names no person signs out as before, and so does one whose session
+// Supabase Auth does not name: nobody is kept from a sign-out.
 // The form caller gets a 303 to the home address. Its address names the same result for the signed-out frame (review round 7,
 // M-1): "/" after a revocation, "/?signout=device" when the request had no session cookie, and "/?signout=unconfirmed" when
 // the revocation failed.
 import { NextResponse } from "next/server";
+import { channelClears, channelRefusal, PERSON_HEADER, samePerson } from "@/domain/channels";
 import { authClient, authCookieName, parseCookieHeader, sessionCookieOptions } from "@/db/server";
 /** True when the caller asks for a JSON answer (the intent sender), not for a page (the form). */
 const wantsJson = (req: Request) => (req.headers.get("accept") ?? "").includes("application/json");
@@ -29,6 +33,12 @@ const authCookies = (req: Request) => {
 export async function POST(req: Request) {
   const { supabase, origin, withCookies, clearLastUse } = authClient(req);
   const { names, hadSession } = authCookies(req);
+  const named = req.headers.get(PERSON_HEADER);
+  if (named !== null && hadSession) {
+    const { data } = await supabase.auth.getUser();
+    if (data.user && !samePerson(named, data.user.id)) return withCookies(NextResponse.json({ error: "FORBIDDEN", reason: "channel:person_changed",
+      message: channelRefusal("person_changed"), clears: channelClears("channel:person_changed") }, { status: 403, headers: { "cache-control": "no-store" } }));
+  }
   const { error } = await supabase.auth.signOut();
   clearLastUse();
   const expire = <R extends NextResponse>(res: R): R => {

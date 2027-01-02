@@ -92,7 +92,7 @@ test("KEPT-TEXT 4 a save goes out only for the account that its page shows", asy
   const answer = page.waitForResponse((r) => r.request().method() === "PUT");
   await save.click();
   expect((await answer).status()).toBe(403);
-  await expect(page.getByRole("alert").filter({ hasText: "Copy the text that you want to keep." })).toBeVisible();
+  await expect(page.getByRole("alert").filter({ hasText: "If you typed text here that you want to keep, copy it." })).toBeVisible();
   await expect(box).toHaveValue('{"intent":"first-text"}');
   expect(await kept(page)).toBe("{}");
   await second.reload();
@@ -137,7 +137,8 @@ test("KEPT-TEXT 5 a sign-out reaches the other tabs of its person, and only a si
   // nothing of this person stays in the browser after the sign-out
   expect(await page.evaluate((id) => Object.keys(localStorage).filter((k) => k.includes(id)), harness.id("approver"))).toEqual([]);
 
-  // a frozen tab takes it when it wakes
+  // a frozen tab takes it when it wakes. The frozen state of this test browser can still answer the question, so both ways are right here;
+  // the unit test (tests/ui/signed_out.test.ts) has the tab that does not answer
   await harness.signInAs("approver");
   await page.goto(address); await box.fill("second-text");
   await second.goto("/help"); await second.bringToFront();
@@ -155,9 +156,50 @@ test("KEPT-TEXT 5 a sign-out reaches the other tabs of its person, and only a si
   await harness.signInAs("approver");
   await page.goto(address); await box.fill("third-text");
   await page.goto("about:blank");
-  await second.goto("/help"); await out.click(); await expect(signIn(second)).toBeVisible();
+  await second.goto("/help"); await out.click();
+  await expect(second.getByText("This page cannot see if another tab holds such text.")).toBeVisible();
+  await second.getByRole("button", { name: "Sign out and delete the text" }).click(); await expect(signIn(second)).toBeVisible();
   await harness.signInAs("approver");
   await page.goto(address);
   await expect(box).toHaveValue("{}"); await expect(restore).toHaveCount(0);
   expect(await kept(page)).toBe("{}");
+});
+
+test("KEPT-TEXT 6 text in a form counts, and a press on a page of another account changes nothing of the account of now", async ({ page, context, harness }) => {
+  const project = await harness.project("KEPT-TEXT sixth project", ["developer"]);
+  const d = await harness.rpc<{ draft_id: string }>("create_draft", { p_project: project, p_title: "Account of now", p_actor: harness.id("approver"), p_request_id: randomUUID() });
+  const second = await context.newPage(); const wrong = page.getByLabel("What went wrong"); const banner = (p: Page) => p.getByRole("banner");
+  await harness.signInAs("approver");
+  await page.goto("/notes");
+  await page.getByLabel("Place found (a screen, a file or a command)").fill("a screen"); await wrong.fill("typed-text");
+  await page.getByLabel("The proposed change").fill("a change"); await page.getByLabel("The evidence (no project content and no secret)").fill("a test");
+
+  // a sign-out in another tab asks, and Go back keeps the text
+  await second.goto("/help"); await second.bringToFront();
+  await second.getByRole("button", { name: "Sign out", exact: true }).click();
+  await expect(second.getByText("This browser holds text that you did not save or send.")).toBeVisible();
+  await second.getByRole("button", { name: "Go back" }).click(); await expect(wrong).toHaveValue("typed-text");
+
+  // another account signs in and writes in the second tab; the first page cannot write for it
+  await harness.signInAs("developer");
+  await second.goto(`/projects/${project}/drafts/${d.draft_id}`); const box = second.getByRole("textbox", { name: "Draft content (JSON)" }); await box.fill("other-text");
+  const answer = page.waitForResponse((r) => r.request().method() === "POST" && r.url().endsWith("/api/v1/notes"));
+  await page.getByRole("button", { name: "Write the note" }).click(); expect((await answer).status()).toBe(403); await expect(wrong).toHaveValue("typed-text");
+
+  // the sign-out of the first page: its text goes and it loads again; the session and the text of the second account stay
+  await page.getByRole("button", { name: "Sign out", exact: true }).click();
+  await page.getByRole("button", { name: "Sign out and delete the text" }).click();
+  await expect(banner(page).getByText(PEOPLE.developer.email)).toBeVisible(); await expect(wrong).toHaveValue("");
+  await expect(box).toHaveValue("other-text"); expect(await kept(second)).toContain("other-text");
+  await second.goto("/help"); await expect(banner(second).getByText(PEOPLE.developer.email)).toBeVisible(); expect(await kept(second)).toContain("other-text");
+});
+
+test("KEPT-TEXT 7 the Back button shows no page of the account of before", async ({ page, harness }) => {
+  await harness.people("developer"); await harness.signInAs("approver");
+  const account = (who: "approver" | "developer") => page.getByRole("banner").getByText(PEOPLE[who].email);
+  await page.goto("/help"); await expect(account("approver")).toBeVisible();
+  await harness.signInAs("developer");
+  await page.getByRole("banner").getByRole("link", { name: "My work", exact: true }).click(); await expect(account("developer")).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL(/\/help$/); await expect(account("developer")).toBeVisible(); await expect(account("approver")).toHaveCount(0);
 });

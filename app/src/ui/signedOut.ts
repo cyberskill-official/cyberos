@@ -7,10 +7,10 @@
 // the mark, so nothing stays after it, and the next sign-in makes a new one. The storage event of the mark is the second way for a
 // browser with no BroadcastChannel. A tab that was asleep or unloaded compares the mark when it wakes or loads (ui/keptText.tsx). A
 // session that ends by itself leaves the mark, because the kept text needs it. A tab acts only for the person of its page.
-import { useSyncExternalStore } from "react";
 
 const CHANNEL = "cyberos:signed-out";
 const MARK = "cyberos:signed-in:";
+const HOLDS = "cyberos:holds-text:";
 /** How long the sign-out control waits for the other tabs to say that they hold text. A tab that is asleep does not answer. */
 export const ASK_MS = 200;
 type Word = { out: string } | { ask: string } | { holds: string };
@@ -24,11 +24,20 @@ export function ensureMark(person: string): string | null {
   return markOf(person);
 }
 
+/** A tab that keeps text of a person leaves a second mark: the id of the person and a random value of the tab, never the text. The
+ *  sign-out finds it when the tab cannot answer: a tab that is asleep, or that the browser closed to save memory. The mark goes when
+ *  the tab keeps no more text of the person, and at the sign-out. A tab that the person closes leaves it until the sign-out. */
+export const noteText = (person: string, tab: string): void => { try { localStorage.setItem(`${HOLDS}${person}:${tab}`, "1"); } catch { /* unavailable */ } };
+export const unnoteText = (person: string, tab: string): void => { try { localStorage.removeItem(`${HOLDS}${person}:${tab}`); } catch { /* unavailable */ } };
+const noted = (person: string): string[] => {
+  try { return Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i)).filter((k): k is string => k !== null && k.startsWith(`${HOLDS}${person}:`)); } catch { return []; }
+};
+
 let told = false;   // this tab signed out itself, and it leaves the page now
 /** The sign-out control calls it when this device is signed out. */
 export function tellSignedOut(person: string): void {
   told = true;
-  try { localStorage.removeItem(MARK + person); } catch { /* unavailable: the open tabs get the message */ }
+  try { localStorage.removeItem(MARK + person); for (const k of noted(person)) localStorage.removeItem(k); } catch { /* unavailable: the open tabs get the message */ }
   const c = channel(); c?.postMessage({ out: person } satisfies Word); c?.close();
 }
 
@@ -39,12 +48,13 @@ export function addTextHolder(f: () => boolean): () => void { holders.add(f); re
 /** Does this page hold such text for this person? */
 export const pageHolds = (person: string): boolean => page === person && [...holders].some((f) => f());
 
-/** Asks the other tabs whether one of them holds text of this person. "unknown": this browser gives no way to ask. */
+/** Asks the other tabs whether one of them holds text of this person. "unknown": this browser gives no way to ask, or no
+ *  tab answers and the mark of a tab says that it keeps text. */
 export function askOtherTabs(person: string): Promise<"yes" | "no" | "unknown"> {
   const c = channel(); if (!c) return Promise.resolve("unknown");
   return new Promise((done) => {
-    const end = (r: "yes" | "no") => { clearTimeout(t); c.close(); done(r); };
-    const t = setTimeout(() => end("no"), ASK_MS);
+    const end = (r: "yes" | "no" | "unknown") => { clearTimeout(t); c.close(); done(r); };
+    const t = setTimeout(() => end(noted(person).length > 0 ? "unknown" : "no"), ASK_MS);
     c.onmessage = (e: MessageEvent<Word>) => { if ("holds" in e.data && e.data.holds === person) end("yes"); };
     c.postMessage({ ask: person } satisfies Word);
   });
@@ -57,7 +67,6 @@ export function hearSignOuts(person: string | null, act: (id: string) => void, h
   let seen = person === null ? null : ensureMark(person);
   const out = (id: string) => {
     if (told) return;
-    if (id === page) { heard += 1; watchers.forEach((w) => w()); }
     act(id);
   };
   const c = channel();
@@ -66,7 +75,8 @@ export function hearSignOuts(person: string | null, act: (id: string) => void, h
     else if ("ask" in e.data && (holds(e.data.ask) || pageHolds(e.data.ask))) c.postMessage({ holds: e.data.ask } satisfies Word);
   };
   const stored = (e: StorageEvent) => { if (e.key?.startsWith(MARK) && e.newValue === null) out(e.key.slice(MARK.length)); };
-  const wake = () => { if (person === null) return; const now = markOf(person); if (now !== seen) { seen = now; out(person); } };
+  // the browser can show a page again that left at its own sign-out (the Back button): then it acts as each other page does
+  const wake = (e: Event) => { if ((e as PageTransitionEvent | undefined)?.persisted) told = false; if (person === null) return; const now = markOf(person); if (now !== seen) { seen = now; out(person); } };
   window.addEventListener("storage", stored); window.addEventListener("pageshow", wake);
   document.addEventListener("visibilitychange", wake); document.addEventListener("resume", wake);
   return () => {
@@ -74,9 +84,3 @@ export function hearSignOuts(person: string | null, act: (id: string) => void, h
     document.removeEventListener("visibilitychange", wake); document.removeEventListener("resume", wake);
   };
 }
-
-/** How many times this page heard it. A part of the page that holds unsent text has this number in its key. */
-let heard = 0; const watchers = new Set<() => void>();
-export const signOuts = () => heard;
-export function watchSignOuts(f: () => void): () => void { watchers.add(f); return () => { watchers.delete(f); }; }
-export const useSignOuts = () => useSyncExternalStore(watchSignOuts, signOuts, () => 0);

@@ -206,7 +206,7 @@ describe("each screen action that sends a request uses the intent form (AC-93)",
     expect(hook).toMatch(/export function useIntentSend\(\)[\s\S]*intentSender\(intentIds\(rid\), api\)/);
     // the Shell and the home page give a new read id at each server read of the page
     expect(readFileSync(join(SRC, "ui/Shell.tsx"), "utf8")).toMatch(/<PageRead id=\{crypto\.randomUUID\(\)\}><PageStatus>\{children\}<\/PageStatus><\/PageRead>/);
-    expect(readFileSync(join(SRC, "app/page.tsx"), "utf8")).toMatch(/return \(<PageRead id=\{crypto\.randomUUID\(\)\}>\{frame\}/);
+    expect(readFileSync(join(SRC, "app/page.tsx"), "utf8")).toMatch(/return \(<PagePerson key=\{actorId\} id=\{actorId\}><PageRead id=\{crypto\.randomUUID\(\)\}>\{frame\}/);
     // no screen gives a hand-written version, except the propose step of discovery (one intent across the chain)
     const versions = MODULES.filter((f) => !HOOK.has(relative(SRC, f)))
       .flatMap((f) => [...readFileSync(f, "utf8").matchAll(/\burl: [^;]*?\bversion: ([\w.]+)/g)].map((m) => `${relative(SRC, f)} ${m[1]}`));

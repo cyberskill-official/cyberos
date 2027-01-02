@@ -430,6 +430,7 @@ describe("a success whose body cannot be read, in one place for each screen (rev
       "app/projects/[projectId]/packages/[packageId]/deliveries/new/SubmitForm.tsx fetch",   // the PUT of the bytes to storage
       "ui/IndependentReviewForm.tsx fetch",   // the same
       "ui/TurnCount.tsx fetch",            // a read
+      "ui/announce.tsx api",               // useApi, which the two key saves use: it adds the person of the page
       "ui/archive.ts api",                 // a read: the short link of a file of the archive, in readAnswer
       "ui/archive.ts fetch",               // a read: the bytes of that file, checked against their SHA-256
     ]);

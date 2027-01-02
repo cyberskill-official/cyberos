@@ -232,7 +232,8 @@ export async function json(req: Request): Promise<Record<string, unknown>> {
 }
 
 /** A write that names the person whom its page shows (PERSON_HEADER) is refused, 403 `[channel:person_changed]`, when the request is of another person. Nothing
- *  ran before it. A write with no such header goes on. A read is not checked: a page learns of the other person by its read. */
+ *  ran before it. A write with no such header goes on. A read is not checked: its answer shows the
+ *  data of the person who is signed in now, and it changes nothing. */
 async function personGuard(req: Request): Promise<void> {
   if (!WRITE_METHODS.has(req.method)) return;
   const named = req.headers.get(PERSON_HEADER);

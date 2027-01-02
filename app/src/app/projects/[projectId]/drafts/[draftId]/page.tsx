@@ -3,7 +3,6 @@ import { readDraft } from "@/domain/drafts";
 import { DraftEditor } from "./DraftEditor";
 import { notFound } from "next/navigation";
 import Link from "next/link";
-import { PagePerson } from "@/ui/announce";
 import { Gate, Panel, Shell } from "@/ui/Shell";
 import { Tabs, draftTabs } from "@/ui/Tabs";
 import { DraftPrimary, MakePackage, StartDiscovery } from "./DraftActions";
@@ -40,7 +39,7 @@ export default async function DraftPage({ params, searchParams }: { params: Prom
     <Shell frame={frame} trail={[{ href: `/projects/${projectId}`, label: names.project }, { href: `/projects/${projectId}/drafts/${draftId}`, label: title }]}>
       <h1>{title}</h1>
       <Tabs label="Draft" tabs={tabs} current={discover ? tabs[1].href : tabs[0].href} upFront={arrange("draft", ["member"], { ai: await aiOn(projectId) }).upFront} />
-      <PagePerson key={actorId} id={actorId}>{discover ? <>
+      {discover ? <>
         <p data-purpose>Write this draft through questions and proposals: a discovery asks, you answer, and a proposal you accept changes the draft.</p>
         <Panel title="Start a discovery"><StartDiscovery projectId={projectId} draftId={draftId} primary /></Panel>
         <Panel title="Discoveries of this draft">
@@ -58,7 +57,7 @@ export default async function DraftPage({ params, searchParams }: { params: Prom
             <MakePackage projectId={projectId} draftId={draftId} primary={hasContent} />
           </Panel>
         </DraftPrimary>
-      </>}</PagePerson>
+      </>}
     </Shell>
   );
 }

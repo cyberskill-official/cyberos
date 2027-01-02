@@ -7,11 +7,11 @@ import { join } from "node:path";
 import type { ReactElement, ReactNode } from "react";
 
 type Effect = { deps: unknown[] | undefined };
-const h = { slots: [] as unknown[], effects: [] as Effect[], due: [] as Array<() => void>, i: 0, e: 0 };
+const h = { slots: [] as unknown[], effects: [] as Effect[], due: [] as Array<() => void>, stops: [] as Array<() => void>, i: 0, e: 0 };
 const effect = (fn: () => unknown, deps?: unknown[]) => {
   const k = h.e++; const prev = h.effects[k];
   if (prev && deps && prev.deps && deps.every((d, j) => Object.is(d, prev.deps![j]))) return;
-  h.due.push(() => { h.effects[k] = { deps }; fn(); });
+  h.due.push(() => { h.effects[k] = { deps }; const stop = fn(); if (typeof stop === "function") h.stops.push(stop as () => void); });
 };
 vi.mock("react", async (orig) => ({
   ...(await orig<typeof import("react")>()),
@@ -29,7 +29,7 @@ vi.mock("@/ui/announce", () => ({
   useActionStatus: () => ({ begin: () => undefined, say: () => undefined, fail: () => undefined, region: null }), useIntentSend: () => send,
 }));
 const send = vi.fn(async (..._: unknown[]): Promise<unknown> => null);
-const { SignOut } = await import("@/ui/SignOut");
+const { SignOut, TEXT_HELD, TEXT_UNKNOWN } = await import("@/ui/SignOut");
 const { keptText, unsavedKey } = await import("@/ui/keptText");
 const { ASK_MS } = await import("@/ui/signedOut");
 const { DraftEditor } = await import("@/app/projects/[projectId]/drafts/[draftId]/DraftEditor");
@@ -37,10 +37,12 @@ const { DraftEditor } = await import("@/app/projects/[projectId]/drafts/[draftId
 const ONE = "11111111-1111-4111-8111-111111111111", TWO = "22222222-2222-4222-8222-222222222222";
 const DRAFT = "33333333-3333-4333-8333-333333333333";
 let tab: Map<string, string>;   // the session storage of one tab
+/** The screen leaves the page. */
+const leave = () => { for (const stop of h.stops.splice(0)) stop(); };
 beforeEach(() => {
-  tab = new Map();
+  leave(); tab = new Map();
   const marks = new Map([[ONE, "mark-one"], [TWO, "mark-two"]].map(([p, m]) => [`cyberos:signed-in:${p}`, m]));
-  vi.stubGlobal("localStorage", { getItem: (k: string) => marks.get(k) ?? null, setItem: (k: string, v: string) => { marks.set(k, v); }, removeItem: (k: string) => { marks.delete(k); } });
+  vi.stubGlobal("localStorage", { get length() { return marks.size; }, key: (i: number) => [...marks.keys()][i] ?? null, getItem: (k: string) => marks.get(k) ?? null, setItem: (k: string, v: string) => { marks.set(k, v); }, removeItem: (k: string) => { marks.delete(k); } });
   vi.stubGlobal("sessionStorage", {
     get length() { return tab.size; }, key: (i: number) => [...tab.keys()][i] ?? null, getItem: (k: string) => tab.get(k) ?? null,
     setItem: (k: string, v: string) => { tab.set(k, v); }, removeItem: (k: string) => { tab.delete(k); },
@@ -62,7 +64,7 @@ function render(person: string): ReactElement {
   return out;
 }
 /** A new load of the draft page for a person: the page state is new, the tab's session storage is not. */
-function open(person: string): ReactElement { h.slots = []; h.effects = []; render(person); return render(person); }
+function open(person: string): ReactElement { leave(); h.slots = []; h.effects = []; render(person); return render(person); }
 const button = (t: ReactElement, name: string) => elements(t).find((e) => e.type === "button" && e.props.children === name);
 const box = (t: ReactElement) => elements(t).find((e) => e.type === "textarea")!;
 const type = (t: ReactElement, value: string) => (box(t).props.onChange as (e: unknown) => void)({ target: { value } });
@@ -113,7 +115,7 @@ describe("a save of a page that shows another account", () => {
   });
   it("the sentence says what to do, and the page is not read again", async () => {
     const { refusalSentence } = await import("@/ui/refusal"); const { pageStateMoved } = await import("@/ui/outcomes");
-    expect(refusalSentence(refused)).toBe("The account that is signed in now is not the one that this page showed. Copy the text that you want to keep. Open the page again and read the account before you go on. If you did not start this, close the page.");
+    expect(refusalSentence(refused)).toBe("The account that is signed in now is not the one that this page showed. If you typed text here that you want to keep, copy it. Open the page again and read the account before you go on. If you did not start this, close the page.");
     expect(pageStateMoved(refused)).toBe(false);
   });
 });
@@ -126,14 +128,8 @@ describe("each write of a draft names the person of its page", () => {
     await s({ url: "/u", body: {}, person: ONE }); await s({ url: "/u", body: {}, idIn: "query", person: ONE }); await s({ url: "/u", body: {} });
     expect(fetcher.mock.calls.map((c) => c[3])).toEqual([{ [PERSON_HEADER]: ONE }, { [PERSON_HEADER]: ONE }, undefined]);
   });
-  it("the hook takes the person of the page, and the three screens that write a draft give it", () => {
+  it("the hook takes the person of the page (every screen: page_person.test.ts)", () => {
     expect(src("ui", "announce.tsx")).toContain("send(person ? { ...c, person } : c)");
-    const P = ["app", "projects", "[projectId]"];
-    expect(src(...P, "page.tsx")).toMatch(/<PagePerson key=\{[\w.]+\} id=\{[\w.]+\}><StartDraft projectId/);
-    expect(src(...P, "discovery", "[conversationId]", "page.tsx")).toContain("<PagePerson key={actorId} id={actorId}><Discovery ");
-    // these controls send only through the hook
-    for (const f of [["ProjectActions.tsx"], ["drafts", "[draftId]", "DraftEditor.tsx"], ["drafts", "[draftId]", "DraftActions.tsx"], ["discovery", "[conversationId]", "Discovery.tsx"]])
-      expect(src(...P, ...f)).not.toMatch(/\bfetch\(|\bapi\([^)]*,/);
   });
 });
 
@@ -165,6 +161,28 @@ describe("the sign-out and unsaved text", () => {
     await submit();
     expect(send).toHaveBeenCalledTimes(2); expect([...tab.keys()]).toEqual(["other"]); expect(go).toHaveBeenCalledWith("/?signout=done");
   });
+  it("another tab holds text: the first press asks; no tab answers but a mark is there, or no way to ask: the question says so", async () => {
+    const text = () => elements(show()).find((e) => e.props.id === "sign-out-text")?.props.children;
+    const other = new BroadcastChannel("cyberos:signed-out"); other.onmessage = (e) => { if (e.data.ask === ONE) other.postMessage({ holds: ONE }); };
+    await submit(); other.close(); expect(text()).toBe(TEXT_HELD);
+    h.slots = []; h.effects = []; localStorage.setItem(`cyberos:holds-text:${ONE}:tab-x`, "1"); await submit(); expect(text()).toBe(TEXT_UNKNOWN);
+    h.slots = []; h.effects = []; localStorage.removeItem(`cyberos:holds-text:${ONE}:tab-x`); vi.stubGlobal("BroadcastChannel", undefined); await submit(); expect(text()).toBe(TEXT_UNKNOWN);
+    expect(send).not.toHaveBeenCalled();
+  });
+  it("another account is signed in now: the text of the person of the page goes, and the page loads again with no sign-out", async () => {
+    const reload = vi.fn(); vi.stubGlobal("window", { location: { assign: go, reload } }); vi.stubGlobal("document", { documentElement: { style: {} } });
+    keptText.set(unsavedKey(ONE, DRAFT), "first text"); keptText.set(unsavedKey(TWO, DRAFT), "other text"); await submit();
+    send.mockResolvedValue({ ok: false, status: 403, data: { error: "FORBIDDEN", reason: "channel:person_changed" } }); await submit();
+    expect(send).toHaveBeenCalledWith({ url: "/auth/signout", body: {}, person: ONE });
+    expect([...tab.keys()]).toEqual([unsavedKey(TWO, DRAFT)]); expect(reload).toHaveBeenCalledTimes(1); expect(go).not.toHaveBeenCalled();
+  });
+  it("text that only the box holds counts: a refused save of another account; a save ends it", async () => {
+    const { pageHolds, hearSignOuts } = await import("@/ui/signedOut"); vi.stubGlobal("window", { addEventListener: () => undefined, removeEventListener: () => undefined }); vi.stubGlobal("document", window); hearSignOuts(ONE, () => undefined, () => false)();
+    const save = async () => { (button(render(ONE), "Save")!.props.onClick as () => void)(); await new Promise((r) => setTimeout(r)); };
+    type(open(ONE), '{"a":1}'); send.mockResolvedValue({ ok: false, status: 403, data: { error: "FORBIDDEN", reason: "channel:person_changed" } }); await save();
+    expect(tab.size).toBe(0); expect(pageHolds(ONE)).toBe(true);
+    send.mockResolvedValue({ ok: true, status: 200, data: { status: "saved", version: 1 } }); await save(); expect(pageHolds(ONE)).toBe(false);
+  });
   it("text equal to the saved content is not unsaved text", () => {
     const t = open(ONE); type(t, "x"); expect(tab.size).toBe(1); type(render(ONE), "{}"); expect(tab.size).toBe(0);
   });
@@ -176,9 +194,11 @@ describe("each signed-in screen names its person", () => {
     expect(src("ui", "Shell.tsx")).toContain("{person ? <KeptTextOwner person={person} /> : null}");
     expect(src("ui", "load.ts")).toContain("return { person: actorId, account:");
     expect(src("app", "page.tsx")).toContain("const frame = <Frame person={actorId} ");
+    expect(src("ui", "Shell.tsx")).toContain('<main className="app-signin"><KeptTextOwner />');
+    expect(src("ui", "keptText.tsx")).toContain("useEffect(() => ownText(person), [person]);");
   });
   it("the draft page binds the editor to its person", () => {
-    expect(src("app", "projects", "[projectId]", "drafts", "[draftId]", "page.tsx")).toMatch(/<PagePerson key=\{actorId\} id=\{actorId\}>[\s\S]*<DraftEditor person=\{actorId\} /);
+    expect(src("app", "projects", "[projectId]", "drafts", "[draftId]", "page.tsx")).toMatch(/<DraftEditor person=\{actorId\} /);
   });
 });
 

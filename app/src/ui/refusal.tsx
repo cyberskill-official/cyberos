@@ -84,8 +84,8 @@ export function refusalSentence(r: Resp, ended?: string): string {
   if (!r || r.status === 0) return "The server could not be reached; check your connection and try again.";   // status 0: api() got no answer
   if (resultUnknown(r)) return r.reloadOnly ? RESULT_UNKNOWN_RELOAD : RESULT_UNKNOWN;
   if (idUsedAgain(r)) return ID_USED_AGAIN;
-  // the text that the person typed is only on this page now, so the sentence says to copy it before the page opens again
-  if (personChanged(r)) return `${CHANNEL_CODES.person_changed.sentence} Copy the text that you want to keep. ${CHANNEL_CODES.person_changed.clears}`;
+  // text that the person typed is only on this page now, so the sentence says to copy it. It is true also on a screen with no text
+  if (personChanged(r)) return `${CHANNEL_CODES.person_changed.sentence} If you typed text here that you want to keep, copy it. ${CHANNEL_CODES.person_changed.clears}`;
   // a module refusal (`[module:<code>]` first in the message, REQ-MOD-03): its declared sentence and who clears it, read before the
   // team codes, which share the name not_owner; the code stays in the detail (DEC-248 clause 4)
   // an off module's refusal (`[module:<id>:off]`, code module_off, REQ-MOD-04): the module-off statement of the module the code names
