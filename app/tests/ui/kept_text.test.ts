@@ -39,6 +39,8 @@ const DRAFT = "33333333-3333-4333-8333-333333333333";
 let tab: Map<string, string>;   // the session storage of one tab
 beforeEach(() => {
   tab = new Map();
+  const marks = new Map([[ONE, "mark-one"], [TWO, "mark-two"]].map(([p, m]) => [`cyberos:signed-in:${p}`, m]));
+  vi.stubGlobal("localStorage", { getItem: (k: string) => marks.get(k) ?? null, setItem: (k: string, v: string) => { marks.set(k, v); }, removeItem: (k: string) => { marks.delete(k); } });
   vi.stubGlobal("sessionStorage", {
     get length() { return tab.size; }, key: (i: number) => [...tab.keys()][i] ?? null, getItem: (k: string) => tab.get(k) ?? null,
     setItem: (k: string, v: string) => { tab.set(k, v); }, removeItem: (k: string) => { tab.delete(k); },
@@ -89,7 +91,7 @@ describe("unsaved text is kept per person", () => {
   it("each draft of the person has its own key, and a key of another program stays", () => {
     type(open(ONE), "first text");
     const [key] = [...tab.keys()];
-    tab.set(key.replace(DRAFT, "another-draft"), "\nsecond text"); tab.set("other", "x");
+    tab.set(key.replace(DRAFT, "another-draft"), "mark-one\nsecond text"); tab.set("other", "x");
     open(ONE);
     expect(tab.size).toBe(3);
     open(TWO);
@@ -181,7 +183,7 @@ describe("each signed-in screen names its person", () => {
 });
 
 describe("what the browser keeps", () => {
-  it("only these two files use a store of the browser: the text, and the mark of a sign-out", () => {
+  it("only these two files use a store of the browser: the text, and the mark of its person", () => {
     const root = join(__dirname, "..", "..", "src");
     const uses = (readdirSync(root, { recursive: true }) as string[]).filter((f) => /\.(ts|tsx)$/.test(f))
       .filter((f) => /\b(sessionStorage|localStorage|indexedDB|cookieStore)\b|\bcaches\.(open|match|has|keys|delete)\b|\bserviceWorker\b|document\.cookie|window\.name\b|navigator\.storage/.test(readFileSync(join(root, f), "utf8")));

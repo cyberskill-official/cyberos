@@ -2,8 +2,8 @@
 // The one place that keeps text in the browser (REQ-J02-04; spec section 13). Each key names the person who typed the text, by the
 // person's id from the server, never by a mail address. The text stays in the session storage of the tab after a session ends, so
 // the person gets it back after a new sign-in. Each signed-in page keeps only the keys of its person. Each value starts with the mark
-// of the person's last sign-out (ui/signedOut.ts). When the person signed out after that, the marks differ and the text is deleted,
-// not shown. A screen that must keep text in the browser uses this file; tests/ui/kept_text.test.ts refuses another use of a browser
+// of the person in this browser (ui/signedOut.ts). A sign-out removes the mark, and the next sign-in makes a new one. So text from
+// before a sign-out has another mark: it is deleted, not shown. A screen that must keep text in the browser uses this file; tests/ui/kept_text.test.ts refuses another use of a browser
 // store. Storage errors are ignored: the screen still holds the text.
 import { useEffect } from "react";
 import { hearSignOuts, markOf } from "@/ui/signedOut";
@@ -28,7 +28,11 @@ export const keptText = {
       sessionStorage.removeItem(k); return null;   // kept before a sign-out of the person
     } catch { return null; }
   },
-  set: (k: string, v: string) => { try { sessionStorage.setItem(k, `${markOf(personOf(k))}\n${v}`); } catch { /* unavailable: the screen still holds it */ } },
+  /** With no mark the person signed out in this browser, so nothing is kept. */
+  set: (k: string, v: string) => {
+    const mark = markOf(personOf(k)); if (mark === null) return;
+    try { sessionStorage.setItem(k, `${mark}\n${v}`); } catch { /* unavailable: the screen still holds it */ }
+  },
   del: (k: string) => { try { sessionStorage.removeItem(k); } catch { /* unavailable */ } },
   /** Keeps only the keys of this person. */
   keepOnly: (person: string) => { for (const k of appKeys()) if (!k.startsWith(own(person))) keptText.del(k); },

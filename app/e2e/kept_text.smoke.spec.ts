@@ -134,6 +134,8 @@ test("KEPT-TEXT 5 a sign-out reaches the other tabs of its person, and only a si
   await expect(signIn(second)).toBeVisible();
   await expect(signIn(page)).toBeVisible();
   expect(await kept(page)).toBe("{}");
+  // nothing of this person stays in the browser after the sign-out
+  expect(await page.evaluate((id) => Object.keys(localStorage).filter((k) => k.includes(id)), harness.id("approver"))).toEqual([]);
 
   // a frozen tab takes it when it wakes
   await harness.signInAs("approver");
