@@ -102,7 +102,7 @@ export const turnCountOf = cache(async (actorId: string): Promise<number | null>
 /** `states`: the states the page already read (moduleStatesNow), so the frame reads them no second time. A frame entry of a module
  *  that is off is neither shown nor read for: the count (the resume view) and whether a workstation is selected (memberships) are
  *  read only while their entries are offered (review round 2, L3). */
-export async function frameData(states?: ModuleStates): Promise<{ account: string; owner: boolean; keys: boolean; workstation: boolean; count: number | null; admitted: boolean; hidden: string[] }> {
+export async function frameData(states?: ModuleStates): Promise<{ person?: string; account: string; owner: boolean; keys: boolean; workstation: boolean; count: number | null; admitted: boolean; hidden: string[] }> {
   const actorId = await currentUserId();
   if (!actorId) return { account: "", owner: false, keys: false, workstation: true, count: 0, admitted: false, hidden: [] };
   const db = transitionClient();
@@ -113,7 +113,7 @@ export async function frameData(states?: ModuleStates): Promise<{ account: strin
     ok("/devices") ? workstationSelected(actorId) : false, ok(PART_OPERATIONS.turnCount) ? turnCountOf(actorId) : null]);
   if (meError || ownerError || keysError) console.error("frame: read failed:", meError?.message ?? ownerError?.message ?? keysError?.message);
   // admitted unknown (a failed read) keeps the refresh on: the route answers 0 for a person not admitted anyway
-  return { account: (me?.email as string | undefined) ?? "Your account", owner: owner === true, keys: keys === true, workstation, count, admitted: meError || !me ? true : !!me.admitted_at, hidden };
+  return { person: actorId, account: (me?.email as string | undefined) ?? "Your account", owner: owner === true, keys: keys === true, workstation, count, admitted: meError || !me ? true : !!me.admitted_at, hidden };
 }
 
 /** The viewer's roles in a project, for the collapse by role (REQ-DAY-02; T-DAY01-03): member, plus project approver and evidence

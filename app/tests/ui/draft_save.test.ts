@@ -4,7 +4,8 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { saveOutcome, unsavedKey } from "@/ui/outcomes";
+import { saveOutcome } from "@/ui/outcomes";
+import { unsavedKey } from "@/ui/keptText";
 import { refusal } from "@/ui/refusal";
 
 describe("draft saves fail visibly and unsaved text survives a reload (audit4-F097)", () => {
@@ -19,10 +20,10 @@ describe("draft saves fail visibly and unsaved text survives a reload (audit4-F0
     expect(saveOutcome({ ok: false, status: 409, data: c })).toEqual({ kind: "conflict", conflict: c });
     expect(saveOutcome({ ok: true, status: 200, data: { status: "saved", version: 4 } })).toEqual({ kind: "saved", version: 4 });
   });
-  it("the editor keeps an unsaved copy per draft in session storage and does not call fetch or parse JSON itself", () => {
-    expect(unsavedKey("d1")).toBe("cyberos:draft:d1:unsaved");
+  it("the editor keeps an unsaved copy per person and draft in the one store, and does not call fetch or parse JSON itself", () => {
+    expect(unsavedKey("p1", "d1")).toBe("cyberos:kept:p1:draft:d1");
     const src = readFileSync(join(__dirname, "..", "..", "src", "app", "projects", "[projectId]", "drafts", "[draftId]", "DraftEditor.tsx"), "utf8");
-    expect(src).toMatch(/sessionStorage/);
+    expect(src).toMatch(/store\.set\(key, v\)/);
     expect(src).not.toMatch(/\.json\(\)/);
     expect(src).not.toMatch(/\bfetch\(/);
   });

@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
-import { api, rid } from "@/ui/api";
-import { useAction } from "@/ui/announce";
+import { rid } from "@/ui/api";
+import { useAction, useApi } from "@/ui/announce";
 import { ENDED_KEY_AGAIN } from "@/ui/refusal";
 import type { SlotState } from "@/domain/keys";
 import { PRIMARY } from "@/ui/primary";
@@ -10,7 +10,7 @@ import { PRIMARY } from "@/ui/primary";
  *  with autocomplete off and cleared as it is sent, saved or replaced only where member keys are allowed (`allowed`), removed
  *  whenever one is saved. Each request goes through the shared action hook: busy until settled, the refusal announced in words. */
 export function KeyControl({ profileId, name, state, allowed, primary = false }: { profileId: string; name: string; state: SlotState; allowed: boolean; primary?: boolean }) {
-  const { run, region, busy } = useAction({ lead: "Not done: " }); const [key, setKey] = useState("");
+  const { run, region, busy } = useAction({ lead: "Not done: " }); const api = useApi(); const [key, setKey] = useState("");
   const has = state === "saved" || state === "invalid";
   // This save uses the promise form and a new request id for each save, by design (spec REQ-UI-03 (7), AC-93). The intent form
   // keys a retry by the body, so the hook would keep the typed key after the send. The save clears the field as it sends the key.

@@ -27,15 +27,16 @@ export async function approveOnce<R extends { ok: boolean; status: number }>(sen
 
 /** The approval of a CLI pairing. After the approval, the browser sends the one-time code to the CLI's loopback address. The
  *  CLI exchanges the code for the credential, so the credential never shows in the browser. There is no control to refuse. A
- *  person who does not approve closes the page. The CLI then gets no code and stops after 10 minutes. */
-export function ApprovePairing({ request, valid }: { request: PairingRequest; valid: { label: string; paired: string }[] | null }) {
+ *  person who does not approve closes the page. The CLI then gets no code and stops after 10 minutes.
+ *  `person`: the person whom the page shows. The server takes the approval of no other person. */
+export function ApprovePairing({ person, request, valid }: { person: string; request: PairingRequest; valid: { label: string; paired: string }[] | null }) {
   const router = useRouter(); const s = useActionStatus(router); const sendIntent = useIntentSend(); const [busy, setBusy] = useState(false); const [done, setDone] = useState(false);
   const [label, setLabel] = useState(request.deviceLabel);
   const ends = valid?.find((c) => c.label === label.trim());   // the credential that this approval ends (REQ-CH-03)
   const ready = !busy && !done && label.trim().length >= 1 && label.trim().length <= 120;
   async function approve() {
     s.begin(); setBusy(true);
-    const r = await approveOnce(sendIntent, { url: "/connect/authorize", body: { ...request, deviceLabel: label.trim() }, settled: approvalSettled });
+    const r = await approveOnce(sendIntent, { url: "/connect/authorize", body: { ...request, person, deviceLabel: label.trim() }, settled: approvalSettled });
     if (r.ok && typeof r.data?.redirect === "string") {
       setDone(true);
       s.say(`Pairing of ${label.trim()} approved. Go back to the terminal; this page can be closed.`);
@@ -57,12 +58,12 @@ export const mcpApprovalBody = ({ clientId, redirectUri, codeChallenge, codeChal
   ({ clientId, redirectUri, codeChallenge, codeChallengeMethod, state, resource });
 /** The approval of a remote MCP client (T-CH01-05). It sends as ApprovePairing does. The label of the credential is the client's
  *  id, so there is no name to give. The browser then takes the one-time code to the address that the client registered. */
-export function ApproveMcpPairing({ request }: { request: McpPairingRequest }) {
+export function ApproveMcpPairing({ person, request }: { person: string; request: McpPairingRequest }) {
   const router = useRouter(); const s = useActionStatus(router); const sendIntent = useIntentSend(); const [busy, setBusy] = useState(false); const [done, setDone] = useState(false);
   const { clientName } = request;
   async function approve() {
     s.begin(); setBusy(true);
-    const r = await approveOnce(sendIntent, { url: "/connect/authorize", body: mcpApprovalBody(request), settled: approvalSettled });
+    const r = await approveOnce(sendIntent, { url: "/connect/authorize", body: { ...mcpApprovalBody(request), person }, settled: approvalSettled });
     if (r.ok && typeof r.data?.redirect === "string") {
       setDone(true);
       s.say(`Connection of ${clientName} approved. Go back to the MCP client; this page can be closed.`);

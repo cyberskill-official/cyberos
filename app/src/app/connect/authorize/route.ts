@@ -3,8 +3,9 @@
 // code, gives its SHA-256 and the PKCE challenge to approve_pairing, and answers the client's redirect address with the code and
 // the client's state. The browser then goes to that address. The code is shown once, there, and the database keeps only its hash.
 // The route is an approval route (modules.ts): the reader refuses any bearer on it with [channel:approval_needs_session], and
-// approve_pairing refuses every channel but session. Body: { clientId, redirectUri, codeChallenge, codeChallengeMethod, state,
-// requestId }, and deviceLabel for the CLI or resource for a remote MCP client. The CLI has its own client id and a loopback
+// approve_pairing refuses every channel but session. `person` is the id of the person whom the page showed: the sign-in of a browser can
+// change while a page stays open, and then the route refuses with [channel:person_changed]. Body: { clientId, redirectUri, codeChallenge, codeChallengeMethod, state,
+// person, requestId }, and deviceLabel for the CLI or resource for a remote MCP client. The CLI has its own client id and a loopback
 // redirect address. Any other client id is a registered MCP client (T-CH01-05): /connect/mcp shows its name and its redirect host,
 // the credential has the source remote_mcp, and its label is the client's short id. approve_pairing verifies the client id itself. S's switch refuses it while it is off.
 import { NextResponse } from "next/server";
@@ -13,6 +14,7 @@ import { transitionClient } from "@/db/server";
 import { DomainError } from "@/domain/errors";
 import { requireUuid } from "@/domain/membership";
 import { approvePairing, CLI_CLIENT_ID, newPairingCode, pairingCodeMatches, pairingRequestOf, redirectWithCode, type FlowParams } from "@/domain/pairing";
+import { channelRefusal, samePerson } from "@/domain/channels";
 import { mcpClient, mcpPairingRequestOf, requireRemoteMcpOn } from "@/domain/remoteMcp";
 import { actor, handle, json } from "@/app/api/_lib";
 
@@ -41,6 +43,7 @@ async function mcpApproval(req: Request, b: Record<string, unknown>, flow: FlowP
 
 export const POST = (req: Request) => handle(req, async () => {
   const actorId = await actor(); const b = await json(req);
+  if (!samePerson(requireUuid(b.person, "person"), actorId)) throw new DomainError("FORBIDDEN", channelRefusal("person_changed"));
   if (b.state != null && typeof b.state !== "string") throw bad("the state is text");
   const flow: FlowParams = { client_id: b.clientId as string, redirect_uri: b.redirectUri as string, code_challenge: b.codeChallenge as string,
     code_challenge_method: b.codeChallengeMethod as string, state: b.state ?? undefined };

@@ -9,6 +9,8 @@
 // (PageStatus, rendered by the Shell); focus moves only when it was lost, never away from where the person went meanwhile; a
 // message of the screen's own (`note`: a failed load, a poll) neither takes nor cancels an action's focus return; the trigger is
 // the control the event came from, since Safari and Firefox on macOS do not focus a clicked button.
+import { PERSON_HEADER } from "@/domain/channels";
+import { textSent } from "@/ui/keptText";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { api, rid, type ApiResult } from "@/ui/api";
@@ -73,6 +75,14 @@ export const areaVersion = (readId: string | null, successes: number) => `${read
  *  of a stateful call is a new intent (T-STATE02-02 review rounds 2 and 4). */
 export function PageRead({ id, children }: { id: string; children: ReactNode }) {
   return <PageReadContext.Provider value={id}>{children}</PageReadContext.Provider>;
+}
+
+const PagePersonContext = createContext<string | null>(null);
+/** The person whom the page shows, from the server read of the page. Each write of a control below it names this person
+ *  (useIntentSend, useApi), so the server refuses the write when another account is signed in. The Shell and My work give it,
+ *  with the person as its key too: the controls and the text in them then belong to one person. */
+export function PagePerson({ id, children }: { id: string; children: ReactNode }) {
+  return <PagePersonContext.Provider value={id}>{children}</PagePersonContext.Provider>;
 }
 
 /** One action area's live regions and focus return. `begin()` first in each action handler (before any await; pass the event when
@@ -158,7 +168,14 @@ export function useLeaving() {
  *  A screen with its own busy state and result region (useActionStatus) sends through it too. */
 export function useIntentSend(): (c: ActionCall) => Promise<ApiResult> {
   const [send] = useState(() => intentSender(intentIds(rid), api));
-  return send;
+  const person = useContext(PagePersonContext);
+  return useCallback(async (c) => { const r = await send(person ? { ...c, person } : c); if (r.ok) textSent(c.body); return r; }, [send, person]);
+}
+
+/** A write with a request id of its own, for the save of a key (the promise form of useAction). It names the person of the page too. */
+export function useApi(): (url: string, body: unknown) => Promise<ApiResult> {
+  const person = useContext(PagePersonContext);
+  return useCallback((url, body) => api(url, body, "POST", person ? { [PERSON_HEADER]: person } : undefined), [person]);
 }
 
 /** Run `f` with the area marked pending until it settles, a refusal or a throw included (DEC-248 clause 5). */
