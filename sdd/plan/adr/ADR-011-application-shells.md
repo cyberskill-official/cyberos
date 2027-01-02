@@ -37,6 +37,6 @@ derives_from: baseline v0.4 D-037, D-001, D-033, D-035, §6 "Application shells 
 
 **Consequences.** Two new web routes and one table on the server, plus `no-store` on signed-in pages; no screen of the web GUI changes. Each new OS release may change web view behaviour; the shell is retested before each SDD release. A store may refuse even a beta build (R-20).
 
-**Decided.** Q6 (the installation's declared origins under AC-APP-02), Q7 (CyberSkill's organization account if its D-U-N-S number is at hand, otherwise Stephen's individual account and a transfer later), Q8 (TestFlight for both platforms, a notarized macOS download as the fallback if beta review refuses): DEC-300 (REV-SDD-022 §4). Revision v0.57 (DEC-864) replaces Q8 for macOS: a notarized dmg is the first way. Android goes as an apk signed with a key that Stephen holds (REQ-APP-07).
+**Decided.** Q6 (the installation's declared origins under AC-APP-02), Q7 (CyberSkill's organization account if its D-U-N-S number is at hand, otherwise Stephen's individual account and a transfer later; DEC-312 found the number at hand, so the account is CyberSkill's organization account), Q8 (TestFlight for both platforms, a notarized macOS download as the fallback if beta review refuses): DEC-300 (REV-SDD-022 §4). Revision v0.57 (DEC-864) replaces Q8 for macOS: a notarized dmg is the first way. Android goes as an apk signed with a key that Stephen holds (REQ-APP-07).
 
 **Open.** The callback scheme, the route names, the tag prefix and the minimum OS versions are proposals.

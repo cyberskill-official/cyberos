@@ -145,4 +145,4 @@ Criteria 05–07, 10 (Gate 2 part), 15–17, 19–21, 23–28, 30 belong to late
 
 ## 10. Open engineering items (U / UF)
 
-Largest attachment size versus the 800 s verification window; logical-export runner; Realtime wake-up; exact adapter supported ranges; Vercel project names; whether Next.js middleware is used for session checks or handlers only; test data seeding for branches. For CHAT the open place asks for new messages every few seconds; a later live signal only tells the browser to read again.
+Largest attachment size versus the 800 s verification window; logical-export runner; Realtime wake-up; exact adapter supported ranges; Vercel project names; whether Next.js middleware is used for session checks or handlers only; test data seeding for branches. For CHAT the open place asks for new messages at the times of REQ-CHAT-05; a later live signal only tells the browser to read again.

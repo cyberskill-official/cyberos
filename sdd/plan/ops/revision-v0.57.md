@@ -49,6 +49,8 @@ The verdict of Gate 1 (DEC-860) binds the files above by their hashes. It also d
 - sdd/plan/plan.md
 - sdd/tasks/tasks.md
 - sdd/plan/adr/ADR-011-application-shells.md
+- sdd/plan/adr/ADR-017-access-channels.md (section 4.1)
+- sdd/plan/adr/ADR-020-simple-chat.md (section 4.1)
 - sdd/plan/architecture.md
 - docs/product/baseline-v0.20.md
 - docs/product/baseline-v0.20-draft.md
@@ -64,3 +66,21 @@ The verdict of Gate 1 (DEC-860) binds the files above by their hashes. It also d
 ## 4. The public copy
 
 The public text has other words in five places of the approved 01-changes.md, with no change of a rule. Three places are in spec.md and two in tasks.md; none is inside a baseline subject. The approved file has SHA-256 4c8e808794aa4107392fd2a1ff3ea9f79fe053e36a07689ca3f12cccc3d133f8. The placeholders are replaced by their DEC numbers: DEC-860 for the verdict of this revision and DEC-861 to DEC-866 for DEC-V57-A to DEC-V57-F. This manifest is the approved file 1461c5b968d6ef7ab62a183832da6135c37d6987031979ee2861ab472b28172d, with its status line, its list of files, these numbers, the sentence on the subject of v0.20 and this section.
+
+### 4.1 Consequential repairs of revision v0.57
+
+The review of the branch found old sentences outside the approved 01-changes.md that the approved rules make false or incomplete. This commit repairs them, and the header lines of the two ADRs name the revision. They are not part of the approved package, and Stephen reads them apart. No rule changes.
+
+| Place | Old words | New words |
+|---|---|---|
+| ADR-020 point 3 | The file of ends holds one line for each Xoa, each hide and each real removal of a message: its number and the time, with no content. | The file of ends holds one line for each change of the state of a message (hidden, held, shown or removed): its number and the time, with no content. A line hidden also says its cause, the writer or a decision (revision v0.57). |
+| ADR-017 point 2 | A restore can undo such a revocation, and the operator's guide says so. | (Revision v0.57) A restore does not undo such a revocation: it ends each credential of the backup (REQ-CH-03). |
+| spec.md, plan.md and tasks.md, line 6 | v0.19 (draft for acceptance, docs/product/baseline-v0.19.md; | v0.19 (accepted, DEC-859, docs/product/baseline-v0.19.md; |
+| spec.md, the row Revision v0.57 | §5, §13, §16, §20, REQ-ACC-15, ... AC-79, ... | §5, §13, §16, §20, REQ-ACC-15, REQ-DAY-12, REQ-GOD-09, REQ-CH-03, ... AC-65, AC-79, ... |
+| plan.md, row ACC-07 | T-ACCESS-03, T-ACCESS-05, T-ACCESS-15 | T-ACCESS-03, T-ACCESS-05, T-ACCESS-15, T-LADDER-26 |
+| plan.md, the early use | an exception to the order paragraph of this section. | an exception to the order of section 32 and of this section, and to the order of tasks sections 46 and 47. |
+| architecture.md, open points | For CHAT the open place asks for new messages every few seconds; | For CHAT the open place asks for new messages at the times of REQ-CHAT-05; |
+| plan.md, environments of the shells | as CyberSkill's organization if its D-U-N-S number is at hand, otherwise in his own name now and a transfer later, and its annual fee (DEC-300) | as CyberSkill's organization account (DEC-312), and its annual fee (DEC-300) |
+| tasks.md, T-APPS01-06 | enrolment as CyberSkill's organization if its D-U-N-S number is at hand, otherwise in Stephen's name now and a transfer later, and its annual fee; | enrolment as CyberSkill's organization account (DEC-312), and its annual fee; |
+| ADR-011, Decided, Q7 | otherwise Stephen's individual account and a transfer later) | otherwise Stephen's individual account and a transfer later; DEC-312 found the number at hand, so the account is CyberSkill's organization account) |
+| ADR-017 and ADR-020, header lines | ADR-017 status: ...point 4 qualified by revision v0.52); ADR-020 status: proposed (revision v0.55, REV-SDD-055); ADR-020 derives_from: spec §33 REQ-CHAT-01 to REQ-CHAT-16 | ADR-017 status: ...point 4 qualified by revision v0.52; point 2 amended in revision v0.57); ADR-020 status: proposed (revision v0.55, REV-SDD-055; point 3 amended in revision v0.57); ADR-020 derives_from: spec §33 REQ-CHAT-01 to REQ-CHAT-19 |
