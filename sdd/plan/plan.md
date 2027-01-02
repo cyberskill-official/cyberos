@@ -477,7 +477,7 @@ Milestones: **F** integrated first-GUI candidate before release acceptance · **
 | CHAT-20 | tests/chat_send_states: AC-CHAT-20 | T-CHAT-19, T-CHAT-20 | - |
 | CHAT-21 | tests/chat_poll_session: AC-CHAT-21 | T-CHAT-21 | - |
 | CHAT-22 | tests/api/sign_out_scope: AC-CHAT-22 | T-CHAT-21 | - |
-| CHAT-23 | tests/chat_search_access: AC-CHAT-23 | T-CHAT-24 | - |
+| CHAT-23 | tests/chat_search_access: AC-CHAT-23 | T-CHAT-24, T-CHAT-25 | - |
 | CHAT-24 | tests/chat_search_trace: AC-CHAT-24 | T-CHAT-24, T-CHAT-25 | - |
 | CHAT-25 | tests/chat_search_words: AC-CHAT-25 | T-CHAT-24 | - |
 | CHAT-26 | tests/chat_search_computed: AC-CHAT-26 | T-CHAT-24, T-CHAT-25 | - |
@@ -932,7 +932,7 @@ Residual risks of revision v0.29 (baseline v0.11 R-71 to R-77). The independent 
 
 ## 33. The simple CHAT (first release)
 
-**Before this revision.** The approved text has no message between people. Its only conversation is the AI conversation of a draft. This section builds REQ-CHAT-01 to REQ-CHAT-19 as the module chat (REQ-MOD-01).
+**Before this revision.** The approved text has no message between people. Its only conversation is the AI conversation of a draft. This section builds REQ-CHAT-01 to REQ-CHAT-23 as the module chat (REQ-MOD-01).
 
 **The records.** The group Messages of §4 of the specification holds places, the two persons of a direct message, and messages with each version of their text. It also holds files, mentions, read positions, links to records, questions for one person, proof copies, and requests to hide with their decisions. A message lives in one place, and a place has one home. No message, place or file has a list of readers of its own. No job deletes a message, and no text changes in place.
 
