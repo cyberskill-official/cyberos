@@ -49,7 +49,7 @@ export async function GET(req: Request): Promise<Response> {
   const where = `${name ? `${esc(name)} at ` : ""}<strong>${esc(c.auth.origin)}</strong>`;
   return c.auth.withCookies(page(200, "Open SDD on this device", `<p>You are signed in as <strong>${esc(account)}</strong> to SDD of ${where}.</p>`
     + `<p>The application on this device asked to open SDD with this account. Continue only if you started that sign-in yourself.</p>`
-    + `<form method="post" action="/auth/shell/finish"><button type="submit">Open SDD on this device as ${esc(account)}</button></form>`
+    + `<form method="post" action="/auth/shell/finish"><input type="hidden" name="person" value="${esc(c.user.id)}"><button type="submit">Open SDD on this device as ${esc(account)}</button></form>`
     + (nonce ? `<script nonce="${esc(nonce)}">document.querySelector("form").addEventListener("submit",function(e){var b=e.target.querySelector("button");if(b.disabled){e.preventDefault();return;}setTimeout(function(){b.disabled=true;b.setAttribute("aria-busy","true");},0);});</script>` : "")));
 }
 
@@ -59,6 +59,9 @@ export async function POST(req: Request): Promise<Response> {
     `<p role="alert" data-refusal="cross-site">${esc(SHELL_FINISH_REFUSALS["cross-site"].text)} (code: cross-site)</p>`);   // nothing read, nothing removed
   const c = await context(req);
   if (c instanceof Response) return c;
+  // the sign-in of a browser can change while the page is open: the click counts only for the account that the page named
+  const person = await req.formData().then((f) => f.get("person"), () => null);
+  if (person !== c.user.id) return c.auth.withCookies(refusal(origin, "person-changed"));
   const code = newCode();
   let issued: Awaited<ReturnType<typeof issueHandover>>;
   try { issued = await issueHandover(transitionClient(), { userId: c.user.id, challenge: c.challenge, codeHash: await codeHash(code) }); }

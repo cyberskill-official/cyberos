@@ -40,7 +40,7 @@ function browserOf(person: string, codes: string[] = []) {
       as(person);
       const r = await res(authorize(new Request(`${ORIGIN}/connect/authorize`, { method: "POST", headers: { "content-type": "application/json" },
         body: JSON.stringify({ clientId: u.searchParams.get("client_id"), redirectUri: u.searchParams.get("redirect_uri"), codeChallenge: u.searchParams.get("code_challenge"),
-          codeChallengeMethod: u.searchParams.get("code_challenge_method"), state: u.searchParams.get("state"), deviceLabel: u.searchParams.get("device"), requestId: randomUUID() }) })));
+          codeChallengeMethod: u.searchParams.get("code_challenge_method"), state: u.searchParams.get("state"), person, deviceLabel: u.searchParams.get("device"), requestId: randomUUID() }) })));
       as(U.stephen);
       codes.push(new URL(r.body.redirect).searchParams.get("code")!);
       await fetch(r.body.redirect);   // the real loopback server of the CLI

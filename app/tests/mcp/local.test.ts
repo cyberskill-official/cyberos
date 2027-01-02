@@ -24,7 +24,7 @@ async function paired(person: string): Promise<{ api: Api; credential: string; c
     as(person);
     const r = await res(authorize(new Request(`${ORIGIN}/connect/authorize`, { method: "POST", headers: { "content-type": "application/json" },
       body: JSON.stringify({ clientId: u.searchParams.get("client_id"), redirectUri: u.searchParams.get("redirect_uri"), codeChallenge: u.searchParams.get("code_challenge"),
-        codeChallengeMethod: "S256", state: u.searchParams.get("state"), deviceLabel: "mcp desk", requestId: randomUUID() }) })));
+        codeChallengeMethod: "S256", state: u.searchParams.get("state"), person, deviceLabel: "mcp desk", requestId: randomUUID() }) })));
     as(U.stephen);
     await fetch(r.body.redirect);
   })(); };

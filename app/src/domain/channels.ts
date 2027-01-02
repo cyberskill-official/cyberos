@@ -64,6 +64,9 @@ export const CHANNEL_CODES = {
   /** T-CH01-06 (audit CH-1): the reader refuses a request with a browser session and a credential, 401. It does not guess whose act it is. */
   session_and_credential: { sentence: "A request carries a browser session or a credential, not both.",
     clears: "Send the credential without the cookies of the browser, or use the browser without a credential." },
+  /** The approval of a pairing names the person whom its page showed. The route refuses it, 403, when the session is of another person. */
+  person_changed: { sentence: "The account that is signed in now is not the one that this page showed.",
+    clears: "Open the page again and read the account before you approve. If you did not start this, close the page." },
   /** T-CH01-06 (audit CH-1): the credential of an agent account or a service identity that no identity holds, 401. One that
    *  expired or was ended keeps its own code, `god:credential_expired`. */
   agent_credential_unknown: { sentence: "This credential of an agent account or a service identity is not known here.",

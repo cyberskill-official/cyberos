@@ -45,7 +45,7 @@ async function approve(person: string, o: { device?: string; verifier?: string; 
   const verifier = o.verifier ?? randomBytes(32).toString("base64url");
   as(person);
   const r = await res(authorize(post("/connect/authorize", { clientId: CLI_CLIENT_ID, redirectUri: REDIRECT, codeChallenge: challengeOf(verifier),
-    codeChallengeMethod: "S256", state: o.state ?? "st-1", deviceLabel: o.device ?? "laptop", requestId: randomUUID() })));
+    codeChallengeMethod: "S256", state: o.state ?? "st-1", person, deviceLabel: o.device ?? "laptop", requestId: randomUUID() })));
   as(U.stephen);
   return { r, verifier };
 }
@@ -92,7 +92,7 @@ describe("the authorization-code endpoint: the approval in the person's session 
     expect(anon.status).toBe(401);
   });
   it("refuses a request that is not the CLI's, a redirect that is not loopback, a challenge that is not S256 and an empty device name, 422", async () => {
-    const good = { clientId: CLI_CLIENT_ID, redirectUri: REDIRECT, codeChallenge: challengeOf("v".repeat(43)), codeChallengeMethod: "S256", state: "s", deviceLabel: "laptop" };
+    const good = { clientId: CLI_CLIENT_ID, redirectUri: REDIRECT, codeChallenge: challengeOf("v".repeat(43)), codeChallengeMethod: "S256", state: "s", person: U.demo, deviceLabel: "laptop" };
     as(U.demo);
     for (const change of [{ clientId: "other" }, { redirectUri: "https://evil.example/cb" }, { redirectUri: "http://127.0.0.1/cb" },
       { codeChallengeMethod: "plain" }, { codeChallenge: "short" }, { deviceLabel: " " }, { state: 7 }, { state: "x".repeat(501) }]) {
@@ -207,10 +207,18 @@ describe("the lists and the revocation (REQ-CH-03: the person and S revoke; S se
     as(U.stephen);
     expect((await res(revoke(new Request(`${BASE}/connect/credentials/${b.id}?requestId=${randomUUID()}`, { method: "DELETE" }), ctx({ credentialId: b.id })))).status).toBe(200);
   });
+  it("the approval counts only for the person whom the page showed: for another person, or with nobody named, it makes no code", async () => {
+    const body = { clientId: CLI_CLIENT_ID, redirectUri: REDIRECT, codeChallenge: challengeOf("p".repeat(43)), codeChallengeMethod: "S256", state: "s", deviceLabel: "laptop" };
+    for (const [shown, now] of [[U.demo, U.stephen], [U.stephen, U.demo]]) {
+      as(now); const r = await res(authorize(post("/connect/authorize", { ...body, person: shown, requestId: randomUUID() })));
+      expect([r.status, r.body.reason, r.body.clears, r.body.redirect]).toEqual([403, "channel:person_changed", CHANNEL_CODES.person_changed.clears, undefined]);
+    }
+    as(U.demo); const none = await res(authorize(post("/connect/authorize", { ...body, requestId: randomUUID() }))); as(U.stephen); expect([none.status, none.body.redirect]).toEqual([422, undefined]);
+  });
   it("a replayed approval (the same request id) is refused 409 with no redirect: a code the database does not hold is never shown", async () => {
     const requestId = randomUUID();
     const body = { clientId: CLI_CLIENT_ID, redirectUri: REDIRECT, codeChallenge: challengeOf(randomBytes(32).toString("base64url")), codeChallengeMethod: "S256",
-      state: "st-r", deviceLabel: "replay", requestId };
+      state: "st-r", person: U.demo, deviceLabel: "replay", requestId };
     as(U.demo);
     const first = await res(authorize(post("/connect/authorize", body)));
     const again = await res(authorize(post("/connect/authorize", body)));
@@ -316,9 +324,9 @@ describe("the approval screen /connect/cli (ADR-017 point 5)", () => {
     expect(await show()).not.toContain("data-replaces");
     const req = pairingRequestOf(good);
     if ("invalid" in req) throw new Error(req.invalid);
-    expect(renderToStaticMarkup(createElement(ApprovePairing, { request: req, valid: null }))).toContain("Your paired credentials could not be read.");
+    expect(renderToStaticMarkup(createElement(ApprovePairing, { person: U.demo, request: req, valid: null }))).toContain("Your paired credentials could not be read.");
     // a name that the person types with a space at an end is the same device: the approval sends it without the space
-    expect(renderToStaticMarkup(createElement(ApprovePairing, { request: { ...req, deviceLabel: " desk " }, valid: [{ label: "desk", paired: "today" }] }))).toContain('data-replaces="desk"');
+    expect(renderToStaticMarkup(createElement(ApprovePairing, { person: U.demo, request: { ...req, deviceLabel: " desk " }, valid: [{ label: "desk", paired: "today" }] }))).toContain('data-replaces="desk"');
   });
   it("says where the CLI comes from (ADR-017 point 5; audit CH-2)", async () => {
     as(U.demo);
@@ -337,7 +345,7 @@ describe("the approval screen /connect/cli (ADR-017 point 5)", () => {
   it("the controls render with their labels (the shared action hook)", () => {
     const req = pairingRequestOf(good);
     if ("invalid" in req) throw new Error(req.invalid);
-    expect(renderToStaticMarkup(createElement(ApprovePairing, { request: req, valid: [] }))).toContain("Approve the pairing of work laptop");
+    expect(renderToStaticMarkup(createElement(ApprovePairing, { person: U.demo, request: req, valid: [] }))).toContain("Approve the pairing of work laptop");
     expect(renderToStaticMarkup(createElement(RevokeCredential, { credentialId: randomUUID(), device: "d", person: "p@example.test" }))).toContain("Revoke the credential of d of p@example.test");
   });
 });

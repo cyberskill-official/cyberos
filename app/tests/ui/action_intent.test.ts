@@ -350,9 +350,9 @@ describe("a retry after a lost answer gets the first answer (AC-93)", () => {
   });
   it("the pairing approval and the revocation use the intent form; a 409 ends the approval's intent (T-CH01-02 screens)", async () => {
     const src = readFileSync(join(SRC, "app/connect/ConnectActions.tsx"), "utf8");
-    expect(src).toMatch(/approveOnce\(sendIntent, \{ url: "\/connect\/authorize", body: \{ \.\.\.request, deviceLabel: label\.trim\(\) \}, settled: approvalSettled \}\)/);
+    expect(src).toMatch(/approveOnce\(sendIntent, \{ url: "\/connect\/authorize", body: \{ \.\.\.request, person, deviceLabel: label\.trim\(\) \}, settled: approvalSettled \}\)/);
     // the approval of a remote MCP client sends the checked request to the same route, with no name (T-CH01-05)
-    expect(src).toMatch(/approveOnce\(sendIntent, \{ url: "\/connect\/authorize", body: mcpApprovalBody\(request\), settled: approvalSettled \}\)/);
+    expect(src).toMatch(/approveOnce\(sendIntent, \{ url: "\/connect\/authorize", body: \{ \.\.\.mcpApprovalBody\(request\), person \}, settled: approvalSettled \}\)/);
     const mcp = { clientId: "id", redirectUri: "https://client.example.test/cb", codeChallenge: "c", codeChallengeMethod: "S256" as const, state: "s", resource: null };
     expect(mcpApprovalBody({ ...mcp, label: "l", clientName: "n" })).toEqual(mcp);
     expect(src).toMatch(/sendIntent\(\{ url: `\/connect\/credentials\/\$\{credentialId\}`, body: \{\}, method: "DELETE", idIn: "query" \}\)/);

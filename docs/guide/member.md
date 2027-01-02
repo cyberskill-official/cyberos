@@ -75,6 +75,7 @@ The CLI keeps the credential in the keychain of your system, never in a file. It
 | `channel:credential_invalid` | The credential is unknown, expired or revoked, or your admission ended. | Pair the device again: `cyberos login` with your address. |
 | `channel:approval_needs_session` | The act is an approval, or a strong act of the organization owner. | Sign in in the browser and do it there. |
 | `channel:remote_mcp_off` | Remote MCP is off on this installation. | Ask the organization owner. The CLI and `cyberos mcp` still work. |
+| `channel:person_changed` | Another account signed in on this browser after the approval page opened. | Open the page again and read the account before you approve. |
 | `channel:session_and_credential` | The request had a credential and also the cookies of your browser session. | Send the credential without the cookies. |
 | `channel:credential_wrong_route` | The address is for workstation connectors or scheduled jobs only. | Use the tools that `cyberos tools` lists. |
 | `channel:foreign_origin` | A web page of another site sent the request to the MCP endpoint. | Use an MCP client that is not a web page. |
