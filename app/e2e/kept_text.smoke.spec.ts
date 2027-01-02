@@ -190,6 +190,10 @@ test("KEPT-TEXT 6 text in a form counts, and a press on a page of another accoun
   await page.getByRole("button", { name: "Sign out", exact: true }).click();
   await page.getByRole("button", { name: "Sign out and delete the text" }).click();
   await expect(banner(page).getByText(PEOPLE.developer.email)).toBeVisible(); await expect(wrong).toHaveValue("");
+  const line = page.getByText("This page loaded again because the account that is signed in to this browser changed. Unsent text of the earlier account was not kept.");
+  await expect(line).toBeVisible(); expect(await kept(page)).toBe("{}");
+  await page.getByRole("button", { name: "Close", exact: true }).click(); await expect(line).toHaveCount(0); await expect(page.getByRole("main")).toBeFocused();
+  await page.reload(); await expect(banner(page).getByText(PEOPLE.developer.email)).toBeVisible(); await expect(line).toHaveCount(0);
   await expect(box).toHaveValue("other-text"); expect(await kept(second)).toContain("other-text");
   await second.goto("/help"); await expect(banner(second).getByText(PEOPLE.developer.email)).toBeVisible(); expect(await kept(second)).toContain("other-text");
 });
@@ -200,6 +204,7 @@ test("KEPT-TEXT 7 the Back button shows no page of the account of before", async
   await page.goto("/help"); await expect(account("approver")).toBeVisible();
   await harness.signInAs("developer");
   await page.getByRole("banner").getByRole("link", { name: "My work", exact: true }).click(); await expect(account("developer")).toBeVisible();
+  await expect(page.getByText("This page loaded again because the account that is signed in to this browser changed.")).toBeVisible();   // My work has no Shell
   await page.goBack();
   await expect(page).toHaveURL(/\/help$/); await expect(account("developer")).toBeVisible(); await expect(account("approver")).toHaveCount(0);
 });

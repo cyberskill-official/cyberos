@@ -90,6 +90,7 @@ p > :is(input, select, textarea, button) { margin-block: var(--space-1); }
 .app-fields { display: grid; gap: var(--space-2); justify-items: start; }
 /* an action's result line keeps a gap to the section after it ("Saved as version 2" touched the next panel); the frame has no
    inline padding of its own, so it lines up with the page under it (the body pads both) and Sign out stays on the frame's line */
+.app-changed:not(:empty) { align-items: center; background: var(--panel); border-block-end: 1px solid var(--border); display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); padding: var(--space-3) var(--space-4); }
 .action-status:has([data-action-message]) { margin-block: var(--space-2); }
 .app-block { display: block; }
 .app-spaced { margin-block: var(--space-4); }

@@ -8,6 +8,7 @@ import { InstallationConfigError, organizationName } from "@/config/installation
 import { SHELL_EXCHANGE_REFUSALS } from "@/domain/shellHandover";
 import { arrange } from "@/ui/roles";
 import { More } from "@/ui/More";
+import { AccountChangedNote } from "@/ui/accountChanged";
 import { KeptTextOwner } from "@/ui/keptText";
 import { TurnCount } from "@/ui/TurnCount";
 import { PART_OPERATIONS, offeredIn } from "@/domain/modules";
@@ -41,7 +42,7 @@ export const Frame = ({ person, account = "", owner = false, keys = false, works
   const shown = (href: string) => !hidden.includes(href);
   const ws = shown("/devices") ? <Link href="/devices">My workstation</Link> : null;
   return (
-  <header data-app-frame className="app-frame">
+  <><header data-app-frame className="app-frame">
     <span className="app-product">CyberOS — SDD</span>
     <nav aria-label="Main" className="app-frame-links"><Link href="/">My work</Link>{count !== undefined && shown(PART_OPERATIONS.turnCount) ? <TurnCount initial={admitted ? count : 0} poll={admitted} rendered={globalThis.crypto.randomUUID()} /> : null}{up.includes("My workstation") ? ws : null}{keys && shown("/keys") ? <Link href="/keys">My AI keys</Link> : null}<Link href="/inbox">Approval inbox</Link>{owner ? <Link href="/admin">Organization</Link> : null}
       {up.includes("My workstation") || !ws ? null : <More open={here === "/devices"}>{ws}</More>}<Link href="/help">Help</Link></nav>
@@ -49,7 +50,7 @@ export const Frame = ({ person, account = "", owner = false, keys = false, works
     {account ? <Link href="/account" className="app-account" aria-current={here === "/account" ? "page" : undefined}>{account}</Link> : null}
     <SignOut person={person} />
     {person ? <KeptTextOwner person={person} /> : null}
-  </header>
+  </header><AccountChangedNote /></>
   );
 };
 /** One entry of the trail: a record by its own name and its address (REQ-UI-03 (1)). */
@@ -58,7 +59,7 @@ export type TrailEntry = { href: string; label: string };
  *  screen names the person whom the frame shows (PagePerson). The key makes the screen new when the page is of another person. */
 export function Shell({ trail = [], frame, children }: { trail?: TrailEntry[]; frame?: FrameData; children: ReactNode }) {
   return (
-    <PagePerson key={frame?.person ?? ""} id={frame?.person ?? ""}><Frame {...frame} /><main>
+    <PagePerson key={frame?.person ?? ""} id={frame?.person ?? ""}><Frame {...frame} /><main id="main" tabIndex={-1}>
       {trail.length > 0 && <nav aria-label="Trail" className="app-crumbs"><ol>{trail.map((c, i) =>
         <li key={i}><Link href={c.href} aria-current={i === trail.length - 1 ? "page" : undefined}>{c.label}</Link></li>)}</ol></nav>}
       {/* the page's result region: announces a result whose action area left the refreshed page (T-QUAL01-06, M-1) */}

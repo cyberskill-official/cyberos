@@ -12,7 +12,7 @@
 // - 503 and `{"signed_out": false, "device_cleared": true}`: the revocation failed, but the route expired the cookies. The screen
 //   says that the session ends when it expires, and offers no retry: the device has no session to send again.
 // The request names the person of the page. When another account is signed in now, the route answers 403 `channel:person_changed` and
-// ends no session. The control then deletes the text of the person of the page and loads the page again, for the account of now.
+// ends no session. The control then deletes the text of the person of the page and loads the page again, for the account of now, with one line that says why (ui/accountChanged.tsx).
 // Any other answer is a refusal: the button stays enabled, and the page stays.
 // When a tab of this browser holds unsaved text of the person, the first press asks one time: sign out and delete the text, or go
 // back. This tab knows its own text (ui/keptText.tsx) and asks the other tabs (ui/signedOut.ts). When it cannot
@@ -24,7 +24,8 @@
 // parts of useAction that need no router: useIntentSend and useActionStatus.
 import { useEffect, useRef, useState } from "react";
 import { useActionStatus, useIntentSend } from "@/ui/announce";
-import { keptText, loadAgain } from "@/ui/keptText";
+import { openForOther } from "@/ui/accountChanged";
+import { keptText } from "@/ui/keptText";
 import { askOtherTabs, pageHolds, tellSignedOut } from "@/ui/signedOut";
 import { personChanged, refusal } from "@/ui/refusal";
 import { DEVICE_SIGNED_OUT, NOT_CONFIRMED, SIGNED_OUT, signOutAddress } from "@/ui/signOutText";
@@ -61,7 +62,7 @@ export function SignOut({ person }: { person?: string }) {
     s.begin(); setBusy(true);
     const r = await send({ url: "/auth/signout", body: {}, person });
     // another account is signed in now: its session and its text stay; the text of the person of this page goes, as the press says
-    if (person && personChanged(r)) { keptText.drop(person); tellSignedOut(person); loadAgain(); return; }
+    if (person && personChanged(r)) { keptText.drop(person); tellSignedOut(person); openForOther(); return; }
     const said = signOutSaid(r);
     if (said) { if (person) { keptText.drop(person); tellSignedOut(person); } s.say(said); window.location.assign(signOutAddress(said)); return; }   // busy until the page leaves
     s.fail(refusal(r, "Not signed out: ")); setBusy(false);   // status 0 is no answer; any other status is a refusal

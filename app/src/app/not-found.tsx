@@ -8,5 +8,5 @@ import { Frame, SignInScreen } from "@/ui/Shell";
 export default async function NotFound() {
   const frame = await frameData();
   if (!frame.account) return <SignInScreen />;
-  return <><Frame {...frame} /><main><ArrivalHeading>Not found</ArrivalHeading><p data-purpose>Not found. This page does not exist, or it belongs to a project you are not a member of. <Link href="/">Go to My work</Link></p></main></>;
+  return <><Frame {...frame} /><main id="main" tabIndex={-1}><ArrivalHeading>Not found</ArrivalHeading><p data-purpose>Not found. This page does not exist, or it belongs to a project you are not a member of. <Link href="/">Go to My work</Link></p></main></>;
 }

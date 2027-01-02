@@ -8,6 +8,7 @@
 // Storage errors are ignored: the screen still holds the text.
 // Limit: the text of a draft that its person can no longer open stays until the sign-out, which asks about it.
 import { useEffect } from "react";
+import { loadAgain, openForOther } from "@/ui/accountChanged";
 import { addTextHolder, hearSignOuts, markOf, noteText, unnoteText } from "@/ui/signedOut";
 
 const APP = "cyberos:";
@@ -75,12 +76,10 @@ export function watchTyped(): () => void {
 }
 
 let shown: string | null = null;   // the person of the frame in this document
-/** Hides the page and loads it again, so the text in its boxes goes too. */
-export const loadAgain = () => { document.documentElement.style.visibility = "hidden"; window.location.reload(); };
 /** What KeptTextOwner does for its person; it returns the stop. When the frame of one document changes to another person, the page
  *  loads again. So the router keeps no page of the first person, and the Back button reads the page from the server. */
 export function ownText(person?: string): () => void {
-  if (person && shown !== null && shown !== person) { loadAgain(); return () => undefined; }
+  if (person && shown !== null && shown !== person) { openForOther(); return () => undefined; }
   if (person) { shown = person; keptText.keepOnly(person); }
   const stops = [watchTyped(), hearSignOuts(person ?? null, (id) => { keptText.drop(id); if (id === person) loadAgain(); }, keptText.any)];
   return () => { for (const stop of stops) stop(); };

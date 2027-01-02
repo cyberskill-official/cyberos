@@ -114,7 +114,7 @@ describe("the mark and the kept text", () => {
   it("a page of another person in the same document loads again, and deletes nothing", async () => {
     const texts = own(); vi.resetModules(); const { keptText, ownText, unsavedKey } = await import("@/ui/keptText"); (await import("@/ui/signedOut")).ensureMark(TWO);
     ownText(TWO)(); keptText.set(unsavedKey(TWO, "d1"), "first"); ownText(TWO)(); expect(reload).not.toHaveBeenCalled();
-    ownText(ONE); expect(reload).toHaveBeenCalledTimes(1); expect(texts.size).toBe(1);
+    ownText(ONE); expect(reload).toHaveBeenCalledTimes(1); expect([...texts.keys()]).toEqual([unsavedKey(TWO, "d1"), "cyberos-account-changed"]);
   });
   it("text that is typed in a field of the page counts, until the field is empty, as before, or gone", async () => {
     own(); vi.resetModules(); const { ownText } = await import("@/ui/keptText"); const { pageHolds } = await import("@/ui/signedOut"); ownText(ONE);

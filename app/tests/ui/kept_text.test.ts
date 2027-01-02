@@ -31,6 +31,7 @@ vi.mock("@/ui/announce", () => ({
 const send = vi.fn(async (..._: unknown[]): Promise<unknown> => null);
 const { SignOut, TEXT_HELD, TEXT_UNKNOWN } = await import("@/ui/SignOut");
 const { keptText, unsavedKey } = await import("@/ui/keptText");
+const { ACCOUNT_CHANGED, AccountChangedNote, openForOther } = await import("@/ui/accountChanged");
 const { ASK_MS } = await import("@/ui/signedOut");
 const { DraftEditor } = await import("@/app/projects/[projectId]/drafts/[draftId]/DraftEditor");
 
@@ -174,7 +175,7 @@ describe("the sign-out and unsaved text", () => {
     keptText.set(unsavedKey(ONE, DRAFT), "first text"); keptText.set(unsavedKey(TWO, DRAFT), "other text"); await submit();
     send.mockResolvedValue({ ok: false, status: 403, data: { error: "FORBIDDEN", reason: "channel:person_changed" } }); await submit();
     expect(send).toHaveBeenCalledWith({ url: "/auth/signout", body: {}, person: ONE });
-    expect([...tab.keys()]).toEqual([unsavedKey(TWO, DRAFT)]); expect(reload).toHaveBeenCalledTimes(1); expect(go).not.toHaveBeenCalled();
+    expect([...tab.keys()]).toEqual([unsavedKey(TWO, DRAFT), "cyberos-account-changed"]); expect(reload).toHaveBeenCalledTimes(1); expect(go).not.toHaveBeenCalled();
   });
   it("text that only the box holds counts: a refused save of another account; a save ends it", async () => {
     const { pageHolds, hearSignOuts } = await import("@/ui/signedOut"); vi.stubGlobal("window", { addEventListener: () => undefined, removeEventListener: () => undefined }); vi.stubGlobal("document", window); hearSignOuts(ONE, () => undefined, () => false)();
@@ -185,6 +186,27 @@ describe("the sign-out and unsaved text", () => {
   });
   it("text equal to the saved content is not unsaved text", () => {
     const t = open(ONE); type(t, "x"); expect(tab.size).toBe(1); type(render(ONE), "{}"); expect(tab.size).toBe(0);
+  });
+});
+
+describe("the line after the account changed", () => {
+  it("the next page shows it one time and takes the mark away; Close removes it and the focus goes to the page", () => {
+    const focus = vi.fn(), reload = vi.fn(), root = { style: { visibility: "" } };
+    vi.stubGlobal("window", { location: { reload } }); vi.stubGlobal("document", { documentElement: root, getElementById: (id: string) => id === "main" ? { focus } : null });
+    const show = () => { h.i = 0; h.e = 0; h.due = []; const t = AccountChangedNote() as ReactElement; for (const f of h.due) f(); return t; };
+    const words = (t: ReactElement) => elements(t).filter((e) => e.type === "span").map((e) => e.props.children);
+    h.slots = []; h.effects = []; show(); expect(words(show())).toEqual([]);   // no mark, no line
+    openForOther(); expect([[...tab], root.style.visibility, reload.mock.calls.length]).toEqual([[["cyberos-account-changed", "1"]], "hidden", 1]);   // the mark names nobody
+    h.slots = []; h.effects = []; show(); expect(tab.size).toBe(1); expect(words(show())).toEqual([]);   // the page that leaves does not take the mark
+    root.style.visibility = ""; h.slots = []; h.effects = []; show(); expect(tab.size).toBe(0); expect(words(show())).toEqual([ACCOUNT_CHANGED]);
+    (button(show(), "Close")!.props.onClick as () => void)(); expect(words(show())).toEqual([]); expect(focus).toHaveBeenCalledTimes(1);
+    h.slots = []; h.effects = []; show(); expect(words(show())).toEqual([]);
+    // with `once`, a page that came from such a load does not load again at once; without it, it does
+    const now = vi.spyOn(performance, "now").mockReturnValue(900); openForOther(true); expect(reload).toHaveBeenCalledTimes(1);
+    openForOther(); expect(reload).toHaveBeenCalledTimes(2); now.mockReturnValue(50_000); openForOther(true); expect(reload).toHaveBeenCalledTimes(3); now.mockRestore();
+  });
+  it("it stands in the frame, so each signed-in page has it", () => {
+    expect(readFileSync(join(__dirname, "..", "..", "src", "ui", "Shell.tsx"), "utf8")).toContain("</header><AccountChangedNote /></>");
   });
 });
 
@@ -203,10 +225,10 @@ describe("each signed-in screen names its person", () => {
 });
 
 describe("what the browser keeps", () => {
-  it("only these two files use a store of the browser: the text, and the mark of its person", () => {
+  it("only these three files use a store of the browser: the text, the marks of its person, and the fixed mark that the account changed", () => {
     const root = join(__dirname, "..", "..", "src");
     const uses = (readdirSync(root, { recursive: true }) as string[]).filter((f) => /\.(ts|tsx)$/.test(f))
       .filter((f) => /\b(sessionStorage|localStorage|indexedDB|cookieStore)\b|\bcaches\.(open|match|has|keys|delete)\b|\bserviceWorker\b|document\.cookie|window\.name\b|navigator\.storage/.test(readFileSync(join(root, f), "utf8")));
-    expect(uses.sort()).toEqual([join("ui", "keptText.tsx"), join("ui", "signedOut.ts")]);
+    expect(uses.sort()).toEqual([join("ui", "accountChanged.tsx"), join("ui", "keptText.tsx"), join("ui", "signedOut.ts")]);
   });
 });
