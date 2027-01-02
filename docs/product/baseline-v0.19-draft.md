@@ -1,7 +1,7 @@
 ---
 id: BASELINE-SDD-001
 version: 0.19
-status: draft (accepted at the Gate 1 of revision v0.55 and Stephen's statement that names the subject SHA-256); the readable list of the v0.19 deltas. The merged text docs/product/baseline-v0.19.md is built from the v0.18 subject and this list
+status: accepted with the merged text (DEC-783, DEC-859, subject sha256 721e602c80e9c2566ff61892f666c16e35ce43447f6a6904a2bd542810264271, 548497 bytes); the readable list of the v0.19 deltas. The merged text docs/product/baseline-v0.19.md is built from the v0.18 subject and this list
 derives_from: v0.18 (docs/product/baseline-v0.18.md; revision v0.54, Gate 1 verdict DEC-782)
 revision_scope: the access mechanism, the simple CHAT and the briefs of the first release (revision v0.55, REV-SDD-055; docs/product/baseline-v0.19-draft.md)
 owner: Stephen Cheng

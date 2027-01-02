@@ -1,12 +1,12 @@
-# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-773)
+# Tóm tắt kinh doanh của mọi quyết định (DEC-001 đến DEC-859)
 
 Tài liệu này viết lại các quyết định của dự án bằng ngôn ngữ kinh doanh, để bạn đọc và kiểm tra lại. Bản gốc có hiệu lực là sdd/records/decisions.md. Nếu hai bản khác nhau, bản gốc đúng. Bản này viết theo bản gốc ở commit ee23b8011, với DEC-512 đến DEC-525 thêm sau. Các DEC của các nhánh khác sẽ có số mới và có mục khi các nhánh đó được gộp. Mỗi DEC mới có một mục ở đây (DEC-515). Tài liệu này viết cho Stephen; "bạn" trong tài liệu là Stephen.
 
 Cách đọc: "Quy tắc" thay đổi cách người, agent hoặc sản phẩm hoạt động. "Bảo mật" là một quy tắc thay đổi rủi ro về bí mật, quyền hoặc tài khoản. "Ghi nhận" là kết quả review, phán quyết hoặc sự kiện, không có quy tắc mới. "Kỹ thuật nội bộ" không có ảnh hưởng mà người dùng thấy được. Bạn có thể bỏ qua hai loại sau.
 
-Số lượng: 515 quy tắc, 28 bảo mật, 184 ghi nhận, 46 kỹ thuật nội bộ. 389 mục còn hiệu lực, 226 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
+Số lượng: 569 quy tắc, 56 bảo mật, 188 ghi nhận, 46 kỹ thuật nội bộ. 449 mục còn hiệu lực, 230 mục là việc một lần đã xong, các mục còn lại đã được DEC sau sửa hoặc thay.
 
-## Nên xem lại trước (112 mục)
+## Nên xem lại trước (126 mục)
 
 Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, nghĩa vụ pháp lý hoặc người nắm quyền.
 
@@ -122,6 +122,20 @@ Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, n
 - DEC-755 - Bốn việc của người duyệt thành công tắc ở bản đầu
 - DEC-761 - Bài học đầu tiên không chờ luật sư; tắt được nếu luật sư yêu cầu
 - DEC-771 - Một agent độc lập kiểm sự kiện của mọi câu hỏi trước khi tới bạn
+- DEC-779 - Ứng dụng Android có thông báo đẩy ở bản đầu, chỉ trong hệ thống của CyberSkill
+- DEC-784 - Chỉ AI giữ GOD bị cấm đưa giá trị bí mật vào việc GOD
+- DEC-798 - Hồ sơ duyệt luôn nói thật
+- DEC-801 - Mã trên điện thoại của chủ giữ ba việc
+- DEC-802 - Đặt, đổi hay bỏ người kế nhiệm cần mã trên điện thoại
+- DEC-804 - Đặt lại chủ: máy chủ chỉ chuẩn bị, chủ xác nhận
+- DEC-811 - Chủ là một người, luôn giữ GOD, chỉ chủ trao GOD
+- DEC-816 - Chủ đặt người kế nhiệm trước; chỉ việc khôi phục trên máy chủ đưa người mới lên làm chủ
+- DEC-819 - Chủ và người được trao GOD vào thay nhân viên thường
+- DEC-823 - Chỉ chủ vào dưới tên người kế nhiệm
+- DEC-825 - Sổ GOD giữ giá trị bí mật, AI đọc thấy bị che
+- DEC-833 - Chủ hết quyền chỉ còn đường quay lại
+- DEC-853 - Câu trả lời về GOD của người CyberSkill ở bản cài của khách đi vào bản sửa đổi sau
+- DEC-854 - Cài hay đổi điện thoại của chủ cần đăng nhập và mã in sẵn
 
 ## Tất cả quyết định, theo thứ tự
 
@@ -1727,7 +1741,7 @@ Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, n
 
 ### DEC-262 - Bàn giao owner không tự chuyển quyền GOD
 - Loại: Quy tắc
-- Trạng thái: Còn hiệu lực
+- Trạng thái: Đã sửa bởi DEC-782 (chủ cũ không còn GOD sau khi bàn giao)
 - Chuyện gì: Khi đổi owner, cần biết quyền ghi đè (GOD) của owner cũ đi đâu.
 - Đã quyết: Bàn giao chỉ đổi người làm owner. Owner cũ vẫn giữ GOD cho đến khi owner mới thu hồi. Owner mới chỉ có GOD khi có một lần cấp riêng, có ghi lại. Màn hình bàn giao cho thấy ai đang giữ GOD.
 - Nếu muốn đổi: GOD của owner cũ tự hết khi bàn giao. Lợi: người đã rời vai trò không còn quyền cao nhất. Hại: có thể có lúc không ai giữ GOD, và owner cũ mất quyền ngay cả khi còn cần giúp.
@@ -1743,7 +1757,7 @@ Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, n
 
 ### DEC-264 - Tám chi tiết của cách bàn giao và khôi phục owner
 - Loại: Quy tắc
-- Trạng thái: Còn hiệu lực
+- Trạng thái: Đã sửa bởi DEC-835 (chỉ lệnh trên máy chủ dừng khôi phục chủ)
 - Chuyện gì: Bản sửa đổi về owner có tám điểm do agent phân tích tự chọn.
 - Đã quyết: Bạn chấp nhận cả tám. Chính: lệnh khôi phục chỉ có hiệu lực khi người mới đăng nhập và qua kiểm tra danh tính; yêu cầu khôi phục chờ hết hạn sau bảy ngày, owner hiện tại có thể hủy; lệnh bị từ chối với email ngoài miền đăng nhập; mọi người đang giữ GOD vẫn giữ; trong cài đặt riêng của CyberSkill thì không ai ngoài bạn được làm owner, và lệnh chỉ chạy khi bạn cho phép có ghi lại.
 - Nếu muốn đổi: Xét lại từng điểm một. Lợi: Bạn kiểm soát từng chi tiết. Hại: chậm hơn, phải qua duyệt lại.
@@ -1755,7 +1769,7 @@ Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, n
 
 ### DEC-266 - Yêu cầu khôi phục owner giữ nguyên như thiết kế
 - Loại: Quy tắc
-- Trạng thái: Còn hiệu lực
+- Trạng thái: Đã sửa bởi DEC-835 (chỉ lệnh trên máy chủ dừng khôi phục chủ)
 - Chuyện gì: Demo lưu ý: một yêu cầu khôi phục owner đang chờ chỉ hiện ở màn hình quản trị, và lệnh không có nút hủy. Owner vừa bị khóa ngắn hạn có thể không thấy.
 - Đã quyết: Giữ như thiết kế. Các bảo vệ vẫn còn: hết hạn sau bảy ngày, owner hủy được trên màn hình quản trị, bàn giao thì chấm dứt nó, và mọi thay đổi đều được ghi lại.
 - Nếu muốn đổi: Thêm thông báo trong hàng việc của owner và thêm lệnh hủy. Lợi: owner khó bỏ sót một yêu cầu chiếm quyền. Hại: cần một bản sửa đổi mới và thêm thời gian.
@@ -2285,7 +2299,7 @@ Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, n
 
 ### DEC-352 - Sổ ghi hành động GOD không ai sửa hay xoá được
 - Loại: Quy tắc
-- Trạng thái: Còn hiệu lực
+- Trạng thái: Đã sửa bởi DEC-814 (ở sản phẩm, chủ sở hữu sửa hay xóa được một dòng)
 - Chuyện gì: Cần biết hành động GOD có được sửa hay xoá chính sổ ghi các hành động GOD hay không.
 - Đã quyết: Sổ ghi GOD chỉ được ghi thêm, kể cả với GOD. Mỗi dòng ghi hành động, người duyệt, người giữ quyền, thời gian, đối tượng và rủi ro đã nêu. DEC-427 từng định bỏ luật này, nhưng DEC-429 giữ lại.
 - Nếu muốn đổi: Cho xoá nhưng để lại dấu "đã xoá bởi ai, lúc nào". Lợi: xoá được thông tin nhạy cảm ghi nhầm. Hại: không còn chứng minh đầy đủ ai chịu trách nhiệm việc gì.
@@ -2313,7 +2327,7 @@ Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, n
 
 ### DEC-357 - Giới hạn của GOD: chỉ chủ trao quyền, luôn nêu rủi ro
 - Loại: Quy tắc
-- Trạng thái: Đã sửa bởi DEC-427 (DEC-429 giữ lại một phần)
+- Trạng thái: Đã sửa bởi DEC-427 (DEC-429 giữ lại một phần); DEC-809 (với người giữ GOD); DEC-813 và DEC-815 (ai được gỡ GOD)
 - Chuyện gì: Cần luật khi agent AI giữ quyền GOD và hành động lúc không có người theo dõi.
 - Đã quyết: Khi chủ (S) trao GOD cho agent, chủ duyệt sẵn một bản nêu rủi ro dùng chung; mỗi hành động của agent dẫn chiếu bản đó và ghi chủ là người duyệt. Chỉ chủ trao và thu hồi GOD; không hành động GOD nào được bỏ bước nêu rủi ro. DEC-427 sau đó bỏ cả các giới hạn bảo vệ chủ này.
 
@@ -2388,7 +2402,7 @@ Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, n
 
 ### DEC-370 - Đợt câu hỏi 5: GOD không đổi được ai là chủ
 - Loại: Quy tắc
-- Trạng thái: Đã sửa bởi DEC-427 (DEC-429 giữ lại một phần)
+- Trạng thái: Đã sửa bởi DEC-427 (DEC-429 giữ lại một phần); DEC-782 (chỉ chủ hoặc người được trao GOD chỉ đạo AI giữ GOD)
 - Chuyện gì: Cần luật để quyền GOD không lấy mất quyền của chủ tổ chức (S).
 - Đã quyết: Không hành động GOD nào đổi được ai là chủ, hay bắt đầu, kết thúc một quyền GOD. Chỉ người chịu trách nhiệm cho agent hoặc chủ mới tạo được mã điều hướng cho agent. Khi khôi phục quyền chủ, mọi quyền GOD của chủ cũ kết thúc. DEC-427 sau đó bỏ các giới hạn này, DEC-429 giữ lại phần khôi phục chủ.
 
@@ -2681,7 +2695,7 @@ Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, n
 
 ### DEC-419 - GOD vẫn được sửa và xoá bản ghi khoá và thiết bị của người dùng
 - Loại: Quy tắc
-- Trạng thái: Còn hiệu lực
+- Trạng thái: Đã sửa bởi DEC-811 và DEC-823 (đóng thông tin đăng nhập của người giữ GOD khác và người kế nhiệm)
 - Chuyện gì: Review bảo mật thấy hành động GOD có thể sửa hoặc xoá thiết bị, mã ghép thiết bị và khoá nhà cung cấp AI của người dùng.
 - Đã quyết: Giữ như đã xây; người duyệt từng hành động GOD là lớp bảo vệ. Không có bản sửa tài liệu.
 - Nếu muốn đổi: Cấm GOD sửa các bản ghi khoá, hoặc chỉ cấm chuyển khoá sang người khác. Lợi: giảm rủi ro chiếm khoá của người dùng. Hại: GOD bị giới hạn và cần bản sửa tài liệu.
@@ -2735,7 +2749,7 @@ Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, n
 
 ### DEC-427 - GOD là chế độ nhà phát triển, bỏ mọi giới hạn
 - Loại: Quy tắc
-- Trạng thái: Đã sửa bởi DEC-429, DEC-430, DEC-507
+- Trạng thái: Đã sửa bởi DEC-429, DEC-430, DEC-507; DEC-811 (chỉ chủ trao GOD, không ai gỡ GOD của chủ)
 - Chuyện gì: Kiểm tra cho thấy 25 giới hạn trên việc GOD được làm. Bạn nói GOD giống chế độ dev trong game: làm được mọi thứ.
 - Đã quyết: Một bản sửa đổi bỏ mọi giới hạn, kể cả hai giới hạn bảo vệ owner (ai cấp hoặc thu quyền GOD, sổ ghi GOD chỉ được thêm). Khóa gốc vẫn không đọc được vì lý do kỹ thuật. DEC-429 sau đó giữ lại một số giới hạn.
 - Nếu muốn đổi: Giữ hai giới hạn bảo vệ owner. Lợi: một hành động GOD sai không khóa được bạn ra ngoài. Hại: GOD không còn là quyền tuyệt đối.
@@ -2750,7 +2764,7 @@ Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, n
 
 ### DEC-429 - Giữ lại một số giới hạn của GOD
 - Loại: Quy tắc
-- Trạng thái: Còn hiệu lực
+- Trạng thái: Đã sửa bởi DEC-814 (ở sản phẩm); DEC-809 (với người giữ GOD); DEC-835 (bỏ việc hủy khôi phục chủ)
 - Chuyện gì: Sau khi các agent review hai bản nháp, bạn trả lời các câu hỏi còn mở.
 - Đã quyết: Sổ ghi GOD chỉ được thêm, kể cả với GOD. Cơ chế của một hành động GOD (nêu rủi ro, duyệt, hết hạn, dùng một lần) vẫn giữ. GOD không hủy được việc khôi phục owner, và việc khôi phục thu quyền GOD của mọi tài khoản khác. GOD chỉ chạm vào bảng của ứng dụng. Các file quy định hành vi agent là thay đổi nguy hiểm, cần bạn duyệt.
 - Nếu muốn đổi: Cho GOD sửa sổ ghi GOD và hủy việc khôi phục owner. Lợi: GOD thật sự không giới hạn. Hại: một hành động sai hoặc bị lạm dụng có thể xóa dấu vết và khóa owner.
@@ -2804,14 +2818,14 @@ Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, n
 
 ### DEC-437 - Người giữ GOD không là thành viên vẫn ghi được ngoại lệ
 - Loại: Quy tắc
-- Trạng thái: Còn hiệu lực
+- Trạng thái: Đã sửa bởi DEC-809 (với người giữ GOD; giữ nguyên với AI giữ GOD)
 - Chuyện gì: Người giữ GOD không là thành viên dự án không ghi được ngoại lệ (override) cho một bài nộp, vì luật thành viên chặn lại.
 - Đã quyết: Hành động GOD tự thêm việc bỏ qua luật thành viên, nên việc ghi ngoại lệ thành công.
 - Nếu muốn đổi: Bắt người giữ GOD trở thành thành viên trước. Lợi: rõ ai thuộc dự án. Hại: thêm một bước thủ công.
 
 ### DEC-438 - Sửa lỗi ghi chép và xác nhận DEC-437 áp dụng cả cho người
 - Loại: Ghi nhận
-- Trạng thái: Đã xong (việc một lần)
+- Trạng thái: Đã xong (việc một lần); DEC-809 sửa phần chờ duyệt (với người giữ GOD)
 - Chuyện gì: Sửa hai lỗi ghi chép của DEC-437, và bạn xác nhận DEC-437 áp dụng cho cả người giữ GOD (hành động của người vẫn phải chờ duyệt).
 
 ### DEC-439 - Thông qua hiến pháp v0.12
@@ -2879,7 +2893,7 @@ Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, n
 
 ### DEC-449 - Chấp nhận mọi đề xuất Q1 đến Q7 của v0.27.1
 - Loại: Quy tắc
-- Trạng thái: Đã sửa bởi DEC-507
+- Trạng thái: Đã sửa bởi DEC-507; DEC-835 (bỏ việc hủy khôi phục chủ)
 - Chuyện gì: Bản sửa đổi v0.27.1 có bảy câu hỏi về các việc chỉ làm từ trình duyệt.
 - Đã quyết: Thêm bốn việc chỉ làm từ trình duyệt: hủy khôi phục owner, tạo dự án, chỉ định người review bằng chứng, bật tách biệt đầy đủ. Chuyển vai trò owner luôn cần trình duyệt (DEC-507 sau đó cho GOD bỏ qua).
 - Nếu muốn đổi: Không thêm bốn việc kia. Lợi: ít ma sát. Hại: token bị lấy cắp làm được nhiều hơn.
@@ -3167,7 +3181,7 @@ Các mục này ảnh hưởng lớn đến khách hàng, tiền, bảo mật, n
 
 ### DEC-497 - Tài khoản được cấp GOD có quyền ngang bạn
 - Loại: Quy tắc
-- Trạng thái: Đã sửa bởi DEC-499, DEC-503
+- Trạng thái: Đã sửa bởi DEC-499, DEC-503; DEC-810 (giới hạn của người được trao GOD)
 - Chuyện gì: Bạn muốn agent và mọi tài khoản được cấp GOD làm được mọi việc như mình.
 - Đã quyết: Tài khoản được cấp GOD hành động với quyền ngang bạn: quyết định gate, sửa workflow, đổi cài đặt, duyệt PR nguy hiểm. Chỉ hỏi bạn khi tiêu tiền hoặc gặp mâu thuẫn logic. Luật này có hiệu lực sau DEC-511.
 - Nếu muốn đổi: Chỉ agent được GOD, hoặc giữ một số việc cho bạn. Lợi: giữ một người kiểm soát cuối. Hại: Bạn lại thành nút thắt.
@@ -3842,7 +3856,7 @@ Mỗi câu có ba phần. "Chuyện gì" nói ai làm gì. "Đã chọn" nói đ
 
 ### DEC-578 - Quyền GOD không gửi ghi chú góp ý
 - Loại: Quy tắc
-- Trạng thái: Còn hiệu lực (bản sửa đổi v0.43 được duyệt ở DEC-579; chờ việc xây)
+- Trạng thái: Đã sửa bởi DEC-809 (với người giữ GOD; giữ nguyên với AI giữ GOD); DEC-835 (bỏ việc hủy khôi phục chủ trong ứng dụng)
 - Chuyện gì: Ghi chú góp ý là văn bản đi từ hệ thống của khách hàng ra ngoài. Câu hỏi: quyền GOD (AI làm thay bạn, có lúc không ai đọc trước) có được gửi ghi chú không.
 - Đã quyết: Ngày 25/12, lúc 02:41, bạn chọn "Không cho gửi" (phương án được đề xuất). Việc gửi ghi chú là ngoại lệ thứ ba nằm ngoài quyền GOD, sau giấy phép và việc huỷ một yêu cầu khôi phục chủ sở hữu. Người có quyền GOD vẫn tự gửi khi đã đăng nhập. Một câu trong hiến chương (C-32) đổi theo, và bạn thấy câu cũ và câu mới khi duyệt v0.43.
 - Rủi ro: không có ghi chú nào được gửi tự động.
@@ -4246,7 +4260,7 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 
 ### DEC-593 - Xuất dữ liệu sau khi giấy phép hết hạn
 - Loại: Quy tắc
-- Trạng thái: Còn hiệu lực (bản sửa đổi v0.46 và hiến chương v0.19 được duyệt ở DEC-594 và DEC-595; chờ việc xây)
+- Trạng thái: Đã sửa bởi DEC-783 (dự án kín: chỉ người giữ nơi kín, hoặc bằng một việc GOD)
 - Chuyện gì: Khi giấy phép SDD hết hạn, văn bản hứa S vẫn xuất được dữ liệu, nhưng bảng quyền chỉ cho người duyệt là thành viên dự án xuất.
 - Đã quyết: Ngày 25/12, lúc 14:37, bạn chọn "Mọi dự án" (phương án được đề xuất): S xuất được mọi dự án, kể cả dự án S không thuộc về.
 - Rủi ro: S đọc được nội dung của dự án S không thuộc về, chỉ trong trường hợp này; thành viên dự án không được hỏi trước; C-06 nằm trong hiến chương nên bạn phải chấp nhận lại hiến chương.
@@ -4436,7 +4450,7 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 
 ### DEC-614 - Quyền GOD không bỏ qua giới hạn 30 ngày của máy chạy AI
 - Loại: Quy tắc
-- Trạng thái: Còn hiệu lực (bản sửa đổi v0.48 được duyệt ở DEC-615; chờ việc xây)
+- Trạng thái: Đã sửa bởi DEC-809 (với người giữ GOD; giữ nguyên với AI giữ GOD)
 - Chuyện gì: Một việc dùng quyền GOD được phép bỏ qua giới hạn 30 ngày của bản xác nhận máy chạy AI, và ứng dụng trả lời rằng hạn dài hơn, nhưng thực tế bản xác nhận vẫn hết hạn sau 30 ngày.
 - Đã quyết: Ngày 26/12 lúc 11:12, bạn chọn "Không bao giờ bỏ qua" (phương án được đề xuất). Giới hạn 30 ngày thành một ngoại lệ mà quyền GOD không bỏ qua được, giống giấy phép. Văn bản gốc (baseline v0.14) và hiến chương (v0.21) đổi theo, và bạn chấp nhận cả hai cùng Gate 1 của v0.48.
 - Rủi ro: khi có sự cố, kể cả bạn cũng không kéo dài được hạn, mà phải cho máy xác nhận lại.
@@ -4472,7 +4486,7 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 
 ### DEC-618 - Xuất dữ liệu của dự án bạn không thuộc về chỉ làm trong trình duyệt
 - Loại: Quy tắc
-- Trạng thái: Còn hiệu lực
+- Trạng thái: Đã sửa bởi DEC-783 (dự án kín: chỉ người giữ nơi kín, hoặc bằng một việc GOD)
 - Chuyện gì: Khi giấy phép một mô-đun hết hạn, bạn xuất được mọi dự án, kể cả dự án bạn không phải thành viên (DEC-593). Một thiết bị ghép của bạn (công cụ dòng lệnh hoặc AI client) cũng xuất được.
 - Đã quyết: Ngày 26/12 lúc 12:08, bạn chọn "Chỉ trong trình duyệt" (phương án được đề xuất). Việc xuất dự án bạn không thuộc về chỉ làm trong trình duyệt đã đăng nhập.
 - Rủi ro: bạn phải mở trình duyệt để xuất; một công cụ không xuất thay bạn được.
@@ -4724,7 +4738,7 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 
 ### DEC-646 - Ở sản phẩm, AI giữ GOD giữ quyền như đã duyệt
 - Loại: Quy tắc
-- Trạng thái: Còn hiệu lực
+- Trạng thái: Đã sửa bởi DEC-785, DEC-855 và DEC-856 (giới hạn của AI giữ GOD)
 - Chuyện gì: Ở sản phẩm, chủ tổ chức cấp được GOD cho AI; khi đó AI ra được phán quyết, nghiệm thu và duyệt yêu cầu thay chủ.
 - Đã quyết: Ngày 27/12 lúc 00:55, bạn chọn "Giữ như đã duyệt" (phương án được đề xuất). Chủ nào cấp GOD cho AI thì tự chịu trách nhiệm. Không sửa văn bản hay mã.
 - Rủi ro: sau một lần cấp, AI quyết thay chủ ở bản cài đó; lời hứa rằng hai Gate do người quyết không còn đúng theo mặc định.
@@ -4733,7 +4747,7 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 
 ### DEC-647 - Ở sản phẩm, AI giữ GOD không cấp, không thu GOD và không đổi chủ
 - Loại: Quy tắc
-- Trạng thái: Còn hiệu lực
+- Trạng thái: Đã sửa bởi DEC-811 (với người)
 - Chuyện gì: Ở sản phẩm, mọi bên giữ GOD, người hay AI, cấp và thu được GOD và đổi được chủ, kể cả đưa một AI lên làm chủ.
 - Đã quyết: Ngày 27/12 lúc 00:58, bạn chọn "Người được, AI thì không" (phương án được đề xuất). Một AI hay việc tự động giữ GOD không cấp, không thu GOD, không đổi chủ, không thành chủ; ứng dụng từ chối ở mọi bản cài. Người giữ GOD vẫn làm được. Theo cách đọc của chúng tôi, điều này đổi một phần lời bạn ngày 2/12 và lựa chọn ngày 7/12 và 13/12. Cần một bản sửa đổi có Gate 1 và sửa mã.
 - Rủi ro: một người giữ GOD vẫn khóa được chủ.
@@ -5003,7 +5017,7 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 
 ### DEC-677 - Bốn thay đổi về GOD vào bản kế tiếp, không vào bản đầu
 - Loại: Bảo mật
-- Trạng thái: Còn hiệu lực
+- Trạng thái: Đã sửa bởi DEC-812 (với GOD)
 - Chuyện gì: Ở Câu 14 tới 17 bạn chọn bốn thay đổi về GOD ở sản phẩm (DEC-648, DEC-654 tới DEC-656); chưa xây. Bản đầu chỉ tới bản cài của CyberSkill và bản cài thử (DEC-673).
 - Đã quyết: Ngày 27/12 lúc 03:15, bạn chọn "Cả bốn ở bản kế tiếp" (phương án được đề xuất). Bản đầu giữ quy tắc GOD hiện nay; cả bốn thay đổi xong trước bản cho khách đầu. Như lựa chọn nói, tới bản kế tiếp bạn không cấp GOD cho việc tự động hay AI ở các bản cài đó.
 - Rủi ro: nếu bạn vẫn cấp GOD cho việc tự động hay AI ở bản đầu, chúng xóa hẳn và đổi quyền truy cập được mà không ai duyệt.
@@ -5120,7 +5134,7 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 
 ### DEC-690 - Đồng ý cơ chế phân quyền được đề xuất, với điều kiện soi logic kỹ
 - Loại: Ghi nhận
-- Trạng thái: Còn hiệu lực
+- Trạng thái: Đã sửa bởi DEC-799 (người giữ GOD mở nơi kín bằng một việc GOD)
 - Chuyện gì: Sau DEC-689, agent điều phối đề xuất một cơ chế phân quyền.
 - Đã quyết: Ngày 27/12 lúc 15:02, bạn viết: đồng ý với cơ chế phân quyền được khuyến nghị, nhưng phải soi logic thật kỹ để không bỏ sót rủi ro và trường hợp bất ngờ. Cơ chế: vai trò là một tập quyền tại một nơi (cả công ty, một mảng hoặc một dự án) và thấy mọi thứ bên dưới; thấy không có nghĩa là quyết, và không ai tự nghiệm thu việc mình làm; có không gian riêng (ví dụ bảng lương, dữ liệu cá nhân, hồ sơ pháp lý, khiếu nại về một lãnh đạo): lãnh đạo biết không gian đó tồn tại, chỉ người có tên trong danh sách đọc được nội dung; AI thấy tối đa những gì người giao việc thấy, khách chỉ thấy đúng dự án được mời; có vai trò dựng sẵn mà chủ sở hữu sao chép và tùy chỉnh được. Bảng rủi ro của agent điều phối thấy rằng chỉ việc cho biết một không gian riêng tồn tại cũng có thể làm lộ một người, nên điểm đó sẽ được hỏi lại bạn. Theo cách đọc của agent điều phối, sự đồng ý gồm bốn điều chỉnh của đề xuất đó, và chi tiết các ngoại lệ sẽ được hỏi lại. Chưa phải quy tắc: C-07 và D-013 giữ hiệu lực tới khi bạn thông qua bản sửa đổi.
 - Rủi ro: một lỗ hổng trong logic phân quyền làm lộ dữ liệu; vì thế cần soi kỹ trước khi viết thành quy tắc.
@@ -5129,7 +5143,7 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 
 ### DEC-691 - GOD xóa một bản ghi: một việc, báo rõ trước thứ sẽ mất
 - Loại: Quy tắc
-- Trạng thái: Còn hiệu lực
+- Trạng thái: Đã sửa bởi DEC-809 (với người giữ GOD)
 - Chuyện gì: Theo văn bản đã duyệt, GOD xóa một bản ghi thì xóa cả các bản ghi trỏ tới nó; lời báo kê từng dòng, không nói trong một câu thứ gì sẽ mất.
 - Đã quyết: Ngày 27/12 lúc 15:19, bạn chọn "Một việc, báo rõ trước" (phương án được đề xuất). Ở sản phẩm, việc xóa vẫn là một việc GOD, nhưng lời báo rủi ro nói trong một câu thứ gì sẽ mất, bao nhiêu, và người duyệt gõ một từ xác nhận. Văn bản và mã đổi ở bản kế tiếp (Câu 30d); bản đầu như hiện nay.
 - Rủi ro: việc tự động không đọc lời báo; ở bản đầu, bỏ một bản ghi sai vẫn có thể mất cả thứ dựa vào nó.
@@ -5327,7 +5341,7 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 
 ### DEC-713 - Dữ liệu không bao giờ bị xóa; tin riêng dùng để học; trợ lý học cho từng vai trò
 - Loại: Quy tắc
-- Trạng thái: Đã sửa bởi DEC-734 và DEC-745 (mọi chữ đã lưu, cả nơi kín, dùng để học)
+- Trạng thái: Đã sửa bởi DEC-734 và DEC-745 (mọi chữ đã lưu, cả nơi kín, dùng để học); DEC-796 (chủ và người được trao GOD xóa thật)
 - Chuyện gì: Câu 81 hỏi tin nhắn trong CHAT được giữ bao lâu. Bạn trả lời bằng một ý định và một câu hỏi lại, không chọn phương án nào.
 - Đã quyết: Ngày 28/12 lúc 02:06, bạn viết: sau này trợ lý AI có kho kiến thức, tự học và tiến hóa, nên mỗi vai trò ngày càng giỏi hơn; khi thay người chỉ xóa thông tin cá nhân. Sau đó bạn viết thêm: tin riêng vẫn dùng để học (khác khuyến nghị của chúng tôi), và dữ liệu không bao giờ bị xóa, người chat xóa thì tin chỉ chuyển sang ẩn, để làm kho kinh nghiệm. Lối xóa thật của DEC-711 là ngoại lệ. Chưa quyết: việc GOD xóa (DEC-691) và hồ sơ cá nhân xóa được (DEC-330); theo cách đọc của chúng tôi, quy tắc nói về việc người dùng xóa trong CHAT, và sẽ hỏi bạn.
 - Rủi ro: luật về dữ liệu cá nhân có thể đòi xóa thật; với nhóm nhỏ, bài học không nêu tên vẫn có thể khiến người ta đoán ra ai; luật sư chưa đọc.
@@ -5525,7 +5539,7 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 
 ### DEC-735 - Cấp trên thấy mọi số đo của không gian theo thời gian, có xếp hạng
 - Loại: Quy tắc
-- Trạng thái: Còn hiệu lực
+- Trạng thái: Đã sửa bởi DEC-845, DEC-846 và DEC-848
 - Chuyện gì: Câu 96 hỏi lãnh đạo có thấy xu hướng của một không gian theo thời gian không.
 - Đã quyết: Ngày 28/12 lúc 20:48, bạn chọn "Mọi số đo, có xếp hạng" (không phải phương án được đề xuất). Cấp trên thấy mọi số đo theo thời gian, kể cả xếp hạng các không gian và thời gian của từng bước. Chưa có hiệu lực tới khi bạn duyệt một bản sửa đổi.
 - Rủi ro: xếp hạng khiến các nhóm giấu vấn đề; thời gian của một bước do một người giữ là số đo về chính người đó.
@@ -5534,7 +5548,7 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 
 ### DEC-736 - Cấp trên thấy mọi số về từng người, có lịch sử và so sánh
 - Loại: Quy tắc
-- Trạng thái: Còn hiệu lực
+- Trạng thái: Đã sửa bởi DEC-845, DEC-846 và DEC-848
 - Chuyện gì: Câu 95 hỏi lãnh đạo thấy gì về từng người trong một không gian.
 - Đã quyết: Ngày 28/12 lúc 22:14, bạn chọn "Mọi số về từng người" (không phải phương án được đề xuất). Cấp trên thấy mọi số về một người, có lịch sử và so sánh người với người; mỗi người thấy điều hiện về mình. Chưa có hiệu lực tới khi bạn duyệt một bản sửa đổi.
 - Rủi ro: đo người chứ không đo việc; thêm căng thẳng mà không thêm kết quả; rủi ro pháp lý cao nhất.
@@ -5588,7 +5602,7 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 
 ### DEC-742 - Bảng số, lịch sử và so sánh từng người có ngay ở bản đầu
 - Loại: Quy tắc
-- Trạng thái: Còn hiệu lực
+- Trạng thái: Đã sửa bởi DEC-845, DEC-846 và DEC-848
 - Chuyện gì: Câu 95f hỏi phần số về từng người có ở bản đầu hay sau.
 - Đã quyết: Ngày 30/12 lúc 15:57, bạn chọn 1 (phương án được đề xuất): có ở bản đầu và bật luôn. Chưa có hiệu lực tới khi bạn duyệt một bản sửa đổi.
 - Rủi ro: bản đầu muộn hơn; lúc đầu con số có thể gây hiểu sai về một người; rủi ro pháp lý bắt đầu ngay.
@@ -5606,7 +5620,7 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 
 ### DEC-744 - Mặc định đồng nghiệp không thấy số của nhau; chủ bật thêm được
 - Loại: Quy tắc
-- Trạng thái: Còn hiệu lực
+- Trạng thái: Đã sửa bởi DEC-846 (chủ không mở số của người khác cho vai trò thành viên)
 - Chuyện gì: Câu 95b hỏi đồng nghiệp có thấy số và bảng so sánh của nhau không.
 - Đã quyết: Ngày 30/12 lúc 15:59, bạn chọn 1 (phương án được đề xuất). Mặc định chỉ cấp trên, quản lý dự án và trưởng nhóm thấy; chủ bật thêm được cho một vai trò thành viên, xem trước ai sẽ thấy thêm. Chưa có hiệu lực tới khi bạn duyệt một bản sửa đổi.
 - Rủi ro: bật nhầm một công tắc là cả nhóm thấy bảng xếp người.
@@ -5633,7 +5647,7 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 
 ### DEC-747 - Mỗi người không thấy mình đứng thứ mấy; cấp trên thấy
 - Loại: Quy tắc
-- Trạng thái: Còn hiệu lực
+- Trạng thái: Đã sửa bởi DEC-845, DEC-846 và DEC-848
 - Chuyện gì: Câu 95e hỏi mỗi người có thấy vị trí của mình trong bảng so sánh không.
 - Đã quyết: Ngày 30/12 lúc 16:04, bạn chọn 2 (không phải phương án được đề xuất), với lời "cấp trên thì thấy, ngang cấp không thấy". Mỗi người thấy số của mình và ai xem được số đó. Đây là mặc định: công tắc của Câu 95b (DEC-744) vẫn giữ (cách hiểu của chúng tôi, đã báo bạn ngày 30/12 lúc 16:05; bạn không đổi). Chưa có hiệu lực tới khi bạn duyệt một bản sửa đổi.
 - Rủi ro: lãnh đạo biết một người đứng cuối mà chính họ không biết.
@@ -5876,7 +5890,7 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 
 ### DEC-774 - Bản sửa đổi v0.52 đầu tiên được gửi lại
 - Loại: Ghi nhận
-- Trạng thái: Đã xong (việc một lần)
+- Trạng thái: Đã xong (việc một lần); DEC-819 sửa phần chuyển lời giao đăng nhập
 - Chuyện gì: Bản v0.52 đầu tiên được gửi lại ở Gate 1; không phần nào của nó được duyệt.
 - Đã quyết: Ngày 30/12 lúc 23:14, bạn chọn gửi lại. Một bản thứ hai đến Gate 1 mới (DEC-775).
 - Rủi ro: không có rủi ro mới.
@@ -5921,12 +5935,12 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 
 ### DEC-779 - Ứng dụng Android có thông báo đẩy ở bản đầu, chỉ trong hệ thống của CyberSkill
 - Loại: Bảo mật
-- Trạng thái: Còn hiệu lực; văn bản của phần này chưa được duyệt
+- Trạng thái: Còn hiệu lực; văn bản được duyệt ở DEC-783
 - Chuyện gì: Thông báo đẩy tới Android phải đi qua dịch vụ của Google, trong khi quy tắc hiện nay chỉ cho ứng dụng nối tới hệ thống và nơi đăng nhập.
 - Đã quyết: Ngày 1/1 lúc 03:25, bạn chọn 1 (phương án được đề xuất): có thông báo đẩy, chỉ trong hệ thống của CyberSkill, cùng câu cố định như iPhone, không có nội dung tin. Văn bản của phần này dựa trên quy tắc thông báo đẩy của một bản sửa đổi chưa duyệt, nên nó đi cùng bản đó và quay lại bạn. Tới lúc đó phần này không được xây.
 - Rủi ro: mã của Google nằm trong ứng dụng của mọi khách, dù ở khách nó tắt; khi bật, Google biết mã nhận dạng của bản cài, loại máy và giờ có thông báo; máy không có dịch vụ Google không nhận được; CyberSkill giữ thêm một khóa Google.
 - Nếu muốn đổi: Chưa có thông báo đẩy, thêm ở bản sau. Lợi: ứng dụng nhỏ hơn, không sửa quy tắc kết nối. Hại: khi ứng dụng đóng, người dùng Android không thấy gì.
-- Nên xem lại: có, khi bản sửa đổi có thông báo đẩy tới Gate 1
+- Nên xem lại: có
 
 ### DEC-780 - Gate 1 duyệt bản sửa đổi v0.53: ứng dụng Android
 - Loại: Quy tắc
@@ -5944,4 +5958,706 @@ Nếu muốn đổi: B tạo task mới. Hại: thêm một task và thêm một
 - Đã quyết: Ngày 1/1 lúc 17:30, bạn trả lời "v0.17 xác nhận" (phương án được đề xuất) cho văn bản có SHA-256 045898ab... (489.722 byte): v0.16 giữ nguyên chữ, thêm một dòng mới và ba câu nối thêm. Điều kiện còn mở của DEC-780 đã xong.
 - Rủi ro: không có rủi ro mới.
 - Nếu muốn đổi: Chưa xác nhận. Lợi: bạn đọc lại văn bản trước. Hại: PR của bản sửa đổi v0.53 không ghép được.
+- Nên xem lại: không
+
+### DEC-782 - Gate 1 duyệt bản sửa đổi v0.54: GOD
+- Loại: Bảo mật
+- Trạng thái: Còn hiệu lực (có hiệu lực khi PR mang quyết định này được ghép)
+- Chuyện gì: Đưa các câu trả lời của bạn về GOD vào văn bản của sản phẩm: hiến chương v0.24, văn bản nền v0.18, đặc tả v0.61, kế hoạch v0.63, danh sách việc v0.67 và nhóm việc SDD-GOD-04.
+- Đã quyết: Ngày 1/1 lúc 23:19, bạn gõ "thang GOD chọn 1" (phương án được đề xuất): duyệt gói đã khóa cùng danh sách A và B, không loại điểm nào. Các cách đọc của hai danh sách là cách đọc được lần duyệt này xác nhận, không phải lời bạn. Các câu trả lời mà văn bản dựa vào là DEC-784 đến DEC-858.
+- Rủi ro: mã SHA-256 của văn bản nền v0.18 còn chờ bạn xác nhận; phần lớn mã của GOD chưa xây.
+- Nếu muốn đổi: Gửi lại kèm điều cần đổi. Lợi: sửa được một điểm trước khi xây. Hại: phần GOD chờ thêm một vòng.
+- Nên xem lại: không
+
+### DEC-783 - Gate 1 duyệt bản sửa đổi v0.55: quyền truy cập, CHAT đơn giản và bản tin
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực (có hiệu lực khi PR mang quyết định này được ghép)
+- Chuyện gì: Đưa quyền truy cập theo vai trò, CHAT đơn giản và bản tin vào văn bản của sản phẩm: hiến chương v0.25, văn bản nền v0.19, đặc tả v0.62, kế hoạch v0.64, danh sách việc v0.68, nhóm việc SDD-ACCESS-01 và SDD-CHAT-01.
+- Đã quyết: Ngày 2/1 lúc 00:52, bạn gõ "quyền truy cập chọn 1" (phương án được đề xuất): duyệt gói đã khóa cùng danh sách A và B, không loại điểm nào. Các cách đọc của hai danh sách là cách đọc được lần duyệt này xác nhận, không phải lời bạn.
+- Rủi ro: mã SHA-256 của văn bản nền v0.19 còn chờ bạn xác nhận; phần mã của quyền truy cập và CHAT chưa xây.
+- Nếu muốn đổi: Gửi lại kèm điều cần đổi. Lợi: sửa được một điểm trước khi xây. Hại: quyền truy cập và CHAT chờ thêm một vòng.
+- Nên xem lại: không
+
+### DEC-784 - Chỉ AI giữ GOD bị cấm đưa giá trị bí mật vào việc GOD
+- Loại: Bảo mật
+- Trạng thái: Còn hiệu lực (có hiệu lực khi PR mang quyết định này được ghép)
+- Chuyện gì: Khi một việc GOD có giá trị bí mật trong một ô nhập đã khai báo, giá trị đó chỉ bị từ chối với AI giữ GOD. Việc của chủ sở hữu hay của người được trao GOD có giá trị như vậy vẫn chạy, và giá trị đó nằm lại trong dòng của việc.
+- Đã quyết: Ngày 30/12 lúc 15:44, bạn chọn 2 (không phải phương án được đề xuất), lựa chọn 2 trong 2.
+- Rủi ro: các điểm hại nằm ở trang Gate 1.
+- Nếu muốn đổi: Cấm mọi người giữ GOD đưa giá trị bí mật vào việc GOD. Lợi: xem trang Gate 1. Hại: xem trang Gate 1.
+- Nên xem lại: có
+
+### DEC-785 - Tài khoản có máy chạy việc, hay đã làm một phần việc, không duyệt, không nhận, không cấp
+- Loại: Bảo mật
+- Trạng thái: Còn hiệu lực (có hiệu lực khi PR mang quyết định này được ghép)
+- Chuyện gì: Một tài khoản gắn với máy chạy việc không đưa ra phán quyết, không nhận kết quả và không cấp yêu cầu nào, kể cả yêu cầu của chính nó, dù nó giữ GOD. Một tài khoản đã làm một phần của việc thì không làm các điều này cho việc đó.
+- Đã quyết: Ngày 29/12 lúc 00:54, bạn chọn "Giữ: hai tài khoản" (phương án được đề xuất).
+- Rủi ro: phải giữ hai tài khoản riêng, nên việc quản lý tài khoản nhiều hơn.
+- Nếu muốn đổi: Cho tài khoản có máy chạy việc được duyệt khi nó giữ GOD. Lợi: ít tài khoản hơn. Hại: một tài khoản vừa làm vừa tự duyệt việc của mình.
+- Nên xem lại: không
+
+### DEC-786 - AI giữ GOD đổi trạng thái duyệt chỉ qua thao tác duyệt
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực (có hiệu lực khi PR mang quyết định này được ghép)
+- Chuyện gì: AI giữ GOD chỉ đổi trạng thái của một lần duyệt, một lần nhận hay một yêu cầu qua thao tác duyệt, không đổi thẳng dữ liệu.
+- Đã quyết: Ngày 29/12 lúc 01:24, bạn viết "tôi muốn đổi lựa chọn câu [n] thành lựa chọn đầu" (phương án 1, được đề xuất), thay cho câu trả lời đầu của bạn.
+- Rủi ro: một số việc sửa nhanh của AI phải đi đường dài hơn.
+- Nếu muốn đổi: Cho AI giữ GOD đổi thẳng trạng thái. Lợi: sửa nhanh hơn. Hại: hồ sơ duyệt có thể thay đổi mà không có lần duyệt thật.
+- Nên xem lại: không
+
+### DEC-787 - AI giữ GOD sửa nội dung đã duyệt bằng chuỗi việc nối nhau
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực (có hiệu lực khi PR mang quyết định này được ghép)
+- Chuyện gì: AI giữ GOD chỉ sửa nội dung đã duyệt bằng các bước nối nhau: rút lần duyệt, sửa, duyệt lại. Mỗi bước nêu quy tắc mà nó gác sang một bên.
+- Đã quyết: Ngày 27/12 lúc 15:08, bạn chọn "Nhiều việc nối nhau" (phương án được đề xuất).
+- Rủi ro: mỗi lần sửa của AI tốn nhiều bước và nhiều dòng trong sổ hơn.
+- Nếu muốn đổi: Cho AI giữ GOD sửa thẳng nội dung đã duyệt trong một bước. Lợi: nhanh hơn. Hại: khó thấy lần duyệt nào còn đúng với nội dung.
+- Nên xem lại: không
+
+### DEC-788 - Làn nhanh: mỗi lần nâng cấp ở bản cài của CyberSkill là một việc GOD của AI được trao GOD
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực (có hiệu lực khi PR mang quyết định này được ghép)
+- Chuyện gì: Ở bản cài của chính CyberSkill, mỗi lần nâng cấp lên bản phát hành làn nhanh, ký bằng khóa làn mà chỉ bản cài đó tin, là một việc GOD của tài khoản AI được trao GOD ở đó, và đi vào danh sách của chủ sở hữu. Một thay đổi thư viện nằm ngoài làn này.
+- Đã quyết: Ngày 31/12 lúc 01:39, bạn chọn 1 trong 3 (phương án được đề xuất), ở dòng cuối của một tin nhắn gõ tay.
+- Rủi ro: nếu khóa làn bị lộ, bản cài của CyberSkill có thể nhận một bản không đúng.
+- Nếu muốn đổi: Để người làm mỗi lần nâng cấp làn nhanh. Lợi: có người kiểm từng lần. Hại: nâng cấp chậm hơn và phụ thuộc người rảnh.
+- Nên xem lại: không
+
+### DEC-789 - Bản làn nhanh không đổi cơ sở dữ liệu và đi đường ngắn
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực (có hiệu lực khi PR mang quyết định này được ghép)
+- Chuyện gì: Bản phát hành làn nhanh không có thay đổi cơ sở dữ liệu. Công cụ kiểm chữ ký, danh sách thay đổi và một bản sao lưu cũ nhất một ngày, đặt bản vào chỗ, kiểm là nó chạy, nếu không thì quay về bản cũ. Một thay đổi cơ sở dữ liệu đi đủ các bước.
+- Đã quyết: Ngày 31/12 lúc 01:42, bạn gõ "[n] chọn 1" (phương án 1 trong 3, được đề xuất).
+- Rủi ro: lỗi mà bước kiểm chạy không bắt được có thể tới người dùng nhanh hơn.
+- Nếu muốn đổi: Cho mọi bản làn nhanh đi đủ các bước. Lợi: kiểm kỹ hơn. Hại: mỗi bản chậm hơn.
+- Nên xem lại: không
+
+### DEC-790 - Chủ sở hữu đọc chỉ dẫn cho AI của dự án theo vai trò
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực (có hiệu lực khi PR mang quyết định này được ghép)
+- Chuyện gì: Chủ sở hữu đọc chỉ dẫn cho AI trong một dự án chỉ khi là thành viên hay có vai trò cấp trên. Chỉ với vị trí chủ, họ thấy dự án, tài khoản AI, trạng thái và chi phí.
+- Đã quyết: Ngày 29/12 lúc 01:26, bạn chọn "Theo vai trò, như cấp trên" (phương án được đề xuất).
+- Rủi ro: chủ muốn đọc chỉ dẫn phải tự thêm mình vào dự án hay dùng vai trò cấp trên.
+- Nếu muốn đổi: Cho chủ đọc mọi chỉ dẫn chỉ với vị trí chủ. Lợi: chủ thấy ngay. Hại: nội dung của dự án mở rộng hơn mức cần.
+- Nên xem lại: không
+
+### DEC-791 - Người giữ GOD không là thành viên đọc bản sửa và bàn giao
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực (có hiệu lực khi PR mang quyết định này được ghép)
+- Chuyện gì: Người giữ GOD không là thành viên đọc được các bản sửa và các lần bàn giao của một dự án thường mà người duyệt là chủ sở hữu, kể cả cái cũ, không cần việc GOD và không ghi lại.
+- Đã quyết: Ngày 29/12 lúc 01:27, bạn chọn phương án thứ hai (không phải phương án được đề xuất).
+- Rủi ro: các điểm hại nằm ở trang Gate 1.
+- Nếu muốn đổi: Bắt mỗi lần đọc như vậy đi qua một việc GOD. Lợi: xem trang Gate 1. Hại: xem trang Gate 1.
+- Nên xem lại: không
+
+### DEC-792 - Người đã quyết một yêu cầu đọc lại khi còn là thành viên
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực (có hiệu lực khi PR mang quyết định này được ghép)
+- Chuyện gì: Người đã quyết một yêu cầu đọc lại được yêu cầu đó khi còn là thành viên của dự án, kể cả sau khi một người khác thành người duyệt. Khi họ rời dự án hay rời tổ chức thì không.
+- Đã quyết: Ngày 29/12 lúc 01:29, bạn chọn "Đọc khi còn là thành viên" (phương án được đề xuất).
+- Rủi ro: người đã rời không xem lại được quyết định cũ của mình khi có tranh chấp.
+- Nếu muốn đổi: Cho người đã quyết đọc lại mãi. Lợi: họ luôn kiểm được việc mình đã làm. Hại: người đã rời vẫn thấy dữ liệu của công ty.
+- Nên xem lại: không
+
+### DEC-793 - AI giữ GOD xóa thật chỉ vì ba lý do
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực (có hiệu lực khi PR mang quyết định này được ghép)
+- Chuyện gì: Từ bản phát hành sau, AI giữ GOD xóa thật một hồ sơ chỉ vì ba lý do: luật hay lệnh yêu cầu, luật cấm giữ, hoặc một bí mật bị gửi nhầm.
+- Đã quyết: Ngày 28/12 lúc 20:06, bạn chọn "Luật, hoặc bí mật gửi nhầm" (phương án được đề xuất).
+- Rủi ro: dữ liệu rác hay trùng không xóa được bằng AI, nên sổ lớn dần.
+- Nếu muốn đổi: Cho AI xóa thật vì lý do khác. Lợi: dọn dữ liệu dễ hơn. Hại: dễ mất hồ sơ cần giữ.
+- Nên xem lại: không
+
+### DEC-794 - Chủ hay người được trao GOD mở đọc rồi mới gỡ khi AI xóa thật
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực (có hiệu lực khi PR mang quyết định này được ghép)
+- Chuyện gì: Từ bản phát hành sau, lần xóa thật của AI giữ GOD vì một trong ba lý do chỉ đi một đường: chủ sở hữu, hay người được trao GOD, mở hồ sơ, đọc rồi gỡ.
+- Đã quyết: Ngày 28/12 lúc 20:08, bạn chọn "Chủ mở đọc rồi mới gỡ" (phương án được đề xuất).
+- Rủi ro: việc xóa theo lệnh của luật chờ tới khi chủ hay người được trao GOD rảnh.
+- Nếu muốn đổi: Cho AI xóa ngay rồi báo chủ sau. Lợi: nhanh hơn. Hại: một lần xóa sai không lấy lại được.
+- Nên xem lại: không
+
+### DEC-795 - Xóa bằng GOD có hai cách: ẩn và gỡ
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực (có hiệu lực khi PR mang quyết định này được ghép)
+- Chuyện gì: Từ bản phát hành sau, xóa một hồ sơ công việc bằng GOD là một trong hai việc với mọi người giữ: ẩn, có thể hiện lại, và gỡ.
+- Đã quyết: Ngày 28/12 lúc 21:02, bạn chọn "Ẩn; xóa thật chỉ theo câu [n]" (không phải phương án được đề xuất).
+- Rủi ro: hồ sơ ẩn vẫn nằm trong hệ thống và vẫn chiếm chỗ.
+- Nếu muốn đổi: Chỉ giữ một cách xóa. Lợi: đơn giản hơn. Hại: không còn đường hiện lại hồ sơ bị xóa nhầm.
+- Nên xem lại: không
+
+### DEC-796 - Bản đầu: AI giữ GOD không xóa gì
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực (có hiệu lực khi PR mang quyết định này được ghép)
+- Chuyện gì: Trong bản phát hành đầu, AI giữ GOD không xóa gì; chủ sở hữu và người được trao GOD xóa thật, không cần lý do; ẩn và gỡ có ở bản phát hành sau.
+- Đã quyết: Ngày 30/12 lúc 15:46, bạn chọn 1 (phương án được đề xuất), lựa chọn 1 trong 2.
+- Rủi ro: ở bản đầu, một lần xóa nhầm của người giữ GOD không lấy lại được.
+- Nếu muốn đổi: Đưa ẩn và gỡ vào bản đầu. Lợi: có đường lấy lại từ đầu. Hại: bản đầu muộn hơn.
+- Nên xem lại: không
+
+### DEC-797 - AI giữ GOD ghi đè hồ sơ bằng việc GOD, sổ GOD giữ giá trị cũ
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực (có hiệu lực khi PR mang quyết định này được ghép)
+- Chuyện gì: AI giữ GOD được ghi đè một hồ sơ bằng một lần đổi GOD. Dòng trong sổ GOD giữ mỗi giá trị cũ, chỉ mở được qua các bước kiểm của nơi chứa nó, cho tới khi chủ sở hữu sửa hay xóa dòng đó.
+- Đã quyết: Ngày 30/12 lúc 16:19, bạn chọn 1 (phương án được đề xuất), lựa chọn 1 trong 3.
+- Rủi ro: các điểm hại nằm ở trang Gate 1.
+- Nếu muốn đổi: Không cho AI ghi đè, chỉ thêm chữ mới. Lợi: xem trang Gate 1. Hại: xem trang Gate 1.
+- Nên xem lại: không
+
+### DEC-798 - Hồ sơ duyệt luôn nói thật
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực (có hiệu lực khi PR mang quyết định này được ghép)
+- Chuyện gì: AI giữ GOD đổi một lần duyệt đã ghi chỉ bằng một phán quyết mới ở giờ thật. Khi làm thay chủ sở hữu, phán quyết đó ghi tên chủ và tên chính nó. Nó không sửa, không ẩn và không xóa dòng phán quyết nào.
+- Đã quyết: Ngày 29/12 lúc 01:23, bạn chọn "Hồ sơ luôn nói thật" (phương án được đề xuất).
+- Rủi ro: mỗi lần đổi thêm một phán quyết mới, nên hồ sơ duyệt dài hơn.
+- Nếu muốn đổi: Cho AI sửa thẳng dòng duyệt cũ. Lợi: hồ sơ gọn hơn. Hại: hồ sơ không còn cho thấy việc đã xảy ra lúc nào.
+- Nên xem lại: có
+
+### DEC-799 - Chủ và người giữ GOD mở không gian hạn chế bằng việc GOD
+- Loại: Bảo mật
+- Trạng thái: Còn hiệu lực (có hiệu lực khi PR mang quyết định này được ghép)
+- Chuyện gì: Chủ sở hữu và mỗi người giữ GOD, kể cả AI giữ GOD, mở một không gian hạn chế bằng một việc GOD, có dòng trong sổ GOD, không có thông báo. AI giữ GOD không đọc lời trao đổi ở đó cho tới khi AI được phép đọc các cuộc trò chuyện.
+- Đã quyết: Ngày 28/12 lúc 20:58, bạn chọn "Chủ và người giữ GOD" (phương án được đề xuất).
+- Rủi ro: các điểm hại nằm ở trang Gate 1.
+- Nếu muốn đổi: Chỉ chủ mở không gian hạn chế. Lợi: xem trang Gate 1. Hại: xem trang Gate 1.
+- Nên xem lại: không
+
+### DEC-800 - Không danh sách nào nêu người giữ GOD, không dòng cảnh báo về GOD trừ câu của DEC-826
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực (có hiệu lực khi PR mang quyết định này được ghép)
+- Chuyện gì: Không danh sách người đọc nào nêu tên người giữ GOD, và không dòng nào cảnh báo về GOD, trừ câu của DEC-826.
+- Đã quyết: Ngày 30/12 lúc 16:06, bạn viết "1, và không cần có dòng cảnh báo về GOD tại bất cứ nơi đâu trong hệ thống" (phương án 1 trong 2, được đề xuất, có thêm lời).
+- Rủi ro: các điểm hại nằm ở trang Gate 1.
+- Nếu muốn đổi: Thêm một dòng nói rằng người giữ GOD đọc được mọi thứ. Lợi: xem trang Gate 1. Hại: xem trang Gate 1.
+- Nên xem lại: không
+
+### DEC-801 - Mã trên điện thoại của chủ giữ ba việc
+- Loại: Bảo mật
+- Trạng thái: Đã sửa bởi DEC-802 và DEC-858
+- Chuyện gì: Mã trên điện thoại của chủ sở hữu giữ ba việc: tự nhận lại quyền, trao vị trí chủ, trao GOD. Ngoài DEC-802, chỉ khóa thiết bị đầu tiên và khóa khi mất hết khóa cần mã này (DEC-858).
+- Đã quyết: Ngày 30/12 lúc 16:49, bạn viết "ok hiểu rồi, vậy [n] chọn 1" (phương án 1 trong 3, được đề xuất).
+- Rủi ro: các điểm hại nằm ở trang Gate 1.
+- Nếu muốn đổi: Bắt thêm việc khác cũng cần mã trên điện thoại. Lợi: xem trang Gate 1. Hại: xem trang Gate 1.
+- Nên xem lại: có
+
+### DEC-802 - Đặt, đổi hay bỏ người kế nhiệm cần mã trên điện thoại
+- Loại: Bảo mật
+- Trạng thái: Còn hiệu lực (có hiệu lực khi PR mang quyết định này được ghép)
+- Chuyện gì: Đặt tên, đổi hay bỏ người kế nhiệm là việc thứ tư cần mã trên điện thoại của chủ sở hữu. Khi chủ chấm dứt việc nhận người kế nhiệm vào, người kế nhiệm bị bỏ, nên việc đó cũng cần mã.
+- Đã quyết: Ngày 30/12 lúc 17:15, bạn chọn 1 (phương án được đề xuất), lựa chọn 1 trong 2.
+- Rủi ro: mất điện thoại thì chủ không đổi được người kế nhiệm tới khi lấy lại mã.
+- Nếu muốn đổi: Cho đổi người kế nhiệm chỉ với đăng nhập. Lợi: đổi nhanh hơn. Hại: ai chiếm được phiên đăng nhập của chủ có thể đặt mình làm người kế nhiệm.
+- Nên xem lại: có
+
+### DEC-803 - Khóa của AI hay tài khoản dịch vụ giữ GOD chỉ chủ đặt, khi trao GOD
+- Loại: Bảo mật
+- Trạng thái: Còn hiệu lực (có hiệu lực khi PR mang quyết định này được ghép)
+- Chuyện gì: Chỉ chủ sở hữu đặt khóa của một AI giữ GOD hay một tài khoản dịch vụ giữ GOD, chỉ trong lần trao GOD, có mã trên điện thoại. Đổi khóa là một lần trao mới. Thiết bị riêng và khóa công cụ của một người thì không cần điều này.
+- Đã quyết: Ngày 30/12 lúc 22:30, bạn gõ "[n] chọn 1" (phương án được đề xuất).
+- Rủi ro: mỗi lần đổi khóa cần chủ và điện thoại của chủ.
+- Nếu muốn đổi: Cho người giữ GOD tự đổi khóa. Lợi: đổi nhanh khi khóa bị lộ. Hại: ai chiếm được tài khoản có thể thay khóa mà chủ không biết.
+- Nên xem lại: không
+
+### DEC-804 - Đặt lại chủ: máy chủ chỉ chuẩn bị, chủ xác nhận
+- Loại: Bảo mật
+- Trạng thái: Còn hiệu lực (có hiệu lực khi PR mang quyết định này được ghép)
+- Chuyện gì: Một lệnh trên máy chủ chỉ chuẩn bị việc đặt lại chủ sở hữu, có tên người vận hành, lý do và tài khoản. Nó có hiệu lực khi chủ đăng nhập và xác nhận, và hết hạn sau bảy ngày.
+- Đã quyết: Ngày 31/12 lúc 02:19, bạn gõ "[n] chọn 1" (phương án 1 trong 4, được đề xuất).
+- Rủi ro: nếu chủ không đăng nhập được thì việc đặt lại không xong.
+- Nếu muốn đổi: Cho lệnh trên máy chủ có hiệu lực ngay. Lợi: cứu được khi chủ không vào được. Hại: người vận hành máy chủ đổi được chủ mà chủ không biết.
+- Nên xem lại: có
+
+### DEC-805 - Chỉ chủ và người giữ GOD đọc sổ GOD
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực (có hiệu lực khi PR mang quyết định này được ghép)
+- Chuyện gì: Chỉ chủ sở hữu và người giữ GOD đọc sổ GOD. Thành viên không đọc các dòng về dự án của mình.
+- Đã quyết: Ngày 28/12 lúc 19:42, bạn chọn "Chỉ chủ và bên giữ GOD" (không phải phương án được đề xuất).
+- Rủi ro: các điểm hại nằm ở trang Gate 1.
+- Nếu muốn đổi: Cho thành viên đọc các dòng về dự án của mình. Lợi: xem trang Gate 1. Hại: xem trang Gate 1.
+- Nên xem lại: không
+
+### DEC-806 - Thành viên không có cách nào biết việc GOD gác quy tắc
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực (có hiệu lực khi PR mang quyết định này được ghép)
+- Chuyện gì: Thành viên không có cách nào biết một việc GOD đã gác một quy tắc sang bên: không trang, không lần đọc bằng công cụ, không bản xuất và không dòng hồ sơ nào mà thành viên đọc.
+- Đã quyết: Ngày 28/12 lúc 21:06, bạn chọn "Không dấu nào" (không phải phương án được đề xuất).
+- Rủi ro: các điểm hại nằm ở trang Gate 1.
+- Nếu muốn đổi: Để lại một dấu nhỏ nơi quy tắc bị gác. Lợi: xem trang Gate 1. Hại: xem trang Gate 1.
+- Nên xem lại: không
+
+### DEC-807 - Đọc việc GOD hằng tháng, việc của AI báo ngay
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực (có hiệu lực khi PR mang quyết định này được ghép)
+- Chuyện gì: Mỗi tháng chủ sở hữu, hay người được trao GOD mà chủ chỉ định, đọc các việc GOD trong tháng và ghi lại lần đọc. Mỗi việc của AI giữ GOD chạy không người trông đi ngay vào danh sách của chủ.
+- Đã quyết: Ngày 28/12 lúc 21:09, bạn chọn "Hằng tháng; AI thì ngay" (phương án được đề xuất).
+- Rủi ro: việc GOD của người chỉ được xem mỗi tháng một lần, nên việc sai có thể nằm đó lâu.
+- Nếu muốn đổi: Đọc hằng tuần. Lợi: bắt việc sai sớm hơn. Hại: tốn thời gian của chủ hơn.
+- Nên xem lại: không
+
+### DEC-808 - AI giữ GOD chạy không người trông ẩn hồ sơ ngay
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực (có hiệu lực khi PR mang quyết định này được ghép)
+- Chuyện gì: Từ bản phát hành sau, việc chạy không người trông của AI giữ GOD ẩn một hồ sơ ngay, không chờ người. Việc đó đi ngay vào danh sách của chủ sở hữu.
+- Đã quyết: Ngày 29/12 lúc 00:42, bạn chọn "Không chờ; chủ thấy sau" (phương án được đề xuất).
+- Rủi ro: một hồ sơ cần dùng có thể bị ẩn tới khi chủ xem và hiện lại.
+- Nếu muốn đổi: Bắt AI chờ người đồng ý trước khi ẩn. Lợi: không ẩn nhầm. Hại: việc dọn chậm và cần người trông.
+- Nên xem lại: không
+
+### DEC-809 - Người giữ GOD là con người làm việc không cần duyệt, trong giới hạn của DEC-810
+- Loại: Bảo mật
+- Trạng thái: Còn hiệu lực (có hiệu lực khi PR mang quyết định này được ghép)
+- Chuyện gì: Người giữ GOD là con người làm việc không cần lời nêu rủi ro và không cần bước duyệt, trong giới hạn của DEC-810; mỗi việc tự ghi dòng của nó. AI giữ GOD vẫn giữ hai bước đó và các giới hạn của nó.
+- Đã quyết: Ngày 29/12 lúc 01:42, bạn chọn 1 trong 3 (phương án được đề xuất), kèm lời rằng GOD làm mọi việc không cần duyệt hay cảnh báo.
+- Rủi ro: các điểm hại nằm ở trang Gate 1.
+- Nếu muốn đổi: Bắt người giữ GOD nêu rủi ro trước các việc lớn. Lợi: xem trang Gate 1. Hại: xem trang Gate 1.
+- Nên xem lại: không
+
+### DEC-810 - Chủ làm mọi việc trừ phần đọc mà công tắc dữ liệu nhân viên đóng; người được trao GOD không sửa sổ GOD
+- Loại: Bảo mật
+- Trạng thái: Còn hiệu lực (có hiệu lực khi PR mang quyết định này được ghép)
+- Chuyện gì: Chủ sở hữu làm mọi việc, trừ những lần đọc mà một công tắc dữ liệu nhân viên đóng lại. Với mọi người giữ GOD, một phân hệ chưa có giấy phép vẫn đóng, chỉ trừ việc xuất dữ liệu của nó, và không việc nào chặn được việc khôi phục quyền chủ. Người được trao GOD không bao giờ sửa sổ GOD.
+- Đã quyết: Ngày 29/12 lúc 02:04, bạn chọn 1 trong 3 (phương án được đề xuất), chỉ cho người được trao GOD.
+- Rủi ro: mọi việc sửa sổ GOD đều phải chờ chủ.
+- Nếu muốn đổi: Cho chủ cũng không sửa sổ GOD. Lợi: không ai sửa được sổ GOD. Hại: chủ mất quyền sửa khi cần.
+- Nên xem lại: không
+
+### DEC-811 - Chủ là một người, luôn giữ GOD, chỉ chủ trao GOD
+- Loại: Bảo mật
+- Trạng thái: Còn hiệu lực (có hiệu lực khi PR mang quyết định này được ghép)
+- Chuyện gì: Chủ sở hữu là một người và luôn giữ GOD. Chỉ chủ trao GOD. Ngoài chủ, không người giữ nào đổi trạng thái được bảo vệ của một người khác đang giữ GOD. Quyết định này đổi DEC-647 với người.
+- Đã quyết: Ngày 29/12 lúc 01:50, bạn chọn 1 (phương án được đề xuất), lựa chọn 1 trong 3.
+- Rủi ro: khi chủ vắng, không ai trao thêm GOD được.
+- Nếu muốn đổi: Cho người được trao GOD cũng trao GOD. Lợi: công ty không phụ thuộc một người. Hại: quyền cao nhất lan ra mà chủ không kiểm.
+- Nên xem lại: có
+
+### DEC-812 - Ba loại người giữ GOD và giới hạn của AI giữ GOD có trong bản đầu
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực (có hiệu lực khi PR mang quyết định này được ghép)
+- Chuyện gì: Ba loại người giữ GOD và các giới hạn của AI giữ GOD có trong bản phát hành đầu. Quyết định này đổi DEC-677 với GOD.
+- Đã quyết: Ngày 29/12 lúc 02:18, bạn chọn 3 (không phải phương án được đề xuất), lựa chọn 3 trong 3.
+- Rủi ro: bản đầu có nhiều việc hơn, nên có thể muộn hơn.
+- Nếu muốn đổi: Đưa một phần của GOD sang bản sau. Lợi: bản đầu sớm hơn. Hại: một số việc GOD chưa dùng được lúc đầu.
+- Nên xem lại: không
+
+### DEC-813 - AI giữ GOD tự bỏ GOD được
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực (có hiệu lực khi PR mang quyết định này được ghép)
+- Chuyện gì: AI giữ GOD được tự bỏ GOD của mình, như người được trao GOD.
+- Đã quyết: Ngày 29/12 lúc 02:21, bạn chọn 1 (phương án được đề xuất), lựa chọn 1 trong 2.
+- Rủi ro: một AI có thể tự bỏ GOD giữa chừng và để việc dở dang.
+- Nếu muốn đổi: Chỉ người mới bỏ GOD của AI. Lợi: việc của AI không dừng bất ngờ. Hại: AI không tự rút được khi nó thấy mình không nên giữ.
+- Nên xem lại: không
+
+### DEC-814 - Chỉ chủ sửa hay xóa dòng của sổ GOD
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực (có hiệu lực khi PR mang quyết định này được ghép)
+- Chuyện gì: Chỉ chủ sở hữu sửa hay xóa một dòng của sổ GOD, trong một phiên đã đăng nhập và không bằng việc GOD. Không người giữ nào khác và không việc nào làm được điều đó.
+- Đã quyết: Ngày 29/12 lúc 02:11, bạn chọn 2 (không phải phương án được đề xuất), lựa chọn 2 trong 2.
+- Rủi ro: các điểm hại nằm ở trang Gate 1.
+- Nếu muốn đổi: Không ai sửa hay xóa dòng của sổ GOD. Lợi: xem trang Gate 1. Hại: xem trang Gate 1.
+- Nên xem lại: không
+
+### DEC-815 - Người được trao GOD chỉ bỏ GOD của AI
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực (có hiệu lực khi PR mang quyết định này được ghép)
+- Chuyện gì: Người được trao GOD bỏ được GOD của một AI giữ GOD, và không bỏ được GOD của người nào khác.
+- Đã quyết: Ngày 29/12 lúc 02:17, bạn chọn 1 (phương án được đề xuất), lựa chọn 1 trong 2.
+- Rủi ro: người được trao GOD làm sai thì chỉ chủ rút được GOD của họ.
+- Nếu muốn đổi: Chỉ chủ bỏ GOD của AI. Lợi: ít người có quyền này hơn. Hại: AI làm sai phải chờ chủ mới dừng được.
+- Nên xem lại: không
+
+### DEC-816 - Chủ đặt người kế nhiệm trước; chỉ việc khôi phục trên máy chủ đưa người mới lên làm chủ
+- Loại: Bảo mật
+- Trạng thái: Còn hiệu lực (có hiệu lực khi PR mang quyết định này được ghép)
+- Chuyện gì: Chủ sở hữu đặt tên người kế nhiệm trước khi cần, và đổi hay bỏ tên đó bất kỳ lúc nào. Chỉ việc khôi phục quyền chủ trên máy chủ mới đưa người kế nhiệm, hay một người khác do người vận hành chỉ định, lên làm chủ.
+- Đã quyết: Ngày 29/12 lúc 02:21, bạn chọn 1 (phương án được đề xuất), lựa chọn 1 trong 3.
+- Rủi ro: người vận hành máy chủ giữ bước cuối của việc chuyển chủ.
+- Nếu muốn đổi: Cho việc chuyển chạy trong ứng dụng sau một thời gian chờ. Lợi: không cần người vận hành máy chủ. Hại: dễ bị lợi dụng hơn khi không có người kiểm.
+- Nên xem lại: có
+
+### DEC-817 - Chủ sửa hay xóa dòng sổ GOD thì không ghi gì về việc đó
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực (có hiệu lực khi PR mang quyết định này được ghép)
+- Chuyện gì: Khi chủ sở hữu sửa hay xóa một dòng của sổ GOD, việc đó không ghi gì về chính nó: không dòng, không biên nhận và không sự kiện.
+- Đã quyết: Ngày 30/12 lúc 15:41, bạn trả lời cùng lúc duyệt một PR, và chọn 2 (không phải phương án được đề xuất), lựa chọn 2 trong 2.
+- Rủi ro: các điểm hại nằm ở trang Gate 1.
+- Nếu muốn đổi: Ghi một dòng cho mỗi lần chủ sửa hay xóa. Lợi: xem trang Gate 1. Hại: xem trang Gate 1.
+- Nên xem lại: không
+
+### DEC-818 - Không dòng nào hiện trên màn hình sau việc GOD của người
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực (có hiệu lực khi PR mang quyết định này được ghép)
+- Chuyện gì: Sau một việc GOD của chủ sở hữu hay của người được trao GOD, không dòng nào hiện trên màn hình; chỉ sổ GOD giữ việc đó.
+- Đã quyết: Ngày 30/12 lúc 15:43, bạn chọn 2 (không phải phương án được đề xuất), lựa chọn 2 trong 2.
+- Rủi ro: các điểm hại nằm ở trang Gate 1.
+- Nếu muốn đổi: Hiện một dòng nhỏ sau mỗi việc GOD. Lợi: xem trang Gate 1. Hại: xem trang Gate 1.
+- Nên xem lại: không
+
+### DEC-819 - Chủ và người được trao GOD vào thay nhân viên thường
+- Loại: Bảo mật
+- Trạng thái: Còn hiệu lực (có hiệu lực khi PR mang quyết định này được ghép)
+- Chuyện gì: Chủ sở hữu và người được trao GOD được dùng GOD để vào dưới tên một nhân viên thường; AI giữ GOD thì không. Không ai vào dưới tên chủ; ngoài chủ, không ai vào dưới tên người khác đang giữ GOD.
+- Đã quyết: Ngày 30/12 lúc 15:47, bạn chọn 3 (không phải phương án được đề xuất), lựa chọn 3 trong 3.
+- Rủi ro: việc làm dưới tên nhân viên có thể bị hiểu là việc của chính nhân viên đó.
+- Nếu muốn đổi: Không cho ai vào dưới tên người khác. Lợi: mỗi việc luôn do đúng người làm. Hại: khó kiểm hay sửa lỗi theo đúng góc nhìn của nhân viên.
+- Nên xem lại: có
+
+### DEC-820 - Vào thay nhân viên thường không chờ phần còn lại
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực (có hiệu lực khi PR mang quyết định này được ghép)
+- Chuyện gì: Việc chủ sở hữu hay người được trao GOD vào dưới tên nhân viên thường không bị giữ lại chờ phần còn lại của GOD được xây xong. Theo phán quyết Gate 1 về bản sửa đổi v0.52, phần đăng nhập của việc này có sau, ở bước 2.
+- Đã quyết: Ngày 30/12 lúc 15:54, bạn chọn 2 (không phải phương án được đề xuất), lựa chọn 2 trong 2.
+- Rủi ro: việc này có thể chạy trước khi các phần kiểm đi kèm của GOD đã xong.
+- Nếu muốn đổi: Giữ việc này lại tới khi mọi phần của GOD xong. Lợi: mọi phần kiểm có cùng lúc. Hại: phải chờ lâu hơn mới dùng được.
+- Nên xem lại: không
+
+### DEC-821 - Việc dưới tên nhân viên chỉ hiện tên đó, sổ GOD ghi người làm
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực (có hiệu lực khi PR mang quyết định này được ghép)
+- Chuyện gì: Việc làm dưới tên một nhân viên chỉ hiện tên nhân viên đó. Sổ GOD ghi một dòng cho mỗi việc như vậy, có tên người giữ GOD đã làm.
+- Đã quyết: Ngày 30/12 lúc 16:17, bạn chọn 1 (phương án được đề xuất), lựa chọn 1 trong 3.
+- Rủi ro: chỉ người đọc được sổ GOD mới biết ai thật sự làm việc đó.
+- Nếu muốn đổi: Hiện cả hai tên ở mỗi việc. Lợi: ai cũng thấy việc do ai làm. Hại: người giữ GOD bị lộ khi làm thay.
+- Nên xem lại: không
+
+### DEC-822 - Chủ sửa sổ GOD thì mọi bản sao đổi theo
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực (có hiệu lực khi PR mang quyết định này được ghép)
+- Chuyện gì: Khi chủ sở hữu sửa hay xóa một dòng của sổ GOD, mỗi bản sao khác trong ứng dụng đổi hay mất theo. Các bản sao ngoài ứng dụng vẫn giữ nguyên, và khôi phục từ một bản sao lưu cũ hơn mang dòng đó trở lại.
+- Đã quyết: Ngày 30/12 lúc 16:18, bạn chọn 1 (phương án được đề xuất), lựa chọn 1 trong 2.
+- Rủi ro: một lần xóa nhầm mất ở mọi chỗ trong ứng dụng cùng lúc, và một lần khôi phục từ bản sao lưu cũ có thể mang lại dòng đã xóa.
+- Nếu muốn đổi: Để các bản sao giữ nguyên. Lợi: còn đường tìm lại. Hại: sổ GOD và các bản sao nói khác nhau.
+- Nên xem lại: không
+
+### DEC-823 - Chỉ chủ vào dưới tên người kế nhiệm
+- Loại: Bảo mật
+- Trạng thái: Còn hiệu lực (có hiệu lực khi PR mang quyết định này được ghép)
+- Chuyện gì: Chỉ chủ sở hữu được vào dưới tên người kế nhiệm đã đặt. Việc đặt người kế nhiệm kết thúc mỗi phiên đăng nhập đã chuyển, mỗi mã ghép đôi và mỗi thiết bị dưới tên đó. Bức tường của trạng thái được bảo vệ cũng che việc nhận người kế nhiệm vào và quyền vào của người đó.
+- Đã quyết: Ngày 30/12 lúc 16:27, bạn chọn 1 (phương án được đề xuất), lựa chọn 1 trong 2.
+- Rủi ro: người kế nhiệm mất các phiên đang dùng mỗi khi được đặt tên.
+- Nếu muốn đổi: Giữ các phiên cũ của người kế nhiệm. Lợi: họ không phải đăng nhập lại. Hại: thiết bị cũ có thể vẫn dùng được tên có quyền kế nhiệm.
+- Nên xem lại: có
+
+### DEC-824 - Chủ sửa sổ GOD không cần mã trên điện thoại
+- Loại: Bảo mật
+- Trạng thái: Còn hiệu lực (có hiệu lực khi PR mang quyết định này được ghép)
+- Chuyện gì: Khi chủ sở hữu sửa hay xóa một dòng của sổ GOD, không cần mã trên điện thoại.
+- Đã quyết: Ngày 30/12 lúc 16:39, bạn chọn 1 (phương án được đề xuất), trong một tin nhắn gõ tay.
+- Rủi ro: các điểm hại nằm ở trang Gate 1.
+- Nếu muốn đổi: Bắt mã trên điện thoại cho mỗi lần sửa sổ GOD. Lợi: xem trang Gate 1. Hại: xem trang Gate 1.
+- Nên xem lại: không
+
+### DEC-825 - Sổ GOD giữ giá trị bí mật, AI đọc thấy bị che
+- Loại: Bảo mật
+- Trạng thái: Còn hiệu lực (có hiệu lực khi PR mang quyết định này được ghép)
+- Chuyện gì: Sổ GOD giữ giá trị bí mật của một việc GOD cho người đọc. Mỗi lần AI giữ GOD đọc thì giá trị đó bị che.
+- Đã quyết: Ngày 30/12 lúc 17:23, bạn chọn 1 (phương án được đề xuất), lựa chọn 1 trong 3.
+- Rủi ro: các điểm hại nằm ở trang Gate 1.
+- Nếu muốn đổi: Không giữ giá trị bí mật trong sổ GOD. Lợi: xem trang Gate 1. Hại: xem trang Gate 1.
+- Nên xem lại: có
+
+### DEC-826 - Màn hình duyệt việc GOD của AI có một câu nói rõ hậu quả
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực (có hiệu lực khi PR mang quyết định này được ghép)
+- Chuyện gì: Màn hình duyệt một việc GOD của AI giữ GOD giữ một câu nói điều gì đổi hay kết thúc, và với ai. Chỉ người duyệt thấy câu đó.
+- Đã quyết: Ngày 30/12 lúc 22:32, bạn gõ "[n] chọn 1" (phương án được đề xuất).
+- Rủi ro: nếu câu đó viết sai, người duyệt có thể duyệt điều họ không hiểu đúng.
+- Nếu muốn đổi: Bỏ câu đó, chỉ hiện chi tiết. Lợi: màn hình gọn hơn. Hại: người duyệt phải tự đoán hậu quả.
+- Nên xem lại: không
+
+### DEC-827 - Lệnh trên máy chủ đóng băng người giữ GOD chờ chủ
+- Loại: Bảo mật
+- Trạng thái: Còn hiệu lực (có hiệu lực khi PR mang quyết định này được ghép)
+- Chuyện gì: Một lệnh trên máy chủ, do người vận hành chạy, đóng băng một người được trao GOD hay một AI giữ GOD tới khi chủ sở hữu quyết. Có trong bản phát hành đầu.
+- Đã quyết: Ngày 30/12 lúc 17:12, bạn chọn 1 (phương án được đề xuất), lựa chọn 1 trong 3.
+- Rủi ro: người vận hành máy chủ có thể đóng băng một người giữ GOD khi không cần.
+- Nếu muốn đổi: Chỉ chủ đóng băng trong ứng dụng. Lợi: ít người có quyền này hơn. Hại: khi chủ vắng thì không ai dừng được.
+- Nên xem lại: không
+
+### DEC-828 - Việc làm dưới tên nhân viên tính vào số của nhân viên đó
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực (có hiệu lực khi PR mang quyết định này được ghép)
+- Chuyện gì: Việc người giữ GOD làm dưới tên một nhân viên được tính vào các con số về nhân viên đó như việc của chính họ: không loại ra, không đánh dấu, không thông báo.
+- Đã quyết: Ngày 30/12 lúc 17:40, bạn gõ "[n] chọn 2" (phương án 2 trong 3, không phải phương án được đề xuất).
+- Rủi ro: con số của một nhân viên có thể cao hay thấp hơn phần việc thật của họ.
+- Nếu muốn đổi: Loại các việc này khỏi con số của nhân viên. Lợi: số phản ánh đúng việc của họ. Hại: cần thêm dấu và thêm phần tính.
+- Nên xem lại: không
+
+### DEC-829 - AI giữ GOD nhận bàn giao của AI khác cùng một người
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực (có hiệu lực khi PR mang quyết định này được ghép)
+- Chuyện gì: AI giữ GOD được nhận, bằng một việc GOD, một lần bàn giao do một tài khoản AI khác của cùng người làm, nếu nó không có máy chạy việc và không làm phần nào của việc đó. Sổ GOD có dòng đó, thành viên không thấy dấu nào.
+- Đã quyết: Ngày 30/12 lúc 17:51, bạn chọn 2 (không phải phương án được đề xuất).
+- Rủi ro: các điểm hại nằm ở trang Gate 1.
+- Nếu muốn đổi: Bắt một người khác nhận các bàn giao này. Lợi: xem trang Gate 1. Hại: xem trang Gate 1.
+- Nên xem lại: không
+
+### DEC-830 - Người đọc thêm bằng GOD hiện như mọi người đọc
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực (có hiệu lực khi PR mang quyết định này được ghép)
+- Chuyện gì: Người đọc được thêm bằng một việc GOD có cùng dòng trong hồ sơ của nơi đó và trong danh sách người đọc như mọi người đọc khác, không có chữ nào về GOD.
+- Đã quyết: Ngày 30/12 lúc 18:06, bạn gõ "[n] chọn 1", được hiểu là phương án 1 (được đề xuất) của câu hỏi đang mở, như đã báo bạn.
+- Rủi ro: các điểm hại nằm ở trang Gate 1.
+- Nếu muốn đổi: Ghi rõ người đọc nào được thêm bằng GOD. Lợi: xem trang Gate 1. Hại: xem trang Gate 1.
+- Nên xem lại: không
+
+### DEC-831 - Việc GOD của người đọc hằng tháng vào danh sách của chủ; chủ luôn đọc mọi việc GOD
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực (có hiệu lực khi PR mang quyết định này được ghép)
+- Chuyện gì: Các việc GOD của người đọc hằng tháng đã được chỉ định, kể cả việc làm dưới tên người khác, đi vào danh sách riêng của chủ sở hữu. Chủ đọc mọi việc GOD bất kỳ lúc nào.
+- Đã quyết: Ngày 30/12 lúc 22:22, câu trả lời của bạn được hiểu là phương án 1 (được đề xuất) của câu hỏi đang mở, như đã báo bạn, kèm lời rằng chủ vẫn đọc mọi thứ.
+- Rủi ro: không có rủi ro mới.
+- Nếu muốn đổi: Chỉ người đọc hằng tháng đọc sổ. Lợi: ít người thấy sổ hơn. Hại: chủ mất quyền kiểm trực tiếp.
+- Nên xem lại: không
+
+### DEC-832 - Người đánh giá bằng chứng không tự nhận kết quả
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực (có hiệu lực khi PR mang quyết định này được ghép)
+- Chuyện gì: Trong dự án có từ hai người được tính trở lên, lần nhận kết quả thường từ chối người có đánh giá bằng chứng đang được tính.
+- Đã quyết: Ngày 27/12 lúc 15:04, bạn chọn "Không, hai người khác nhau" (phương án được đề xuất).
+- Rủi ro: dự án nhỏ có thể phải chờ người thứ hai mới nhận được kết quả.
+- Nếu muốn đổi: Cho một người vừa đánh giá vừa nhận. Lợi: nhanh hơn. Hại: không còn mắt thứ hai.
+- Nên xem lại: không
+
+### DEC-833 - Chủ hết quyền chỉ còn đường quay lại
+- Loại: Bảo mật
+- Trạng thái: Còn hiệu lực (có hiệu lực khi PR mang quyết định này được ghép)
+- Chuyện gì: Chủ sở hữu đã hết quyền vào chỉ giữ đường quay lại: tự nhận lại quyền và trao vị trí chủ, mỗi việc cần mã trên điện thoại. Mọi việc khác phải chờ, và chủ vẫn đọc được.
+- Đã quyết: Ngày 27/12 lúc 15:06, bạn chọn "Chỉ lối quay lại" (phương án được đề xuất).
+- Rủi ro: chủ hết quyền không làm được việc gì khác ngoài đọc, tới khi tự nhận lại quyền.
+- Nếu muốn đổi: Cho chủ hết quyền vẫn giữ mọi quyền. Lợi: không phải làm bước nhận lại. Hại: việc hết quyền không còn ý nghĩa.
+- Nên xem lại: có
+
+### DEC-834 - Ở Gate 2, chỉ cho C-11, việc của tài khoản AI làm thay tính cho người chịu trách nhiệm
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực (có hiệu lực khi PR mang quyết định này được ghép)
+- Chuyện gì: Ở Gate 2, và chỉ cho C-11, việc của một tài khoản AI làm thay người được tính là đóng góp của người chịu trách nhiệm cho nó lúc làm việc. Gate 1 không đổi.
+- Đã quyết: Ngày 28/12 lúc 20:51, bạn chọn "Có, tính cho người đó" (phương án được đề xuất).
+- Rủi ro: người chịu trách nhiệm có thể bị tính cả việc sai của AI.
+- Nếu muốn đổi: Tính việc của AI riêng. Lợi: số của người chỉ là việc của họ. Hại: việc của AI không gắn với ai.
+- Nên xem lại: không
+
+### DEC-835 - Chủ nhập thêm mã từ ứng dụng xác thực trên điện thoại
+- Loại: Bảo mật
+- Trạng thái: Còn hiệu lực (có hiệu lực khi PR mang quyết định này được ghép)
+- Chuyện gì: Trước các việc do mã trên điện thoại giữ, chủ sở hữu nhập thêm một mã từ ứng dụng xác thực trên điện thoại, ngoài đăng nhập. Việc khôi phục quyền chủ chỉ dừng được trên máy chủ.
+- Đã quyết: Ngày 28/12 lúc 20:54, bạn chọn "Xác minh lần hai" (phương án được đề xuất).
+- Rủi ro: các điểm hại nằm ở trang Gate 1.
+- Nếu muốn đổi: Chỉ cần đăng nhập. Lợi: xem trang Gate 1. Hại: xem trang Gate 1.
+- Nên xem lại: không
+
+### DEC-836 - Người được trao GOD không cần mã trên điện thoại
+- Loại: Bảo mật
+- Trạng thái: Còn hiệu lực (có hiệu lực khi PR mang quyết định này được ghép)
+- Chuyện gì: Người được trao GOD không nhập mã trên điện thoại cho một việc GOD.
+- Đã quyết: Ngày 29/12 lúc 02:19, bạn chọn 3 (không phải phương án được đề xuất), lựa chọn 3 trong 3.
+- Rủi ro: các điểm hại nằm ở trang Gate 1.
+- Nếu muốn đổi: Bắt người được trao GOD nhập mã trên điện thoại. Lợi: xem trang Gate 1. Hại: xem trang Gate 1.
+- Nên xem lại: không
+
+### DEC-837 - Không giới hạn số việc của AI giữ GOD chạy không người trông
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực (có hiệu lực khi PR mang quyết định này được ghép)
+- Chuyện gì: Không gì làm chậm hay dừng AI giữ GOD chạy không người trông theo số việc của nó. Trong bản phát hành đầu, danh sách riêng của chủ sở hữu và lần đọc hằng tháng xem lại các việc của nó.
+- Đã quyết: Ngày 1/1 lúc 17:30, bạn gõ "[n] chọn 3" (phương án 3 trong 3, không phải phương án được đề xuất), kèm việc xem lại định kỳ mà bạn yêu cầu.
+- Rủi ro: các điểm hại nằm ở trang Gate 1.
+- Nếu muốn đổi: Đặt một mức số việc mà quá thì AI dừng. Lợi: xem trang Gate 1. Hại: xem trang Gate 1.
+- Nên xem lại: không
+
+### DEC-838 - Chủ vắng lâu không tự dừng AI giữ GOD; hướng dẫn bảo chủ đóng băng hay bỏ GOD trước
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực (có hiệu lực khi PR mang quyết định này được ghép)
+- Chuyện gì: Khi chủ sở hữu vắng lâu, không gì tự dừng AI giữ GOD chạy không người trông. Tài liệu hướng dẫn bảo chủ, trước khi vắng lâu, cho đóng băng AI đó hay bỏ GOD của nó.
+- Đã quyết: Ngày 1/1 lúc 18:11, bạn gõ "[n] chọn 1" (phương án 1 trong 3, được đề xuất).
+- Rủi ro: các điểm hại nằm ở trang Gate 1.
+- Nếu muốn đổi: Dừng AI sau một thời gian chủ vắng. Lợi: xem trang Gate 1. Hại: xem trang Gate 1.
+- Nên xem lại: không
+
+### DEC-839 - Sau bản đầu, AI xem lại có thể tạm dừng một AI giữ GOD
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực (có hiệu lực khi PR mang quyết định này được ghép)
+- Chuyện gì: Sau bản phát hành đầu, qua một bản sửa đổi riêng, một AI xem lại tạm dừng việc chạy không người trông của một AI giữ GOD tới khi chủ sở hữu hay người được trao GOD cho chạy lại.
+- Đã quyết: Ngày 1/1 lúc 18:06, bạn gõ "[n] chọn 2" (phương án 2 trong 3, không phải phương án được đề xuất).
+- Rủi ro: các điểm hại nằm ở trang Gate 1.
+- Nếu muốn đổi: AI xem lại chỉ báo, không dừng. Lợi: xem trang Gate 1. Hại: xem trang Gate 1.
+- Nên xem lại: không
+
+### DEC-840 - AI xem lại không giữ GOD, chỉ đọc việc không người điều khiển
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực (có hiệu lực khi PR mang quyết định này được ghép)
+- Chuyện gì: AI xem lại không giữ GOD và chỉ đọc các dòng về việc mà một AI giữ GOD làm khi không có người điều khiển phiên.
+- Đã quyết: Ngày 1/1 lúc 18:08, bạn gõ "[n] chọn 1" (phương án 1 trong 2, được đề xuất).
+- Rủi ro: AI xem lại không thấy các việc làm trong phiên có người điều khiển.
+- Nếu muốn đổi: Cho AI xem lại đọc mọi việc GOD. Lợi: thấy nhiều hơn. Hại: thêm một AI đọc được toàn bộ sổ GOD.
+- Nên xem lại: không
+
+### DEC-841 - Mỗi dự án nêu ai nhận khiếu nại; người nhận là một thiết lập đóng
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực (có hiệu lực khi PR mang quyết định này được ghép)
+- Chuyện gì: Trong bản phát hành đầu, chủ sở hữu mở một vụ việc về một người (người được trao GOD mở bằng một việc GOD). Mỗi dự án hiện một dòng nêu ai nhận khiếu nại, với một cách liên hệ ngoài CyberOS do chủ sở hữu điền. Ai nhận khiếu nại là một thiết lập đóng.
+- Đã quyết: Ngày 30/12 lúc 15:55, bạn chọn 1 trong 2 (phương án được đề xuất); lời của bạn không được công bố.
+- Rủi ro: nếu người nhận là chủ, khiếu nại về chính chủ không có nơi nhận khác.
+- Nếu muốn đổi: Thêm một người nhận thứ hai. Lợi: người khiếu nại có lựa chọn. Hại: thêm người thấy nội dung khiếu nại.
+- Nên xem lại: không
+
+### DEC-842 - Chủ có công tắc cho đường dòng lệnh ghép đôi của AI riêng
+- Loại: Bảo mật
+- Trạng thái: Còn hiệu lực (có hiệu lực khi PR mang quyết định này được ghép)
+- Chuyện gì: Chủ sở hữu có một công tắc cho đường dòng lệnh ghép đôi với AI riêng của một người. Lúc đầu tắt, bật cho một người hay một không gian.
+- Đã quyết: Ngày 30/12 lúc 17:42, bạn chọn 1 (phương án được đề xuất), lựa chọn 1 trong 3.
+- Rủi ro: khi bật, AI riêng của một người đọc được dữ liệu mà người đó đọc được.
+- Nếu muốn đổi: Bật sẵn cho mọi người. Lợi: mọi người dùng ngay. Hại: dữ liệu ra ngoài qua AI mà chủ không chọn.
+- Nên xem lại: không
+
+### DEC-843 - Đưa một người ra khỏi phần so sánh tới một ngày kết thúc
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực (có hiệu lực khi PR mang quyết định này được ghép)
+- Chuyện gì: Người giữ một không gian hạn chế (cho các thành viên của nó), hay chủ sở hữu, đưa một người ra khỏi phần so sánh giữa các người tới một ngày kết thúc.
+- Đã quyết: Ngày 30/12 lúc 22:24, bạn gõ "[n] chọn 1" (phương án được đề xuất).
+- Rủi ro: dùng sai thì phần so sánh thiếu người và lệch.
+- Nếu muốn đổi: Không cho đưa ai ra. Lợi: phần so sánh luôn đủ. Hại: người có lý do riêng vẫn bị so sánh.
+- Nên xem lại: không
+
+### DEC-844 - Trang riêng của người ngoài so sánh hiện cùng một câu với ngày kết thúc
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực (có hiệu lực khi PR mang quyết định này được ghép)
+- Chuyện gì: Trang riêng của một người đang ngoài phần so sánh không nêu trường hợp nào và luôn hiện cùng một câu với ngày kết thúc, không nêu lý do và không nêu ai làm.
+- Đã quyết: Ngày 30/12 lúc 23:21, bạn gõ "[n] chọn 1" (phương án 1 trong 3, được đề xuất).
+- Rủi ro: người xem không biết vì sao một người ngoài so sánh.
+- Nếu muốn đổi: Hiện lý do. Lợi: rõ hơn. Hại: lộ chuyện riêng của người đó.
+- Nên xem lại: không
+
+### DEC-845 - Hai người cùng xem số không thấy số của nhau
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực (có hiệu lực khi PR mang quyết định này được ghép)
+- Chuyện gì: Hai người cùng xem được con số về các người trong một không gian không thấy số của nhau; chỉ vai trò cấp trên của không gian đó thấy. Các việc đang mở vẫn thấy được.
+- Đã quyết: Ngày 30/12 lúc 22:26, bạn gõ "[n] chọn 1" (phương án được đề xuất).
+- Rủi ro: cần thêm quy tắc về ai thấy gì, nên dễ đặt nhầm.
+- Nếu muốn đổi: Cho hai người đó thấy số của nhau. Lợi: đơn giản hơn. Hại: người ngang cấp so với nhau.
+- Nên xem lại: không
+
+### DEC-846 - Chỉ vai trò cấp trên, quản lý dự án và trưởng nhóm thấy số của người khác
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực (có hiệu lực khi PR mang quyết định này được ghép)
+- Chuyện gì: Chỉ vai trò cấp trên, quản lý dự án và trưởng nhóm thấy con số của người khác. Trang vai trò không bao giờ trao quyền đó cho một vai trò thành viên khác hay một bản sao của vai trò đó; một việc GOD vẫn trao được.
+- Đã quyết: Ngày 31/12 lúc 01:31, bạn gõ "[n] chọn 2" (phương án 2 trong 2, không phải phương án được đề xuất).
+- Rủi ro: nhóm muốn tự so sánh công khai không làm được.
+- Nếu muốn đổi: Cho trang vai trò trao quyền này cho vai trò khác. Lợi: nhóm nào muốn thì trao. Hại: dễ bị trao rộng và gây so đo.
+- Nên xem lại: không
+
+### DEC-847 - Người vắng từ nửa số ngày làm việc của tháng trở lên ra khỏi phần so sánh
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực (có hiệu lực khi PR mang quyết định này được ghép)
+- Chuyện gì: Một người ra khỏi phần so sánh của một tháng chỉ khi số ngày làm việc vắng đã báo bằng nửa số ngày làm việc của tháng đó trở lên. Mỗi vai trò thấy được con số của người đó thấy mỗi lần báo và giờ báo.
+- Đã quyết: Ngày 31/12 lúc 01:34, bạn chọn 1 trong 3 (phương án được đề xuất), kèm một câu hỏi về các con số.
+- Rủi ro: người vắng ít hơn nửa tháng vẫn bị so sánh với số thấp hơn.
+- Nếu muốn đổi: Tính số theo tỷ lệ ngày có mặt. Lợi: công bằng hơn với người vắng ngắn. Hại: cách tính phức tạp hơn.
+- Nên xem lại: không
+
+### DEC-848 - So sánh năm con số theo từng cột, không xếp hạng chung
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực (có hiệu lực khi PR mang quyết định này được ghép)
+- Chuyện gì: Phần so sánh hiện năm con số, mỗi số một cột, trong cùng một độ sâu của công việc, không có hạng chung. Bên cạnh là các đóng góp ngoài việc chính của người đó, do trưởng nhóm đánh giá.
+- Đã quyết: Ngày 31/12 lúc 02:53, bạn chọn 1 trong 3 (phương án được đề xuất), kèm lời rằng trọng số có sau bản phát hành.
+- Rủi ro: người xem phải tự cân các cột, nên mỗi người đọc một kiểu.
+- Nếu muốn đổi: Thêm một hạng chung. Lợi: dễ đọc nhanh. Hại: một con số che mất các mặt khác.
+- Nên xem lại: không
+
+### DEC-849 - Đóng góp ngoài việc chính là một dòng do vai trò thấy số của người đó xác nhận
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực (có hiệu lực khi PR mang quyết định này được ghép)
+- Chuyện gì: Một đóng góp ngoài việc chính là một dòng do chính người đó hay một đồng nghiệp viết, có lý do và đường dẫn nếu có. Một vai trò thấy được con số của người đó xác nhận dòng này; người viết, người được giúp và chính người đó thì không.
+- Đã quyết: Ngày 31/12 lúc 02:54, bạn gõ "[n] chọn 1" (phương án 1 trong 3, được đề xuất).
+- Rủi ro: dòng đóng góp phụ thuộc người viết và người xác nhận, nên có thể thiếu.
+- Nếu muốn đổi: Để hệ thống tự ghi đóng góp. Lợi: không sót. Hại: chỉ thấy những gì hệ thống đo được.
+- Nên xem lại: không
+
+### DEC-850 - Vai trò điều phối luôn có quyền xem công việc, bản nháp, trao đổi và tình trạng
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực (có hiệu lực khi PR mang quyết định này được ghép)
+- Chuyện gì: Một vai trò có quyền điều phối luôn giữ các quyền xem các công việc, các bản nháp, lời trao đổi và tình trạng của công việc. Trang vai trò hiện mỗi quyền là luôn bật kèm lý do, và chủ sở hữu không tắt được.
+- Đã quyết: Ngày 31/12 lúc 13:33, bạn gõ "[n] chọn 1" (phương án 1 trong 3, được đề xuất).
+- Rủi ro: chủ không thu hẹp được các quyền xem này mà không bỏ cả quyền điều phối.
+- Nếu muốn đổi: Cho chủ tắt các quyền xem đó. Lợi: chủ toàn quyền đặt. Hại: vai trò điều phối mà không thấy việc mình điều phối.
+- Nên xem lại: không
+
+### DEC-851 - AI giữ GOD xuất dự án hạn chế như dự án thường
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực (có hiệu lực khi PR mang quyết định này được ghép)
+- Chuyện gì: Khi phân hệ còn quyền dùng theo giấy phép, AI giữ GOD được xuất một dự án hạn chế bằng một việc GOD như một dự án thường. Việc này bị từ chối tới khi cách xuất đó được xây xong, và sau khi giấy phép hết hạn.
+- Đã quyết: Ngày 1/1 lúc 22:29, bạn gõ "[n] chọn 1" (phương án 1 trong 3, được đề xuất).
+- Rủi ro: các điểm hại nằm ở trang Gate 1.
+- Nếu muốn đổi: Không cho AI xuất dự án hạn chế. Lợi: xem trang Gate 1. Hại: xem trang Gate 1.
+- Nên xem lại: không
+
+### DEC-852 - Chủ và người giữ GOD là con người đăng nhập bằng đường dẫn trong thư
+- Loại: Bảo mật
+- Trạng thái: Còn hiệu lực (có hiệu lực khi PR mang quyết định này được ghép)
+- Chuyện gì: Chủ sở hữu và mỗi người giữ GOD là con người được đăng nhập bằng đường dẫn trong thư như mọi thành viên, ở nơi cách đó đang bật. Chỉ chủ đổi thiết lập đóng này; lúc cài nó tắt, trừ khi lệnh cài bật nó.
+- Đã quyết: Ngày 1/1 lúc 03:07, bạn gõ "[n] chọn 1" (phương án 1 trong 3, được đề xuất).
+- Rủi ro: các điểm hại nằm ở trang Gate 1.
+- Nếu muốn đổi: Không cho người giữ GOD dùng cách đăng nhập này. Lợi: xem trang Gate 1. Hại: xem trang Gate 1.
+- Nên xem lại: không
+
+### DEC-853 - Câu trả lời về GOD của người CyberSkill ở bản cài của khách đi vào bản sửa đổi sau
+- Loại: Bảo mật
+- Trạng thái: Còn hiệu lực (có hiệu lực khi PR mang quyết định này được ghép)
+- Chuyện gì: Câu trả lời của bạn đi vào bản sửa đổi về chủ gốc của CyberSkill, trước bản dựng đầu tiên cho khách. Tới lúc đó, văn bản đã duyệt giữ câu hiện nay (theo phán quyết của điều phối).
+- Đã quyết: Ngày 1/1 lúc 20:48, bạn gõ "[n] chọn 3" (phương án 3 trong 3, không phải phương án được đề xuất).
+- Rủi ro: các điểm hại nằm ở trang Gate 1.
+- Nếu muốn đổi: Chọn lại một trong hai phương án còn lại. Lợi: xem trang Gate 1. Hại: xem trang Gate 1.
+- Nên xem lại: có
+
+### DEC-854 - Cài hay đổi điện thoại của chủ cần đăng nhập và mã in sẵn
+- Loại: Bảo mật
+- Trạng thái: Còn hiệu lực (có hiệu lực khi PR mang quyết định này được ghép)
+- Chuyện gì: Mỗi lần cài hay đổi điện thoại của chủ sở hữu cần đăng nhập và một mã in sẵn. Khi trao vị trí chủ, chủ cũ nhận một mã in sẵn mới cho chủ mới.
+- Đã quyết: Ngày 1/1 lúc 03:17, bạn gõ "[n] chọn 1" (phương án 1 trong 2, được đề xuất).
+- Rủi ro: mất cả điện thoại lẫn mã in sẵn thì chủ khó lấy lại quyền.
+- Nếu muốn đổi: Chỉ cần đăng nhập để đổi điện thoại. Lợi: dễ hơn khi mất mã in. Hại: ai chiếm được phiên đăng nhập có thể gắn điện thoại của mình.
+- Nên xem lại: có
+
+### DEC-855 - AI giữ GOD không sửa, ẩn hay xóa trắng lời của người
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực (có hiệu lực khi PR mang quyết định này được ghép)
+- Chuyện gì: AI giữ GOD không bao giờ sửa, ẩn hay xóa trắng lời của một người, kể cả khi được duyệt; nó thêm lời của nó bên cạnh. Việc gỡ một lệnh dừng do người đặt phải chờ một người.
+- Đã quyết: Ngày 1/1 lúc 03:33, bạn gõ "[n] chọn 2" (phương án 2 trong 3, không phải phương án được đề xuất).
+- Rủi ro: lời sai của người vẫn nằm đó tới khi người sửa, và việc bị dừng chờ người.
+- Nếu muốn đổi: Cho AI sửa lời của người, có ghi lại. Lợi: sửa lỗi nhanh hơn. Hại: người mất quyền với lời của mình.
+- Nên xem lại: không
+
+### DEC-856 - AI giữ GOD không cấp yêu cầu của mình hay có dính tới mình
+- Loại: Quy tắc
+- Trạng thái: Còn hiệu lực (có hiệu lực khi PR mang quyết định này được ghép)
+- Chuyện gì: AI giữ GOD không bao giờ cấp, kể cả bằng một việc GOD, một yêu cầu do nó nêu hay có nêu tài khoản của nó, máy chạy việc của nó, hay việc mà nó đã làm một phần. Một người giữ GOD khác, là người hay một tài khoản AI khác, cấp yêu cầu đó.
+- Đã quyết: Ngày 1/1 lúc 03:35, bạn gõ "[n] chọn 1" (phương án 1 trong 3, được đề xuất).
+- Rủi ro: yêu cầu của AI chờ tới khi có người giữ GOD khác rảnh.
+- Nếu muốn đổi: Cho AI tự cấp, có ghi lại. Lợi: nhanh hơn. Hại: AI tự mở rộng quyền của mình.
+- Nên xem lại: không
+
+### DEC-857 - Người giữ GOD không dùng AI trong trình duyệt đã đăng nhập CyberOS
+- Loại: Bảo mật
+- Trạng thái: Còn hiệu lực (có hiệu lực khi PR mang quyết định này được ghép)
+- Chuyện gì: Người giữ GOD không dùng công cụ AI nào trong trình duyệt đang đăng nhập CyberOS (một quy tắc của tài liệu hướng dẫn). Mỗi lần duyệt một việc của AI giữ GOD và mỗi mã điều khiển phiên mới cần bằng chứng của thiết bị: vân tay hay mã số cá nhân.
+- Đã quyết: Ngày 1/1 lúc 03:41, bạn gõ "[n] chọn 2" (phương án 2 trong 3, không phải phương án được đề xuất).
+- Rủi ro: người giữ GOD phải tách trình duyệt, và việc duyệt chậm hơn một bước.
+- Nếu muốn đổi: Chỉ cần đăng nhập để duyệt. Lợi: duyệt nhanh hơn. Hại: một công cụ AI trong trình duyệt có thể duyệt thay người.
+- Nên xem lại: không
+
+### DEC-858 - Khóa thiết bị đầu tiên cần mã trên điện thoại của chủ
+- Loại: Bảo mật
+- Trạng thái: Còn hiệu lực (có hiệu lực khi PR mang quyết định này được ghép)
+- Chuyện gì: Khóa thiết bị đầu tiên của một người, và khóa sau khi mất hết khóa, cần mã trên điện thoại của chủ sở hữu. Mỗi khóa sau đó cần một khóa đang có hiệu lực của chính người đó.
+- Đã quyết: Ngày 1/1 lúc 20:52, bạn gõ "[n] chọn 1" (phương án 1 trong 3, được đề xuất).
+- Rủi ro: mỗi người mới và mỗi người mất hết khóa phải chờ chủ.
+- Nếu muốn đổi: Cho người đó tự thêm khóa đầu tiên qua đăng nhập. Lợi: không phải chờ chủ. Hại: ai chiếm được phiên đăng nhập có thể gắn thiết bị của mình.
+- Nên xem lại: không
+
+### DEC-859 - Xác nhận SHA-256 của văn bản nền v0.18 và v0.19
+- Loại: Ghi nhận
+- Trạng thái: Đã xong (việc một lần)
+- Chuyện gì: Hai lần duyệt Gate 1 (DEC-782, DEC-783) nêu mã của gói, còn chờ bạn xác nhận mã (SHA-256) của văn bản nền v0.18 và v0.19 đã ghép.
+- Đã quyết: Ngày 2/1 lúc 19:19, bạn trả lời "v0.18 và v0.19 xác nhận" cho hai văn bản có SHA-256 e37797f9... (512.412 byte) và 721e602c... (548.497 byte), là nội dung mà hai trang Gate 1 đã duyệt. Điều kiện còn mở của DEC-782 và DEC-783 đã xong.
+- Rủi ro: không có rủi ro mới.
+- Nếu muốn đổi: Chưa xác nhận. Lợi: bạn đọc lại văn bản trước. Hại: PR của hai bản sửa đổi v0.54 và v0.55 không ghép được.
 - Nên xem lại: không

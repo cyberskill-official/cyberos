@@ -1,11 +1,11 @@
 ---
 id: BASELINE-SDD-001
 version: 0.18
-status: draft (accepted at the Gate 1 of revision v0.54 and Stephen's statement that names the subject SHA-256)
+status: accepted
 acceptance_scope: detailed-engineering-planning
 reviewed: the independent agent reads of revision v0.54 and of the merged text, final count 0 high, 0 medium, 0 low
-accepted_by: [at acceptance]
-acceptance_recorded_at: [at acceptance: the time of Stephen's statement, DEC-NNN]
+accepted_by: Stephen Cheng
+acceptance_recorded_at: 2027-01-02 19:19:57 +07 (Stephen's statement that names both subject SHA-256, DEC-859)
 owner: Stephen Cheng
 prepared: 2027-01-01
 derives_from: v0.17 (docs/product/baseline-v0.17.md, sha256 ec7c3ea868b4b606b9e35b03b60a396c4060b7a65fd9a2c3aaeabc170e413d90, DEC-780, DEC-781)
@@ -16,9 +16,9 @@ accepted_subject_bytes: 512412
 
 # Product Baseline v0.18 - acceptance record
 
-**Not accepted; draft.** Stephen accepts it at the Gate 1 of revision v0.54 by a statement that names the subject SHA-256 of the front matter (DEC-NNN, at acceptance). This file holds v0.17's frozen subject with the v0.18 rows and clauses inserted and the listed words and rows replaced; every other byte equals v0.17. The readable list of the deltas, with each old and new text, is `docs/product/baseline-v0.18-draft.md`, and the merge was made by `merge_baseline.py` of the merge tool of the revision on GOD, whose checks (a) and (b) prove that no byte outside the listed places differs from the v0.17 subject.
+**Accepted by Stephen Cheng for detailed engineering planning** - his statement as written: "v0.18 và v0.19 xác nhận" (2027-01-02 19:19:57 +07), to the question that named the subject SHA-256 of the front matter (DEC-859). The Gate 1 of revision v0.54 approved its text (DEC-782). This file holds v0.17's frozen subject with the v0.18 rows and clauses inserted and the listed words and rows replaced; every other byte equals v0.17. The readable list of the deltas, with each old and new text, is `docs/product/baseline-v0.18-draft.md`, and the merge was made by `merge_baseline.py` of the merge tool of the revision on GOD, whose checks (a) and (b) prove that no byte outside the listed places differs from the v0.17 subject.
 
-Acceptance of v0.18 is not Gate 1 and not authorization to implement, provision, spend, release, push, merge or deploy. The Gate 1 verdict of revision v0.54 is DEC-782 (at the Gate 1 commit).
+Acceptance of v0.18 is not Gate 1 and not authorization to implement, provision, spend, release, push, merge or deploy. The Gate 1 verdict of revision v0.54 is DEC-782.
 
 ## Frozen subject
 

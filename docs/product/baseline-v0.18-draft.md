@@ -1,7 +1,7 @@
 ---
 id: BASELINE-SDD-001
 version: 0.18
-status: draft (accepted at the Gate 1 of revision v0.54 and Stephen's statement that names the subject SHA-256); the readable list of the v0.18 deltas. The merged text docs/product/baseline-v0.18.md is built from the accepted v0.17 subject and this file by merge_baseline.py (its checks (a) and (b) prove that every byte outside the listed places equals v0.17).
+status: accepted with the merged text (DEC-782, DEC-859, subject sha256 e37797f9f5a432e2bebaf5ea25d17eb84d22ba730835e011bde0ae3add4b06c7, 512412 bytes); the readable list of the v0.18 deltas. The merged text docs/product/baseline-v0.18.md is built from the accepted v0.17 subject and this file by merge_baseline.py (its checks (a) and (b) prove that every byte outside the listed places equals v0.17).
 derives_from: v0.17 accepted subject sha256 045898ab11cbdbf343c17a6c85b7f0684f77a296972072e4d442a36d92f71fd2 (docs/product/baseline-v0.17.md, DEC-780, DEC-781)
 revision_scope: D-085, D-086 and D-087 and the clauses of the revision on GOD on D-002, D-004, D-013, D-014, D-026, D-031, D-065, D-066, D-068, D-070, D-075, D-076, D-078, D-080, D-082 and D-083 (revision v0.54, REV-SDD-054; docs/product/baseline-v0.18-draft.md)
 owner: Stephen Cheng

@@ -1,11 +1,11 @@
 ---
 id: BASELINE-SDD-001
 version: 0.19
-status: draft (accepted at the Gate 1 of revision v0.55 and Stephen's statement that names the subject SHA-256)
+status: accepted
 acceptance_scope: detailed-engineering-planning
 reviewed: the independent agent reads of revision v0.55 and of the merged text, final count 0 high, 0 medium, 0 low
-accepted_by: [at acceptance]
-acceptance_recorded_at: [at acceptance: the time of Stephen's statement and its DEC row]
+accepted_by: Stephen Cheng
+acceptance_recorded_at: 2027-01-02 19:19:57 +07 (Stephen's statement that names both subject SHA-256, DEC-859)
 owner: Stephen Cheng
 prepared: 2027-01-02
 derives_from: v0.18 (docs/product/baseline-v0.18.md; revision v0.54, Gate 1 verdict DEC-782; the accepted subject that Stephen's statement on v0.18 names)
@@ -16,9 +16,9 @@ accepted_subject_bytes: 548497
 
 # Product Baseline v0.19 - acceptance record
 
-**Not accepted; draft.** Stephen accepts it at the Gate 1 of revision v0.55 by a statement that names the subject SHA-256 of the front matter (at acceptance). This file holds v0.18's frozen subject with the v0.19 rows and clauses inserted and the listed words and rows replaced; every other byte equals v0.18. The readable list of the deltas, with each old and new text, is `docs/product/baseline-v0.19-draft.md`.
+**Accepted by Stephen Cheng for detailed engineering planning** - his statement as written: "v0.18 và v0.19 xác nhận" (2027-01-02 19:19:57 +07), to the question that named the subject SHA-256 of the front matter (DEC-859). The Gate 1 of revision v0.55 approved its text (DEC-783). This file holds v0.18's frozen subject with the v0.19 rows and clauses inserted and the listed words and rows replaced; every other byte equals v0.18. The readable list of the deltas, with each old and new text, is `docs/product/baseline-v0.19-draft.md`.
 
-Acceptance of v0.19 is not Gate 1 and not authorization to implement, provision, spend, release, push, merge or deploy. The Gate 1 verdict of revision v0.55 is DEC-783 (at the Gate 1 commit).
+Acceptance of v0.19 is not Gate 1 and not authorization to implement, provision, spend, release, push, merge or deploy. The Gate 1 verdict of revision v0.55 is DEC-783.
 
 ## Frozen subject
 
